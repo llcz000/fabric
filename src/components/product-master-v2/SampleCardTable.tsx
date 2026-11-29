@@ -1,6 +1,6 @@
 import {SamplePatternThumbnail} from './SamplePatternThumbnail';
 import { ActionIcon } from './ActionIcon';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { type SampleCard, type SampleCardPage } from './sampleCardModel';
 import {SampleCardQr,type SampleCardQrRenderer} from './SampleCardQr';
 import {buildColumnVisibility,readColumnVisibility,toggleColumnVisibility,
@@ -10,7 +10,8 @@ import {DialogDismissButton} from '../ui/DialogDismissButton';
 import {LibraryPagination} from './LibraryPagination';
 import {CardFeaturedField,CardThemeField,type CardExhibitionChange,type ExhibitionEditor} from './CardExhibitionControls';
 import type {ExhibitionTheme} from './MiniappExhibition';
-import {WorkspaceDialog} from './MiniappWorkspace';
+import {ProductPatternDialog,ProductPatternTile,type ProductPatternInfo} from './ProductPatternPreview';
+import type {CatalogImageResolver} from './ProductImageTabs';
 import './cardExhibitionLayout.css';
 
 /** 编号由服务端全库排序后分页；保留操作者的列显示偏好。 */
@@ -38,24 +39,24 @@ function CardQrZoom({card,QrRenderer,onClose}:{card:SampleCard;QrRenderer:Sample
   return <dialog ref={ref} aria-label={'色卡二维码 '+card.cardNo} onCancel={event=>{event.preventDefault();onClose();}} className="m-auto max-w-[94vw] rounded-xl bg-white p-5 shadow-xl backdrop:bg-black/30"><header className="mb-3 flex items-center justify-between gap-4"><h3 className="font-semibold">{card.cardNo}</h3><DialogDismissButton onClick={onClose} label="关闭二维码"/></header><div className="mx-auto w-[min(76vw,420px)] [&>svg]:h-auto [&>svg]:w-full"><QrRenderer payload={card.scanUrl??card.qrPayload} size={420}/></div><p className="mt-3 text-center text-xs text-slate-500">扫码查看花型或加入选样</p></dialog>;
 }
 
-export function SampleCardTable({page,selectedIds,onToggle,onPageAll,onPage,onConfirmReprinted,onRetire,onShare,thumbnailUrls=new Map(),thumbnailsPending=false,thumbnailsFailed=false,onRetryImages,QrRenderer=SampleCardQr,busy=false,sort='newest',onSort,exhibition,view='list',selecting=false}:{
+export function SampleCardTable({page,selectedIds,onToggle,onPageAll,onPage,onConfirmReprinted,onRetire,onShare,thumbnailUrls=new Map(),thumbnailsPending=false,thumbnailsFailed=false,onRetryImages,QrRenderer=SampleCardQr,busy=false,sort='newest',onSort,exhibition,view='list',selecting=false,resolveOriginal}:{
  page:SampleCardPage;selectedIds:readonly string[];onToggle(id:string,selected:boolean):void;
  onPageAll(selected:boolean):void;onPage(offset:number):void;
  onConfirmReprinted?(card:SampleCard):void;onRetire?(card:SampleCard):void;onViewPatterns?(card:SampleCard):void;
  onShare?(card:SampleCard):void;
  thumbnailUrls?:Map<string,string>;thumbnailsPending?:boolean;thumbnailsFailed?:boolean;onRetryImages?():void;
  QrRenderer?:SampleCardQrRenderer;busy?:boolean;sort?:'newest'|'numberAsc'|'numberDesc';onSort?():void;
- view?:'list'|'grid';selecting?:boolean;
+ view?:'list'|'grid';selecting?:boolean;resolveOriginal?:CatalogImageResolver;
  exhibition?:{themes:ExhibitionTheme[];ready:boolean;onSave(card:SampleCard,change:CardExhibitionChange):void;onOpen(editor:ExhibitionEditor):void};
 }){
  const [qrCard,setQrCard]=useState<SampleCard|null>(null);
- const [openColors,setOpenColors]=useState<string|null>(null);
+ const [pattern,setPattern]=useState<ProductPatternInfo|null>(null);
+ const closePattern=useCallback(()=>setPattern(null),[]);
  const [visibility,setVisibility]=useState(()=>readColumnVisibility([...cardColumns,...exhibitionColumns],CARD_COLUMN_KEY));
  const columns=exhibition?[...cardColumns.slice(0,3),...exhibitionColumns,...cardColumns.slice(3)]:cardColumns;
  const widths=exhibition?exhibitionWidths:cardColumnWidths;
  const shown=visibleColumns(columns,visibility);
  const rows=page.items;
- const colorCard=rows.find(card=>card.id===openColors);
  const toggleVisibility=(key:string)=>setVisibility(current=>{
   const next=toggleColumnVisibility(columns,current,key);
   writeColumnVisibility(CARD_COLUMN_KEY,next);
@@ -73,14 +74,13 @@ export function SampleCardTable({page,selectedIds,onToggle,onPageAll,onPage,onCo
  </div>;
  const thumbnail=(c:SampleCard,color?:NonNullable<SampleCard['colorways']>[number])=><SamplePatternThumbnail label={color?c.masterNo+'-'+color.colorwayNo:c.cardNo}
   assetId={color?.patternImageAssetId} url={color?.patternImageAssetId?thumbnailUrls.get(color.patternImageAssetId):undefined} pending={thumbnailsPending} failed={thumbnailsFailed}/>;
- const colors=(c:SampleCard,allowCover=true)=><>
+ const colors=(c:SampleCard)=><>
   <div className="v2-sample-colorways" aria-label={'色卡配色 '+c.cardNo}>
    {c.colorways?.map(color=><figure key={color.productId} className="v2-sample-tile">
     {thumbnail(c,color)}<figcaption>{c.masterNo+'-'+color.colorwayNo}</figcaption>
     {exhibition&&c.exhibition?.featured&&c.exhibition.themeActive&&color.productId===c.exhibition.coverProductId&&
-     (allowCover?<button type="button" disabled={busy} className="card-cover-mark"
-      aria-label={'更换首页封面 '+c.cardNo} onClick={()=>exhibition.onOpen({kind:'cover',card:c})}>首页封面</button>:
-      <span className="card-cover-mark">首页封面</span>)}
+     <button type="button" disabled={busy} className="card-cover-mark"
+      aria-label={'更换首页封面 '+c.cardNo} onClick={()=>exhibition.onOpen({kind:'cover',card:c})}>首页封面</button>}
    </figure>)}
   </div>
   {!c.colorways?.length&&<span className="card-text-muted">暂无关联配色</span>}
@@ -122,9 +122,7 @@ export function SampleCardTable({page,selectedIds,onToggle,onPageAll,onPage,onCo
   {view==='grid'&&selecting&&rows.length>0&&<label>{pageSelection}全选本页</label>}</span>;
  return <section className={'card-library-results v2-card-data '+(exhibition?'v2-card-exhibition':'')} data-selecting={selecting||undefined}>
   {qrCard&&<CardQrZoom card={qrCard} QrRenderer={QrRenderer} onClose={()=>setQrCard(null)}/>}
-  {colorCard&&<WorkspaceDialog title={'色卡配色 '+colorCard.cardNo} onClose={()=>setOpenColors(null)} busy={false}>
-   <p className="card-text-muted">{colorCard.description}</p>{colors(colorCard,false)}
-  </WorkspaceDialog>}
+  {pattern&&resolveOriginal&&<ProductPatternDialog key={pattern.productNo} item={pattern} resolveImages={resolveOriginal} onClose={closePattern}/>}
   {view==='list'&&<div className="v2-library-toolbar card-column-toolbar">
    <ColumnSettingsMenu columns={columns} visibility={visibility}
     onToggle={toggleVisibility} onReset={resetVisibility}/>
@@ -147,30 +145,20 @@ export function SampleCardTable({page,selectedIds,onToggle,onPageAll,onPage,onCo
      {shown.map(column=><React.Fragment key={column.key}>{renderCell(c,column.key)}</React.Fragment>)}
     </tr>)}</tbody>
    </table>
-  </div>:<ul className="card-gallery-grid" aria-label="色卡平铺">
-   {rows.map(c=>{
-    const variants=c.colorways??[];
-    const cover=variants.find(color=>color.productId===c.exhibition?.coverProductId)??variants.find(color=>color.patternImageAssetId)??variants[0];
-    const others=variants.filter(color=>color!==cover);
-    return <li key={c.id} className="card-gallery-tile" data-selected={selecting&&selectedIds.includes(c.id)||undefined}>
-     <div className="card-gallery-image">
-      <button type="button" className="card-gallery-open" aria-label={'查看色卡配色 '+c.cardNo} disabled={!variants.length}
-       onClick={()=>setOpenColors(c.id)}>{thumbnail(c,cover)}</button>
-      {others.length>0&&<div className="card-gallery-swatches" aria-hidden="true">
-       {others.slice(0,3).map(color=><span key={color.productId}>{thumbnail(c,color)}</span>)}
-      </div>}
-      {selecting&&<label className="card-gallery-selection">{selection(c)}</label>}
-     </div>
-     <div className="card-gallery-caption">
-      <h2 className="exhibition-tile-title">{c.cardNo}</h2>
-      <p className="exhibition-tile-meta" title={c.description}>{c.description}</p>
-      <p className="card-text-muted">{variants.length} 个配色</p>
-      {reprint(c)}
-      {exhibition&&c.exhibition&&<div className="card-gallery-publish">{themeField(c)}{featuredField(c)}</div>}
-     </div>
-     {actions(c)}
+  </div>:<ul className="pattern-image-grid card-gallery-grid" aria-label="色卡平铺">
+   {rows.flatMap(card=>(card.colorways?.length?card.colorways:[null]).map((color,index)=>{
+    const productNo=color?card.masterNo+'-'+color.colorwayNo+'-'+card.fabricNo:card.cardNo;
+    const assetId=color?.patternImageAssetId??null;
+    const selected=selecting&&selectedIds.includes(card.id);
+    return <li key={card.id+':'+(color?.productId??'empty')} className="pattern-image-tile card-gallery-tile" data-selected={selected||undefined}>
+     <ProductPatternTile productNo={productNo} assetId={assetId}
+      thumbnail={assetId?(thumbnailUrls.get(assetId)??(thumbnailsPending?undefined:null)):null}
+      placeholder={color?undefined:'暂无关联配色'}
+      onOpen={()=>setPattern({productNo,patternImageAssetId:assetId,fabricName:card.description,composition:card.composition,
+       weightValue:card.weightValue,weightUnit:card.weightUnit,widthCm:card.widthValue})}/>
+     {selecting&&index===0&&<label className="card-gallery-selection">{selection(card)}</label>}
     </li>;
-   })}
+   }))}
   </ul>}
   {!rows.length&&<p className="card-library-empty">{busy?'加载中…':'没有匹配的色卡'}</p>}
   {hasPages&&<LibraryPagination label="色卡分页" page={page} onPage={onPage} summary={<>共 {page.total} 张色卡</>} disabled={busy} className="mt-auto border-t border-slate-200 px-3 py-2"/>}

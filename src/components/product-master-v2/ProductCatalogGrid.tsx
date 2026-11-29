@@ -2,26 +2,7 @@ import {useCallback,useEffect,useRef,useState} from 'react';
 import {fetchCatalogPage,type CatalogFilters,type CatalogProduct} from './catalogModel';
 import type {CatalogImageResolver} from './ProductImageTabs';
 
-function ProductTile({product,thumbnail,onPreview}:{
- product:CatalogProduct;thumbnail?:string|null;onPreview(product:CatalogProduct):void;
-}){
- const [brokenImage,setBrokenImage]=useState<string>();
- return <li className="pattern-image-tile">
-  <button type="button" aria-label={'查看产品花型 '+product.productNo}
-   className="block w-full cursor-zoom-in scroll-mt-32 rounded-lg text-center"
-   onClick={event=>{event.currentTarget.focus({preventScroll:true});onPreview(product);}}>
-   <span className="pattern-grid-frame pattern-grid-open">
-    {thumbnail&&thumbnail!==brokenImage?
-     <img src={thumbnail} loading="lazy" decoding="async" alt="" className="pattern-grid-thumbnail"
-      onError={()=>setBrokenImage(thumbnail)}/>:
-     <span className="pattern-grid-placeholder">
-      {!product.patternImageAssetId?'待上传':thumbnail===undefined?'加载中':'缩略图不可用'}
-     </span>}
-   </span>
-   <span className="pattern-image-code">{product.productNo}</span>
-  </button>
- </li>;
-}
+import {ProductPatternTile} from './ProductPatternPreview';
 
 export function ProductCatalogGrid({apiFetch,filters,imageResolver,onPreview}:{
  apiFetch:typeof fetch;filters:CatalogFilters;imageResolver:CatalogImageResolver;onPreview(product:CatalogProduct):void;
@@ -92,8 +73,10 @@ export function ProductCatalogGrid({apiFetch,filters,imageResolver,onPreview}:{
 
  return <div className="v2-catalog-viewport min-w-0">
   {products.length>0&&<ul aria-label="产品花型图片" className="pattern-image-grid">
-   {products.map(product=><ProductTile key={product.id} product={product} onPreview={onPreview}
-    thumbnail={product.patternImageAssetId?thumbnails.get(product.patternImageAssetId):null}/>)}
+   {products.map(product=><li key={product.id} className="pattern-image-tile">
+    <ProductPatternTile productNo={product.productNo} assetId={product.patternImageAssetId} onOpen={()=>onPreview(product)}
+     thumbnail={product.patternImageAssetId?thumbnails.get(product.patternImageAssetId):null}/>
+   </li>)}
   </ul>}
   {!hasMore&&!products.length&&<p className="pattern-grid-message">没有匹配的产品，请调整或清空筛选条件。</p>}
   {loading&&<p role="status" className="pattern-grid-message">正在加载产品…</p>}

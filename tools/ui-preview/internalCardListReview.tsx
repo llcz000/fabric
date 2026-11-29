@@ -6,14 +6,15 @@ import {SampleCardLibraryV2} from '../../src/components/product-master-v2/Sample
 import {ConfirmProvider} from '../../src/components/ui/ConfirmDialog';
 import {MiniappExhibition} from '../../src/components/product-master-v2/MiniappExhibition';
 import {V2Shell} from '../../src/components/product-master-v2/V2Shell';
+import type {CatalogImageResolver} from '../../src/components/product-master-v2/ProductImageTabs';
 import type {SampleCard} from '../../src/components/product-master-v2/sampleCardModel';
 const card={id:'1',masterId:'2',masterNo:'G0886',fabricId:'3',fabricNo:'F018',cardNo:'G0886-F018',
  description:'轻薄雪纺',composition:'聚酯纤维 100%',weightValue:80,weightUnit:'gsm' as const,widthValue:145,
- colorways:Array.from({length:6},(_,i)=>({productId:String(100+i),colorwayNo:i+1,patternImageAssetId:'dddddddd-4444-4444-8444-'+String(100+i).padStart(12,'0')})),
+ colorways:Array.from({length:6},(_,i)=>({productId:String(100+i),colorwayNo:i+1,patternImageAssetId:('dddddddd-4444-4444-8444-'+String(100+i).padStart(12,'0')) as string|null})),
  qrPayload:'SAMPLE_FIXTURE_CODE_ONLY',isActive:true,needsReprint:false,reprintRevision:'1'};
 const demoRows=[card,{...card,id:'4',masterId:'5',masterNo:'G0379',cardNo:'G0379-F018',description:'轻薄印花仿丝雪纺',composition:'聚酯纤维 95% / 氨纶 5%'},{...card,id:'6',masterId:'7',masterNo:'G0626',cardNo:'G0626-F018',description:'丝绒印花',composition:'100%涤纶'}];
 const params=new URLSearchParams(location.search);
-if(params.has('exhibition'))demoRows.slice(1).forEach((row,index)=>{row.colorways=row.colorways.map((color,i)=>({...color,patternImageAssetId:color.patternImageAssetId.slice(0,-2)+String(20+10*index+i)}));});
+if(params.has('exhibition'))demoRows.slice(1).forEach((row,index)=>{row.colorways=row.colorways.map((color,i)=>({...color,patternImageAssetId:color.patternImageAssetId?color.patternImageAssetId.slice(0,-2)+String(20+10*index+i):null}));});
 const exhibitionMode=params.has('exhibition');
 const previewView=params.get('view');
 const uploadedCoverId='eeeeeeee-4444-4444-8444-000000000001';
@@ -31,6 +32,7 @@ function exhibitionFor(row:SampleCard):NonNullable<SampleCard['exhibition']>{
   chosenProductId:settings?.chosenProductId??null,coverProductId:featured&&theme?.active?settings?.chosenProductId??row.colorways?.[0]?.productId??null:null,
   status:!featured?'off':!theme?.active?'unavailable':eligible.indexOf(row.id)<featuredLimit?'displayed':'reserve'};
 }
+if(exhibitionMode)demoRows[0].colorways[5].patternImageAssetId=null;
 const sortingRows=[8,15,100,...Array.from({length:35},(_,i)=>i+1).filter(n=>n!==8&&n!==15)].flatMap((number,index)=>['F999','F001'].map((fabricNo,fabricIndex)=>{
  const masterNo='G'+number;return {...card,id:String(index*2+fabricIndex+1),masterId:String(number),masterNo,
   fabricId:String(fabricIndex+1),fabricNo,cardNo:masterNo+'-'+fabricNo,colorways:[]};
@@ -64,15 +66,6 @@ const fakeFetch=(async(input:RequestInfo|URL,init?:RequestInit)=>{
    return Response.json({saved:true});
   }
   if(url.pathname==='/api/v2/miniapp/spotlights')return Response.json({activeId:null,groups:[]});
-  if(url.pathname==='/api/v2/miniapp/featured')return Response.json({limit:featuredLimit,items:order.map(id=>{
-   const row=demoRows.find(item=>item.id===id)!;const display=exhibitionFor(row);
-   const cover=row.colorways.find(color=>color.productId===display.coverProductId);
-   return {cardId:id,cardNo:row.cardNo,name:row.description,themeTitle:display.themeTitle,
-    productNo:cover?row.masterNo+'-'+cover.colorwayNo+'-F018':null,coverAssetId:cover?.patternImageAssetId??null,status:display.status};
-  })});
-  if(url.pathname==='/api/v2/miniapp/featured/order'){
-   const update=JSON.parse(String(init?.body));order=update.cardIds;featuredLimit=update.featuredLimit;return Response.json({saved:true});
-  }
   const exhibitMatch=/\/miniapp\/card\/(\d+)(\/colors)?$/.exec(url.pathname);
   if(exhibitMatch){
    const [,id,colors]=exhibitMatch;
@@ -90,7 +83,7 @@ const fakeFetch=(async(input:RequestInfo|URL,init?:RequestInit)=>{
   const {cardIds}=JSON.parse(String(init.body));
   return new Response(JSON.stringify(cardIds),{headers:{'Content-Type':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}});
  }
- if(url.pathname.endsWith('/access-urls'))return Response.json({results:JSON.parse(String(init?.body)).requests.map((r:{assetId:string;variant:string})=>({...r,url:'https://fabric-card-fixture.invalid/'+r.assetId+'.svg'}))});
+ if(url.pathname.endsWith('/access-urls'))return Response.json({results:JSON.parse(String(init?.body)).requests.map((r:{assetId:string;variant:string})=>({...r,url:'https://fabric-card-fixture.invalid/'+r.variant+'/'+r.assetId+'.webp'}))});
  if(init?.method==='DELETE')return Response.json({error:'Card has products',productCount:3},{status:409});
  if(url.pathname.endsWith('/api/v2/products'))return new Response(JSON.stringify({items:[],total:0,limit:20,offset:0}),{status:200,headers:{'Content-Type':'application/json'}});
  if(url.pathname.endsWith('/share'))return new Response(JSON.stringify({url:new URL('/c/'+'a'.repeat(43),window.location.origin).href}),{status:200,headers:{'Content-Type':'application/json'}});
@@ -113,13 +106,16 @@ const fakeFetch=(async(input:RequestInfo|URL,init?:RequestInit)=>{
  return new Response(JSON.stringify({items:matched.slice(offset,offset+limit),total:matched.length,limit,offset}),
   {status:200,headers:{'Content-Type':'application/json'}});
 }) as typeof fetch;
-const thumbnails=async(ids:string[])=>exhibitionMode?new Map(ids.map(id=>[id,demoImages[Number(id.slice(-2))%demoImages.length]])):new Map(ids.map((id,index)=>[id,'data:image/svg+xml,'+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120"><rect width="120" height="120" fill="${['#ede5df','#d9e7ec','#e9dce8','#e3e8d8'][index%4]}"/><path d="M0 100Q70 30 120 40" fill="none" stroke="#607369" stroke-width="2"/><circle cx="55" cy="45" r="20" fill="#ae7286"/></svg>`)]));
+const resolvePatternImages:CatalogImageResolver=async(ids,variant)=>new Map(ids.map(id=>[
+ id,demoImages[Number(id.slice(-2))%demoImages.length]+'?variant='+variant+'&pattern='+id
+]));
+const thumbnails=async(ids:string[])=>exhibitionMode?resolvePatternImages(ids,'thumbnail'):new Map(ids.map((id,index)=>[id,'data:image/svg+xml,'+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120"><rect width="120" height="120" fill="${['#ede5df','#d9e7ec','#e9dce8','#e3e8d8'][index%4]}"/><path d="M0 100Q70 30 120 40" fill="none" stroke="#607369" stroke-width="2"/><circle cx="55" cy="45" r="20" fill="#ae7286"/></svg>`)]));
 function ExhibitionReview(){
  const [view,setView]=React.useState<'cards'|'miniapp-exhibition'>(previewView==='featured'?'miniapp-exhibition':'cards');
  return <V2Shell actor={{id:'1',displayName:'展厅预览',username:'review',role:'admin'}} view={view} miniappEnabled
   onLogout={()=>{}} onNavigate={next=>{if(next==='cards'||next==='miniapp-exhibition')setView(next);}}>
-  {view==='cards'?<SampleCardLibraryV2 apiFetch={fakeFetch} resolveThumbnails={thumbnails} shareEnabled miniappEnabled initialView={previewView==='grid'?'grid':'list'}/>:
-   <MiniappExhibition apiFetch={fakeFetch} initialSection={previewView==='featured'?'featured':'themes'}/>}
+  {view==='cards'?<SampleCardLibraryV2 apiFetch={fakeFetch} resolveThumbnails={thumbnails} resolvePatternImages={resolvePatternImages} shareEnabled miniappEnabled initialView={previewView==='grid'?'grid':'list'}/>:
+   <MiniappExhibition apiFetch={fakeFetch}/>}
  </V2Shell>;
 }
 createRoot(document.getElementById('root')!).render(<React.StrictMode>

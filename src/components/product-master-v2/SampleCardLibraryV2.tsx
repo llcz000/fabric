@@ -1,8 +1,9 @@
 import {CardShareDialog} from '../customer-share/CardShareDialog';
 import { ActionIcon } from './ActionIcon';
 import {LayoutGrid,List,Search} from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {resolveImageUrls} from './catalogModel';
+import type {CatalogImageResolver} from './ProductImageTabs';
 import {useConfirm} from '../ui/ConfirmDialog';
 import { fetchSampleCardPage, exportSampleCards, retireSampleCard, confirmSampleCardReprinted, toggleCardSelection, setPageSelection, type SampleCard, type SampleCardPage,type ExhibitionFilters } from './sampleCardModel';
 import {SampleCardQr,type SampleCardQrRenderer} from './SampleCardQr';
@@ -20,6 +21,7 @@ export interface SampleCardLibraryV2Props{
  initialQuery?:string;
  initialView?:'list'|'grid';
  resolveThumbnails?:(ids:string[],signal?:AbortSignal)=>Promise<Map<string,string>>;
+ resolvePatternImages?:CatalogImageResolver;
  apiFetch:typeof fetch;QrRenderer?:SampleCardQrRenderer;
  onDownload?(blob:Blob,filename:string):void;
 }
@@ -29,8 +31,10 @@ function download(blob:Blob,filename:string){
 }
 
 /** Standalone page. Assembly must supply the existing authenticated fetch; server still authorizes every call. */
-export function SampleCardLibraryV2({apiFetch,QrRenderer=SampleCardQr,onDownload=download,shareEnabled=false,miniappEnabled=false,resolveThumbnails,initialQuery='',initialView='list'}:SampleCardLibraryV2Props){
+export function SampleCardLibraryV2({apiFetch,QrRenderer=SampleCardQr,onDownload=download,shareEnabled=false,miniappEnabled=false,resolveThumbnails,resolvePatternImages,initialQuery='',initialView='list'}:SampleCardLibraryV2Props){
  const confirm=useConfirm();
+ const resolveOriginal=useCallback<CatalogImageResolver>(
+  (ids,variant,signal)=>resolvePatternImages?resolvePatternImages(ids,variant,signal):resolveImageUrls(apiFetch,ids,variant,signal),[apiFetch,resolvePatternImages]);
  const [sharingCard,setSharingCard]=useState<SampleCard|null>(null);
  const [thumbnailUrls,setThumbnailUrls]=useState(new Map<string,string>()),[imageRetry,setImageRetry]=useState(0),[imagesPending,setImagesPending]=useState(false),[imagesFailed,setImagesFailed]=useState(false);
  const [query,setQuery]=useState(initialQuery),[offset,setOffset]=useState(0),[refresh,setRefresh]=useState(0);
@@ -150,7 +154,7 @@ export function SampleCardLibraryV2({apiFetch,QrRenderer=SampleCardQr,onDownload
     </select>}
     <div className="card-view-options" role="group" aria-label="色卡视图">
      <button type="button" aria-pressed={view==='list'} onClick={()=>setView('list')}><List size={16} aria-hidden="true"/>列表</button>
-     <button type="button" aria-pressed={view==='grid'} onClick={()=>setView('grid')}><LayoutGrid size={15} aria-hidden="true"/>平铺</button>
+     <button type="button" aria-pressed={view==='grid'} onClick={()=>setView('grid')}><LayoutGrid size={15} aria-hidden="true"/>看图</button>
     </div>
    </div>
    {selecting&&<div className="card-export-controls" role="group" aria-label="导出 Excel">
@@ -163,7 +167,7 @@ export function SampleCardLibraryV2({apiFetch,QrRenderer=SampleCardQr,onDownload
   {error?<p role="alert" className="text-xs text-rose-700">{error}</p>:null}
   {settingsError&&miniappEnabled&&<p role="alert" className="text-xs text-rose-700">{settingsError} <button type="button" className={button} onClick={()=>setSettingsRetry(value=>value+1)}>重试读取主题</button></p>}
   {notice?<p role="status" className="card-operation-notice">{notice}</p>:null}
-  <SampleCardTable sort={sort} onSort={cycleSort} page={page} view={view} selecting={selecting} selectedIds={selectedIds} busy={busy||exporting||acting||editingExhibition} QrRenderer={QrRenderer}
+  <SampleCardTable sort={sort} onSort={cycleSort} page={page} view={view} selecting={selecting} resolveOriginal={resolveOriginal} selectedIds={selectedIds} busy={busy||exporting||acting||editingExhibition} QrRenderer={QrRenderer}
    exhibition={miniappEnabled?{themes:settings?.themes??[],ready:Boolean(settings),onSave:(card,change)=>void saveExhibition(card,change),onOpen:openExhibitionEditor}:undefined}
    onToggle={(id,value)=>setSelectedIds(old=>toggleCardSelection(old,id,value))}
    onPageAll={value=>setSelectedIds(old=>setPageSelection(old,page.items,value))}
