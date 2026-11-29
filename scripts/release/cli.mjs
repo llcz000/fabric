@@ -11,6 +11,7 @@ import {seal as sealUiWorkflow,verify as verifyUiWorkflow} from '../ui-workflow-
 import {reviewedSourceDiff,syncVerifiedPointer} from './source-automation.mjs';
 import {selectBrowserValidation,executeBrowserValidation,runBrowserWithProgress} from './browser-validation.mjs';
 import {verifyPublishedWorkspace} from '../fabric-workspace.mjs';
+import {miniappManualPlan,miniappManualSource,requireMiniappManualReview} from './miniapp-manual-review.mjs';
 
 const root=path.resolve(fileURLToPath(new URL('../../',import.meta.url)));process.chdir(root);
 const args=parseArgs(process.argv.slice(2));
@@ -76,7 +77,8 @@ function prepare(){
  const candidate=args.fromRelease?null:reviewContext({pointer,baseline});
  const missingMigrations=candidate?migrationRequirements(candidate.changed,args.migrations):[];
  if(missingMigrations.length)throw Error(missingMigrations.join(' | '));
- const plannedBrowser=candidate&&!args.reusePrintReview&&!args.retryPrepared?selectBrowserValidation({...candidate,...args}):null;
+ const plannedBrowser=candidate&&!args.reusePrintReview&&!args.retryPrepared?
+  (args.manualMiniappUi?miniappManualPlan(candidate):selectBrowserValidation({...candidate,...args})):null;
  if(plannedBrowser?.mode==='full'&&!args.fullUi)
   throw Error('Browser scope requires confirmation before preparation. Register impact or explicitly pass --full-ui: '+JSON.stringify(plannedBrowser));
  const id=args.id??new Date().toISOString().replace(/[-:.]/g,'').toLowerCase().replace('z','')+'-'+randomBytes(4).toString('hex');
@@ -124,7 +126,12 @@ function prepare(){
    uiQualityGate={required:true,page:reviewed.page,reviewer:reviewed.reviewer,uiFiles:reviewed.changedUiFiles,
     sourceSha256:sourceSha,baselineReleaseId:candidate.baselineReleaseId,screenshots:reviewed.screenshots,reportSha256:reviewed.reportSha256};
   }
-  if(args.reusePrintReview){
+  if(args.manualMiniappUi){
+   processRun('git',['merge-base','--is-ancestor',miniappManualSource,sourceGit.commit]);
+   const subsequentChanges=processRun('git',['-c','core.quotePath=false','diff','--name-only',miniappManualSource,sourceGit.commit,'--']).trim().split(/\r?\n/).filter(Boolean);
+   const manual=timed('manualBrowserReview',()=>requireMiniappManualReview({root,plan:plannedBrowser,review:reviewed,subsequentChanges}));
+   browserValidation={...plannedBrowser,manual};
+  }else if(args.reusePrintReview){
    const reviewedCommit='d70a4d6abfe88a05b95046557cac014aa6ee52b7';
    const releaseChanges=new Set(['scripts/release/cli.mjs','scripts/release/core.mjs','docs/operations/统一发布工具.md']);
    processRun('git',['merge-base','--is-ancestor',reviewedCommit,sourceGit.commit]);
@@ -260,14 +267,14 @@ async function phases(run,last){
  return run;
 }
 async function main(){
- if(args.command==='help'){console.log('npm run release -- plan [--migrations IDs] [--quick-ui|--full-ui] | test | baseline --evidence <release-result.json> | prepare [--full-ui] [--migrations IDs] [--rehearse] | preflight|rehearse|deploy|verify|rollback|status|report|resume <id> | progress [id] | run [id] | prune [--apply]\nprepare builds once; run/deploy publish; rehearse restores in an isolated DB without deploying; progress/verify/status/report never deploy. Browser validation is selected automatically; --full-ui forces full browser regression. No full business unit suite is run.');return;}
+ if(args.command==='help'){console.log('npm run release -- plan [--migrations IDs] [--quick-ui|--full-ui] | test | baseline --evidence <release-result.json> | prepare [--full-ui|--manual-miniapp-ui] [--migrations IDs] [--rehearse] | preflight|rehearse|deploy|verify|rollback|status|report|resume <id> | progress [id] | run [id] | prune [--apply]\nprepare builds once; run/deploy publish; rehearse restores in an isolated DB without deploying; progress/verify/status/report never deploy. Browser validation is selected automatically; --full-ui forces full browser regression. No full business unit suite is run.');return;}
  if(args.command==='progress'){
   const releases=path.join(root,'artifacts/releases');
   const id=args.id??(fs.existsSync(releases)?fs.readdirSync(releases,{withFileTypes:true}).filter(entry=>entry.isDirectory()&&/^\d{8}t\d{9}-[a-f0-9]{8}$/.test(entry.name)).map(entry=>entry.name).sort().findLast(name=>['prepare-progress.json','run.json'].some(file=>fs.existsSync(path.join(releases,name,file)))):undefined);
   if(!id)throw Error('No release progress found');
   console.log(JSON.stringify(readReleaseProgress(path.join(releases,id),id)));return;
  }
- if(args.command==='test'){const dir=path.join(root,'artifacts/release-tool-validation',new Date().toISOString().replace(/[:.]/g,'-'));fs.mkdirSync(dir,{recursive:true});for(const [name,exe,argv]of [['workspace-git',process.execPath,['--test','scripts/fabric-workspace-local-helper.test.mjs']],['local',process.execPath,['--test','scripts/release/release.test.mjs']],['browser-validation',process.execPath,['--test','scripts/release/browser-validation.test.mjs']],['source-automation',process.execPath,['--test','scripts/release/source-automation.test.mjs']],['ui-quality',process.execPath,['--test','scripts/release/ui-quality-gate.test.mjs']],['ui-workflow',process.execPath,['scripts/ui-workflow-gate.test.mjs']],['remote-faults','python',['scripts/release/remote_test.py']],['http-contract',process.execPath,['scripts/run-ts-tests.mjs','scripts/release/http-contract-check.test.ts']]]){const start=Date.now();processRun(exe,argv,{log:path.join(dir,name+'.log')});console.log(JSON.stringify({stage:name,result:'passed',durationMs:Date.now()-start}));}console.log(JSON.stringify({evidence:path.relative(root,dir),productionModified:false}));return;}
+ if(args.command==='test'){const dir=path.join(root,'artifacts/release-tool-validation',new Date().toISOString().replace(/[:.]/g,'-'));fs.mkdirSync(dir,{recursive:true});for(const [name,exe,argv]of [['workspace-git',process.execPath,['--test','scripts/fabric-workspace-local-helper.test.mjs']],['local',process.execPath,['--test','scripts/release/release.test.mjs','scripts/release/miniapp-manual-review.test.mjs']],['browser-validation',process.execPath,['--test','scripts/release/browser-validation.test.mjs']],['source-automation',process.execPath,['--test','scripts/release/source-automation.test.mjs']],['ui-quality',process.execPath,['--test','scripts/release/ui-quality-gate.test.mjs']],['ui-workflow',process.execPath,['scripts/ui-workflow-gate.test.mjs']],['remote-faults','python',['scripts/release/remote_test.py']],['http-contract',process.execPath,['scripts/run-ts-tests.mjs','scripts/release/http-contract-check.test.ts']]]){const start=Date.now();processRun(exe,argv,{log:path.join(dir,name+'.log')});console.log(JSON.stringify({stage:name,result:'passed',durationMs:Date.now()-start}));}console.log(JSON.stringify({evidence:path.relative(root,dir),productionModified:false}));return;}
  if(args.command==='plan'){
   let browserValidation=null;
   if(fs.existsSync(baselinePath)){
@@ -278,7 +285,7 @@ async function main(){
     context.current={...context.current,files:[...draft.actual].map(([path,sha256])=>({path,sha256}))};
     context.sourceSha256=null; // A draft plan is never release evidence.
    }
-   const plan=selectBrowserValidation({...context,...args});
+   const plan=args.manualMiniappUi?miniappManualPlan(context):selectBrowserValidation({...context,...args});
    browserValidation={...plan,sourceReviewPending:draft.changed,missingMigrations:migrationRequirements(plan.changedFiles,args.migrations),
     explicitFullUiRequired:!args.fullUi&&plan.mode==='full',restoreRehearsalRequired:args.rehearse||args.migrations.length>0};
   }
