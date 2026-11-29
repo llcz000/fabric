@@ -229,6 +229,10 @@
 .v2-sample-tile{position:relative;display:flex;flex-direction:column;align-items:center;gap:6px;width:94px;min-width:0;margin:0;padding:6px;border:1px solid #dbe3ec;border-radius:8px;background:#fff;color:#334155;font-size:12px;line-height:1.4}
 .v2-sample-tile figcaption,.v2-sample-tile>span:last-child{max-width:100%;overflow-wrap:anywhere;text-align:center}
 .v2-sample-thumb{display:block;width:80px;height:80px;max-width:100%;object-fit:contain;border-radius:5px;background:#f8fafc}
+@media(min-width:601px){
+ .v2-card-exhibition .v2-sample-tile{width:76px}
+ .v2-card-exhibition .v2-sample-thumb{width:62px;height:62px}
+}
 .v2-sample-thumb-empty{display:flex;align-items:center;justify-content:center;text-align:center;color:#64748b;border:1px dashed #cbd5e1;font-size:11px}
 .v2-sample-tile.is-selected{border-color:#2563eb;box-shadow:inset 0 0 0 1px #2563eb;background:#eff6ff}
 .v2-sample-tile.is-existing{background:#f1f5f9;border-color:#cbd5e1}

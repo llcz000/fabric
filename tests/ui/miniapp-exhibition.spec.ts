@@ -2,6 +2,7 @@ import {expect,test} from '@playwright/test';
 
 const preview='/tools/ui-preview/entries/ui-ux-internal-cards.html?exhibition=1';
 
+// AC-180
 test('色卡库分配主题、筛选并换封面，展厅保存首页顺序',async({page})=>{
  await page.goto(preview);
  const table=page.getByRole('table');

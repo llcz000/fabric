@@ -31,7 +31,7 @@ const cardColumnWidths:Record<string,string|undefined>={
  cardNo:'160px',colorways:'360px',description:'166px',composition:undefined,weight:'100px',width:'96px',actions:'160px'
 };
 const exhibitionWidths:Record<string,string|undefined>={...cardColumnWidths,
- cardNo:'132px',colorways:'280px',description:'124px',weight:'82px',width:'80px',actions:'140px',exhibitionTheme:'148px',exhibitionFeatured:'126px'};
+ cardNo:'132px',colorways:'280px',description:'124px',composition:'106px',weight:'82px',width:'80px',actions:'140px',exhibitionTheme:'148px',exhibitionFeatured:'126px'};
 
 function CardQrZoom({card,QrRenderer,onClose}:{card:SampleCard;QrRenderer:SampleCardQrRenderer;onClose():void}){
  const ref=useRef<HTMLDialogElement>(null);useEffect(()=>{const before=document.activeElement,dialog=ref.current;dialog?.showModal();return()=>{dialog?.close();if(before instanceof HTMLElement&&before.isConnected)before.focus();};},[]);
@@ -89,7 +89,7 @@ export function SampleCardTable({page,selectedIds,onToggle,onPageAll,onPage,onCo
       else exhibition.onSave(c,{featured});}} onCover={()=>exhibition.onOpen({card:c,kind:'cover'})}/>}
    </td>;
    case 'description':return <td data-card-field="description" className="max-w-[166px] truncate px-3 py-3" title={c.description}>{c.description}</td>;
-   case 'composition':return <td data-card-field="composition" className="px-3 py-3">{c.composition||'—'}</td>;
+   case 'composition':return <td data-card-field="composition" className="break-words px-3 py-3">{c.composition||'—'}</td>;
    case 'weight':return <td data-card-field="weight" className="whitespace-nowrap px-3 py-3">{c.weightValue===null?'—':c.weightValue+' '+c.weightUnit}</td>;
    case 'width':return <td data-card-field="width" className="whitespace-nowrap px-3 py-3">{c.widthValue===null?'—':c.widthValue+' cm'}</td>;
    case 'actions':return <td data-card-field="actions" className="col-actions whitespace-nowrap px-3 py-3">
@@ -104,7 +104,7 @@ export function SampleCardTable({page,selectedIds,onToggle,onPageAll,onPage,onCo
   }
  };
  const all=rows.length>0&&rows.every(c=>selectedIds.includes(c.id));
- return <section className={border+' v2-card-data overflow-hidden'}>
+ return <section className={border+' v2-card-data overflow-hidden '+(exhibition?'v2-card-exhibition':'')}>
   {qrCard&&<CardQrZoom card={qrCard} QrRenderer={QrRenderer} onClose={()=>setQrCard(null)}/>}
   <div className="v2-library-toolbar" style={{justifyContent:'flex-end'}}>
    <ColumnSettingsMenu columns={columns} visibility={visibility}
@@ -112,7 +112,7 @@ export function SampleCardTable({page,selectedIds,onToggle,onPageAll,onPage,onCo
   </div>
   <LibraryPagination label="色卡列表顶部分页" page={page} onPage={onPage} summary={<>共 {page.total} 张色卡</>} disabled={busy} className="border-b border-slate-200 px-3 py-2"/>
   <div className="overflow-x-auto" role="region" aria-label="色卡列表，可横向滚动" tabIndex={0}>
-   <table className="v2-library-table w-full min-w-[1160px] border-collapse text-left text-xs">
+   <table className={'v2-library-table w-full border-collapse text-left text-xs '+(exhibition?'min-w-[1260px]':'min-w-[1160px]')}>
     <colgroup>
      <col style={{width:'44px'}}/>
      {shown.map(column=><col key={column.key} style={widths[column.key]?{width:widths[column.key]}:undefined}/>)}
