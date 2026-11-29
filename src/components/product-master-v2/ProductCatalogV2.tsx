@@ -11,7 +11,6 @@ import {ProductImageTabs,type CatalogImageResolver} from './ProductImageTabs';
 import {ProductCatalogGrid} from './ProductCatalogGrid';
 import {ProductTryOnDialog} from './ProductTryOnDialog';
 import {SampleCardPatternsDialog} from './SampleCardPatternsDialog';
-import {MiniappExhibitDialog,useMiniappEnabled} from './MiniappWorkspace';
 import type {CatalogDeletionImpact,CatalogFilters,CatalogPage,CatalogProduct} from './catalogModel';
 import {
  emptyCatalogFilters,reduceCatalogFilters,fetchCatalogPage,fetchCatalogDeletionImpact,buildCatalogUrl,
@@ -51,14 +50,13 @@ export interface CatalogV2TableProps{
  onDeleteRequest?(product:CatalogProduct):void;
  onRemark?(product:CatalogProduct):void;
  onShare?(product:CatalogProduct):void;
- onExhibit?(product:CatalogProduct):void;
   onCard?(product:CatalogProduct):void;
   onTryOn?(product:CatalogProduct):void;
  updating?:boolean;
  numberSort?:CatalogFilters['sort'];onNumberSort?(sort:CatalogFilters['sort']):void;
 }
 export function CatalogV2Table({
-  page,patternUrls,onPatternPreview,onProductImages,onPage,canManage=false,onEdit,onDeleteRequest,onRemark,onShare,onCard,onTryOn,onExhibit,updating=false,numberSort,onNumberSort
+  page,patternUrls,onPatternPreview,onProductImages,onPage,canManage=false,onEdit,onDeleteRequest,onRemark,onShare,onCard,onTryOn,updating=false,numberSort,onNumberSort
 }:CatalogV2TableProps){
  const [sort,setSort]=useState<SortState|null>(null);
  const [visibility,setVisibility]=useState(()=>readColumnVisibility(productColumns,PRODUCT_COLUMN_KEY));
@@ -121,7 +119,6 @@ export function CatalogV2Table({
         title={product.sampleCard.cardNo} onClick={()=>onCard(product)} aria-label={'查看关联色卡 '+product.sampleCard.cardNo}>{product.sampleCard.cardNo}</button>:
         <span className="block truncate" title={product.sampleCard.cardNo}>{product.sampleCard.cardNo}</span>}
        {product.sampleCard.needsReprint&&<span className="mt-1 block text-[11px] text-amber-700">需重新打印</span>}
-       {onExhibit&&product.sampleCard.isActive?<button type="button" disabled={updating} className="mt-1 block text-left text-[11px] text-[#0053da] underline" onClick={()=>onExhibit(product)}>展厅设置</button>:null}
       </>:<span className="text-slate-500">{product.sampleCard===null?'色卡待补齐':'关联待读取'}</span>}
     </div>
    </td>;
@@ -265,9 +262,6 @@ export interface ProductCatalogV2Props{
 }
 /** P4 isolated component: deliberately not mounted over legacy ProductLibrary. */
 export function ProductCatalogV2({apiFetch,canManage=false,allowExport=true,onCreate,onEdit,onDeleteRequest,onShare,onTryOn,resolveImages}:ProductCatalogV2Props){
- const miniappEnabled=useMiniappEnabled(apiFetch,canManage);
- const [exhibit,setExhibit]=useState<CatalogProduct|null>(null);
- const [exhibitionOpen,setExhibitionOpen]=useState(false);
  const imageResolver=useCallback<CatalogImageResolver>((ids,variant,signal)=>resolveImages?resolveImages(ids,variant,signal):resolveImageUrls(apiFetch,ids,variant,signal),[apiFetch,resolveImages]);
  const [referenceNo]=useState(()=>typeof window==='undefined'?'':readV2Route(window.location.hash).params.get('refNo')?.slice(0,160)??'');
  const [filters,setFilters]=useState<CatalogFilters>(()=>{
@@ -382,7 +376,6 @@ export function ProductCatalogV2({apiFetch,canManage=false,allowExport=true,onCr
    <div><h1 className="text-xl font-semibold tracking-tight">产品库</h1>
     <p className="mt-1 text-sm text-slate-500">管理花型配色与面料组合</p></div>
    <div className="v2-catalog-actions">
-   {miniappEnabled&&<button type="button" className="v2-business-button v2-business-touch" onClick={()=>setExhibitionOpen(true)}>小程序展厅</button>}
    {allowExport?<CatalogExportButton apiFetch={apiFetch} listUrl={buildCatalogUrl("/api/v2/products",filters)} filename="产品资料.xlsx"/>:null}
    {canManage&&onCreate?<button type="button" onClick={onCreate}
     className="inline-flex items-center gap-1 rounded-lg bg-[#346ef6] px-4 py-2.5 text-sm font-medium text-white hover:bg-[#275ee0]">
@@ -427,12 +420,10 @@ export function ProductCatalogV2({apiFetch,canManage=false,allowExport=true,onCr
    onProductImages={item=>setViewer({type:'product',item})}
    onPage={offset=>dispatch({type:'page',offset})} onRemark={setRemark}
      onCard={item=>setViewingCard(item)}
-    canManage={canManage} onShare={onShare} onTryOn={onTryOn??setTryOn} onExhibit={miniappEnabled?setExhibit:undefined} onEdit={onEdit} onDeleteRequest={onDeleteRequest?item=>{setDeleteError('');setImpact(undefined);setCheckFailed(false);setPendingDelete(item);}:undefined}/>:<div className="v2-catalog-skeleton" aria-hidden="true"/>}
+    canManage={canManage} onShare={onShare} onTryOn={onTryOn??setTryOn} onEdit={onEdit} onDeleteRequest={onDeleteRequest?item=>{setDeleteError('');setImpact(undefined);setCheckFailed(false);setPendingDelete(item);}:undefined}/>:<div className="v2-catalog-skeleton" aria-hidden="true"/>}
    </div>
   </>}
   {tryOn&&<ProductTryOnDialog product={tryOn} apiFetch={apiFetch} onClose={()=>setTryOn(null)} onSaved={()=>setRetry(n=>n+1)}/>}
-  {exhibit&&<MiniappExhibitDialog key={exhibit.id} product={exhibit} apiFetch={apiFetch} onClose={()=>setExhibit(null)}/>}
-  {exhibitionOpen&&<MiniappExhibitDialog apiFetch={apiFetch} onClose={()=>setExhibitionOpen(false)}/>}
   {pendingDelete&&onDeleteRequest?<CatalogDeleteConfirmation product={pendingDelete}
     busy={deleteBusy} error={deleteError} impact={impact} checking={!impact&&!checkFailed} checkFailed={checkFailed} onRecheck={()=>{setDeleteError('');recheck();}} onCancel={()=>{if(!deleting.current)setPendingDelete(null);}}
     onConfirm={()=>void confirmDelete()}/>:null}

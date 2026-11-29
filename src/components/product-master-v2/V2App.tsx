@@ -25,10 +25,12 @@ import { useV2Identity,V2DocumentLookupContext } from './useV2Identity';
 import { useV2Company } from './useV2Company';
 import { useV2Navigation } from './useV2Navigation';
 import { V2ViewBoundary } from './V2ViewBoundary';
+import {MiniappExhibition} from './MiniappExhibition';
+import {useMiniappEnabled} from './MiniappWorkspace';
 
 const VIEW_LABELS:Record<string,string>={
  stats:'经营大盘',documents:'单据列表',create:'新增单据',preview:'单据预览',
- pattern:'花型库',fabric:'面料库',products:'产品库',models:'模特图库',cards:'色卡库',
+ pattern:'花型库',fabric:'面料库',products:'产品库',models:'模特图库',cards:'色卡库','miniapp-exhibition':'小程序展厅',
  samples:'客户选样',customers:'客户管理',settings:'开单设置',inventory:'库存',members:'成员管理'
 };
 
@@ -39,6 +41,7 @@ export default function V2App(){
  const routeParams=readV2Route(typeof window==='undefined'?'':window.location.hash).params;
  const referenceProductId=routeParams.get('productId')??undefined;
  const referenceNo=routeParams.get('refNo')?.slice(0,160);
+ const miniappEnabled=useMiniappEnabled(apiFetch,Boolean(actor&&token));
  const error=token?companyError:loginError;
  const resolveImages=useCallback((ids:string[],variant:'thumbnail'|'display'|'original',signal?:AbortSignal)=>resolveImageUrls(apiFetch,ids,variant,signal),[apiFetch]);
  if(!token)return <main className="v2-login">
@@ -54,7 +57,7 @@ export default function V2App(){
  </main>;
  if(!actor||!company)return <main className="space-y-4 p-6">{error?<p role="alert">{error}</p>:<p role="status">正在读取账号与公司资料…</p>}<button className="rounded border p-2" onClick={reload}><ActionIcon name="refresh"/>重新读取</button><button className="ml-3 rounded border p-2" onClick={expire}><ActionIcon name="back"/>返回登录</button></main>;
  const canQueryDocuments=actor.role==='admin';
- return <V2DocumentLookupContext.Provider value={canQueryDocuments}><V2LeaveContext.Provider value={protectedEditors}><V2Shell actor={actor} view={view} blocked={Boolean(pendingLeave)} onNavigate={id=>{if(id!==view)requestLeave(()=>navigate(id));}} onLogout={()=>requestLeave(()=>void logout())}>
+ return <V2DocumentLookupContext.Provider value={canQueryDocuments}><V2LeaveContext.Provider value={protectedEditors}><V2Shell actor={actor} view={view} miniappEnabled={miniappEnabled} blocked={Boolean(pendingLeave)} onNavigate={id=>{if(id!==view)requestLeave(()=>navigate(id));}} onLogout={()=>requestLeave(()=>void logout())}>
   {notice&&<p role="status" className="mb-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">{notice}</p>}
   <V2ViewBoundary key={view} label={VIEW_LABELS[view]??'页面'} onBack={()=>requestLeave(()=>navigate('stats'))}>
   {view==='stats'&&<V2DocumentStats apiFetch={apiFetch} onProduct={name=>requestLeave(()=>navigate('documents',{productName:name}))} onDocument={id=>requestLeave(()=>navigate('preview',{id}))}/>}
@@ -78,8 +81,9 @@ export default function V2App(){
     response.status===409?'产品存在关联或状态已变化，无法删除。':'产品删除失败'),{status:response.status,code:details?.code});
   }} onPatternLibrary={()=>requestLeave(()=>navigate('pattern'))} onFabricLibrary={()=>requestLeave(()=>navigate('fabric'))}/>}
    {view==='models'&&<ModelGalleryV2 apiFetch={apiFetch} canManage/>}
-   {view==='cards'&&<SampleCardLibraryV2 key={routeRevision} apiFetch={apiFetch} shareEnabled={shareEnabled} initialQuery={routeParams.get('query')?.slice(0,100)}/>}
-   {view==='samples'&&<SampleBusinessWorkspaceV2 apiFetch={apiFetch} resolveImages={resolveImages} initialCardToken={scannedCardToken??undefined} sessionId={readV2Route(window.location.hash).params.get('sessionId')??undefined} onSessionRouteChange={sessionId=>navigate('samples',sessionId?{sessionId}:{})} onRegisterLeaveGuard={registerSampleLeaveGuard}/>}
+   {view==='cards'&&<SampleCardLibraryV2 key={routeRevision} apiFetch={apiFetch} shareEnabled={shareEnabled} miniappEnabled={miniappEnabled} initialQuery={routeParams.get('query')?.slice(0,100)}/>}
+   {view==='miniapp-exhibition'&&(miniappEnabled?<MiniappExhibition apiFetch={apiFetch}/>:<p role="status" className="p-4">小程序展厅尚未启用。</p>)}
+  {view==='samples'&&<SampleBusinessWorkspaceV2 apiFetch={apiFetch} resolveImages={resolveImages} initialCardToken={scannedCardToken??undefined} sessionId={readV2Route(window.location.hash).params.get('sessionId')??undefined} onSessionRouteChange={sessionId=>navigate('samples',sessionId?{sessionId}:{})} onRegisterLeaveGuard={registerSampleLeaveGuard}/>}
    {view==='customers'&&<CustomerRoute apiFetch={apiFetch} onRegisterLeaveGuard={registerSampleLeaveGuard} onOpenDocument={id=>requestLeave(()=>navigate('preview',{id}))}/>}
   {view==='settings'&&<CompanyProfileEditor profile={company} onSave={saveCompany} apiFetch={apiFetch}/>}
   {view==='inventory'&&<V2InventoryWorkspace apiFetch={apiFetch}/>}

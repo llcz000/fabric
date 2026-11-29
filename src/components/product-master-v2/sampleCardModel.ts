@@ -6,11 +6,14 @@ import {fetchFabricCatalog,emptyFabricFilters} from './fabricModel';
 export interface SampleCard{
  id:string;masterId:string;masterNo:string;fabricId:string;fabricNo:string;
  colorways?:{productId:string;colorwayNo:number;patternImageAssetId:string|null}[];
+ exhibition?:{themeId:string|null;themeTitle:string|null;themeActive:boolean;featured:boolean;
+  coverProductId:string|null;chosenProductId:string|null;status:'off'|'displayed'|'reserve'|'unavailable'};
  cardNo:string;description:string;composition:string|null;weightValue:number|null;
  weightUnit:'gsm'|'mm'|null;widthValue:number|null;qrPayload:string;scanUrl?:string;isActive:boolean;
  needsReprint?:boolean;reprintRevision?:string;
 }
 export interface SampleCardPage{items:SampleCard[];total:number;limit:number;offset:number}
+export type ExhibitionFilters={theme:string;featured:''|'selected'|'displayed'|'unselected'};
 const id=(v:unknown):v is string=>typeof v==='string'&&/^[1-9]\d{0,19}$/.test(v)&&BigInt(v)<=18446744073709551615n;
 const positive=(v:unknown)=>typeof v==='number'&&Number.isFinite(v)&&v>0;
 function parseCard(raw:unknown):SampleCard{
@@ -27,6 +30,10 @@ function parseCard(raw:unknown):SampleCard{
   c.needsReprint!==undefined&&typeof c.needsReprint!=='boolean'||
   c.reprintRevision!==undefined&&(typeof c.reprintRevision!=='string'||!/^(0|[1-9][0-9]{0,19})$/.test(c.reprintRevision)||BigInt(c.reprintRevision)>18446744073709551615n))throw Error('色卡行资料无效');
  if(c.colorways!==undefined&&(!Array.isArray(c.colorways)||new Set(c.colorways.map(v=>v.productId)).size!==c.colorways.length||c.colorways.some(v=>!id(v.productId)||!Number.isSafeInteger(v.colorwayNo)||v.colorwayNo<1||!(v.patternImageAssetId===null||typeof v.patternImageAssetId==='string'&&/^[a-f0-9-]{36}$/i.test(v.patternImageAssetId)))))throw Error('色卡配色资料无效');
+ const e=c.exhibition;
+ if(e!==undefined&&(!e||!(e.themeId===null||id(e.themeId))||!(e.themeTitle===null||typeof e.themeTitle==='string')||
+  typeof e.featured!=='boolean'||typeof e.themeActive!=='boolean'||!(e.coverProductId===null||id(e.coverProductId))||
+  !(e.chosenProductId===null||id(e.chosenProductId))||!['off','displayed','reserve','unavailable'].includes(e.status)))throw Error('色卡展出资料无效');
  return c;
 }
 export function parseSampleCardPage(raw:unknown):SampleCardPage{
@@ -53,11 +60,16 @@ async function checked(response:Response):Promise<Response>{
   response.status===403?'没有色卡管理权限。':response.status===409?'主数据状态已改变，请重新选择。':'色卡请求失败（HTTP '+response.status+'）');
  return response;
 }
-export async function fetchSampleCardPage(apiFetch:typeof fetch,query='',offset=0,limit=50,signal?:AbortSignal,needsReprint=false,sort:'newest'|'numberAsc'|'numberDesc'='newest'):Promise<SampleCardPage>{
+export async function fetchSampleCardPage(apiFetch:typeof fetch,query='',offset=0,limit=50,signal?:AbortSignal,needsReprint=false,sort:'newest'|'numberAsc'|'numberDesc'='newest',exhibition?:ExhibitionFilters):Promise<SampleCardPage>{
  if(typeof query!=='string'||query.trim().length>100||/[\p{Cc}\p{Cf}]/u.test(query)||!Number.isSafeInteger(offset)||offset<0||offset>1000000||!Number.isSafeInteger(limit)||limit<1||limit>100)throw Error('色卡查询条件无效');
  const params=new URLSearchParams({query:query.trim(),limit:String(limit),offset:String(offset),includeColorways:'true'});
  if(needsReprint)params.set('needsReprint','true');
  if(sort!=='newest')params.set('sort',sort);
+ if(exhibition){
+  params.set('includeExhibition','true');
+  if(exhibition.theme)params.set('exhibitionTheme',exhibition.theme);
+  if(exhibition.featured)params.set('exhibitionFeatured',exhibition.featured);
+ }
  return parseSampleCardPage(await (await checked(await apiFetch('/api/v2/sample-cards?'+params,{signal}))).json());
 }
 export async function createSampleCard(apiFetch:typeof fetch,master:Pick<PatternMasterItem,'id'|'isActive'>|null,fabric:Pick<FabricCatalogItem,'id'|'isActive'>|null):Promise<{card:SampleCard;created:boolean}>{

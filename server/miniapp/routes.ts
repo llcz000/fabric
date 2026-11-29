@@ -7,7 +7,7 @@ import type {SamplePool,SampleTx} from '../customer-samples/scanRepository';
 import type {ImageAssetService} from '../image-assets/service';
 import {lockSelectionIdentity} from '../customer-samples/sessionManual';
 import {customerScope} from '../customers/access';
-import {createMiniappCatalog,featuredColors,fetchRows,listInput,stableId,type MiniappMediaKind} from './catalog';
+import {createMiniappCatalog,featuredColors,featuredRows,featuredLimit,fetchRows,listInput,stableId,type MiniappMediaKind} from './catalog';
 import {createMiniappOrders,editInput,matchInput,miniappError,MiniappError,profileInput,startInput,submitInput} from './orders';
 import {createMiniappSpotlights,spotlightInput} from './spotlights';
 import {createWorkImages} from './workImages';
@@ -17,7 +17,13 @@ import {CONTACT_COMPANY_IMAGE_ROLES} from '../../src/lib/companyImageRoles';
 const pageInput=z.coerce.number().int().min(1).max(500).default(1);
 const coverInput=z.object({id:stableId.optional(),title:z.string().trim().min(1).max(80),description:z.string().trim().max(160).default(''),coverAssetId:z.string().uuid(),sortOrder:z.number().int().min(0).max(10000),active:z.boolean()}).strict();
 const exhibitInput=z.object({themeId:stableId.nullable(),featured:z.boolean(),sortOrder:z.number().int().min(0).max(10000),featuredProductId:stableId.nullable().optional()}).strict();
-const featureLimit=z.object({featuredLimit:z.number().int().min(0).max(100)}).strict();
+const exhibitPatch=exhibitInput.omit({sortOrder:true}).partial().refine(input=>Object.keys(input).length>0);
+const orderIds=z.array(stableId).max(5000).refine(ids=>new Set(ids).size===ids.length);
+const limitValue=z.number().int().min(0).max(100);
+const featuredOrderInput=z.object({cardIds:orderIds,expectedOrder:orderIds,
+ featuredLimit:limitValue.optional(),expectedLimit:limitValue.optional()}).strict()
+ .refine(input=>(input.featuredLimit===undefined)===(input.expectedLimit===undefined));
+const featureLimit=z.object({featuredLimit:limitValue}).strict();
 const wxaResponse=z.object({openid:z.string().min(1).max(128)});
 type Options={db:Pick<SampleTx,'query'>;pool:SamplePool;assetService:Pick<ImageAssetService,'readContent'>;
  authenticate:RequestHandler;key:Buffer;appId:string;appSecret:string;assignee:string;fetch?:typeof fetch};
@@ -158,7 +164,29 @@ export function createMiniappRouters(options:Options){
  publicRoutes.post('/selections',accountBody,endpoint(async(req,res)=>{res.status(201).json(await orders.submit(customer(req),parse(submitInput,req.body)));}));
  publicRoutes.put('/selections/:id',accountBody,endpoint(async(req,res)=>{res.json(await orders.edit(customer(req),validId(req.params.id),parse(editInput,req.body)));}));
 
- staffRoutes.use(noStore,authenticate,accountBody);
+ staffRoutes.use(noStore,authenticate);
+ staffRoutes.put('/featured/order',json({limit:'256kb'}),endpoint(async(req,res)=>{
+  const {cardIds,expectedOrder,featuredLimit:nextLimit,expectedLimit}=parse(featuredOrderInput,req.body);
+  await staffWrite(res,async tx=>{
+   await lockExhibition(tx);
+   const current=(await configuredFeatured(tx)).map(row=>String(row.card_id));
+   const currentSet=new Set(current);
+   if(current.length!==expectedOrder.length||current.some((id,index)=>id!==expectedOrder[index])||
+     cardIds.length!==current.length||cardIds.some(id=>!currentSet.has(id)))throw new MiniappError(409,'featured_order_conflict');
+   if(expectedLimit!==undefined&&await featuredLimit(tx)!==expectedLimit)throw new MiniappError(409,'featured_order_conflict');
+   if(cardIds.some((id,index)=>id!==current[index])){
+    for(let start=0;start<cardIds.length;start+=250){
+     const ids=cardIds.slice(start,start+250);
+     await tx.query('UPDATE miniapp_exhibits SET featured_order=CASE card_id '+ids.map(()=>'WHEN ? THEN ?').join(' ')+
+      ' END WHERE card_id IN ('+ids.map(()=>'?').join(',')+')',
+      [...ids.flatMap((id,index)=>[id,start+index+1]),...ids]);
+    }
+   }
+   if(nextLimit!==undefined&&nextLimit!==expectedLimit)await tx.query('UPDATE miniapp_settings SET featured_limit=? WHERE id=1',[nextLimit]);
+  });
+  res.json({saved:true});
+ }));
+ staffRoutes.use(accountBody);
  staffRoutes.get('/todo',endpoint(async(req,res)=>{res.json(await orders.todos(db,actor(res),parse(pageInput,req.query.page)));}));
  staffRoutes.get('/order/:id/shipping',endpoint(async(req,res)=>{res.json(await orders.shipping(actor(res),validId(req.params.id)));}));
  staffRoutes.put('/order/:id/shipping',endpoint(async(req,res)=>{
@@ -187,6 +215,26 @@ export function createMiniappRouters(options:Options){
    catch(error){await tx.rollback();throw error;}
   }finally{tx.release();}
  }
+ async function lockExhibition(tx:SampleTx){
+  await tx.query('INSERT INTO miniapp_settings(id,featured_limit) VALUES (1,20) ON DUPLICATE KEY UPDATE id=id');
+ }
+ function configuredFeatured(source:Options['db']){
+  return fetchRows(source,`SELECT CAST(e.card_id AS CHAR) AS card_id,c.card_no,f.fabric_name,t.title AS theme_title,t.is_active AS theme_active
+   FROM miniapp_exhibits e JOIN sample_cards c ON c.id=e.card_id AND c.deleted_at IS NULL AND c.is_active=1
+   JOIN miniapp_themes t ON t.id=e.theme_id JOIN v2_fabrics f ON f.id=c.fabric_id
+   WHERE e.featured=1 ORDER BY e.featured_order,e.card_id`);
+ }
+ staffRoutes.get('/featured',endpoint(async(_req,res)=>{
+  const [cards,limit]=await Promise.all([configuredFeatured(db),featuredLimit(db)]);
+  const eligible=await featuredRows(db,{cardIds:cards.map(card=>String(card.card_id))});
+  const byId=new Map(eligible.map((row,index)=>[String(row.id),{row,rank:index+1}]));
+  res.json({limit,items:cards.map(card=>{
+   const cardId=String(card.card_id),pick=byId.get(cardId);
+   return {cardId,cardNo:String(card.card_no),name:String(card.fabric_name),themeTitle:String(card.theme_title),
+    coverAssetId:pick?String(pick.row.asset_id):null,productNo:pick?String(pick.row.product_no):null,
+    status:pick?(pick.rank<=limit?'displayed':'reserve'):Number(card.theme_active)===0?'theme_inactive':'unavailable'};
+  })});
+ }));
  staffRoutes.get('/spotlights',endpoint(async(_req,res)=>{res.json(await spotlights.list(db));}));
  staffRoutes.get('/spotlights/products',endpoint(async(req,res)=>{
   const query=parse(z.object({q:z.string().trim().max(100).default(''),anchor:stableId.optional()}),req.query);
@@ -215,6 +263,7 @@ export function createMiniappRouters(options:Options){
  staffRoutes.put('/theme',endpoint(async(req,res)=>{
   const input=parse(coverInput,req.body);
   await staffWrite(res,async tx=>{
+   await lockExhibition(tx);
    const [cover]=await fetchRows(tx,`SELECT a.id FROM image_assets a
     JOIN image_asset_variants v ON v.asset_id=a.id AND v.variant='display'
      AND v.byte_size BETWEEN 1 AND 5242880 AND v.mime IN ('image/webp','image/jpeg','image/png')
@@ -244,6 +293,21 @@ export function createMiniappRouters(options:Options){
   });
   res.json({saved:true});
  }));
+ staffRoutes.delete('/theme/:id',endpoint(async(req,res)=>{
+  const id=validId(req.params.id);
+  await staffWrite(res,async tx=>{
+   await lockExhibition(tx);
+   const [theme]=await fetchRows(tx,'SELECT id FROM miniapp_themes WHERE id=? FOR UPDATE',[id]);
+   if(!theme)throw new MiniappError(404,'not_found');
+   await tx.query('DELETE FROM miniapp_exhibits WHERE theme_id=? AND card_id IN (SELECT id FROM sample_cards WHERE deleted_at IS NOT NULL)',[id]);
+   const [linked]=await fetchRows(tx,'SELECT card_id FROM miniapp_exhibits WHERE theme_id=? LIMIT 1',[id]);
+   if(linked)throw new MiniappError(409,'theme_has_cards');
+   const [text]=await fetchRows(tx,'SELECT managed_cover_id FROM miniapp_theme_text WHERE theme_id=? FOR UPDATE',[id]);
+   await tx.query('DELETE FROM miniapp_themes WHERE id=?',[id]);
+   if(text?.managed_cover_id)await tx.query('UPDATE image_assets SET ref_count=ref_count-1 WHERE id=? AND ref_count>0',[text.managed_cover_id]);
+  });
+  res.json({saved:true});
+ }));
  staffRoutes.get('/card/:id',endpoint(async(req,res)=>{
   const [row]=await fetchRows(db,`SELECT CAST(e.theme_id AS CHAR) AS themeId,e.featured,e.featured_order AS sortOrder,
    CAST(fc.product_id AS CHAR) AS featuredProductId FROM miniapp_exhibits e
@@ -251,25 +315,40 @@ export function createMiniappRouters(options:Options){
   res.json(row??null);
  }));
  staffRoutes.get('/card/:id/colors',endpoint(async(req,res)=>{
-  res.json(await featuredColors(db,validId(req.params.id)));
+  res.json(await featuredColors(db,validId(req.params.id),undefined,req.query.includeCover==='true'));
  }));
- staffRoutes.put('/card/:id',endpoint(async(req,res)=>{
-  const id=validId(req.params.id),input=parse(exhibitInput,req.body);
+ async function writeExhibit(res:Response,id:string,input:z.infer<typeof exhibitPatch>&{sortOrder?:number}){
   await staffWrite(res,async tx=>{
+   await lockExhibition(tx);
    const [card]=await fetchRows(tx,'SELECT id FROM sample_cards WHERE id=? AND is_active=1 AND deleted_at IS NULL FOR UPDATE',[id]);
    if(!card)throw new MiniappError(404,'not_found');
-   if(!input.themeId){await tx.query('DELETE FROM miniapp_exhibits WHERE card_id=?',[id]);return;}
-   const [theme]=await fetchRows(tx,'SELECT id FROM miniapp_themes WHERE id=? AND is_active=1 FOR SHARE',[input.themeId]);
-   if(!theme)throw new MiniappError(409,'theme_unavailable');
-   if(input.featured&&input.featuredProductId&&!(await featuredColors(tx,id,input.featuredProductId)).length)
+   const [previous]=await fetchRows(tx,'SELECT theme_id,featured,featured_order FROM miniapp_exhibits WHERE card_id=? FOR UPDATE',[id]);
+   const themeId=input.themeId===undefined?(previous?String(previous.theme_id):null):input.themeId;
+   const featured=input.featured??(Number(previous?.featured)===1);
+   if(!themeId){
+    if(input.featured===true||input.featuredProductId)throw new MiniappError(409,'theme_unavailable');
+    await tx.query('DELETE FROM miniapp_exhibits WHERE card_id=?',[id]);return;
+   }
+   if(input.themeId!==undefined||input.featured===true||input.featuredProductId){
+    const [theme]=await fetchRows(tx,'SELECT id FROM miniapp_themes WHERE id=? AND is_active=1 FOR SHARE',[themeId]);
+    if(!theme)throw new MiniappError(409,'theme_unavailable');
+   }
+   if(featured&&input.featuredProductId&&!(await featuredColors(tx,id,input.featuredProductId)).length)
     throw new MiniappError(409,'featured_color_unavailable');
-   const values=[input.themeId,Number(input.featured),input.sortOrder];
+   let sortOrder=input.sortOrder??Number(previous?.featured_order??0);
+   if(input.sortOrder===undefined&&featured&&Number(previous?.featured)!==1){
+    const [tail]=await fetchRows(tx,'SELECT COALESCE(MAX(featured_order),0) AS last_order FROM miniapp_exhibits WHERE featured=1');
+    sortOrder=Number(tail?.last_order??0)+1;
+   }
+   const values=[themeId,Number(featured),sortOrder];
    await tx.query('INSERT INTO miniapp_exhibits(card_id,theme_id,featured,featured_order) VALUES (?,?,?,?) ON DUPLICATE KEY UPDATE theme_id=?,featured=?,featured_order=?',[id,...values,...values]);
-   if(!input.featured||input.featuredProductId===null)await tx.query('DELETE FROM miniapp_featured_colors WHERE card_id=?',[id]);
+   if(!featured||input.featuredProductId===null)await tx.query('DELETE FROM miniapp_featured_colors WHERE card_id=?',[id]);
    else if(input.featuredProductId)await tx.query('INSERT INTO miniapp_featured_colors(card_id,product_id) VALUES (?,?) ON DUPLICATE KEY UPDATE product_id=?',[id,input.featuredProductId,input.featuredProductId]);
   });
   res.json({saved:true});
- }));
+ }
+ staffRoutes.put('/card/:id',endpoint((req,res)=>writeExhibit(res,validId(req.params.id),parse(exhibitInput,req.body))));
+ staffRoutes.patch('/card/:id',endpoint((req,res)=>writeExhibit(res,validId(req.params.id),parse(exhibitPatch,req.body))));
  return {publicRoutes,staffRoutes};
 }
 

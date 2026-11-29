@@ -1,7 +1,7 @@
 import {Router,json,type ErrorRequestHandler,type RequestHandler,type Response} from 'express';
 import {requireV2Principal,type AccessDatabase} from '../access/middleware';
 import type {AppPrincipal} from '../access/types';
-import type {SampleCard} from './cardLibrary';
+import type {SampleCard,SampleCardListQuery} from './cardLibrary';
 import {SampleCardError,createSampleCard,retireSampleCard,confirmSampleCardReprinted,listSampleCards,getSelectedSampleCards,resolveSampleCardToken} from './cardLibrary';
 import {formatSampleCardScanUrl} from '../../src/lib/sampleCardScanLink';
 import type {SamplePool} from './scanRepository';
@@ -12,7 +12,7 @@ import {buildSampleCardsWorkbook} from './cardExcel';
 export function canManageSampleCards(actor:AppPrincipal):boolean{
  return actor.role==='admin'||actor.role==='sales';
 }
-export interface SampleCardListInput{query?:string;limit?:number;offset?:number;needsReprint?:boolean;includeColorways?:boolean;sort?:'newest'|'numberAsc'|'numberDesc'}
+export type SampleCardListInput=SampleCardListQuery;
 export interface SampleCardLibraryDependencies{
  resolve?(token:string):Promise<SampleCard>;
  list(input:SampleCardListInput):Promise<{items:SampleCard[];total:number;limit:number;offset:number}>;
@@ -22,10 +22,10 @@ export interface SampleCardLibraryDependencies{
  selected(ids:string[]):Promise<SampleCard[]>;
 }
 /** Caller supplies the same verified database source for auth, reads and writes. */
-export function createMySQLSampleCardLibraryDependencies(database:AccessDatabase,pool:SamplePool):SampleCardLibraryDependencies{
+export function createMySQLSampleCardLibraryDependencies(database:AccessDatabase,pool:SamplePool,exhibitionEnabled=false):SampleCardLibraryDependencies{
  return {
   resolve:token=>resolveSampleCardToken(database,token),
-  list:input=>listSampleCards(database,input),
+  list:input=>listSampleCards(database,input,exhibitionEnabled),
   create:(input,actor)=>createSampleCard(pool,actor,input,canManageSampleCards),
   retire:(identity,actor)=>retireSampleCard(pool,actor,identity,canManageSampleCards),
   confirmReprinted:(identity,revision,actor)=>confirmSampleCardReprinted(pool,actor,identity,revision,canManageSampleCards),
@@ -44,7 +44,7 @@ function selection(v:unknown):string[]|null{
  return v.cardIds;
 }
 function listInput(q:Record<string,unknown>):SampleCardListInput|null{
- if(Object.keys(q).some(k=>!['query','limit','offset','needsReprint','includeColorways','sort'].includes(k)))return null;
+ if(Object.keys(q).some(k=>!['query','limit','offset','needsReprint','includeColorways','sort','includeExhibition','exhibitionTheme','exhibitionFeatured'].includes(k)))return null;
  if(q.query!==undefined&&(typeof q.query!=='string'||[...q.query].length>100||/[\p{Cc}\p{Cf}]/u.test(q.query)))return null;
  const number=(v:unknown,defaultValue:number):number|null=>{
   if(v===undefined)return defaultValue;
@@ -56,7 +56,12 @@ function listInput(q:Record<string,unknown>):SampleCardListInput|null{
  if(q.sort!==undefined&&q.sort!=='newest'&&q.sort!=='numberAsc'&&q.sort!=='numberDesc')return null;
  if(q.needsReprint!==undefined&&q.needsReprint!=='true'&&q.needsReprint!=='false')return null;
  if(q.includeColorways!==undefined&&q.includeColorways!=='true'&&q.includeColorways!=='false')return null;
- return {...(q.sort===undefined?{}:{sort:q.sort as SampleCardListInput['sort']}),query:q.query as string|undefined,limit,offset,needsReprint:q.needsReprint==='true',...(q.includeColorways==='true'?{includeColorways:true}:{})};
+ if(q.includeExhibition!==undefined&&q.includeExhibition!=='true')return null;
+ if(q.exhibitionTheme!==undefined&&(q.includeExhibition!=='true'||!validId(q.exhibitionTheme)&&q.exhibitionTheme!=='unassigned'&&q.exhibitionTheme!=='inactive'))return null;
+ if(q.exhibitionFeatured!==undefined&&(q.includeExhibition!=='true'||q.exhibitionFeatured!=='selected'&&q.exhibitionFeatured!=='displayed'&&q.exhibitionFeatured!=='unselected'))return null;
+ return {...(q.sort===undefined?{}:{sort:q.sort as SampleCardListInput['sort']}),query:q.query as string|undefined,limit,offset,needsReprint:q.needsReprint==='true',
+  ...(q.includeColorways==='true'?{includeColorways:true}:{}),...(q.includeExhibition==='true'?{includeExhibition:true,
+   exhibitionTheme:q.exhibitionTheme as string|undefined,exhibitionFeatured:q.exhibitionFeatured as SampleCardListInput['exhibitionFeatured']}:{} )};
 }
 export function createSampleCardLibraryRouter(authDb:AccessDatabase,deps:SampleCardLibraryDependencies,scanOrigin=process.env.FABRIC_V2_PUBLIC_ORIGIN):Router{
  const withScanUrl=(card:SampleCard):SampleCard=>scanOrigin?{...card,scanUrl:formatSampleCardScanUrl(scanOrigin,card.qrPayload)}:card;

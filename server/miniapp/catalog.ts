@@ -54,15 +54,37 @@ const selectFeatured=selectWork(`COALESCE(${coverFor('ai_effect',true)},${coverF
  ${coverFor('ai_effect')},${coverFor('fabric_display')})`);
 const pageSize=16;
 
-export async function featuredColors(db:Db,cardId:string,productId?:string){
+export async function featuredRows(db:Db,{limit,cardIds}:{limit?:number;cardIds?:string[]}={}){
+ if(cardIds?.length===0)return [];
+ const cards=cardIds?' AND e.card_id IN ('+cardIds.map(()=>'?').join(',')+')':'';
+ return fetchRows(db,`SELECT picked.*,CAST(p.id AS CHAR) AS cover_product_id,p.product_no,cover.asset_id
+  FROM (${selectFeatured},e.featured_order,sc.id AS sort_id ${publicExhibits}
+   LEFT JOIN miniapp_featured_colors fc ON fc.card_id=e.card_id
+   WHERE e.featured=1${cards} HAVING cover_id IS NOT NULL
+   ORDER BY e.featured_order,sc.id${limit===undefined?'':' LIMIT ?'}
+  ) picked JOIN v2_product_image_assets cover ON cover.id=CAST(picked.cover_id AS UNSIGNED)
+  JOIN v2_products p ON p.id=cover.product_id ORDER BY picked.featured_order,picked.sort_id`,
+ [...(cardIds??[]),...(limit===undefined?[]:[limit])]);
+}
+
+export async function featuredLimit(db:Db){
+ const [settings]=await fetchRows(db,'SELECT featured_limit FROM miniapp_settings WHERE id=1');
+ return Math.min(Math.max(Number(settings?.featured_limit??20),0),100);
+}
+
+export async function featuredColors(db:Db,cardId:string,productId?:string,includeCover=false){
+ const coverAsset=`(SELECT i.asset_id FROM v2_product_image_assets i ${validVariant}
+    WHERE i.product_id=p.id AND i.deleted_at IS NULL AND i.role IN ('ai_effect','fabric_display')
+    ORDER BY CASE WHEN i.role='ai_effect' THEN 0 ELSE 1 END,i.sort_order,i.id LIMIT 1)`;
  const rows=await fetchRows(db,`SELECT CAST(p.id AS CHAR) AS id,p.product_no AS productNo
+   ${includeCover?', '+coverAsset+' AS coverAssetId':''}
    FROM sample_cards sc JOIN pattern_colorways cw ON cw.master_id=sc.master_id AND cw.is_active=1
    JOIN v2_products p ON p.pattern_colorway_id=cw.id AND p.fabric_id=sc.fabric_id AND p.is_active=1
    WHERE sc.id=? AND sc.is_active=1 AND sc.deleted_at IS NULL ${productId?'AND p.id=?':''}
    AND EXISTS (SELECT 1 FROM v2_product_image_assets i ${validVariant}
     WHERE i.product_id=p.id AND i.deleted_at IS NULL AND i.role IN ('ai_effect','fabric_display'))
    ORDER BY cw.colorway_no,p.id`,productId?[cardId,productId]:[cardId]);
- return rows.map(row=>({id:String(row.id),productNo:String(row.productNo)}));
+ return rows.map(row=>({id:String(row.id),productNo:String(row.productNo),...(includeCover?{coverAssetId:String(row.coverAssetId)}:{})}));
 }
 
 export type MiniappMediaKind='theme'|'work'|'cover';
@@ -108,22 +130,16 @@ export function createMiniappCatalog(db:Db, key:Buffer) {
     .map(row=>[String(row.product_id),mediaUrl('work',String(row.card_id),String(row.image_id))+'?size=thumb']));
   },
   async home(){
-   const [themes,settings]=await Promise.all([
+   const [themes,limit]=await Promise.all([
     fetchRows(db,`SELECT CAST(t.id AS CHAR) AS id,t.title,tt.description FROM miniapp_themes t
       LEFT JOIN miniapp_theme_text tt ON tt.theme_id=t.id
       JOIN image_assets a ON a.id=t.cover_asset_id AND a.status='ready'
       JOIN image_asset_variants v ON v.asset_id=a.id AND v.variant='display'
         AND v.byte_size BETWEEN 1 AND 5242880 AND v.mime IN ('image/webp','image/jpeg','image/png')
       WHERE t.is_active=1 ORDER BY t.sort_order,t.id LIMIT 100`),
-    fetchRows(db,'SELECT featured_limit FROM miniapp_settings WHERE id=1')
+    featuredLimit(db)
    ]);
-   const limit=Number(settings[0]?.featured_limit??20);
-   const featured=await fetchRows(db,`SELECT picked.*,p.product_no,CAST(p.id AS CHAR) AS cover_product_id FROM (
-    ${selectFeatured},e.featured_order,sc.id AS sort_id ${publicExhibits}
-    LEFT JOIN miniapp_featured_colors fc ON fc.card_id=sc.id
-    WHERE e.featured=1 HAVING cover_id IS NOT NULL ORDER BY e.featured_order,sc.id LIMIT ?
-   ) picked JOIN v2_product_image_assets cover ON cover.id=CAST(picked.cover_id AS UNSIGNED)
-    JOIN v2_products p ON p.id=cover.product_id ORDER BY picked.featured_order,picked.sort_id`,[Math.min(Math.max(limit,0),100)]);
+   const featured=await featuredRows(db,{limit});
    return {themes:themes.map(row=>({id:String(row.id),title:String(row.title),description:String(row.description??''),cover:mediaUrl('theme',String(row.id))})),
     featured:summaries(featured).map((item,index)=>({...item,productNo:String(featured[index].product_no),coverProductId:String(featured[index].cover_product_id)}))};
   },

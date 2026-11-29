@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {DatabaseSync,type SQLInputValue} from 'node:sqlite';
 import {readFileSync} from 'node:fs';
+import {createHash} from 'node:crypto';
 import {runInNewContext} from 'node:vm';
 import {SaxesParser} from 'saxes';
 import express from 'express';
@@ -14,6 +15,7 @@ import {createMiniappSpotlights,spotlightInput} from './spotlights';
 import {hydrateContactIds} from '../customers/contactIdentity';
 import {parseCustomerProfile} from '../customers/model';
 import {createV2ProductionHttpApp} from '../product-master/v2ProductionHttp';
+import {listSampleCards} from '../customer-samples/cardLibrary';
 
 const staff={userId:'3',sessionId:'1',role:'sales' as const,username:'test',displayName:'Test',canManageOwnOrders:true,canManageProducts:true};
 const key=Buffer.alloc(32,7);
@@ -81,7 +83,9 @@ function fixture(){
  `);
  const query=async(sql:string,args:unknown[]=[]):Promise<[unknown,unknown]>=>{
   const clean=sql.replace(/FOR (?:SHARE|UPDATE)/g,'')
-   .replace('ON DUPLICATE KEY UPDATE id=id','ON CONFLICT(session_id,card_id) DO NOTHING')
+   .replace('ON DUPLICATE KEY UPDATE id=id',sql.includes('miniapp_settings')?'ON CONFLICT(id) DO NOTHING':'ON CONFLICT(session_id,card_id) DO NOTHING')
+   .replace('ON DUPLICATE KEY UPDATE theme_id=?,featured=?,featured_order=?','ON CONFLICT(card_id) DO UPDATE SET theme_id=?,featured=?,featured_order=?')
+   .replace('ON DUPLICATE KEY UPDATE product_id=?','ON CONFLICT(card_id) DO UPDATE SET product_id=?')
    .replace(/ HAVING cover_id IS NOT NULL/g,' AND cover_id IS NOT NULL')
    .replace('ON DUPLICATE KEY UPDATE spotlight_id=?','ON CONFLICT(id) DO UPDATE SET spotlight_id=?');
   if(/^SELECT/i.test(clean.trim()))return [db.prepare(clean).all(...args as SQLInputValue[]),[]];
@@ -91,6 +95,64 @@ function fixture(){
  const tx={query,beginTransaction:async()=>{db.exec('BEGIN');},commit:async()=>{db.exec('COMMIT');},rollback:async()=>{db.exec('ROLLBACK');},release(){}};
  return {db,query,pool:{getConnection:async()=>tx}};
 }
+
+test('staff card edits, saved order and paginated exhibition filters agree with the public homepage',async()=>{
+ const f=fixture();
+ f.db.exec(`
+  ALTER TABLE sample_cards ADD COLUMN qr_payload TEXT;
+  ALTER TABLE sample_cards ADD COLUMN reprint_revision INTEGER DEFAULT 0;
+  ALTER TABLE sample_cards ADD COLUMN printed_revision INTEGER DEFAULT 0;
+  ALTER TABLE sample_cards ADD COLUMN created_at TEXT DEFAULT '2026-11-29';
+  CREATE TABLE sample_card_tokens(card_id INTEGER,token_hash TEXT,revoked_at TEXT);
+  INSERT INTO miniapp_settings VALUES(1,1);
+  INSERT INTO miniapp_themes VALUES(2,'已停用','a1',2,0);
+  INSERT INTO v2_product_image_assets VALUES(13,103,'a2','fabric_display',NULL,1);
+ `);
+ for(const id of [10,11]){
+  const token='test_sample_card_token_'+id;
+  f.db.prepare('UPDATE sample_cards SET qr_payload=? WHERE id=?').run(token,id);
+  f.db.prepare('INSERT INTO sample_card_tokens VALUES (?,?,NULL)').run(id,createHash('sha256').update(token).digest('hex'));
+ }
+ const {publicRoutes,staffRoutes}=createMiniappRouters({db:f,pool:f.pool,assetService:{readContent:async()=>{throw Error('Unexpected');}},
+  authenticate:(_req,res,next)=>{res.locals.principal=staff;next();},key,appId:'test',appSecret:'test',assignee:'3'});
+ const server=express().use('/public',publicRoutes).use('/staff',staffRoutes).listen(0,'127.0.0.1');
+ await new Promise<void>(resolve=>server.once('listening',resolve));
+ const url='http://127.0.0.1:'+(server.address() as AddressInfo).port;
+ const request=(path:string,method='GET',body?:unknown)=>fetch(url+path,{method,
+  ...(body?{headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{})});
+ try{
+  assert.equal((await request('/staff/card/11','PATCH',{featured:true})).status,200);
+  const list=async()=>await (await request('/staff/featured')).json();
+  const options=await (await request('/staff/card/11/colors?includeCover=true')).json();
+  assert.deepEqual(options,[{id:'103',productNo:'G0008-1-F002',coverAssetId:'a2'}]);
+  assert.deepEqual((await list()).items.map((item:{cardId:string;status:string})=>[item.cardId,item.status]),[['10','displayed'],['11','reserve']]);
+  assert.equal((await request('/staff/featured/order','PUT',{expectedOrder:['11','10'],cardIds:['11','10']})).status,409);
+  assert.equal((await request('/staff/featured/order','PUT',{expectedOrder:['10','11'],cardIds:['11','10'],expectedLimit:2,featuredLimit:3})).status,409);
+  assert.deepEqual((await list()).items.map((item:{cardId:string})=>item.cardId),['10','11']);
+  assert.equal((await request('/staff/featured/order','PUT',{expectedOrder:['10','11'],cardIds:['11','10'],expectedLimit:1,featuredLimit:2})).status,200);
+  assert.equal((await list()).limit,2);
+  assert.equal((await request('/staff/featured/order','PUT',{expectedOrder:['11','10'],cardIds:['11','10'],expectedLimit:2,featuredLimit:1})).status,200);
+  assert.equal((await request('/staff/card/11','PATCH',{featuredProductId:'103'})).status,200);
+  assert.equal((await request('/staff/card/11','PATCH',{featuredProductId:'101'})).status,409);
+  const page=await listSampleCards(f,{includeExhibition:true,exhibitionTheme:'1',exhibitionFeatured:'displayed',limit:1},true);
+  assert.equal(page.total,1);
+  assert.equal(page.items[0].id,'11');
+  assert.equal(page.items[0].exhibition?.coverProductId,'103');
+  assert.equal((await (await request('/public/home')).json()).featured[0].id,'11');
+  assert.equal((await request('/staff/theme/1','DELETE')).status,409);
+  assert.equal((await request('/staff/theme/2','DELETE')).status,200);
+  f.db.exec('UPDATE miniapp_themes SET is_active=0 WHERE id=1');
+  assert.equal((await listSampleCards(f,{includeExhibition:true,exhibitionTheme:'inactive'},true)).total,2);
+  assert.equal((await listSampleCards(f,{includeExhibition:true,exhibitionFeatured:'displayed'},true)).total,0);
+  assert.equal((await request('/staff/card/11','PATCH',{featured:false})).status,200);
+  assert.equal((await listSampleCards(f,{includeExhibition:true,exhibitionTheme:'inactive',exhibitionFeatured:'unselected'},true)).items[0].exhibition?.themeId,'1');
+  assert.equal((await request('/staff/card/11','PATCH',{themeId:null})).status,200);
+  assert.equal((await listSampleCards(f,{includeExhibition:true,exhibitionTheme:'unassigned'},true)).items[0].id,'11');
+ }finally{
+  await new Promise<void>((resolve,reject)=>server.close(error=>error?reject(error):resolve()));
+  f.db.close();
+ }
+});
 
 test('showcases group by card, preserve the library image order and revoke downgraded media',async()=>{
  const f=fixture();

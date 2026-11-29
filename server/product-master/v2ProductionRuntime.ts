@@ -53,7 +53,7 @@ export async function createV2ProductionRouter(pool:Pool,target:V2ProductionTarg
  await verifyModelGallerySchema(db);
  await verifyPatternNumberReuseSchema(db,true);
  const customers=await prepareCustomerRuntime(baseDb,target);db=customers.pool;
- const routes=createV2BusinessRoutes(db,db,output,{unavailable:customers.unavailable});
+ const routes=createV2BusinessRoutes(db,db,output,{unavailable:customers.unavailable,miniappExhibition:Boolean(miniappConfig(process.env))});
  return {routes,db};
 }
 

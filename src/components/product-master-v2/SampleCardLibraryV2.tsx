@@ -3,10 +3,14 @@ import { ActionIcon } from './ActionIcon';
 import { useEffect, useRef, useState } from 'react';
 import {resolveImageUrls} from './catalogModel';
 import {useConfirm} from '../ui/ConfirmDialog';
-import { fetchSampleCardPage, exportSampleCards, retireSampleCard, confirmSampleCardReprinted, toggleCardSelection, setPageSelection, type SampleCard, type SampleCardPage } from './sampleCardModel';
+import { fetchSampleCardPage, exportSampleCards, retireSampleCard, confirmSampleCardReprinted, toggleCardSelection, setPageSelection, type SampleCard, type SampleCardPage,type ExhibitionFilters } from './sampleCardModel';
 import {SampleCardQr,type SampleCardQrRenderer} from './SampleCardQr';
 import {SampleCardCreateDialog} from './SampleCardCreateDialog';
 import {SampleCardTable} from './SampleCardTable';
+import {CardExhibitionDialog,type CardExhibitionChange,type ExhibitionEditor} from './CardExhibitionControls';
+import {loadMiniapp} from './MiniappWorkspace';
+import type {ExhibitionSettings} from './MiniappExhibition';
+import {useV2LeaveProtection} from './useV2LeaveProtection';
 const field='h-8 w-full rounded border border-[#c3c6d7] bg-[#fbfcfd] px-2 text-xs focus:outline-[#346ef6]';
 
 
@@ -18,6 +22,7 @@ const border='rounded-lg border border-[#c3c6d7] bg-white';
 
 export interface SampleCardLibraryV2Props{
  shareEnabled?:boolean;
+ miniappEnabled?:boolean;
  initialQuery?:string;
  resolveThumbnails?:(ids:string[],signal?:AbortSignal)=>Promise<Map<string,string>>;
  apiFetch:typeof fetch;QrRenderer?:SampleCardQrRenderer;
@@ -29,7 +34,7 @@ function download(blob:Blob,filename:string){
 }
 
 /** Standalone page. Assembly must supply the existing authenticated fetch; server still authorizes every call. */
-export function SampleCardLibraryV2({apiFetch,QrRenderer=SampleCardQr,onDownload=download,shareEnabled=false,resolveThumbnails,initialQuery=''}:SampleCardLibraryV2Props){
+export function SampleCardLibraryV2({apiFetch,QrRenderer=SampleCardQr,onDownload=download,shareEnabled=false,miniappEnabled=false,resolveThumbnails,initialQuery=''}:SampleCardLibraryV2Props){
  const confirm=useConfirm();
  const [sharingCard,setSharingCard]=useState<SampleCard|null>(null);
  const [thumbnailUrls,setThumbnailUrls]=useState(new Map<string,string>()),[imageRetry,setImageRetry]=useState(0),[imagesPending,setImagesPending]=useState(false),[imagesFailed,setImagesFailed]=useState(false);
@@ -38,23 +43,60 @@ export function SampleCardLibraryV2({apiFetch,QrRenderer=SampleCardQr,onDownload
  const [needsReprint,setNeedsReprint]=useState(false),[acting,setActing]=useState(false);
  const [page,setPage]=useState<SampleCardPage>({items:[],total:0,limit:50,offset:0});
  const [selectedIds,setSelectedIds]=useState<string[]>([]),[busy,setBusy]=useState(false),[exporting,setExporting]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
+ const [exhibitionTheme,setExhibitionTheme]=useState(''),[exhibitionFeatured,setExhibitionFeatured]=useState<ExhibitionFilters['featured']>('');
+ const [settings,setSettings]=useState<ExhibitionSettings|null>(null),[settingsError,setSettingsError]=useState(''),[settingsRetry,setSettingsRetry]=useState(0);
+ const [exhibitionEditor,setExhibitionEditor]=useState<ExhibitionEditor|null>(null),[exhibitionError,setExhibitionError]=useState('');
+ const [editingExhibition,setEditingExhibition]=useState(false);
+ const editLock=useRef(false);
+ useV2LeaveProtection(false,editingExhibition);
+ useEffect(()=>{
+  if(!miniappEnabled)return;
+  const controller=new AbortController();
+  void loadMiniapp<ExhibitionSettings>(apiFetch,'/settings',undefined,controller.signal).then(value=>{
+   if(!controller.signal.aborted){setSettings(value);setSettingsError('');}
+  }).catch(error=>{if(!controller.signal.aborted)setSettingsError(error instanceof Error?error.message:'主题读取失败。');});
+  return ()=>controller.abort();
+ },[apiFetch,miniappEnabled,settingsRetry]);
  useEffect(()=>{
   const controller=new AbortController();setThumbnailUrls(new Map());setImagesPending(true);setImagesFailed(false);
   const ids=[...new Set(page.items.flatMap(c=>(c.colorways??[]).map(v=>v.patternImageAssetId).filter((id):id is string=>!!id)))];
   void (async()=>{const all=new Map<string,string>();for(let i=0;i<ids.length;i+=100){for(const [id,url] of await (resolveThumbnails?resolveThumbnails(ids.slice(i,i+100),controller.signal):resolveImageUrls(apiFetch,ids.slice(i,i+100),'thumbnail',controller.signal)))all.set(id,url);}if(!controller.signal.aborted)setThumbnailUrls(all);})().catch(()=>{if(!controller.signal.aborted)setImagesFailed(true);}).finally(()=>{if(!controller.signal.aborted)setImagesPending(false);});return()=>controller.abort();
  },[apiFetch,page,imageRetry,resolveThumbnails]);
  const request=useRef(0);
+ const lastQuery=useRef('');
  const searchRef=useRef<HTMLInputElement|null>(null);
  const clearSearch=()=>{setQuery('');setOffset(0);searchRef.current?.focus();};
  useEffect(()=>{
   const epoch=++request.current,abort=new AbortController();setBusy(true);setError('');
   // Clear prior rows when changing filters so a late click cannot select invisible stale results.
-  setPage({items:[],total:0,limit:50,offset});
-  void fetchSampleCardPage(apiFetch,query,offset,50,abort.signal,needsReprint,sort).then(p=>{
-   if(epoch===request.current){setPage(p);setBusy(false);}
+  const key=JSON.stringify([query,offset,needsReprint,sort,miniappEnabled,exhibitionTheme,exhibitionFeatured]);
+  if(lastQuery.current!==key){lastQuery.current=key;setPage({items:[],total:0,limit:50,offset});}
+  void fetchSampleCardPage(apiFetch,query,offset,50,abort.signal,needsReprint,sort,miniappEnabled?{theme:exhibitionTheme,featured:exhibitionFeatured}:undefined).then(p=>{
+   if(epoch!==request.current)return;
+   if(offset>0&&!p.items.length){setOffset(Math.max(0,(Math.ceil(p.total/p.limit)-1)*p.limit));return;}
+   setPage(p);setBusy(false);
   }).catch(e=>{if(epoch===request.current&&!abort.signal.aborted){setError(e instanceof Error?e.message:'加载失败');setBusy(false);}});
   return ()=>{abort.abort();request.current++;};
- },[apiFetch,query,offset,needsReprint,sort,refresh]);
+ },[apiFetch,query,offset,needsReprint,sort,refresh,miniappEnabled,exhibitionTheme,exhibitionFeatured]);
+ function openExhibitionEditor(editor:ExhibitionEditor){
+  setExhibitionError('');setExhibitionEditor(editor);
+ }
+ async function saveExhibition(card:SampleCard,change:CardExhibitionChange){
+  if(editLock.current||busy||acting||exporting)return false;
+  if(change.themeId===null&&card.exhibition?.featured&&!await confirm({title:'移出小程序展出？',
+   message:'清除主题会同时取消这张色卡的首页精选。',confirmText:'移出展出',danger:true}))return false;
+  if(editLock.current)return false;
+  editLock.current=true;setEditingExhibition(true);setExhibitionError('');setError('');setNotice('');
+  try{
+   await loadMiniapp(apiFetch,'/card/'+card.id,change,undefined,'PATCH');
+   setNotice('展出设置已保存');setRefresh(value=>value+1);return true;
+  }catch(error){
+   const message=error instanceof Error?error.message:'展出设置保存失败。';
+   if(exhibitionEditor)setExhibitionError(message);
+   else setError(message);
+   return false;
+  }finally{editLock.current=false;setEditingExhibition(false);}
+ }
  const markPrinted=async(card:SampleCard)=>{
   if(acting||!card.needsReprint)return;
   setActing(true);setError('');
@@ -88,6 +130,16 @@ export function SampleCardLibraryV2({apiFetch,QrRenderer=SampleCardQr,onDownload
       onKeyDown={e=>{if(e.key==='Escape'&&query){e.preventDefault();clearSearch();}}}/>
      {query?<button type="button" aria-label="清空色卡搜索" title="清空搜索" className="v2-card-clear" onClick={clearSearch}><ActionIcon name="close"/></button>:null}
     </div>
+    {miniappEnabled&&<div className="flex min-w-0 flex-wrap gap-2" role="group" aria-label="展出筛选">
+     <select aria-label="筛选展出主题" className={field+' !h-9 !w-auto max-w-[180px]'} value={exhibitionTheme} onChange={event=>{setExhibitionTheme(event.target.value);setOffset(0);}}>
+      <option value="">全部主题</option><option value="unassigned">未分配主题</option><option value="inactive">主题已停用</option>
+      {settings?.themes.filter(theme=>theme.active).map(theme=><option key={theme.id} value={theme.id}>{theme.title}</option>)}
+     </select>
+     <select aria-label="筛选首页精选" className={field+' !h-9 !w-auto'} value={exhibitionFeatured}
+      onChange={event=>{setExhibitionFeatured(event.target.value as ExhibitionFilters['featured']);setOffset(0);}}>
+      <option value="">全部精选状态</option><option value="selected">已选入精选</option><option value="displayed">首页展示中</option><option value="unselected">未选入精选</option>
+     </select>
+    </div>}
     <button type="button" className="v2-card-secondary min-[601px]:!hidden" style={{minHeight:44}} disabled={busy||acting||exporting} aria-label={'色卡编号排序：'+(sort==='numberAsc'?'升序':sort==='numberDesc'?'降序':'默认')} onClick={cycleSort}>编号排序：{sort==='numberAsc'?'升序 ↑':sort==='numberDesc'?'降序 ↓':'默认'}</button>
     <label className="flex items-center gap-1.5 text-xs"><input type="checkbox" aria-label="只看需重新打印"
      checked={needsReprint} onChange={e=>{setNeedsReprint(e.target.checked);setOffset(0);}}/>只看需重新打印</label>
@@ -97,12 +149,16 @@ export function SampleCardLibraryV2({apiFetch,QrRenderer=SampleCardQr,onDownload
    </div>
   </header>
   {error?<p role="alert" className="text-xs text-rose-700">{error}</p>:null}
+  {settingsError&&miniappEnabled&&<p role="alert" className="text-xs text-rose-700">{settingsError} <button type="button" className={button} onClick={()=>setSettingsRetry(value=>value+1)}>重试读取主题</button></p>}
   {notice?<p role="status" className="text-xs text-[#0053da]">{notice}</p>:null}
-  <SampleCardTable sort={sort} onSort={cycleSort} page={page} selectedIds={selectedIds} busy={busy||exporting||acting} QrRenderer={QrRenderer}
+  <SampleCardTable sort={sort} onSort={cycleSort} page={page} selectedIds={selectedIds} busy={busy||exporting||acting||editingExhibition} QrRenderer={QrRenderer}
+   exhibition={miniappEnabled?{themes:settings?.themes??[],ready:Boolean(settings),onSave:(card,change)=>void saveExhibition(card,change),onOpen:openExhibitionEditor}:undefined}
    onToggle={(id,value)=>setSelectedIds(old=>toggleCardSelection(old,id,value))}
    onPageAll={value=>setSelectedIds(old=>setPageSelection(old,page.items,value))}
    onShare={shareEnabled?setSharingCard:undefined} thumbnailUrls={thumbnailUrls} thumbnailsPending={imagesPending} thumbnailsFailed={imagesFailed} onRetryImages={()=>setImageRetry(n=>n+1)} onConfirmReprinted={card=>void markPrinted(card)} onRetire={card=>void retire(card)} onPage={setOffset}/>
   {sharingCard&&<CardShareDialog key={sharingCard.id} card={sharingCard} apiFetch={apiFetch} onClose={()=>setSharingCard(null)}/>}
+  {exhibitionEditor&&<CardExhibitionDialog editor={exhibitionEditor} themes={settings?.themes??[]} apiFetch={apiFetch} busy={editingExhibition}
+   error={exhibitionError} onSave={change=>saveExhibition(exhibitionEditor.card,change)} onClose={()=>setExhibitionEditor(null)}/>}
  </main>;
 }
 export {SampleCardQr,SampleCardCreateDialog,SampleCardTable};

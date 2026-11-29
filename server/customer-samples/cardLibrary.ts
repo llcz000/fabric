@@ -2,18 +2,22 @@ import {recordDeletion} from '../audit/deletionAudit';
 import {createHash,randomBytes} from 'node:crypto';
 import type {AppPrincipal} from '../access/types';
 import type {SamplePool} from './scanRepository';
+import {featuredLimit,featuredRows} from '../miniapp/catalog';
 
 /** Internal service DTO. Raw payload is card identity, never permission. */
 export interface SampleCard {
  id:string;masterId:string;masterNo:string;fabricId:string;fabricNo:string;
  colorways?:{productId:string;colorwayNo:number;patternImageAssetId:string|null}[];
+ exhibition?:{themeId:string|null;themeTitle:string|null;themeActive:boolean;featured:boolean;
+  coverProductId:string|null;chosenProductId:string|null;status:'off'|'displayed'|'reserve'|'unavailable'};
  cardNo:string;description:string;composition:string|null;
  weightValue:number|null;weightUnit:'gsm'|'mm'|null;widthValue:number|null;
   qrPayload:string;scanUrl?:string;isActive:boolean;reprintRevision?:string;needsReprint?:boolean;
 }
 export interface SampleCardDb {query(sql:string,params?:unknown[]):Promise<[unknown,unknown]>}
 export type SampleCardAuthorization=(actor:AppPrincipal,action:'read'|'create'|'export'|'retire'|'reprint')=>boolean|Promise<boolean>;
-export interface SampleCardListQuery {query?:string;limit?:number;offset?:number;needsReprint?:boolean;includeColorways?:boolean;sort?:'newest'|'numberAsc'|'numberDesc'}
+export interface SampleCardListQuery {query?:string;limit?:number;offset?:number;needsReprint?:boolean;includeColorways?:boolean;sort?:'newest'|'numberAsc'|'numberDesc';
+ includeExhibition?:boolean;exhibitionTheme?:string;exhibitionFeatured?:'selected'|'displayed'|'unselected'}
 export class SampleCardError extends Error {
  constructor(message:string,readonly status:400|401|403|404|409=400){super(message);this.name='SampleCardError';}
 }
@@ -249,35 +253,66 @@ export async function confirmSampleCardReprinted(
   await tx.commit();began=false;return {id:identity,reprintRevision:revision,needsReprint:false};
  }catch(error){if(began)await tx.rollback();throw error;}finally{tx.release();}
 }
-function options(input:SampleCardListQuery):Required<SampleCardListQuery>{
+function options(input:SampleCardListQuery){
  if(!input||typeof input!=='object'||Array.isArray(input)||
-  Object.keys(input).some(k=>!['query','limit','offset','needsReprint','includeColorways','sort'].includes(k)))throw new SampleCardError('Invalid card query');
- const {query='',limit=50,offset=0,needsReprint=false,includeColorways=false,sort='newest'}=input;
+  Object.keys(input).some(k=>!['query','limit','offset','needsReprint','includeColorways','sort','includeExhibition','exhibitionTheme','exhibitionFeatured'].includes(k)))throw new SampleCardError('Invalid card query');
+ const {query='',limit=50,offset=0,needsReprint=false,includeColorways=false,sort='newest',
+  includeExhibition=false,exhibitionTheme,exhibitionFeatured}=input;
  if(typeof query!=='string'||[...query].length>100||/[\p{Cc}\p{Cf}]/u.test(query)||
   !Number.isSafeInteger(limit)||limit<1||limit>100||
-  !Number.isSafeInteger(offset)||offset<0||offset>1000000||typeof needsReprint!=='boolean'||typeof includeColorways!=='boolean'||!['newest','numberAsc','numberDesc'].includes(sort))throw new SampleCardError('Invalid card query');
- return {query:query.trim(),limit,offset,needsReprint,includeColorways,sort};
+  !Number.isSafeInteger(offset)||offset<0||offset>1000000||typeof needsReprint!=='boolean'||typeof includeColorways!=='boolean'||!['newest','numberAsc','numberDesc'].includes(sort)||
+  typeof includeExhibition!=='boolean'||
+  exhibitionTheme!==undefined&&exhibitionTheme!=='unassigned'&&exhibitionTheme!=='inactive'&&!validId(exhibitionTheme)||
+  exhibitionFeatured!==undefined&&!['selected','displayed','unselected'].includes(exhibitionFeatured)||
+  !includeExhibition&&(exhibitionTheme!==undefined||exhibitionFeatured!==undefined))throw new SampleCardError('Invalid card query');
+ return {query:query.trim(),limit,offset,needsReprint,includeColorways,sort,includeExhibition,exhibitionTheme,exhibitionFeatured};
 }
 /** Internal reads: caller MUST authenticate and authorize read before invocation. Never log DTOs. */
-export async function listSampleCards(db:SampleCardDb,input:SampleCardListQuery={}):Promise<{
+export async function listSampleCards(db:SampleCardDb,input:SampleCardListQuery={},exhibitionEnabled=false):Promise<{
  items:SampleCard[];total:number;limit:number;offset:number
 }>{
- const {query,limit,offset,needsReprint,includeColorways,sort}=options(input);let filter=' WHERE c.deleted_at IS NULL';const args:unknown[]=[];
+ const {query,limit,offset,needsReprint,includeColorways,sort,includeExhibition,exhibitionTheme,exhibitionFeatured}=options(input);
+ if(includeExhibition&&!exhibitionEnabled)throw new SampleCardError('Exhibition unavailable');
+ let filter=' WHERE c.deleted_at IS NULL';const args:unknown[]=[];
+ const joins=includeExhibition?' LEFT JOIN miniapp_exhibits e ON e.card_id=c.id LEFT JOIN miniapp_themes et ON et.id=e.theme_id':'';
+ const displayed=includeExhibition?await featuredRows(db,{limit:await featuredLimit(db)}):[];
+ const displayedIds=new Set(displayed.map(row=>String(row.id)));
+ if(exhibitionTheme==='unassigned')filter+=' AND e.theme_id IS NULL';
+ else if(exhibitionTheme==='inactive')filter+=' AND et.is_active=0';
+ else if(exhibitionTheme){filter+=' AND e.theme_id=?';args.push(exhibitionTheme);}
+ if(exhibitionFeatured==='selected')filter+=' AND e.featured=1';
+ else if(exhibitionFeatured==='unselected')filter+=' AND COALESCE(e.featured,0)=0';
+ else if(exhibitionFeatured==='displayed'){
+  filter+=displayed.length?' AND c.id IN ('+displayed.map(()=>'?').join(',')+')':' AND 1=0';
+  args.push(...displayedIds);
+ }
  if(needsReprint)filter+=' AND c.reprint_revision>c.printed_revision';
  if(query){
   const pattern='%'+query.replace(/[!%_]/g,x=>'!'+x)+'%';
   filter+=" AND (c.card_no LIKE ? ESCAPE '!' OR m.master_no LIKE ? ESCAPE '!' OR f.fabric_no LIKE ? ESCAPE '!' OR f.fabric_name LIKE ? ESCAPE '!')";
   args.push(pattern,pattern,pattern,pattern);
  }
- const [countRows]=await db.query('SELECT COUNT(*) AS total'+from+filter,args);
+ const [countRows]=await db.query('SELECT COUNT(*) AS total'+from+joins+filter,args);
  const total=Number(rows(countRows)[0]?.total);
  if(!Number.isSafeInteger(total)||total<0)throw Error('Invalid sample card count');
  // Keep separate fabric rows, ordering only by the master digits and stable card identity.
  const suffix="TRIM(LEADING '0' FROM SUBSTRING(m.master_no,2))";
  const direction=sort==='numberDesc'?'DESC':'ASC';
  const order=sort==='newest'?'c.created_at DESC,c.id DESC':'LENGTH('+suffix+') '+direction+','+suffix+' '+direction+',c.id '+direction;
- const [items]=await db.query(select+filter+' ORDER BY '+order+' LIMIT ? OFFSET ?',[...args,limit,offset]);
- const found=rows(items).map(card);
+ const pageSelect=includeExhibition?select.replace(from,',e.theme_id,et.title AS theme_title,et.is_active AS theme_active,e.featured,ef.product_id AS chosen_product_id'+from):select;
+ const coverJoin=includeExhibition?' LEFT JOIN miniapp_featured_colors ef ON ef.card_id=c.id':'';
+ const [items]=await db.query(pageSelect+joins+coverJoin+filter+' ORDER BY '+order+' LIMIT ? OFFSET ?',[...args,limit,offset]);
+ const itemRows=rows(items),found=itemRows.map(card);
+ if(includeExhibition){
+  const eligible=await featuredRows(db,{cardIds:found.filter((entry,index)=>Number(itemRows[index].featured)===1&&!displayedIds.has(entry.id)).map(entry=>entry.id)});
+  const covers=new Map([...displayed,...eligible].map(row=>[String(row.id),String(row.cover_product_id)]));
+  found.forEach((entry,index)=>{
+   const row=itemRows[index],featured=Number(row.featured)===1,coverProductId=covers.get(entry.id)??null;
+   entry.exhibition={themeId:row.theme_id==null?null:dbId(row.theme_id),themeTitle:row.theme_title==null?null:String(row.theme_title),
+    themeActive:Number(row.theme_active)===1,featured,coverProductId,chosenProductId:row.chosen_product_id==null?null:dbId(row.chosen_product_id),
+    status:!featured?'off':displayedIds.has(entry.id)?'displayed':coverProductId?'reserve':'unavailable'};
+  });
+ }
  if(includeColorways){
   const byId=new Map(found.map(c=>{c.colorways=[];return [c.id,c] as const;}));
   if(found.length){
