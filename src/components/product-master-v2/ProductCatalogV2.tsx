@@ -165,9 +165,10 @@ export function CatalogV2Table({
  </div>;
 }
 function ImageDialog({
- title,onClose,children
-}:{title:string;onClose():void;children:React.ReactNode}){
+ title,onClose,children,closeOnBackdrop=false
+}:{title:string;onClose():void;children:React.ReactNode;closeOnBackdrop?:boolean}){
  const ref=useRef<HTMLButtonElement>(null);
+ const backdropPress=useRef(false);
  useEffect(()=>{
   const before=document.activeElement instanceof HTMLElement?document.activeElement:null;
   ref.current?.focus();
@@ -184,7 +185,10 @@ function ImageDialog({
   document.addEventListener('keydown',keydown);
   return ()=>{document.removeEventListener('keydown',keydown);before?.focus({preventScroll:true});};
  },[onClose]);
- return <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-3" role="presentation">
+ return <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-3" role="presentation"
+  onPointerDown={event=>{backdropPress.current=closeOnBackdrop&&event.button===0&&event.target===event.currentTarget;}}
+  onPointerUp={event=>{if(event.target!==event.currentTarget)backdropPress.current=false;}}
+  onClick={event=>{if(backdropPress.current&&event.target===event.currentTarget)onClose();backdropPress.current=false;}}>
   <div role="dialog" aria-modal="true" aria-label={title} data-v2-image-dialog
    className="flex max-h-[95vh] w-full max-w-[990px] flex-col overflow-hidden rounded-xl bg-white shadow-2xl">
    <div className="flex items-center justify-between border-b px-4 py-3">
@@ -431,7 +435,7 @@ export function ProductCatalogV2({apiFetch,canManage=false,allowExport=true,onCr
    <p className="whitespace-pre-wrap break-words text-sm leading-relaxed">{remark.remark}</p>
   </ImageDialog>:null}
   {viewingCard?.sampleCard&&<SampleCardPatternsDialog card={{id:viewingCard.sampleCard.id,cardNo:viewingCard.sampleCard.cardNo,masterId:viewingCard.masterId,fabricId:viewingCard.fabricId}} apiFetch={apiFetch} onClose={()=>setViewingCard(null)}/>}
-  {viewer?<ImageDialog title={(viewer.type==='pattern'?'花型原图 · ':'产品图片 · ')+viewer.item.productNo} onClose={closeViewer}>
+  {viewer?<ImageDialog title={(viewer.type==='pattern'?'花型原图 · ':'产品图片 · ')+viewer.item.productNo} onClose={closeViewer} closeOnBackdrop>
    {viewer.type==='pattern'&&<div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,15rem)]">
     <div className="min-w-0 break-words md:order-last">
      <h2 className="text-base font-semibold">{display(viewer.item.fabricName)}</h2>

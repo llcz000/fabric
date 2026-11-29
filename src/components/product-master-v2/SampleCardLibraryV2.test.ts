@@ -84,7 +84,7 @@ test('AC-98/99 B2-5 pending reprint list applies server-side filter and validate
 });
 test('AC-98/99 B2-5 printing and retirement actions appear per card without modifying six Excel business columns',()=>{
  const annotated={...card,needsReprint:true,reprintRevision:'4'};
- const html=renderToStaticMarkup(React.createElement(SampleCardTable,{page:page([annotated]),selectedIds:[],
+ const html=renderToStaticMarkup(React.createElement(SampleCardTable,{page:page([annotated]),selectedIds:[],selecting:true,
   onToggle:()=>{},onPageAll:()=>{},onPage:()=>{},onConfirmReprinted:()=>{},onRetire:()=>{}}));
  assert.match(html,/需重新打印/);assert.match(html,/标记已重新打印/);assert.match(html,/删除色卡/);
  for(const title of ['色卡编号','品名','成分','克重','门幅','二维码'])assert(html.includes(title));
@@ -112,7 +112,7 @@ test('B2-3 actual default QR matrix decodes to exact server payload and is rende
  const html=renderToStaticMarkup(React.createElement(SampleCardQr,{payload:card.qrPayload}));assert.match(html,/<svg/);assert.match(html,/<path/);
 });
 test('B2-3 five business columns and QR operation use current row, page-all is explicit',()=>{
- const html=renderToStaticMarkup(React.createElement(SampleCardTable,{page:page([card],20,70),selectedIds:['1'],onToggle:()=>{},onPageAll:()=>{},onPage:()=>{}}));
+ const html=renderToStaticMarkup(React.createElement(SampleCardTable,{page:page([card],20,70),selectedIds:['1'],selecting:true,onToggle:()=>{},onPageAll:()=>{},onPage:()=>{}}));
  for(const h of ['色卡编号','品名','成分','克重','门幅','二维码'])assert(html.includes(h));
  assert.match(html,/raw_TOKEN-Case_000/);assert.match(html,/本页/);assert.match(html,/70/);assert.match(html,/下一页/);
 });
@@ -150,7 +150,7 @@ test('B2-3 no selection or inactive records cannot create card and foreign serve
  await assert.rejects(()=>fetchSampleCardPage(fetch,'',1000001));
 });
 
-test('card list exposes QR in row operations without rendering a QR column or inline codes',()=>{const html=renderToStaticMarkup(React.createElement(SampleCardTable,{page:page([card]),selectedIds:[],onToggle(){},onPageAll(){},onPage(){},QrRenderer:()=>{throw Error('QR must only render after opening the dialog');}}));assert(html.includes('aria-label="放大色卡二维码 '+card.cardNo+'"'));assert(!/<svg\b[^>]*role="img"/.test(html));assert(!/<th[^>]*>二维码<\/th>/.test(html));const cells=html.match(/<td\b[^>]*>[\s\S]*?<\/td>/g)!;assert(cells.at(-1)!.includes('查看二维码'));assert.equal(cells.length,8);});
+test('card list exposes QR in row operations without rendering a QR column or inline codes',()=>{const html=renderToStaticMarkup(React.createElement(SampleCardTable,{page:page([card]),selectedIds:[],onToggle(){},onPageAll(){},onPage(){},QrRenderer:()=>{throw Error('QR must only render after opening the dialog');}}));assert(html.includes('aria-label="放大色卡二维码 '+card.cardNo+'"'));assert(!/<svg\b[^>]*role="img"/.test(html));assert(!/<th[^>]*>二维码<\/th>/.test(html));const cells=html.match(/<td\b[^>]*>[\s\S]*?<\/td>/g)!;assert(cells.at(-1)!.includes('查看二维码'));assert.equal(cells.length,7);assert.doesNotMatch(html,/aria-label="选择色卡/);});
 
 test('card row displays colorways directly instead of a view operation',()=>{const html=renderToStaticMarkup(React.createElement(SampleCardTable,{page:page([card]),selectedIds:[],onToggle(){},onPageAll(){},onPage(){},onViewPatterns(){}} as any));assert(!html.includes('查看花型'));assert(html.includes('花型配色'));});
 

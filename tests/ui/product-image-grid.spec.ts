@@ -97,3 +97,25 @@ test('后续批次失败保留已载入图块，重试后跨批浏览并可查�
  await viewer.getByRole('button',{name:'关闭图片预览'}).click();
  await expect(tiles.nth(4).getByRole('button')).toBeFocused();
 });
+
+test('产品图片点击遮罩关闭，编辑保存后短暂提示',async({page})=>{
+ await page.goto(catalog+'&productWorkspace=1');
+ const trigger=page.getByRole('button',{name:'查看产品图 G0076-1-F018',exact:true});
+ await trigger.click();
+ const dialog=page.getByRole('dialog',{name:'产品图片 · G0076-1-F018'});
+ await dialog.getByRole('tab',{name:/面料细节图/}).click();
+ await expect(dialog).toBeVisible();
+ await page.screenshot({path:screenshots+'product-viewer-backdrop.png'});
+ await page.mouse.click(2,2);
+ await expect(dialog).toHaveCount(0);
+ await expect(trigger).toBeFocused();
+
+ await page.getByRole('row').filter({hasText:'G0076-1-F018'}).getByRole('button',{name:'编辑',exact:true}).click();
+ await page.getByRole('textbox',{name:'产品备注'}).fill('预览环境保存验证');
+ await page.getByRole('button',{name:'保存产品',exact:true}).click();
+ const toast=page.getByRole('region',{name:'操作提示'}).getByRole('status');
+ await expect(toast).toHaveText('产品已保存 G0076-1-F018');
+ await page.screenshot({path:screenshots+'product-edit-toast.png'});
+ await expect(page.getByRole('table')).not.toContainText('产品已保存');
+ await expect(toast).toHaveCount(0,{timeout:6000});
+});

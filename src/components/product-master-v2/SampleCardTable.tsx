@@ -10,8 +10,8 @@ import {DialogDismissButton} from '../ui/DialogDismissButton';
 import {LibraryPagination} from './LibraryPagination';
 import {CardFeaturedField,CardThemeField,type CardExhibitionChange,type ExhibitionEditor} from './CardExhibitionControls';
 import type {ExhibitionTheme} from './MiniappExhibition';
-
-const border='rounded-lg border border-[#c3c6d7] bg-white';
+import {WorkspaceDialog} from './MiniappWorkspace';
+import './cardExhibitionLayout.css';
 
 /** 编号由服务端全库排序后分页；保留操作者的列显示偏好。 */
 const cardColumns:LibraryColumn<SampleCard>[]=[
@@ -35,24 +35,27 @@ const exhibitionWidths:Record<string,string|undefined>={...cardColumnWidths,
 
 function CardQrZoom({card,QrRenderer,onClose}:{card:SampleCard;QrRenderer:SampleCardQrRenderer;onClose():void}){
  const ref=useRef<HTMLDialogElement>(null);useEffect(()=>{const before=document.activeElement,dialog=ref.current;dialog?.showModal();return()=>{dialog?.close();if(before instanceof HTMLElement&&before.isConnected)before.focus();};},[]);
-  return <dialog ref={ref} aria-label={'色卡二维码 '+card.cardNo} onCancel={event=>{event.preventDefault();onClose();}} className="m-auto max-w-[94vw] rounded-xl border bg-white p-5 shadow-xl backdrop:bg-black/30"><header className="mb-3 flex items-center justify-between gap-4"><h3 className="font-semibold">{card.cardNo}</h3><DialogDismissButton onClick={onClose} label="关闭二维码"/></header><div className="mx-auto w-[min(76vw,420px)] [&>svg]:h-auto [&>svg]:w-full"><QrRenderer payload={card.scanUrl??card.qrPayload} size={420}/></div><p className="mt-3 text-center text-xs text-slate-500">扫码查看花型或加入选样</p></dialog>;
+  return <dialog ref={ref} aria-label={'色卡二维码 '+card.cardNo} onCancel={event=>{event.preventDefault();onClose();}} className="m-auto max-w-[94vw] rounded-xl bg-white p-5 shadow-xl backdrop:bg-black/30"><header className="mb-3 flex items-center justify-between gap-4"><h3 className="font-semibold">{card.cardNo}</h3><DialogDismissButton onClick={onClose} label="关闭二维码"/></header><div className="mx-auto w-[min(76vw,420px)] [&>svg]:h-auto [&>svg]:w-full"><QrRenderer payload={card.scanUrl??card.qrPayload} size={420}/></div><p className="mt-3 text-center text-xs text-slate-500">扫码查看花型或加入选样</p></dialog>;
 }
 
-export function SampleCardTable({page,selectedIds,onToggle,onPageAll,onPage,onConfirmReprinted,onRetire,onShare,thumbnailUrls=new Map(),thumbnailsPending=false,thumbnailsFailed=false,onRetryImages,QrRenderer=SampleCardQr,busy=false,sort='newest',onSort,exhibition}:{
+export function SampleCardTable({page,selectedIds,onToggle,onPageAll,onPage,onConfirmReprinted,onRetire,onShare,thumbnailUrls=new Map(),thumbnailsPending=false,thumbnailsFailed=false,onRetryImages,QrRenderer=SampleCardQr,busy=false,sort='newest',onSort,exhibition,view='list',selecting=false}:{
  page:SampleCardPage;selectedIds:readonly string[];onToggle(id:string,selected:boolean):void;
  onPageAll(selected:boolean):void;onPage(offset:number):void;
  onConfirmReprinted?(card:SampleCard):void;onRetire?(card:SampleCard):void;onViewPatterns?(card:SampleCard):void;
  onShare?(card:SampleCard):void;
  thumbnailUrls?:Map<string,string>;thumbnailsPending?:boolean;thumbnailsFailed?:boolean;onRetryImages?():void;
  QrRenderer?:SampleCardQrRenderer;busy?:boolean;sort?:'newest'|'numberAsc'|'numberDesc';onSort?():void;
+ view?:'list'|'grid';selecting?:boolean;
  exhibition?:{themes:ExhibitionTheme[];ready:boolean;onSave(card:SampleCard,change:CardExhibitionChange):void;onOpen(editor:ExhibitionEditor):void};
 }){
  const [qrCard,setQrCard]=useState<SampleCard|null>(null);
+ const [openColors,setOpenColors]=useState<string|null>(null);
  const [visibility,setVisibility]=useState(()=>readColumnVisibility([...cardColumns,...exhibitionColumns],CARD_COLUMN_KEY));
  const columns=exhibition?[...cardColumns.slice(0,3),...exhibitionColumns,...cardColumns.slice(3)]:cardColumns;
  const widths=exhibition?exhibitionWidths:cardColumnWidths;
  const shown=visibleColumns(columns,visibility);
  const rows=page.items;
+ const colorCard=rows.find(card=>card.id===openColors);
  const toggleVisibility=(key:string)=>setVisibility(current=>{
   const next=toggleColumnVisibility(columns,current,key);
   writeColumnVisibility(CARD_COLUMN_KEY,next);
@@ -63,74 +66,114 @@ export function SampleCardTable({page,selectedIds,onToggle,onPageAll,onPage,onCo
   writeColumnVisibility(CARD_COLUMN_KEY,next);
   setVisibility(next);
  };
- const renderCell=(c:SampleCard,key:string)=>{
-  switch(key){
-   case 'cardNo':return <td data-card-field="cardNo" className="px-3 py-3"><div className="font-mono font-semibold text-[#0053da]">{c.cardNo}</div>
-    {c.needsReprint===true?<span className="mt-1 inline-flex rounded bg-amber-100 px-1.5 py-0.5 text-[11px] text-amber-800">需重新打印</span>:null}
-    <div className="mt-2 flex flex-wrap items-center gap-2">
-     {c.needsReprint===true&&onConfirmReprinted?<button type="button" disabled={busy} className="text-xs text-[#0053da] hover:underline disabled:opacity-50"
-      aria-label={'标记已重新打印 '+c.cardNo} onClick={()=>onConfirmReprinted(c)}><ActionIcon name="check"/>标记已重新打印</button>:null}
-    </div>
-   </td>;
-   case 'colorways':return <td data-card-field="colorways" className="px-3 py-3"><div className="v2-sample-colorways" aria-label={'色卡配色 '+c.cardNo}>{c.colorways?.map(color=>{const label=c.masterNo+'-'+color.colorwayNo;return <figure key={color.productId} className="v2-sample-tile"><SamplePatternThumbnail label={label} assetId={color.patternImageAssetId} url={color.patternImageAssetId?thumbnailUrls.get(color.patternImageAssetId):undefined} pending={thumbnailsPending} failed={thumbnailsFailed}/><figcaption>{label}</figcaption>
-    {exhibition&&c.exhibition?.featured&&c.exhibition.themeActive&&color.productId===c.exhibition.coverProductId&&<button type="button"
-     disabled={busy} className="mx-auto block rounded bg-blue-50 px-1.5 py-0.5 text-xs text-[#0053da] hover:bg-blue-100"
-     aria-label={'更换首页封面 '+c.cardNo} onClick={()=>exhibition.onOpen({kind:'cover',card:c})}>首页封面</button>}
-   </figure>;})}</div>{!c.colorways?.length&&<span className="text-xs text-slate-500">暂无关联配色</span>}{thumbnailsFailed&&onRetryImages&&<button type="button" className="mt-2 text-xs text-blue-700 underline" onClick={onRetryImages}>重试图片</button>}</td>;
-   case 'exhibitionTheme':return <td data-card-field="exhibitionTheme" className="px-3 py-3">
-    <span className="mb-1 block text-xs text-slate-600 min-[601px]:hidden">展出主题</span>
+ const reprint=(c:SampleCard)=>c.needsReprint&&<div className="card-reprint">
+  <span>需重新打印</span>
+  {onConfirmReprinted&&<button type="button" disabled={busy} className="card-text-action"
+   aria-label={'标记已重新打印 '+c.cardNo} onClick={()=>onConfirmReprinted(c)}><ActionIcon name="check"/>标记已重新打印</button>}
+ </div>;
+ const thumbnail=(c:SampleCard,color?:NonNullable<SampleCard['colorways']>[number])=><SamplePatternThumbnail label={color?c.masterNo+'-'+color.colorwayNo:c.cardNo}
+  assetId={color?.patternImageAssetId} url={color?.patternImageAssetId?thumbnailUrls.get(color.patternImageAssetId):undefined} pending={thumbnailsPending} failed={thumbnailsFailed}/>;
+ const colors=(c:SampleCard,allowCover=true)=><>
+  <div className="v2-sample-colorways" aria-label={'色卡配色 '+c.cardNo}>
+   {c.colorways?.map(color=><figure key={color.productId} className="v2-sample-tile">
+    {thumbnail(c,color)}<figcaption>{c.masterNo+'-'+color.colorwayNo}</figcaption>
+    {exhibition&&c.exhibition?.featured&&c.exhibition.themeActive&&color.productId===c.exhibition.coverProductId&&
+     (allowCover?<button type="button" disabled={busy} className="card-cover-mark"
+      aria-label={'更换首页封面 '+c.cardNo} onClick={()=>exhibition.onOpen({kind:'cover',card:c})}>首页封面</button>:
+      <span className="card-cover-mark">首页封面</span>)}
+   </figure>)}
+  </div>
+  {!c.colorways?.length&&<span className="card-text-muted">暂无关联配色</span>}
+ </>;
+ const themeField=(c:SampleCard)=><>
     {exhibition&&c.exhibition&&<CardThemeField card={c} themes={exhibition.themes} disabled={busy||!exhibition.ready||!c.isActive}
      onChange={themeId=>exhibition.onSave(c,{themeId})}/>}
-   </td>;
-   case 'exhibitionFeatured':return <td data-card-field="exhibitionFeatured" className="px-3 py-3">
-    <span className="mb-1 block text-xs text-slate-600 min-[601px]:hidden">首页精选</span>
+ </>;
+ const featuredField=(c:SampleCard)=><>
     {exhibition&&c.exhibition&&<CardFeaturedField card={c} disabled={busy||!exhibition.ready||!c.isActive}
      onToggle={featured=>{if(featured&&!c.exhibition?.themeActive)exhibition.onOpen({card:c,kind:'theme'});
       else exhibition.onSave(c,{featured});}} onCover={()=>exhibition.onOpen({card:c,kind:'cover'})}/>}
-   </td>;
+ </>;
+ const actions=(c:SampleCard)=><div className="card-entry-actions" aria-label={'色卡操作 '+c.cardNo}>
+    <button type="button" aria-label={'放大色卡二维码 '+c.cardNo} onClick={()=>setQrCard(c)} className="v2-icon-button" title="查看二维码"><ActionIcon name="qr"/></button>
+    {onShare&&<button type="button" disabled={busy||!c.isActive} className="v2-icon-button" title="分享花型产品" aria-label={'分享花型产品 '+c.cardNo} onClick={()=>onShare(c)}><ActionIcon name="share"/></button>}
+    {onRetire&&<button type="button" disabled={busy} className="v2-icon-button v2-icon-danger" title="删除色卡" aria-label={'删除色卡 '+c.cardNo} onClick={()=>onRetire(c)}><ActionIcon name="delete"/></button>}
+ </div>;
+ const selection=(c:SampleCard)=><input type="checkbox" aria-label={'选择色卡 '+c.cardNo} checked={selectedIds.includes(c.id)}
+  disabled={busy} onChange={event=>onToggle(c.id,event.target.checked)}/>;
+ const renderCell=(c:SampleCard,key:string)=>{
+  switch(key){
+   case 'cardNo':return <td data-card-field="cardNo" className="px-3 py-3"><div className="card-table-code">{c.cardNo}</div>{reprint(c)}</td>;
+   case 'colorways':return <td data-card-field="colorways" className="px-3 py-3">{colors(c)}</td>;
+   case 'exhibitionTheme':return <td data-card-field="exhibitionTheme" className="px-3 py-3"><span className="card-mobile-label">展出主题</span>{themeField(c)}</td>;
+   case 'exhibitionFeatured':return <td data-card-field="exhibitionFeatured" className="px-3 py-3"><span className="card-mobile-label">首页精选</span>{featuredField(c)}</td>;
    case 'description':return <td data-card-field="description" className="max-w-[166px] truncate px-3 py-3" title={c.description}>{c.description}</td>;
    case 'composition':return <td data-card-field="composition" className="break-words px-3 py-3">{c.composition||'—'}</td>;
    case 'weight':return <td data-card-field="weight" className="whitespace-nowrap px-3 py-3">{c.weightValue===null?'—':c.weightValue+' '+c.weightUnit}</td>;
    case 'width':return <td data-card-field="width" className="whitespace-nowrap px-3 py-3">{c.widthValue===null?'—':c.widthValue+' cm'}</td>;
-   case 'actions':return <td data-card-field="actions" className="col-actions whitespace-nowrap px-3 py-3">
-    <div className="flex flex-nowrap items-center justify-end gap-2" style={{gap:8}} aria-label={'色卡操作 '+c.cardNo}>
-    <button type="button" aria-label={'放大色卡二维码 '+c.cardNo} onClick={()=>setQrCard(c)} className="v2-icon-button" title="查看二维码"><ActionIcon name="qr"/></button>
-    {onShare&&<button type="button" disabled={busy||!c.isActive} className="v2-icon-button" title="分享花型产品" aria-label={'分享花型产品 '+c.cardNo} onClick={()=>onShare(c)}><ActionIcon name="share"/></button>}
-    {onRetire?<button type="button" disabled={busy} className="v2-icon-button v2-icon-danger" title="删除色卡"
-     aria-label={'删除色卡 '+c.cardNo} onClick={()=>onRetire(c)}><ActionIcon name="delete"/></button>:null}
-    </div>
-   </td>;
+   case 'actions':return <td data-card-field="actions" className="col-actions whitespace-nowrap px-3 py-3">{actions(c)}</td>;
    default:return null;
   }
  };
  const all=rows.length>0&&rows.every(c=>selectedIds.includes(c.id));
- return <section className={border+' v2-card-data overflow-hidden '+(exhibition?'v2-card-exhibition':'')}>
+ const pageSelection=<input type="checkbox" aria-label="选择本页色卡" checked={all} disabled={busy||!rows.length} onChange={event=>onPageAll(event.target.checked)}/>;
+ const hasPages=page.total>page.limit;
+ const summary=<span className="card-page-summary">共 {page.total} 张色卡
+  {view==='grid'&&selecting&&rows.length>0&&<label>{pageSelection}全选本页</label>}</span>;
+ return <section className={'card-library-results v2-card-data '+(exhibition?'v2-card-exhibition':'')} data-selecting={selecting||undefined}>
   {qrCard&&<CardQrZoom card={qrCard} QrRenderer={QrRenderer} onClose={()=>setQrCard(null)}/>}
-  <div className="v2-library-toolbar" style={{justifyContent:'flex-end'}}>
+  {colorCard&&<WorkspaceDialog title={'色卡配色 '+colorCard.cardNo} onClose={()=>setOpenColors(null)} busy={false}>
+   <p className="card-text-muted">{colorCard.description}</p>{colors(colorCard,false)}
+  </WorkspaceDialog>}
+  {view==='list'&&<div className="v2-library-toolbar card-column-toolbar">
    <ColumnSettingsMenu columns={columns} visibility={visibility}
     onToggle={toggleVisibility} onReset={resetVisibility}/>
-  </div>
-  <LibraryPagination label="色卡列表顶部分页" page={page} onPage={onPage} summary={<>共 {page.total} 张色卡</>} disabled={busy} className="border-b border-slate-200 px-3 py-2"/>
-  <div className="overflow-x-auto" role="region" aria-label="色卡列表，可横向滚动" tabIndex={0}>
+  </div>}
+  {hasPages?<LibraryPagination label="色卡列表顶部分页" page={page} onPage={onPage} summary={summary} disabled={busy} className="card-results-summary"/>:
+   <div className="card-results-summary">{summary}</div>}
+  {thumbnailsFailed&&onRetryImages&&<button type="button" className="card-text-action m-3" onClick={onRetryImages}>重试缩略图</button>}
+  {view==='list'?<div className="overflow-x-auto" role="region" aria-label="色卡列表，可横向滚动" tabIndex={0}>
    <table className={'v2-library-table w-full border-collapse text-left text-xs '+(exhibition?'min-w-[1260px]':'min-w-[1160px]')}>
     <colgroup>
-     <col style={{width:'44px'}}/>
+     {selecting&&<col style={{width:'44px'}}/>}
      {shown.map(column=><col key={column.key} style={widths[column.key]?{width:widths[column.key]}:undefined}/>)}
     </colgroup>
-    <thead className="border-b border-[#c3c6d7] bg-[#fbfcfd]"><tr>
-     <th className="w-10 px-3 py-2.5"><input type="checkbox" aria-label="选择本页色卡" checked={all}
-      disabled={busy||!rows.length} onChange={e=>onPageAll(e.target.checked)}/></th>
+    <thead className="card-table-heading"><tr>
+     {selecting&&<th className="w-10 px-3 py-2.5">{pageSelection}</th>}
      {shown.map(column=><SortableHeader key={column.key} column={{...column,sortable:column.key==='cardNo'&&Boolean(onSort)}} sort={sort==='newest'?null:{key:'cardNo',direction:sort==='numberAsc'?'asc':'desc'}} onSort={()=>onSort?.()} className={'px-3 py-2.5 font-semibold '+(column.key==='actions'?'col-actions whitespace-nowrap':'')}/>)}
     </tr></thead>
-    <tbody>{rows.map(c=><tr key={c.id} data-qr-payload={c.qrPayload} className="v2-library-row border-b border-[#e2e8f0] last:border-0 hover:bg-[#fbfcfd]">
-     <td data-card-field="selection" className="px-3 py-3"><input type="checkbox" aria-label={'选择色卡 '+c.cardNo} checked={selectedIds.includes(c.id)}
-      disabled={busy} onChange={e=>onToggle(c.id,e.target.checked)}/></td>
+    <tbody>{rows.map(c=><tr key={c.id} data-qr-payload={c.qrPayload} className="v2-library-row card-table-row">
+     {selecting&&<td data-card-field="selection" className="px-3 py-3">{selection(c)}</td>}
      {shown.map(column=><React.Fragment key={column.key}>{renderCell(c,column.key)}</React.Fragment>)}
     </tr>)}</tbody>
    </table>
-   {!rows.length?<p className="py-12 text-center text-xs text-slate-500">{busy?'加载中…':'没有匹配的色卡'}</p>:null}
-  </div>
-  <LibraryPagination label="色卡分页" page={page} onPage={onPage} summary={<>共 {page.total} 张色卡</>} disabled={busy} className="mt-auto border-t border-slate-200 px-3 py-2"/>
+  </div>:<ul className="card-gallery-grid" aria-label="色卡平铺">
+   {rows.map(c=>{
+    const variants=c.colorways??[];
+    const cover=variants.find(color=>color.productId===c.exhibition?.coverProductId)??variants.find(color=>color.patternImageAssetId)??variants[0];
+    const others=variants.filter(color=>color!==cover);
+    return <li key={c.id} className="card-gallery-tile" data-selected={selecting&&selectedIds.includes(c.id)||undefined}>
+     <div className="card-gallery-image">
+      <button type="button" className="card-gallery-open" aria-label={'查看色卡配色 '+c.cardNo} disabled={!variants.length}
+       onClick={()=>setOpenColors(c.id)}>{thumbnail(c,cover)}</button>
+      {others.length>0&&<div className="card-gallery-swatches" aria-hidden="true">
+       {others.slice(0,3).map(color=><span key={color.productId}>{thumbnail(c,color)}</span>)}
+      </div>}
+      {selecting&&<label className="card-gallery-selection">{selection(c)}</label>}
+     </div>
+     <div className="card-gallery-caption">
+      <h2 className="exhibition-tile-title">{c.cardNo}</h2>
+      <p className="exhibition-tile-meta" title={c.description}>{c.description}</p>
+      <p className="card-text-muted">{variants.length} 个配色</p>
+      {reprint(c)}
+      {exhibition&&c.exhibition&&<div className="card-gallery-publish">{themeField(c)}{featuredField(c)}</div>}
+     </div>
+     {actions(c)}
+    </li>;
+   })}
+  </ul>}
+  {!rows.length&&<p className="card-library-empty">{busy?'加载中…':'没有匹配的色卡'}</p>}
+  {hasPages&&<LibraryPagination label="色卡分页" page={page} onPage={onPage} summary={<>共 {page.total} 张色卡</>} disabled={busy} className="mt-auto border-t border-slate-200 px-3 py-2"/>}
  </section>;
 }
 

@@ -6,7 +6,7 @@ const button='v2-business-button v2-business-touch';
 const primary='v2-business-button-primary v2-business-touch';
 const field='w-full min-h-10 rounded-lg border border-slate-300 px-3 py-2';
 const errors:Record<string,string>={
- cover_unavailable:'封面图片不可用，请重新上传或选择产品的面料大图。',
+ cover_unavailable:'封面图片不可用，请重新从本地上传。',
  spotlight_unavailable:'请核对产品的上架状态、图片归属，以及对照组的花型、配色和底布。',
  featured_order_conflict:'精选清单有变更，请重新读取后再排序。',
  theme_has_cards:'这个主题还有色卡归属。可先停用，清空归属后再删除。',

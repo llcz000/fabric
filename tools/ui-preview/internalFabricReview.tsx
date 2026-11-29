@@ -1,6 +1,9 @@
 import {relatedProductsPreview,relatedProductImagesPreview,markPreviewProductOrdered,hasPreviewProductOrder} from './fixtures/relatedProducts';
 import {FabricProductsDialog} from '../../src/components/product-master-v2/FabricProductsDialog';
 import {ProductCatalogV2} from '../../src/components/product-master-v2/ProductCatalogV2';
+import {ProductCatalogWorkspaceV2} from '../../src/components/product-master-v2/ProductCatalogWorkspaceV2';
+import {ToastProvider} from '../../src/components/ui/Toast';
+import type {CatalogProduct} from '../../src/components/product-master-v2/catalogModel';
 import {ProductEditorV2} from '../../src/components/product-master-v2/ProductEditorV2';
 import {uploadImageAsset} from '../../src/lib/imageAssets';
 import {FabricImportV2} from '../../src/components/product-master-v2/FabricImportV2';
@@ -23,6 +26,8 @@ const samples:FabricCatalogItem[]=[
 if(new URLSearchParams(location.search).has('pagination'))samples.push(...Array.from({length:99},(_,i)=>({
  ...samples[0],id:String(i+4),fabricNo:'P'+String(i+1).padStart(3,'0')
 })));
+const editedProducts=new Map<string,Partial<CatalogProduct>>();
+const productWorkspace=new URLSearchParams(location.search).has('productWorkspace');
 const apiFetch=(async(input:RequestInfo|URL,init?:RequestInit)=>{
  const url=new URL(String(input),location.href);
  const impact=/^\/api\/v2\/products\/(\d+)\/deletion-impact$/.exec(url.pathname);
@@ -31,9 +36,24 @@ const apiFetch=(async(input:RequestInfo|URL,init?:RequestInit)=>{
   return Response.json({orderBlocked:hasPreviewProductOrder(impact[1]),sampleCount:sessions.length,sessions});
  }
  if(url.pathname==='/api/image-assets/access-urls')return relatedProductImagesPreview(init);
+ const product=/^\/api\/v2\/products\/(\d+)$/.exec(url.pathname);
+ if(product&&productWorkspace){
+  const catalogUrl=new URL('/api/v2/products',url);
+  catalogUrl.searchParams.set('fabricId','1');catalogUrl.searchParams.set('productId',product[1]);
+  const {items}=await (await relatedProductsPreview(catalogUrl)).json();
+  if(!items.length)return new Response(null,{status:404});
+  if(init?.method==='PATCH'){
+   const update=JSON.parse(String(init.body));
+   editedProducts.set(product[1],{remark:update.remark,rowVersion:'2'});
+  }
+  return Response.json({...items[0],...editedProducts.get(product[1]),images:{fabricDisplay:[],detail:[],aiEffect:[]}});
+ }
  if(url.pathname==='/api/v2/products'){
   if(location.search.includes('products=1')&&!url.searchParams.has('fabricId'))url.searchParams.set('fabricId','1');
-  return relatedProductsPreview(url,init);
+  const response=await relatedProductsPreview(url,init);
+  if(!productWorkspace)return response;
+  const data=await response.json();
+  return Response.json({...data,items:data.items.map((item:CatalogProduct)=>({...item,...editedProducts.get(item.id)}))});
  }
  if(url.pathname==='/api/v2/tags')return Response.json({items:[]});
  if(url.pathname.endsWith('/fabrics/import/preview')){
@@ -56,7 +76,8 @@ function Screen(){
  const [message,setMessage]=useState('');
  const [linked,setLinked]=useState<FabricCatalogItem|null>(null);
  const content=<ConfirmProvider>
-  {new URLSearchParams(location.search).has('imageUpload')?<ProductEditorV2 mode="edit" productId="1" apiFetch={fetch} canManage
+  {productWorkspace?<ToastProvider><ProductCatalogWorkspaceV2 apiFetch={apiFetch} canManage/></ToastProvider>:
+  new URLSearchParams(location.search).has('imageUpload')?<ProductEditorV2 mode="edit" productId="1" apiFetch={fetch} canManage
    onCancel={()=>{}} onSaved={()=>setMessage('产品图片已保存')}
    onUploadImage={async file=>(await uploadImageAsset(file,'product_image',{apiFetch:fetch})).id}/>:location.search.includes('products=1')?<ProductCatalogV2 apiFetch={apiFetch} canManage allowExport={false} onEdit={item=>setMessage('编辑 '+item.productNo)}
    onDeleteRequest={location.search.includes('orderStatusReview=1')?async item=>{

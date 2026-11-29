@@ -1,11 +1,11 @@
 import React,{useEffect,useMemo,useRef,useState} from 'react';
-import {ArrowDown,ArrowUp,ArrowUpToLine,GripVertical,Image,Plus} from 'lucide-react';
+import {Image,Plus,Upload} from 'lucide-react';
 import {fetchAssetBlob,uploadImageAsset} from '../../lib/imageAssets';
 import {useConfirm} from '../ui/ConfirmDialog';
 import {loadMiniapp,WorkspaceDialog} from './MiniappWorkspace';
 import {MiniappSpotlightEditor} from './MiniappSpotlightEditor';
+import './cardExhibitionLayout.css';
 import {useV2DiscardGuard,useV2LeaveProtection} from './useV2LeaveProtection';
-import {emptyCatalogFilters,fetchCatalogPage,getCatalogProductImages,type CatalogProduct} from './catalogModel';
 
 export type ExhibitionTheme={id:string;title:string;description:string;coverAssetId:string;sortOrder:number;active:boolean};
 type ThemeDraft=Omit<ExhibitionTheme,'id'>&{id?:string};
@@ -34,18 +34,20 @@ export function ExhibitionAsset({apiFetch,id,alt}:{apiFetch:typeof fetch;id:stri
   if(observer&&placeholder.current)observer.observe(placeholder.current);else fetchPreview();
   return ()=>{controller.abort();observer?.disconnect();if(url)URL.revokeObjectURL(url);};
  },[apiFetch,id]);
- return preview?.id===id?<img className="h-full w-full object-cover" alt={alt} src={preview.url} loading="lazy"/>:
+ return preview?.id===id?<img className="h-full w-full object-cover" alt={alt} src={preview.url} loading="lazy" draggable={false}/>:
   <span ref={placeholder}><Image aria-hidden="true" size={18} className="text-slate-400"/></span>;
 }
 
-export function MiniappExhibition({apiFetch}:{apiFetch:typeof fetch}){
- const [section,setSection]=useState<'themes'|'featured'|'spotlight'>('themes');
+type ExhibitionSection='themes'|'featured'|'spotlight';
+export function MiniappExhibition({apiFetch,initialSection='themes'}:{apiFetch:typeof fetch;initialSection?:ExhibitionSection}){
+ const [section,setSection]=useState<ExhibitionSection>(initialSection);
  const [settings,setSettings]=useState<ExhibitionSettings|null>(null);
  const [draft,setDraft]=useState<ThemeDraft|null>(null);
  const [themeBaseline,setThemeBaseline]=useState('');
- const [chooseCover,setChooseCover]=useState(false);
  const [busy,setBusy]=useState(false),[dirtyOrder,setDirtyOrder]=useState(false),[spotlightBusy,setSpotlightBusy]=useState(false);
  const [revision,retry]=useState(0),[error,setError]=useState(''),[notice,setNotice]=useState('');
+ const [coverName,setCoverName]=useState('');
+ const coverInput=useRef<HTMLInputElement>(null);
  const confirm=useConfirm();
  const request=useMemo(()=><T,>(path:string,body?:unknown,signal?:AbortSignal)=>loadMiniapp<T>(apiFetch,path,body,signal),[apiFetch]);
  const dirty=Boolean(draft&&JSON.stringify(draft)!==themeBaseline);
@@ -59,7 +61,7 @@ export function MiniappExhibition({apiFetch}:{apiFetch:typeof fetch}){
   return ()=>controller.abort();
  },[request,revision]);
  function editTheme(next:ThemeDraft){
-  setThemeBaseline(JSON.stringify(next));setChooseCover(false);setError('');setNotice('');setDraft(next);
+  setThemeBaseline(JSON.stringify(next));setCoverName('');setError('');setNotice('');setDraft(next);
  }
  async function switchSection(next:typeof section){
   if(next===section||!await preventDiscard())return;
@@ -79,7 +81,7 @@ export function MiniappExhibition({apiFetch}:{apiFetch:typeof fetch}){
  }
  async function attachCover(file:File){
   setBusy(true);setError('');
-  try{const asset=await uploadImageAsset(file,'product_image',{apiFetch});setDraft(before=>before&&({...before,coverAssetId:asset.id}));}
+  try{const asset=await uploadImageAsset(file,'product_image',{apiFetch});setDraft(before=>before&&({...before,coverAssetId:asset.id}));setCoverName(file.name);}
   catch(error){setError(describe(error));}finally{setBusy(false);}
  }
  return <section className="mx-auto max-w-6xl space-y-4 p-4 text-slate-900 sm:p-6">
@@ -118,17 +120,22 @@ export function MiniappExhibition({apiFetch}:{apiFetch:typeof fetch}){
   {section==='spotlight'&&<div className={sectionClass}><MiniappSpotlightEditor request={request} apiFetch={apiFetch} onBusyChange={setSpotlightBusy}/></div>}
   {draft&&<WorkspaceDialog title={draft.id?'编辑主题':'新增主题'} onClose={()=>void preventDiscard().then(ok=>{if(ok)setDraft(null);})} busy={busy}>
    <form className="space-y-4" onSubmit={event=>{event.preventDefault();void saveTheme();}}>
-    <label className="block space-y-1 text-sm">主题名称<input required maxLength={80} className={field} value={draft.title} onChange={event=>setDraft({...draft,title:event.target.value})}/></label>
-    <label className="block space-y-1 text-sm">策展短文（可选）<textarea className={field} rows={3} maxLength={160} value={draft.description} onChange={event=>setDraft({...draft,description:event.target.value})}/></label>
-    <div className="flex flex-wrap items-start gap-3">
-     {draft.coverAssetId&&<div className="grid h-24 w-16 shrink-0 place-items-center overflow-hidden rounded-lg bg-slate-100"><ExhibitionAsset apiFetch={apiFetch} id={draft.coverAssetId} alt="主题封面"/></div>}
-     <label className="min-w-0 flex-1 space-y-1 text-sm">上传竖版封面<input className="block max-w-full text-sm" type="file" accept="image/jpeg,image/png,image/webp" disabled={busy}
-      onChange={event=>{const file=event.currentTarget.files?.[0];event.currentTarget.value='';if(file)void attachCover(file);}}/></label>
-     <button type="button" className={button} aria-expanded={chooseCover} disabled={busy} onClick={()=>setChooseCover(value=>!value)}>从产品选封面</button>
+    <label className="block space-y-1 text-sm">主题名称<input required maxLength={80} className={field+' exhibition-theme-field'} value={draft.title} onChange={event=>setDraft({...draft,title:event.target.value})}/></label>
+    <label className="block space-y-1 text-sm">策展短文（可选）<textarea className={field+' exhibition-theme-field'} rows={3} maxLength={160} value={draft.description} onChange={event=>setDraft({...draft,description:event.target.value})}/></label>
+    <div className="exhibition-cover-upload">
+     <span className="exhibition-cover-upload-preview">{draft.coverAssetId?<ExhibitionAsset apiFetch={apiFetch} id={draft.coverAssetId} alt="主题封面"/>:<Image size={22} aria-hidden="true"/>}</span>
+     <div className="exhibition-cover-upload-controls">
+      <p className="text-sm font-medium">主题封面</p>
+      <button type="button" className={button} disabled={busy} onClick={()=>coverInput.current?.click()}>
+       <Upload size={15} aria-hidden="true"/>{draft.coverAssetId?'更换本地封面':'上传本地封面'}
+      </button>
+      <input ref={coverInput} className="hidden" aria-label="上传本地封面" type="file" accept="image/jpeg,image/png,image/webp" disabled={busy}
+       onChange={event=>{const file=event.currentTarget.files?.[0];event.currentTarget.value='';if(file)void attachCover(file);}}/>
+      <p className="exhibition-cover-help">{coverName||'竖版图片，支持 JPG、PNG、WebP'}</p>
+     </div>
     </div>
-    {chooseCover&&<ThemeProductCover apiFetch={apiFetch} onSelect={id=>{setDraft({...draft,coverAssetId:id});setChooseCover(false);}}/>}
     <div className="flex flex-wrap items-end gap-3">
-     <label className="block w-28 text-sm">主题顺序<input type="number" min="0" max="10000" className={field} value={draft.sortOrder} onChange={event=>setDraft({...draft,sortOrder:Number(event.target.value)})}/></label>
+     <label className="block w-28 text-sm">主题顺序<input type="number" min="0" max="10000" className={field+' exhibition-theme-field'} value={draft.sortOrder} onChange={event=>setDraft({...draft,sortOrder:Number(event.target.value)})}/></label>
      <label className="flex min-h-10 items-center gap-2 text-sm"><input type="checkbox" checked={draft.active} onChange={event=>setDraft({...draft,active:event.target.checked})}/>启用主题</label>
     </div>
     {error&&<p role="alert" className="text-sm text-rose-700">{error}</p>}
@@ -138,47 +145,13 @@ export function MiniappExhibition({apiFetch}:{apiFetch:typeof fetch}){
  </section>;
 }
 
-function ThemeProductCover({apiFetch,onSelect}:{apiFetch:typeof fetch;onSelect(id:string):void}){
- const [code,setCode]=useState(''),[results,setResults]=useState<CatalogProduct[]|null>(null);
- const [photos,setPhotos]=useState<string[]|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false);
- const request=useRef<AbortController|null>(null);
- useEffect(()=>()=>request.current?.abort(),[]);
- async function load(work:(signal:AbortSignal)=>Promise<void>){
-  request.current?.abort();const controller=new AbortController();request.current=controller;
-  setError('');setBusy(true);
-  try{await work(controller.signal);}catch(error){if(!controller.signal.aborted)setError(describe(error));}
-  finally{if(!controller.signal.aborted)setBusy(false);}
- }
- return <div className="space-y-2 rounded-lg border border-slate-200 p-3">
-  <div className="flex gap-2">
-   <input className={field} aria-label="搜索封面产品货号" placeholder="输入产品货号" value={code} maxLength={80} onChange={event=>setCode(event.target.value)}/>
-   <button type="button" className={button} disabled={busy||!code.trim()} onClick={()=>{
-    setResults(null);setPhotos(null);
-    void load(async signal=>{const page=await fetchCatalogPage(apiFetch,{...emptyCatalogFilters,productNo:code.trim(),limit:20},signal);if(!signal.aborted)setResults(page.items);});
-   }}>搜索</button>
-  </div>
-  {results?.length===0&&<p className="text-xs text-slate-600">没有匹配的产品。</p>}
-  {Boolean(results?.length)&&<select className={field} aria-label="选取封面的产品" defaultValue="" onChange={event=>{
-   const id=event.target.value;setPhotos(null);if(!id){request.current?.abort();setBusy(false);return;}
-   void load(async signal=>{const product=await getCatalogProductImages(apiFetch,id,signal);if(!signal.aborted)setPhotos(product.images.fabricDisplay);});
-  }}>
-   <option value="">选择产品</option>{results?.map(item=><option key={item.id} value={item.id}>{item.productNo} · {item.fabricName}</option>)}
-  </select>}
-  {photos?.length===0&&<p className="text-xs text-slate-600">这个产品暂无面料大图。</p>}
-  {Boolean(photos?.length)&&<div className="flex flex-wrap gap-2">{photos?.map((id,index)=><button type="button" key={id}
-   aria-label={'使用面料大图 '+(index+1)+' 作为封面'} className="grid h-16 w-16 place-items-center overflow-hidden rounded border border-slate-300 bg-slate-100"
-   onClick={()=>onSelect(id)}><ExhibitionAsset apiFetch={apiFetch} id={id} alt={'面料大图 '+(index+1)}/></button>)}</div>}
-  {busy&&<p role="status" className="text-xs text-slate-600">正在读取…</p>}
-  {error&&<p role="alert" className="text-xs text-rose-700">{error}</p>}
- </div>;
-}
-
 function FeaturedOrder({apiFetch,onDirty,onBusy}:{apiFetch:typeof fetch;onDirty(dirty:boolean):void;onBusy(busy:boolean):void}){
  const [items,setItems]=useState<FeaturedWork[]>([]),[expected,setExpected]=useState<string[]>([]);
  const [limit,setLimit]=useState(20),[savedLimit,setSavedLimit]=useState(20);
  const [loading,setLoading]=useState(true),[saving,setSaving]=useState(false),[ready,setReady]=useState(false);
  const [reload,setReload]=useState(0),[error,setError]=useState(''),[notice,setNotice]=useState('');
- const drag=useRef<string|null>(null);
+ const [dragging,setDragging]=useState<string|null>(null),[dropTarget,setDropTarget]=useState<string|null>(null);
+ const [announcement,setAnnouncement]=useState('');
  const dirtyOrder=items.some((item,index)=>item.cardId!==expected[index]);
  const dirty=dirtyOrder||limit!==savedLimit;
  useEffect(()=>{onDirty(dirty);},[onDirty,dirty]);
@@ -199,6 +172,7 @@ function FeaturedOrder({apiFetch,onDirty,onBusy}:{apiFetch:typeof fetch;onDirty(
    if(index<0||index===target||target<0||target>=old.length)return old;
    const next=old.slice(),[item]=next.splice(index,1);next.splice(target,0,item);return next;
   });
+  setAnnouncement('已移至第 '+(target+1)+' 位');
   setNotice('');
  }
  async function save(){
@@ -212,44 +186,46 @@ function FeaturedOrder({apiFetch,onDirty,onBusy}:{apiFetch:typeof fetch;onDirty(
  }
  let rank=0;
  const displayCount=Math.min(limit,items.filter(item=>item.coverAssetId).length);
- return <section className={sectionClass}>
-  <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
-   <div><h2 className="text-base font-semibold">首页精选顺序</h2><p className="mt-1 text-sm text-slate-600">已选入 {items.length} 件 · {dirty?'保存后预计展示':'首页展示'} {displayCount} 件</p></div>
-   <form className="flex flex-wrap items-end gap-2" onSubmit={event=>{event.preventDefault();void save();}}>
-    <label className="block text-sm">展示数量<input className={field+' !w-24'} type="number" min="0" max="100" value={limit} disabled={saving||loading||!ready}
+ return <section className="exhibition-order" aria-labelledby="miniapp-order-title">
+  <div className="exhibition-order-bar">
+   <div><h2 id="miniapp-order-title">首页精选顺序</h2>
+    <p id="miniapp-order-help">{items.length} 件已精选，首页{dirty?'预计':''}展示 {displayCount} 件。拖动缩略图调整顺序。</p>
+    <span id="miniapp-order-keyboard" className="sr-only">聚焦作品后，可用方向键调整位置。</span>
+   </div>
+   <form className="exhibition-order-controls" onSubmit={event=>{event.preventDefault();void save();}}>
+    <label className="block text-sm">展示数量<input className="card-filter-select exhibition-order-limit" type="number" min="0" max="100" value={limit} disabled={saving||loading||!ready}
      onChange={event=>setLimit(Number(event.target.value))}/></label>
-    <button className={primary} disabled={!dirty||saving||loading||!ready}>保存排序</button>
+    <button className={primary} disabled={!dirty||saving||loading||!ready}>{saving?'保存中…':'保存排序'}</button>
    </form>
   </div>
   {error&&<p role="alert" className="mb-3 text-sm text-rose-700">{error} <button className={button} disabled={saving} onClick={()=>setReload(value=>value+1)}>重新读取</button></p>}
   {notice&&<p role="status" className="mb-3 text-sm text-emerald-700">{notice}</p>}
   {loading?<p role="status" className="text-sm text-slate-600">正在读取精选作品…</p>:ready&&items.length===0?<p className="rounded-lg bg-slate-50 p-5 text-sm text-slate-600">暂无精选作品。可在色卡库勾选首页精选。</p>:null}
-  <ol aria-label="首页精选作品" className="divide-y divide-slate-200">
+  <span className="sr-only" aria-live="polite">{announcement}</span>
+  <ol aria-label="首页精选作品" className="exhibition-order-grid">
    {items.map((item,index)=>{
     const position=item.coverAssetId?++rank:0;
     const status=position?position<=limit?'首页展示':'候补':item.status==='theme_inactive'?'主题已停用':'无可用封面';
-    return <li key={item.cardId} onDragOver={event=>{if(drag.current)event.preventDefault();}} onDrop={event=>{
-     event.preventDefault();if(drag.current)move(drag.current,index);drag.current=null;
-    }}>
-     {position===limit+1&&<p className="border-t border-slate-300 pt-2 text-xs font-medium text-slate-600">候补作品</p>}
-     <div className="flex flex-wrap items-center gap-3 py-3">
-      <span className="w-6 text-center text-xs tabular-nums text-slate-500">{index+1}</span>
-      <span draggable={!saving} className="hidden cursor-grab text-slate-500 sm:inline-block" title="拖动调整顺序"
-       onDragStart={event=>{drag.current=item.cardId;event.dataTransfer.setData('text/plain',item.cardId);event.dataTransfer.effectAllowed='move';}} onDragEnd={()=>{drag.current=null;}}><GripVertical size={18} aria-hidden="true"/></span>
-      <div className="grid h-14 w-14 shrink-0 place-items-center overflow-hidden rounded-lg bg-slate-100">
+    return <li key={item.cardId} className="exhibition-order-tile" data-dragging={dragging===item.cardId||undefined} data-drop-target={dropTarget===item.cardId||undefined}
+     tabIndex={saving?-1:0} aria-describedby="miniapp-order-keyboard" draggable={!saving}
+     onKeyDown={event=>{
+      const shift={ArrowUp:-1,ArrowLeft:-1,ArrowDown:1,ArrowRight:1}[event.key];
+      if(shift===undefined||saving||index+shift<0||index+shift>=items.length)return;
+      event.preventDefault();move(item.cardId,index+shift);
+     }}
+     onDragStart={event=>{event.dataTransfer.setData('text/plain',item.cardId);event.dataTransfer.effectAllowed='move';setDragging(item.cardId);}}
+     onDragOver={event=>{if(!dragging)return;event.preventDefault();event.dataTransfer.dropEffect='move';setDropTarget(item.cardId===dragging?null:item.cardId);}}
+     onDragEnd={()=>{setDragging(null);setDropTarget(null);}}
+     onDrop={event=>{event.preventDefault();if(dragging)move(dragging,index);setDragging(null);setDropTarget(null);}}>
+      <div className="exhibition-order-image">
        {item.coverAssetId?<ExhibitionAsset apiFetch={apiFetch} id={item.coverAssetId} alt=""/>:<Image size={18} aria-hidden="true" className="text-slate-400"/>}
+       <span className="exhibition-order-position" aria-label={'第 '+(index+1)+' 位'}>{index+1}</span>
       </div>
-      <div className="min-w-0 flex-1">
-       <p className="break-words text-sm font-semibold">{item.cardNo} · {item.name}</p>
-       <p className="break-words text-xs text-slate-600">{item.themeTitle}{item.productNo&&' · '+item.productNo}</p>
-       <span className={position&&position<=limit?'text-xs font-medium text-emerald-800':'text-xs text-slate-600'}>{status}</span>
+      <div className="exhibition-order-caption">
+       <p className="exhibition-tile-title">{item.cardNo}</p>
+       <p className="exhibition-tile-meta">{item.name}</p>
+       <p className="exhibition-order-status" data-live={position>0&&position<=limit}>{status}</p>
       </div>
-      <div className="ml-auto flex flex-wrap gap-1">
-       <button className={button} aria-label={'置顶 '+item.cardNo} title="置顶" disabled={saving||index===0} onClick={()=>move(item.cardId,0)}><ArrowUpToLine size={16}/></button>
-       <button className={button} aria-label={'上移 '+item.cardNo} title="上移" disabled={saving||index===0} onClick={()=>move(item.cardId,index-1)}><ArrowUp size={16}/></button>
-       <button className={button} aria-label={'下移 '+item.cardNo} title="下移" disabled={saving||index===items.length-1} onClick={()=>move(item.cardId,index+1)}><ArrowDown size={16}/></button>
-      </div>
-     </div>
     </li>;
    })}
   </ol>

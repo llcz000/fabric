@@ -5,10 +5,9 @@ import {ProductEditorV2} from './ProductEditorV2';
 import {ProductBatchCreateV2} from './ProductBatchCreateV2';
 import type {ImageRole} from './productEditorModel';
 import type {CatalogProduct} from './catalogModel';
+import {useToast} from '../ui/Toast';
 
-/** Unmounted integration shell for P4-4 list -> P4-5 create/edit -> list.
- * Does not touch the legacy ProductLibrary or production App routes.
- */
+/** Product library list and editor workflow in the V2 workbench. */
 export interface ProductCatalogWorkspaceV2Props{
  apiFetch:typeof fetch;canManage?:boolean;
  resolveImages?:CatalogImageResolver;
@@ -24,10 +23,10 @@ export function ProductCatalogWorkspaceV2({apiFetch,canManage=false,onUploadImag
  onPatternLibrary,onFabricLibrary,onDeleteProduct,onEditorStateChange,onShare,resolveImages,initialPatternId,initialPatternNo,initialBatchMasterId,onExitPrefill}:ProductCatalogWorkspaceV2Props){
  const [view,setView]=useState<View>(()=>initialBatchMasterId?{type:'batch'}:initialPatternId&&initialPatternNo?{type:'create'}:{type:'list'});
  const [refresh,setRefresh]=useState(0);
- const [savedCode,setSavedCode]=useState('');
+ const toast=useToast();
  if(view.type==='batch')return <ProductBatchCreateV2 apiFetch={apiFetch} initialMasterId={initialBatchMasterId}
   onCancel={()=>{if(initialBatchMasterId&&onExitPrefill){onExitPrefill();return;}setView({type:'list'});onEditorStateChange?.(false);}}
-  onSaved={result=>{setSavedCode('已批量新增 '+result.created.length+' 个产品，跳过 '+result.skipped.length+' 个已有组合');setRefresh(n=>n+1);if(initialBatchMasterId&&onExitPrefill){onExitPrefill();return;}setView({type:'list'});onEditorStateChange?.(false);}}/>;
+  onSaved={result=>{toast.success('已批量新增 '+result.created.length+' 个产品，跳过 '+result.skipped.length+' 个已有组合');setRefresh(n=>n+1);if(initialBatchMasterId&&onExitPrefill){onExitPrefill();return;}setView({type:'list'});onEditorStateChange?.(false);}}/>;
  if(view.type!=='list'){
   return <ProductEditorV2 key={view.type==='edit'?view.id:'new'} apiFetch={apiFetch}
    mode={view.type} productId={view.type==='edit'?view.id:undefined} canManage={canManage}
@@ -35,15 +34,11 @@ export function ProductCatalogWorkspaceV2({apiFetch,canManage=false,onUploadImag
    onUploadImage={onUploadImage} onPatternLibrary={onPatternLibrary} onFabricLibrary={onFabricLibrary}
    onBatchCreate={view.type==='create'?()=>{setView({type:'batch'});onEditorStateChange?.(true);}:undefined}
    onCancel={()=>{if(initialPatternId&&onExitPrefill){onExitPrefill();return;}setView({type:'list'});onEditorStateChange?.(false);}}
-   onSaved={item=>{setSavedCode(item.productNo);setRefresh(n=>n+1);if(initialPatternId&&onExitPrefill){onExitPrefill();return;}setView({type:'list'});onEditorStateChange?.(false);}}/>;
+   onSaved={item=>{toast.success('产品已保存 '+item.productNo);setRefresh(n=>n+1);if(initialPatternId&&onExitPrefill){onExitPrefill();return;}setView({type:'list'});onEditorStateChange?.(false);}}/>;
  }
- return <>
-  {savedCode?<p role="status" className="m-3 rounded border border-emerald-200 bg-white p-2 text-xs text-emerald-700">
-   {savedCode.startsWith('已批量')?savedCode:'产品已保存：'+savedCode}</p>:null}
-  <ProductCatalogV2 key={refresh} apiFetch={apiFetch} canManage={canManage} resolveImages={resolveImages} onShare={onShare}
-   onCreate={canManage?()=>{setSavedCode('');setView({type:'create'});onEditorStateChange?.(true);}:undefined}
-   onEdit={canManage?(item:CatalogProduct)=>{setSavedCode('');setView({type:'edit',id:item.id});onEditorStateChange?.(true);}:undefined}
-   onDeleteRequest={canManage&&onDeleteProduct?async item=>{await onDeleteProduct(item);setSavedCode('');setRefresh(n=>n+1);}:undefined}/>
- </>;
+ return <ProductCatalogV2 key={refresh} apiFetch={apiFetch} canManage={canManage} resolveImages={resolveImages} onShare={onShare}
+  onCreate={canManage?()=>{setView({type:'create'});onEditorStateChange?.(true);}:undefined}
+  onEdit={canManage?(item:CatalogProduct)=>{setView({type:'edit',id:item.id});onEditorStateChange?.(true);}:undefined}
+  onDeleteRequest={canManage&&onDeleteProduct?async item=>{await onDeleteProduct(item);setRefresh(n=>n+1);}:undefined}/>;
 }
 export default ProductCatalogWorkspaceV2;

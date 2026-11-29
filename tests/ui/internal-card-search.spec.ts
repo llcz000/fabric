@@ -31,7 +31,7 @@ test('real color-card table keeps modest fabric name width, 3 actions separated 
   await expect(page.getByRole('button',{name:'列设置'})).toBeVisible();
   await expect(page.locator('table thead button')).toHaveCount(1);
   await expect(page.getByRole('columnheader',{name:'色卡编号',exact:true}).getByRole('button')).toBeVisible();
-  const nameCell=row.locator('td').nth(3);
+  const nameCell=row.locator('[data-card-field="description"]');
   const nameWidth=await nameCell.evaluate(el=>el.getBoundingClientRect().width);
   expect(nameWidth).toBeLessThanOrEqual(185);
   const actions=row.locator('td.col-actions');

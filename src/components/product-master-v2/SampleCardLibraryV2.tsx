@@ -1,5 +1,6 @@
 import {CardShareDialog} from '../customer-share/CardShareDialog';
 import { ActionIcon } from './ActionIcon';
+import {LayoutGrid,List,Search} from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import {resolveImageUrls} from './catalogModel';
 import {useConfirm} from '../ui/ConfirmDialog';
@@ -11,19 +12,13 @@ import {CardExhibitionDialog,type CardExhibitionChange,type ExhibitionEditor} fr
 import {loadMiniapp} from './MiniappWorkspace';
 import type {ExhibitionSettings} from './MiniappExhibition';
 import {useV2LeaveProtection} from './useV2LeaveProtection';
-const field='h-8 w-full rounded border border-[#c3c6d7] bg-[#fbfcfd] px-2 text-xs focus:outline-[#346ef6]';
-
-
-
-const button='rounded border border-[#c3c6d7] px-3 py-1.5 text-xs disabled:opacity-40';
-
-
-const border='rounded-lg border border-[#c3c6d7] bg-white';
+const button='v2-card-secondary';
 
 export interface SampleCardLibraryV2Props{
  shareEnabled?:boolean;
  miniappEnabled?:boolean;
  initialQuery?:string;
+ initialView?:'list'|'grid';
  resolveThumbnails?:(ids:string[],signal?:AbortSignal)=>Promise<Map<string,string>>;
  apiFetch:typeof fetch;QrRenderer?:SampleCardQrRenderer;
  onDownload?(blob:Blob,filename:string):void;
@@ -34,7 +29,7 @@ function download(blob:Blob,filename:string){
 }
 
 /** Standalone page. Assembly must supply the existing authenticated fetch; server still authorizes every call. */
-export function SampleCardLibraryV2({apiFetch,QrRenderer=SampleCardQr,onDownload=download,shareEnabled=false,miniappEnabled=false,resolveThumbnails,initialQuery=''}:SampleCardLibraryV2Props){
+export function SampleCardLibraryV2({apiFetch,QrRenderer=SampleCardQr,onDownload=download,shareEnabled=false,miniappEnabled=false,resolveThumbnails,initialQuery='',initialView='list'}:SampleCardLibraryV2Props){
  const confirm=useConfirm();
  const [sharingCard,setSharingCard]=useState<SampleCard|null>(null);
  const [thumbnailUrls,setThumbnailUrls]=useState(new Map<string,string>()),[imageRetry,setImageRetry]=useState(0),[imagesPending,setImagesPending]=useState(false),[imagesFailed,setImagesFailed]=useState(false);
@@ -43,6 +38,7 @@ export function SampleCardLibraryV2({apiFetch,QrRenderer=SampleCardQr,onDownload
  const [needsReprint,setNeedsReprint]=useState(false),[acting,setActing]=useState(false);
  const [page,setPage]=useState<SampleCardPage>({items:[],total:0,limit:50,offset:0});
  const [selectedIds,setSelectedIds]=useState<string[]>([]),[busy,setBusy]=useState(false),[exporting,setExporting]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
+ const [selecting,setSelecting]=useState(false),[view,setView]=useState(initialView);
  const [exhibitionTheme,setExhibitionTheme]=useState(''),[exhibitionFeatured,setExhibitionFeatured]=useState<ExhibitionFilters['featured']>('');
  const [settings,setSettings]=useState<ExhibitionSettings|null>(null),[settingsError,setSettingsError]=useState(''),[settingsRetry,setSettingsRetry]=useState(0);
  const [exhibitionEditor,setExhibitionEditor]=useState<ExhibitionEditor|null>(null),[exhibitionError,setExhibitionError]=useState('');
@@ -116,42 +112,58 @@ export function SampleCardLibraryV2({apiFetch,QrRenderer=SampleCardQr,onDownload
  const exportSelected=async()=>{
   if(exporting||!selectedIds.length)return;setExporting(true);setError('');
   const exactIds=[...selectedIds];
-  try{onDownload(await exportSampleCards(apiFetch,exactIds),'sample-cards.xlsx');setNotice('已导出 '+exactIds.length+' 张所选色卡');}
+  try{onDownload(await exportSampleCards(apiFetch,exactIds),'sample-cards.xlsx');setNotice('已导出 '+exactIds.length+' 张所选色卡');setSelectedIds([]);setSelecting(false);}
   catch(e){setError(e instanceof Error?e.message:'导出失败');}finally{setExporting(false);}
  };
  const cycleSort=()=>{setSort(value=>value==='newest'?'numberAsc':value==='numberAsc'?'numberDesc':'newest');setOffset(0);};
- return <main className="v2-card-library mx-auto flex max-w-[1440px] flex-col gap-3 p-4 text-[#191b24]">
-  <header className="v2-card-pagehead">
+ return <main className="v2-card-library card-library-layout">
+  <header className="card-library-heading">
    <h1>实体色卡</h1>
-   <div className="v2-card-toolbar-actions">
-    <div className="v2-card-search">
-     <input ref={searchRef} type="search" aria-label="查找色卡" className={field+' w-64'} value={query} maxLength={100}
-      placeholder="按色卡编号、母版编号或面料品号查找…" onChange={e=>{setQuery(e.target.value);setOffset(0);}}
+   {!selecting&&<button type="button" className={button} onClick={()=>{setNotice('');setSelecting(true);}}><ActionIcon name="download"/>导出 Excel</button>}
+  </header>
+  <div className="card-library-filters">
+   <div className="card-library-filter-row" role="search" aria-label="色卡筛选">
+    <div className="card-library-search">
+     <Search size={16} aria-hidden="true"/>
+     <input ref={searchRef} type="search" aria-label="查找色卡" className="card-search-field" value={query} maxLength={100}
+      placeholder="色卡编号、花型号或面料" onChange={e=>{setQuery(e.target.value);setOffset(0);}}
       onKeyDown={e=>{if(e.key==='Escape'&&query){e.preventDefault();clearSearch();}}}/>
      {query?<button type="button" aria-label="清空色卡搜索" title="清空搜索" className="v2-card-clear" onClick={clearSearch}><ActionIcon name="close"/></button>:null}
     </div>
-    {miniappEnabled&&<div className="flex min-w-0 flex-wrap gap-2" role="group" aria-label="展出筛选">
-     <select aria-label="筛选展出主题" className={field+' !h-9 !w-auto max-w-[180px]'} value={exhibitionTheme} onChange={event=>{setExhibitionTheme(event.target.value);setOffset(0);}}>
+    {miniappEnabled&&<div className="card-exhibition-filters" role="group" aria-label="展出筛选">
+     <select aria-label="筛选展出主题" className="card-filter-select" value={exhibitionTheme} onChange={event=>{setExhibitionTheme(event.target.value);setOffset(0);}}>
       <option value="">全部主题</option><option value="unassigned">未分配主题</option><option value="inactive">主题已停用</option>
       {settings?.themes.filter(theme=>theme.active).map(theme=><option key={theme.id} value={theme.id}>{theme.title}</option>)}
      </select>
-     <select aria-label="筛选首页精选" className={field+' !h-9 !w-auto'} value={exhibitionFeatured}
+     <select aria-label="筛选首页精选" className="card-filter-select" value={exhibitionFeatured}
       onChange={event=>{setExhibitionFeatured(event.target.value as ExhibitionFilters['featured']);setOffset(0);}}>
       <option value="">全部精选状态</option><option value="selected">已选入精选</option><option value="displayed">首页展示中</option><option value="unselected">未选入精选</option>
      </select>
     </div>}
-    <button type="button" className="v2-card-secondary min-[601px]:!hidden" style={{minHeight:44}} disabled={busy||acting||exporting} aria-label={'色卡编号排序：'+(sort==='numberAsc'?'升序':sort==='numberDesc'?'降序':'默认')} onClick={cycleSort}>编号排序：{sort==='numberAsc'?'升序 ↑':sort==='numberDesc'?'降序 ↓':'默认'}</button>
-    <label className="flex items-center gap-1.5 text-xs"><input type="checkbox" aria-label="只看需重新打印"
+    <label className="card-print-filter"><input type="checkbox" aria-label="只看需重新打印"
      checked={needsReprint} onChange={e=>{setNeedsReprint(e.target.checked);setOffset(0);}}/>只看需重新打印</label>
-    {selectedIds.length>0?<span role="status" className="v2-card-selection">已选 {selectedIds.length} 张</span>:null}
-    <button type="button" disabled={!selectedIds.length||exporting} className="v2-card-secondary" onClick={()=>void exportSelected()}><ActionIcon name="download"/>{exporting?'导出中…':'导出 Excel'}</button>
-    {selectedIds.length?<button type="button" disabled={exporting} className="v2-card-secondary" onClick={()=>setSelectedIds([])}><ActionIcon name="reset"/>清空选择</button>:null}
+    {view==='list'?<button type="button" className={button+' card-order-compact'} disabled={busy||acting||exporting}
+     aria-label={'色卡编号排序：'+(sort==='numberAsc'?'升序':sort==='numberDesc'?'降序':'默认')} onClick={cycleSort}>
+     {sort==='numberAsc'?'编号 ↑':sort==='numberDesc'?'编号 ↓':'编号排序'}</button>:<select className="card-filter-select" aria-label="色卡编号排序" value={sort}
+     onChange={event=>{setSort(event.target.value as typeof sort);setOffset(0);}}>
+     <option value="newest">最近新增</option><option value="numberAsc">编号升序</option><option value="numberDesc">编号降序</option>
+    </select>}
+    <div className="card-view-options" role="group" aria-label="色卡视图">
+     <button type="button" aria-pressed={view==='list'} onClick={()=>setView('list')}><List size={16} aria-hidden="true"/>列表</button>
+     <button type="button" aria-pressed={view==='grid'} onClick={()=>setView('grid')}><LayoutGrid size={15} aria-hidden="true"/>平铺</button>
+    </div>
    </div>
-  </header>
+   {selecting&&<div className="card-export-controls" role="group" aria-label="导出 Excel">
+    <span role="status">已选 {selectedIds.length} 张</span>
+    <button type="button" disabled={!selectedIds.length||exporting} className="v2-business-button-primary v2-business-touch"
+     onClick={()=>void exportSelected()}><ActionIcon name="download"/>{exporting?'导出中…':'下载 Excel'}</button>
+    <button type="button" disabled={exporting} className={button} onClick={()=>{setSelectedIds([]);setSelecting(false);}}>取消导出</button>
+   </div>}
+  </div>
   {error?<p role="alert" className="text-xs text-rose-700">{error}</p>:null}
   {settingsError&&miniappEnabled&&<p role="alert" className="text-xs text-rose-700">{settingsError} <button type="button" className={button} onClick={()=>setSettingsRetry(value=>value+1)}>重试读取主题</button></p>}
-  {notice?<p role="status" className="text-xs text-[#0053da]">{notice}</p>:null}
-  <SampleCardTable sort={sort} onSort={cycleSort} page={page} selectedIds={selectedIds} busy={busy||exporting||acting||editingExhibition} QrRenderer={QrRenderer}
+  {notice?<p role="status" className="card-operation-notice">{notice}</p>:null}
+  <SampleCardTable sort={sort} onSort={cycleSort} page={page} view={view} selecting={selecting} selectedIds={selectedIds} busy={busy||exporting||acting||editingExhibition} QrRenderer={QrRenderer}
    exhibition={miniappEnabled?{themes:settings?.themes??[],ready:Boolean(settings),onSave:(card,change)=>void saveExhibition(card,change),onOpen:openExhibitionEditor}:undefined}
    onToggle={(id,value)=>setSelectedIds(old=>toggleCardSelection(old,id,value))}
    onPageAll={value=>setSelectedIds(old=>setPageSelection(old,page.items,value))}
