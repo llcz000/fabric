@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import React from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
-import {SampleCardDraftController,fetchSampleCardPage,createSampleCard,exportSampleCards,retireSampleCard,confirmSampleCardReprinted,parseSampleCardPage,toggleCardSelection,setPageSelection,fetchCardMasters,fetchCardFabrics} from './sampleCardModel';
+import {sampleCardGallerySlots,SampleCardDraftController,fetchSampleCardPage,createSampleCard,exportSampleCards,retireSampleCard,confirmSampleCardReprinted,parseSampleCardPage,toggleCardSelection,setPageSelection,fetchCardMasters,fetchCardFabrics} from './sampleCardModel';
 import {SampleCardLibraryV2,SampleCardTable,SampleCardCreateDialog,NumberCandidates,SampleCardQr,createCardQrMatrix} from './SampleCardLibraryV2';
 import jsQR from 'jsqr';
 import ExcelJS from 'exceljs';
@@ -160,4 +160,15 @@ test('card number sort travels to the paged API and is shown on the complete car
  const html=renderToStaticMarkup(React.createElement(SampleCardTable,{page:page([card]),selectedIds:[],onToggle:()=>{},onPageAll:()=>{},onPage:()=>{},sort:'numberDesc',onSort:()=>{}}));
  assert.match(html,/<th[^>]*aria-sort="descending"[^>]*>[\s\S]*?色卡编号/);
  assert(html.includes(card.cardNo));
+});
+
+test('featured gallery shows the effective cover or the explicitly chosen colorway without unrelated fallbacks',()=>{
+ const first={productId:'11',colorwayNo:1,patternImageAssetId:null};
+ const second={productId:'12',colorwayNo:2,patternImageAssetId:null};
+ const row={...card,colorways:[first,second]};
+ const exhibit={themeId:'9',themeTitle:'春日花园',themeActive:true,featured:true,status:'displayed' as const};
+ assert.deepEqual(sampleCardGallerySlots({...row,exhibition:{...exhibit,coverProductId:'11',chosenProductId:'12'}},true),[first]);
+ assert.deepEqual(sampleCardGallerySlots({...row,exhibition:{...exhibit,coverProductId:null,chosenProductId:'12'}},true),[second]);
+ assert.deepEqual(sampleCardGallerySlots({...row,exhibition:{...exhibit,coverProductId:null,chosenProductId:null}},true),[null]);
+ assert.deepEqual(sampleCardGallerySlots(row,false),[first,second]);
 });

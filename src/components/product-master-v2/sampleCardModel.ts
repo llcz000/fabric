@@ -14,6 +14,14 @@ export interface SampleCard{
 }
 export interface SampleCardPage{items:SampleCard[];total:number;limit:number;offset:number}
 export type ExhibitionFilters={theme:string;featured:''|'selected'|'displayed'|'unselected'};
+
+export function sampleCardGallerySlots(card:SampleCard,featuredOnly:boolean){
+ const colorways=card.colorways??[];
+ if(!featuredOnly)return colorways.length?colorways:[null];
+ const exhibit=card.exhibition;
+ const productId=exhibit?.coverProductId??exhibit?.chosenProductId;
+ return [colorways.find(color=>color.productId===productId)??null];
+}
 const id=(v:unknown):v is string=>typeof v==='string'&&/^[1-9]\d{0,19}$/.test(v)&&BigInt(v)<=18446744073709551615n;
 const positive=(v:unknown)=>typeof v==='number'&&Number.isFinite(v)&&v>0;
 function parseCard(raw:unknown):SampleCard{

@@ -1,7 +1,7 @@
 import {SamplePatternThumbnail} from './SamplePatternThumbnail';
 import { ActionIcon } from './ActionIcon';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { type SampleCard, type SampleCardPage } from './sampleCardModel';
+import { sampleCardGallerySlots, type SampleCard, type SampleCardPage } from './sampleCardModel';
 import {SampleCardQr,type SampleCardQrRenderer} from './SampleCardQr';
 import {buildColumnVisibility,readColumnVisibility,toggleColumnVisibility,
  visibleColumns,writeColumnVisibility,type LibraryColumn} from './libraryTableChromeModel';
@@ -39,14 +39,14 @@ function CardQrZoom({card,QrRenderer,onClose}:{card:SampleCard;QrRenderer:Sample
   return <dialog ref={ref} aria-label={'色卡二维码 '+card.cardNo} onCancel={event=>{event.preventDefault();onClose();}} className="m-auto max-w-[94vw] rounded-xl bg-white p-5 shadow-xl backdrop:bg-black/30"><header className="mb-3 flex items-center justify-between gap-4"><h3 className="font-semibold">{card.cardNo}</h3><DialogDismissButton onClick={onClose} label="关闭二维码"/></header><div className="mx-auto w-[min(76vw,420px)] [&>svg]:h-auto [&>svg]:w-full"><QrRenderer payload={card.scanUrl??card.qrPayload} size={420}/></div><p className="mt-3 text-center text-xs text-slate-500">扫码查看花型或加入选样</p></dialog>;
 }
 
-export function SampleCardTable({page,selectedIds,onToggle,onPageAll,onPage,onConfirmReprinted,onRetire,onShare,thumbnailUrls=new Map(),thumbnailsPending=false,thumbnailsFailed=false,onRetryImages,QrRenderer=SampleCardQr,busy=false,sort='newest',onSort,exhibition,view='list',selecting=false,resolveOriginal}:{
+export function SampleCardTable({page,selectedIds,onToggle,onPageAll,onPage,onConfirmReprinted,onRetire,onShare,thumbnailUrls=new Map(),thumbnailsPending=false,thumbnailsFailed=false,onRetryImages,QrRenderer=SampleCardQr,busy=false,sort='newest',onSort,exhibition,view='list',featuredOnly=false,selecting=false,resolveOriginal}:{
  page:SampleCardPage;selectedIds:readonly string[];onToggle(id:string,selected:boolean):void;
  onPageAll(selected:boolean):void;onPage(offset:number):void;
  onConfirmReprinted?(card:SampleCard):void;onRetire?(card:SampleCard):void;onViewPatterns?(card:SampleCard):void;
  onShare?(card:SampleCard):void;
  thumbnailUrls?:Map<string,string>;thumbnailsPending?:boolean;thumbnailsFailed?:boolean;onRetryImages?():void;
  QrRenderer?:SampleCardQrRenderer;busy?:boolean;sort?:'newest'|'numberAsc'|'numberDesc';onSort?():void;
- view?:'list'|'grid';selecting?:boolean;resolveOriginal?:CatalogImageResolver;
+ view?:'list'|'grid';featuredOnly?:boolean;selecting?:boolean;resolveOriginal?:CatalogImageResolver;
  exhibition?:{themes:ExhibitionTheme[];ready:boolean;onSave(card:SampleCard,change:CardExhibitionChange):void;onOpen(editor:ExhibitionEditor):void};
 }){
  const [qrCard,setQrCard]=useState<SampleCard|null>(null);
@@ -146,14 +146,14 @@ export function SampleCardTable({page,selectedIds,onToggle,onPageAll,onPage,onCo
     </tr>)}</tbody>
    </table>
   </div>:<ul className="pattern-image-grid card-gallery-grid" aria-label="色卡平铺">
-   {rows.flatMap(card=>(card.colorways?.length?card.colorways:[null]).map((color,index)=>{
+   {rows.flatMap(card=>sampleCardGallerySlots(card,featuredOnly).map((color,index)=>{
     const productNo=color?card.masterNo+'-'+color.colorwayNo+'-'+card.fabricNo:card.cardNo;
     const assetId=color?.patternImageAssetId??null;
     const selected=selecting&&selectedIds.includes(card.id);
     return <li key={card.id+':'+(color?.productId??'empty')} className="pattern-image-tile card-gallery-tile" data-selected={selected||undefined}>
      <ProductPatternTile productNo={productNo} assetId={assetId}
       thumbnail={assetId?(thumbnailUrls.get(assetId)??(thumbnailsPending?undefined:null)):null}
-      placeholder={color?undefined:'暂无关联配色'}
+      placeholder={color?undefined:featuredOnly?'暂无可用精选配色':'暂无关联配色'}
       onOpen={()=>setPattern({productNo,patternImageAssetId:assetId,fabricName:card.description,composition:card.composition,
        weightValue:card.weightValue,weightUnit:card.weightUnit,widthCm:card.widthValue})}/>
      {selecting&&index===0&&<label className="card-gallery-selection">{selection(card)}</label>}

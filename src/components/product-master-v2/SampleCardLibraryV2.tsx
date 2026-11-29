@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {resolveImageUrls} from './catalogModel';
 import type {CatalogImageResolver} from './ProductImageTabs';
 import {useConfirm} from '../ui/ConfirmDialog';
-import { fetchSampleCardPage, exportSampleCards, retireSampleCard, confirmSampleCardReprinted, toggleCardSelection, setPageSelection, type SampleCard, type SampleCardPage,type ExhibitionFilters } from './sampleCardModel';
+import { sampleCardGallerySlots, fetchSampleCardPage, exportSampleCards, retireSampleCard, confirmSampleCardReprinted, toggleCardSelection, setPageSelection, type SampleCard, type SampleCardPage,type ExhibitionFilters } from './sampleCardModel';
 import {SampleCardQr,type SampleCardQrRenderer} from './SampleCardQr';
 import {SampleCardCreateDialog} from './SampleCardCreateDialog';
 import {SampleCardTable} from './SampleCardTable';
@@ -44,6 +44,7 @@ export function SampleCardLibraryV2({apiFetch,QrRenderer=SampleCardQr,onDownload
  const [selectedIds,setSelectedIds]=useState<string[]>([]),[busy,setBusy]=useState(false),[exporting,setExporting]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
  const [selecting,setSelecting]=useState(false),[view,setView]=useState(initialView);
  const [exhibitionTheme,setExhibitionTheme]=useState(''),[exhibitionFeatured,setExhibitionFeatured]=useState<ExhibitionFilters['featured']>('');
+ const featuredOnly=view==='grid'&&miniappEnabled&&(exhibitionFeatured==='selected'||exhibitionFeatured==='displayed');
  const [settings,setSettings]=useState<ExhibitionSettings|null>(null),[settingsError,setSettingsError]=useState(''),[settingsRetry,setSettingsRetry]=useState(0);
  const [exhibitionEditor,setExhibitionEditor]=useState<ExhibitionEditor|null>(null),[exhibitionError,setExhibitionError]=useState('');
  const [editingExhibition,setEditingExhibition]=useState(false);
@@ -59,9 +60,9 @@ export function SampleCardLibraryV2({apiFetch,QrRenderer=SampleCardQr,onDownload
  },[apiFetch,miniappEnabled,settingsRetry]);
  useEffect(()=>{
   const controller=new AbortController();setThumbnailUrls(new Map());setImagesPending(true);setImagesFailed(false);
-  const ids=[...new Set(page.items.flatMap(c=>(c.colorways??[]).map(v=>v.patternImageAssetId).filter((id):id is string=>!!id)))];
+  const ids=[...new Set(page.items.flatMap(card=>sampleCardGallerySlots(card,featuredOnly).flatMap(color=>color?.patternImageAssetId?[color.patternImageAssetId]:[])))];
   void (async()=>{const all=new Map<string,string>();for(let i=0;i<ids.length;i+=100){for(const [id,url] of await (resolveThumbnails?resolveThumbnails(ids.slice(i,i+100),controller.signal):resolveImageUrls(apiFetch,ids.slice(i,i+100),'thumbnail',controller.signal)))all.set(id,url);}if(!controller.signal.aborted)setThumbnailUrls(all);})().catch(()=>{if(!controller.signal.aborted)setImagesFailed(true);}).finally(()=>{if(!controller.signal.aborted)setImagesPending(false);});return()=>controller.abort();
- },[apiFetch,page,imageRetry,resolveThumbnails]);
+ },[apiFetch,page,imageRetry,resolveThumbnails,featuredOnly]);
  const request=useRef(0);
  const lastQuery=useRef('');
  const searchRef=useRef<HTMLInputElement|null>(null);
@@ -167,7 +168,7 @@ export function SampleCardLibraryV2({apiFetch,QrRenderer=SampleCardQr,onDownload
   {error?<p role="alert" className="text-xs text-rose-700">{error}</p>:null}
   {settingsError&&miniappEnabled&&<p role="alert" className="text-xs text-rose-700">{settingsError} <button type="button" className={button} onClick={()=>setSettingsRetry(value=>value+1)}>重试读取主题</button></p>}
   {notice?<p role="status" className="card-operation-notice">{notice}</p>:null}
-  <SampleCardTable sort={sort} onSort={cycleSort} page={page} view={view} selecting={selecting} resolveOriginal={resolveOriginal} selectedIds={selectedIds} busy={busy||exporting||acting||editingExhibition} QrRenderer={QrRenderer}
+  <SampleCardTable sort={sort} onSort={cycleSort} page={page} view={view} featuredOnly={featuredOnly} selecting={selecting} resolveOriginal={resolveOriginal} selectedIds={selectedIds} busy={busy||exporting||acting||editingExhibition} QrRenderer={QrRenderer}
    exhibition={miniappEnabled?{themes:settings?.themes??[],ready:Boolean(settings),onSave:(card,change)=>void saveExhibition(card,change),onOpen:openExhibitionEditor}:undefined}
    onToggle={(id,value)=>setSelectedIds(old=>toggleCardSelection(old,id,value))}
    onPageAll={value=>setSelectedIds(old=>setPageSelection(old,page.items,value))}

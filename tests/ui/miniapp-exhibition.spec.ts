@@ -140,3 +140,40 @@ test('色卡看图按配色展开完整货号，按需打开对应原图和面�
  await expect(grid.getByRole('button',{name:'查看产品花型 G0886-6-F018',exact:true})).toBeFocused();
  expect(originals).toHaveLength(2);
 });
+
+test('看图模式按精选封面收窄配色，列表仍可核对全部配色',async({page})=>{
+ await page.goto(preview+'&view=grid');
+ const grid=page.getByRole('list',{name:'色卡平铺'});
+ const filter=page.getByRole('combobox',{name:'筛选首页精选'});
+ const codes=()=>grid.locator('.pattern-image-code').allTextContents();
+ await expect(grid.getByRole('listitem')).toHaveCount(18);
+ await page.getByRole('button',{name:'列表',exact:true}).click();
+ const pickerTrigger=page.getByRole('button',{name:'更换首页封面 G0886-F018'});
+ await pickerTrigger.click();
+ const picker=page.getByRole('dialog',{name:'选择首页封面 · G0886-F018'});
+ await picker.getByRole('radio',{name:/G0886-2-F018/}).check();
+ await picker.getByRole('button',{name:'保存封面'}).click();
+ await expect(picker).toHaveCount(0);
+ await expect(page.getByRole('button',{name:'选择首页封面 G0886-F018'})).toHaveText('G0886-2');
+ await page.getByRole('button',{name:'看图',exact:true}).click();
+
+ await filter.selectOption('selected');
+ await expect(grid.getByRole('listitem')).toHaveCount(2);
+ expect(await codes()).toEqual(['G0886-2-F018','G0379-1-F018']);
+ await page.screenshot({path:'artifacts/miniapp-exhibition-review/card-featured-filter-desktop.png'});
+ await filter.selectOption('displayed');
+ await expect(grid.getByRole('listitem')).toHaveCount(1);
+ expect(await codes()).toEqual(['G0886-2-F018']);
+
+ await filter.selectOption('selected');
+ await page.getByRole('button',{name:'列表',exact:true}).click();
+ const table=page.getByRole('table');
+ await expect(table.locator('tbody tr')).toHaveCount(2);
+ await expect(table.locator('tbody tr').first().locator('figure')).toHaveCount(6);
+ await page.getByRole('button',{name:'看图',exact:true}).click();
+ await expect(grid.getByRole('listitem')).toHaveCount(2);
+ await filter.selectOption('unselected');
+ await expect(grid.getByRole('listitem')).toHaveCount(6);
+ await filter.selectOption('');
+ await expect(grid.getByRole('listitem')).toHaveCount(18);
+});
