@@ -7,7 +7,7 @@ export const relatedImageId=(masterId:string)=>'a1111111-1111-4111-8111-'+master
 export async function relatedProductImagesPreview(init?:RequestInit):Promise<Response>{
  if(location.search.includes('linkedImageError')&&!imageFailed){imageFailed=true;return new Response('',{status:503});}
  const requests=JSON.parse(String(init?.body)).requests;
- return Response.json({results:requests.map((r:{assetId:string;variant:string})=>({...r,url:'https://fabric-related-fixture.invalid/'+r.assetId+'.svg'}))});
+ return Response.json({results:requests.map((r:{assetId:string;variant:string})=>({...r,url:'https://fabric-related-fixture.invalid/'+(r.variant==='original'?'original/':'')+r.assetId+'.svg'}))});
 }
 export async function relatedProductsPreview(url:URL,init?:RequestInit):Promise<Response>{
  if(location.search.includes('linkedDelay'))await new Promise(resolve=>setTimeout(resolve,400));
@@ -16,8 +16,9 @@ export async function relatedProductsPreview(url:URL,init?:RequestInit):Promise<
  const pattern=url.searchParams.get('masterId')??(colorway?colorway.slice(0,-2):null);
  const fabric=url.searchParams.get('fabricId');
  const patternFixtureCount=location.search.includes('grid-review')?2:21;
- let total=pattern?(pattern==='76'?patternFixtureCount:0):fabric==='1'?5:fabric==='2'?2:0;
+ let total=pattern?(pattern==='76'?patternFixtureCount:0):fabric==='1'?(location.search.includes('linkedMany=1')?55:5):fabric==='2'?2:0;
  const offset=Number(url.searchParams.get('offset')||0),limit=Number(url.searchParams.get('limit')||20);
+ if(offset>0&&location.search.includes('linkedNextError=1')&&!failed){failed=true;return new Response('',{status:503});}
  let items:CatalogProduct[]=Array.from({length:total},(_,i)=>{
   const masterId=pattern||String(76-i),masterNo='G'+masterId.padStart(4,'0');
   const fabricId=fabric||String(i+1),fabricNo=fabricId==='1'?'F018':fabricId==='2'?'F032':'F'+fabricId.padStart(3,'0');

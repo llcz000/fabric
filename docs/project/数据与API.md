@@ -47,7 +47,7 @@ ZIP包含 `01-{花型配色号}-pattern.*`、`02-{花型配色号}-{模特号}-m
 
 ## 关联产品查询
 
-PRD-08 / AC-161：`pattern-catalog` 的 `productCount` 由服务端按母版全部配色对应的现存产品统计；面料列表沿用 `productCount`。内部弹窗复用受认证的 `GET /api/v2/products`，按 `masterId` 或 `fabricId`、`status=all`、`limit=20` 和 `offset` 查询；编号过滤与总数均在服务端分页前执行。产品DTO补充 `fabricRemark`（当前面料备注），与产品自身 `remark` 分开。此变更只读，不需要数据库迁移，不扩大公开分享投影。
+PRD-08 / AC-161：`pattern-catalog` 的 `productCount` 由服务端按母版全部配色对应的现存产品统计。面料列表沿用 `productCount`。内部弹窗复用受认证的 `GET /api/v2/products`，使用 `status=all` 和 `offset`，编号过滤与总数均在服务端分页前执行。花型列表按 `masterId`、配色列表按 `colorwayId` 读取，每页20条。面料看图按 `fabricId` 每批读取40条，使用产品的 `patternImageAssetId` 批量解析缩略图，打开对应配色预览时才解析原图。列表DTO中的 `fabricRemark` 是当前面料备注，与产品自身 `remark` 分开。
 
 ## 迁移与计数器
 

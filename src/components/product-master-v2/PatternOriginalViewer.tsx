@@ -3,15 +3,17 @@ import {ChevronLeft,ChevronRight,Copy} from 'lucide-react';
 import {DialogDismissButton} from '../ui/DialogDismissButton';
 import type {PatternVersionItem} from './patternModel';
 
+type ImageVersion=Pick<PatternVersionItem,'id'|'masterId'|'colorwayNo'|'patternNo'|'patternImageAssetId'>;
+
 /** Keep the opened colorway's master as the gallery boundary; no neighboring master leakage. */
-export function galleryVersions(selected:PatternVersionItem,versions:PatternVersionItem[]):PatternVersionItem[]{
+export function galleryVersions<T extends ImageVersion>(selected:T,versions:T[]):T[]{
  const sameMaster=versions.filter(v=>v.masterId===selected.masterId&&v.patternImageAssetId);
  if(!sameMaster.some(v=>v.id===selected.id))return selected.patternImageAssetId?[selected]:[];
  return [...sameMaster].sort((a,b)=>a.colorwayNo-b.colorwayNo||a.id.localeCompare(b.id));
 }
-export function PatternOriginalViewer({current,versions,original,error,onChange,onClose,onImageError,onRetry,thumbnail,inactive,onRelatedProducts,onRetryVersions}:{
- current:PatternVersionItem;versions:PatternVersionItem[];original:string|null;error:string;
- onChange(next:PatternVersionItem):void;onClose():void;onImageError():void;onRetry():void;
+export function PatternOriginalViewer<T extends ImageVersion>({current,versions,original,error,onChange,onClose,onImageError,onRetry,thumbnail,inactive,onRelatedProducts,onRetryVersions}:{
+ current:T;versions:T[];original:string|null;error:string;
+ onChange?(next:T):void;onClose():void;onImageError():void;onRetry():void;
  thumbnail?:string;inactive?:boolean;onRelatedProducts?():void;onRetryVersions?():void;
 }){
  const dialog=useRef<HTMLDialogElement>(null);
@@ -19,11 +21,11 @@ export function PatternOriginalViewer({current,versions,original,error,onChange,
  const [loadedSource,setLoadedSource]=useState<string|null>(null);
  const [copyNotice,setCopyNotice]=useState<{id:string;text:string}|null>(null);
  const options=galleryVersions(current,versions),index=options.findIndex(item=>item.id===current.id);
- const position=index<0?0:index,multiple=options.length>1;
+ const position=index<0?0:index,multiple=!!onChange&&options.length>1;
  const showThumbnail=!!thumbnail&&(!original||loadedSource!==original);
  const switchTo=(direction:-1|1)=>{
   if(!multiple)return;
-  onChange(options[(position+direction+options.length)%options.length]);
+  onChange?.(options[(position+direction+options.length)%options.length]);
  };
  useEffect(()=>{
   const previous=document.activeElement;

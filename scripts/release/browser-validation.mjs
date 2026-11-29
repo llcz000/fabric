@@ -193,6 +193,7 @@ const profiles=[{
  specs:['tests/ui/model-gallery.spec.ts'],unitFiles:[],postBuildScripts:[],
 },{
  id:'fabric-library',paths:['src/components/product-master-v2/FabricLibraryV2.tsx',
+  'src/components/product-master-v2/FabricProductsDialog.tsx',
   'src/components/product-master-v2/FabricLibraryV2.test.ts','tests/ui/internal-fabric-design.spec.ts',
   'tests/ui/internal-fabric-weight-unit.spec.ts','tools/ui-preview/internalFabricReview.tsx',
   'tools/ui-preview/entries/ui-ux-internal-fabrics.html'],
