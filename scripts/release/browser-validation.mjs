@@ -161,18 +161,24 @@ const registeredPatternAdditions=['src/components/product-master-v2/PatternThumb
 const productDeletionSchema='server/customer-samples/activeProductReferenceSchema.ts';
 const productDeletionMigration='active-sample-product-reference';
 const productCatalogSpec='tests/ui/catalog-number-sort.spec.ts';
+const productGridSpec='tests/ui/product-image-grid.spec.ts';
+const productGridComponent='src/components/product-master-v2/ProductCatalogGrid.tsx';
+const productCatalogComponent='src/components/product-master-v2/ProductCatalogV2.tsx';
 const productDeletionSpecs=[productCatalogSpec];
 const productDeletionUnits=['server/customer-samples/schemaContract.test.ts','server/product-master/productSearch.test.ts',
  'src/components/product-master-v2/ProductCatalogV2.test.ts','src/components/product-master-v2/productCardAssociation.test.ts',
  'src/components/product-master-v2/uiExperience.test.ts'];
 const productDeletionPaths=[productDeletionSchema,'server/customer-samples/schemaContract.ts','server/product-master/productsV2Routes.ts',
- 'src/components/product-master-v2/ProductCatalogV2.tsx','src/components/product-master-v2/catalogModel.ts',
+ productCatalogComponent,'src/components/product-master-v2/catalogModel.ts',
  'src/business-ui-review.tsx','tools/ui-preview/internalFabricReview.tsx','tools/ui-preview/fixtures/relatedProducts.ts',...productDeletionSpecs,...productDeletionUnits];
 const profiles=[{
  id:'pattern-library',paths:patternLibraryPaths,specs:patternLibrarySpecs,unitFiles:patternLibraryUnits,postBuildScripts:[],
 },{
  id:'product-deletion',
  paths:productDeletionPaths,specs:productDeletionSpecs,unitFiles:productDeletionUnits,postBuildScripts:[],
+},{
+ id:'product-grid',paths:[productCatalogComponent,productGridComponent,productGridSpec],specs:[productGridSpec],
+ unitFiles:[],postBuildScripts:[],
 },{
  id:'public-card-browser',paths:['tests/ui/wechat-card-api.spec.ts','tests/ui/wechat-card-real.spec.ts','tests/ui/dual-qr.spec.ts'],
  specs:['tests/ui/wechat-card-api.spec.ts','tests/ui/wechat-card-real.spec.ts','tests/ui/dual-qr.spec.ts'],
@@ -252,6 +258,7 @@ export function selectBrowserValidation({previous,current,baselineReleaseId,sour
  const browserSpecs=code.filter(p=>p.startsWith('tests/ui/')&&profiles.some(profile=>profile.paths.includes(p)));
  // A reviewed test edit can ship alongside application code without expanding its affected pages.
  const selected=profiles.filter(profile=>code.some(p=>profile.paths.includes(p)&&
+  !(profile.id==='product-grid'&&!old.has(productGridComponent)&&!next.has(productGridComponent)&&p===productCatalogComponent)&&
   !(businessChange&&browserSpecs.includes(p))&&
   !(profile.id==='pattern-library'&&productImagePaths.includes(p))&&
   !(deletionChange&&profile.id==='fabric-library'&&p==='tools/ui-preview/internalFabricReview.tsx')));
@@ -304,7 +311,7 @@ export function selectBrowserValidation({previous,current,baselineReleaseId,sour
  ])}));
  const unmappedFiles=impact.filter(entry=>!entry.areas.length).map(entry=>entry.file);
  base.impact=impact;
- const knownAddition=p=>productImagePaths.includes(p)||registeredPatternAdditions.includes(p);
+ const knownAddition=p=>productImagePaths.includes(p)||registeredPatternAdditions.includes(p)||p===productGridComponent||p===productGridSpec;
  const unscopedChanges=code.filter(p=>!next.has(p)||!old.has(p)&&!knownAddition(p)&&p!==productDeletionSchema);
  const imageNeighbors=productImages?[
   ...productImageSpecs.filter(file=>code.includes(file)),

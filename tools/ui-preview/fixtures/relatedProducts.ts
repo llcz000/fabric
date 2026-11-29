@@ -15,8 +15,9 @@ export async function relatedProductsPreview(url:URL,init?:RequestInit):Promise<
  const colorway=url.searchParams.get('colorwayId');
  const pattern=url.searchParams.get('masterId')??(colorway?colorway.slice(0,-2):null);
  const fabric=url.searchParams.get('fabricId');
+ const catalogGrid=location.search.includes('catalogGrid=1')&&fabric==='1';
  const patternFixtureCount=location.search.includes('grid-review')?2:21;
- let total=pattern?(pattern==='76'?patternFixtureCount:0):fabric==='1'?(location.search.includes('linkedMany=1')?55:5):fabric==='2'?2:0;
+ let total=pattern?(pattern==='76'?patternFixtureCount:0):fabric==='1'?(catalogGrid?72:location.search.includes('linkedMany=1')?55:5):fabric==='2'?2:0;
  const offset=Number(url.searchParams.get('offset')||0),limit=Number(url.searchParams.get('limit')||20);
  if(offset>0&&location.search.includes('linkedNextError=1')&&!failed){failed=true;return new Response('',{status:503});}
  let items:CatalogProduct[]=Array.from({length:total},(_,i)=>{
@@ -24,14 +25,15 @@ export async function relatedProductsPreview(url:URL,init?:RequestInit):Promise<
   const fabricId=fabric||String(i+1),fabricNo=fabricId==='1'?'F018':fabricId==='2'?'F032':'F'+fabricId.padStart(3,'0');
   return {id:String(i+1),productNo:masterNo+'-1-'+fabricNo,masterId,masterNo,colorwayNo:1,
    patternColorwayId:colorway??String(Number(masterId)*100+1),fabricId,fabricNo,
-   fabricName:fabricId==='2'?'高密棉麻':'轻薄印花雪纺',composition:fabricId==='2'?'棉 65% / 亚麻 35%':'聚酯纤维 100%',
+   fabricName:fabricId==='2'||catalogGrid&&i%2===1?'高密棉麻':'轻薄印花雪纺',composition:fabricId==='2'?'棉 65% / 亚麻 35%':'聚酯纤维 100%',
    weightValue:fabricId==='2'?16.5:80,weightUnit:fabricId==='2'?'mm':'gsm',widthCm:fabricId==='2'?148:145,
    fabricRemark:'适合裙装、衬衫',remark:'这是产品备注，不应充当面料备注',
    isActive:true,isAvailableForSampling:true,masterActive:true,colorwayActive:true,fabricActive:true,isSelectable:true,
    rowVersion:'1',patternImageAssetId:location.search.includes('linkedImages=1')&&i!==4?relatedImageId(masterId):null,topicTags:[],colorTags:[],
    imageCounts:{fabricDisplay:0,detail:0,aiEffect:0},totalImages:0,
    hasOrderReference:previewOrderReferences.has(String(i+1)),
-   ...(location.search.includes('orderStatusReview=1')?{sampleCard:i===0?{id:'76',cardNo:'G0076-F018',isActive:true,needsReprint:true}:null}:{})};
+   ...(catalogGrid?{sampleCard:i%3===0?{id:String(i+1),cardNo:masterNo+'-F018',isActive:true,needsReprint:false}:null}:
+    location.search.includes('orderStatusReview=1')?{sampleCard:i===0?{id:'76',cardNo:'G0076-F018',isActive:true,needsReprint:true}:null}:{})};
  });
  if(location.search.includes('sorting=1')){
   const template=items[0];
@@ -44,9 +46,13 @@ export async function relatedProductsPreview(url:URL,init?:RequestInit):Promise<
   })));
  }
  const query=(url.searchParams.get('productNo')??'').toLowerCase();
+ const fabricName=(url.searchParams.get('fabricName')??'').toLowerCase();
+ const cardAssociation=url.searchParams.get('cardAssociation');
  const productId=url.searchParams.get('productId');
  const orderStatus=url.searchParams.get('orderStatus');
  items=items.filter(item=>(!productId||item.id===productId)&&item.productNo.toLowerCase().includes(query)&&
+  item.fabricName.toLowerCase().includes(fabricName)&&
+  (cardAssociation==='linked'?!!item.sampleCard:cardAssociation==='unlinked'?!item.sampleCard:true)&&
   (orderStatus==='ordered'?item.hasOrderReference:orderStatus==='unordered'?!item.hasOrderReference:true));
  total=items.length;
  const sort=url.searchParams.get('sort');

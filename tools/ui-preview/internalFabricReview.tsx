@@ -11,6 +11,7 @@ import '../../src/index.css';
 import '../../src/components/product-master-v2/v2Experience.css';
 import FabricLibraryV2 from '../../src/components/product-master-v2/FabricLibraryV2';
 import {ConfirmProvider} from '../../src/components/ui/ConfirmDialog';
+import {V2Shell} from '../../src/components/product-master-v2/V2Shell';
 import {V2DocumentLookupContext} from '../../src/components/product-master-v2/useV2Identity';
 import type {FabricCatalogItem} from '../../src/components/product-master-v2/fabricModel';
 
@@ -54,7 +55,7 @@ const apiFetch=(async(input:RequestInfo|URL,init?:RequestInit)=>{
 function Screen(){
  const [message,setMessage]=useState('');
  const [linked,setLinked]=useState<FabricCatalogItem|null>(null);
- return <div className="v2-shell"><ConfirmProvider>
+ const content=<ConfirmProvider>
   {new URLSearchParams(location.search).has('imageUpload')?<ProductEditorV2 mode="edit" productId="1" apiFetch={fetch} canManage
    onCancel={()=>{}} onSaved={()=>setMessage('产品图片已保存')}
    onUploadImage={async file=>(await uploadImageAsset(file,'product_image',{apiFetch:fetch})).id}/>:location.search.includes('products=1')?<ProductCatalogV2 apiFetch={apiFetch} canManage allowExport={false} onEdit={item=>setMessage('编辑 '+item.productNo)}
@@ -65,7 +66,11 @@ function Screen(){
    onViewProducts={setLinked}/>}
   {linked?<FabricProductsDialog key={linked.id} apiFetch={apiFetch} fabric={linked} onClose={()=>setLinked(null)}/>:null}
   {message?<p role="status" className="mx-5 text-sm text-slate-500">{message}</p>:null}
- </ConfirmProvider></div>;
+ </ConfirmProvider>;
+ return location.search.includes('catalogGrid=1')?
+  <V2Shell actor={{id:'1',username:'review',displayName:'本机预览',role:'admin'}} view="products" onNavigate={()=>{}} onLogout={()=>{}}>
+   {content}
+  </V2Shell>:<div className="v2-shell">{content}</div>;
 }
 createRoot(document.getElementById('root')!).render(<React.StrictMode><V2DocumentLookupContext.Provider
  value={!new URLSearchParams(location.search).has('sales')}><Screen/></V2DocumentLookupContext.Provider></React.StrictMode>);

@@ -1,0 +1,99 @@
+import {expect,test} from '@playwright/test';
+
+const catalog='/tools/ui-preview/entries/ui-ux-internal-fabrics.html?products=1&catalogGrid=1&linkedImages=1';
+const screenshots='artifacts/product-image-grid/';
+
+for(const width of [1440,360]){
+ // AC-179
+ test('产品库两种视图共用固定筛选栏，原图与产品资料对应 '+width+'px',async({page})=>{
+  const originals:string[]=[];
+  await page.route('https://fabric-related-fixture.invalid/**',route=>{
+   const url=route.request().url();
+   const original=url.includes('/original/');
+   if(original)originals.push(url);
+   const color=Number(url.match(/(\d{2})\.svg$/)?.[1]??0)%4;
+   const ink=['#315e51','#76435d','#3b547e','#846038'][color];
+   const size=original?'width="600" height="900"':'width="80" height="120"';
+   return route.fulfill({contentType:'image/svg+xml',body:
+    '<svg xmlns="http://www.w3.org/2000/svg" '+size+' viewBox="0 0 80 120"><rect width="80" height="120" fill="#f1e3dd"/><path d="M5 120Q55 62 18 0M70 120Q8 54 66 0" fill="none" stroke="'+ink+'" stroke-width="4"/><circle cx="26" cy="43" r="13" fill="'+ink+'"/><circle cx="50" cy="80" r="12" fill="'+ink+'"/></svg>'});
+  });
+  await page.setViewportSize({width,height:900});
+  await page.goto(catalog);
+  const bar=page.getByRole('search',{name:'产品筛选'});
+  const table=page.getByRole('table');
+  const grid=page.getByRole('list',{name:'产品花型图片'});
+  const mode=bar.getByRole('group',{name:'产品库视图'});
+  const number=bar.getByRole('textbox',{name:'货号'});
+  const name=bar.getByRole('textbox',{name:'品名'});
+  const association=bar.getByRole('combobox',{name:'色卡关联'});
+  await expect(table.getByRole('row')).toHaveCount(51);
+  await expect(mode.getByRole('button',{name:'列表'})).toHaveAttribute('aria-pressed','true');
+  await page.evaluate(()=>window.scrollTo(0,680));
+  await expect.poll(()=>bar.evaluate(element=>element.getBoundingClientRect().top)).toBeCloseTo(0,0);
+  await page.screenshot({path:screenshots+'list-'+width+'.png'});
+
+  await mode.getByRole('button',{name:'看图'}).click();
+  await expect(grid.getByRole('listitem').first()).toContainText('G0076-1-F018');
+  await expect(table).toHaveCount(0);
+  await expect(page.getByRole('navigation',{name:'产品分页'})).toHaveCount(0);
+  expect(await grid.evaluate(element=>getComputedStyle(element).gridTemplateColumns.split(' ').length)).toBe(width===360?2:10);
+  await expect(grid.locator('img').first()).toHaveCSS('object-fit','contain');
+  expect(originals).toEqual([]);
+  await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollHeight-innerHeight)).toBeGreaterThan(200);
+  await page.evaluate(()=>window.scrollTo(0,650));
+  await expect.poll(()=>bar.evaluate(element=>element.getBoundingClientRect().top)).toBeCloseTo(0,0);
+  await page.screenshot({path:screenshots+'grid-'+width+'.png'});
+
+  await number.fill('G007');
+  await name.fill('高密棉麻');
+  await association.selectOption('linked');
+  const product=grid.getByRole('button',{name:'查看产品花型 G0073-1-F018'});
+  await expect(grid.getByRole('listitem')).toHaveCount(1);
+  await product.click();
+  const viewer=page.getByRole('dialog',{name:'花型原图 · G0073-1-F018'});
+  await expect(viewer).toContainText('高密棉麻');
+  await expect(viewer).toContainText('聚酯纤维 100%');
+  await expect(viewer).toContainText('145 cm');
+  await expect.poll(()=>viewer.getByRole('img',{name:'当前配色花型原图'}).evaluate((img:HTMLImageElement)=>img.complete&&img.naturalWidth>0)).toBe(true);
+  expect(originals).toHaveLength(1);
+  expect(originals[0]).toMatch(/original\/.*000000000073.svg$/);
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  await page.screenshot({path:screenshots+'preview-'+width+'.png'});
+  await page.keyboard.press('Escape');
+  await expect(product).toBeFocused();
+
+  await mode.getByRole('button',{name:'列表'}).click();
+  await expect(number).toHaveValue('G007');
+  await expect(name).toHaveValue('高密棉麻');
+  await expect(association).toHaveValue('linked');
+  await expect(table.getByRole('row')).toHaveCount(2);
+  await expect(table).toContainText('G0073-1-F018');
+  await number.fill('NO-MATCH');
+  await expect(page.getByText('没有匹配的产品，请调整或清空筛选条件。')).toBeVisible();
+  await mode.getByRole('button',{name:'看图'}).click();
+  await expect(page.getByText('没有匹配的产品，请调整或清空筛选条件。')).toBeVisible();
+ });
+}
+
+// AC-179
+test('后续批次失败保留已载入图块，重试后跨批浏览并可查看缺图产品',async({page})=>{
+ await page.goto(catalog+'&linkedNextError=1');
+ await page.getByRole('button',{name:'看图',exact:true}).click();
+ const grid=page.getByRole('list',{name:'产品花型图片'});
+ const tiles=grid.getByRole('listitem');
+ await expect(tiles).toHaveCount(50);
+ await tiles.last().scrollIntoViewIfNeeded();
+ const error=page.getByRole('alert');
+ await expect(error).toContainText('产品加载失败');
+ await expect(tiles).toHaveCount(50);
+ await error.getByRole('button',{name:'重试'}).click();
+ await expect(tiles).toHaveCount(72);
+ await expect(tiles.last()).toContainText('G0005-1-F018');
+ await expect(tiles.nth(4)).toContainText('待上传');
+ await tiles.nth(4).getByRole('button').click();
+ const viewer=page.getByRole('dialog',{name:'花型原图 · G0072-1-F018'});
+ await expect(viewer).toContainText('轻薄印花雪纺');
+ await expect(viewer).toContainText('暂无花型图');
+ await viewer.getByRole('button',{name:'关闭图片预览'}).click();
+ await expect(tiles.nth(4).getByRole('button')).toBeFocused();
+});

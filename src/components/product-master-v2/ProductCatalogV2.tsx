@@ -1,12 +1,14 @@
+import './patternWorkspace.css';
 import {ActionIcon} from './ActionIcon';
 import {CatalogExportButton} from './CatalogExportButton';
 import {useV2LeaveProtection} from './useV2LeaveProtection';
 import {readV2Route,v2Route} from './v2Navigation';
 import React,{useEffect,useRef,useState,useCallback,useContext} from 'react';
 import {V2DocumentLookupContext} from './useV2Identity';
-import {Image as ImageIcon,Plus,Search,X,Images,RotateCcw} from 'lucide-react';
+import {Grid2X2,List,Plus,Search,X,Images,RotateCcw} from 'lucide-react';
 import {LibraryPagination} from './LibraryPagination';
 import {ProductImageTabs,type CatalogImageResolver} from './ProductImageTabs';
+import {ProductCatalogGrid} from './ProductCatalogGrid';
 import {ProductTryOnDialog} from './ProductTryOnDialog';
 import {SampleCardPatternsDialog} from './SampleCardPatternsDialog';
 import type {CatalogDeletionImpact,CatalogFilters,CatalogPage,CatalogProduct} from './catalogModel';
@@ -180,7 +182,7 @@ function ImageDialog({
    }
   };
   document.addEventListener('keydown',keydown);
-  return ()=>{document.removeEventListener('keydown',keydown);before?.focus();};
+  return ()=>{document.removeEventListener('keydown',keydown);before?.focus({preventScroll:true});};
  },[onClose]);
  return <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-3" role="presentation">
   <div role="dialog" aria-modal="true" aria-label={title} data-v2-image-dialog
@@ -277,13 +279,14 @@ export function ProductCatalogV2({apiFetch,canManage=false,allowExport=true,onCr
   window.history.replaceState(window.history.state,'',v2Route('products',{...Object.fromEntries(new URLSearchParams(query)),refNo:filters.productId?referenceNo:''}));
  }},[filters,referenceNo]);
  const [page,setPage]=useState<CatalogPage|null>(null),[busy,setBusy]=useState(false);
+ const [view,setView]=useState<'list'|'grid'>('list');
  const [failure,setFailure]=useState(''),[retry,setRetry]=useState(0);
  useEffect(()=>{
-  if(typeof window==='undefined')return;
+  if(typeof window==='undefined'||view!=='list')return;
   const reload=()=>setRetry(n=>n+1);
   window.addEventListener('focus',reload);
   return()=>window.removeEventListener('focus',reload);
- },[]);
+ },[view]);
  const [thumbnailUrls,setThumbnailUrls]=useState<Map<string,string>>(new Map());
  const [viewer,setViewer]=useState<ViewerState|null>(null),[viewerError,setViewerError]=useState('');
  const [viewerUrls,setViewerUrls]=useState<Map<string,string>>(new Map());
@@ -320,6 +323,7 @@ export function ProductCatalogV2({apiFetch,canManage=false,allowExport=true,onCr
  const closeViewer=useCallback(()=>{viewerGuard.current.cancel();setViewer(null);setViewerUrls(new Map());setViewerImages(null);setViewerError('');},[]);
  const dispatch=(action:Parameters<typeof reduceCatalogFilters>[1])=>setFilters(f=>reduceCatalogFilters(f,action));
  useEffect(()=>{
+  if(view!=='list')return;
   const controller=new AbortController(),ticket=listGuard.current.next();
   setBusy(true);setFailure('');
   // Compact debounce applies to both text inputs; non-text filters use the same latest-only protection.
@@ -341,7 +345,7 @@ export function ProductCatalogV2({apiFetch,canManage=false,allowExport=true,onCr
    }
   },delay);
   return ()=>{clearTimeout(timer);controller.abort();listGuard.current.cancel();};
- },[filters,retry,apiFetch,imageResolver]);
+ },[view,filters,retry,apiFetch,imageResolver]);
  useEffect(()=>{
   if(!viewer)return;
   const controller=new AbortController(),ticket=viewerGuard.current.next();
@@ -350,7 +354,7 @@ export function ProductCatalogV2({apiFetch,canManage=false,allowExport=true,onCr
    try{
     if(viewer.type==='pattern'){
      const id=viewer.item.patternImageAssetId;
-     if(!id)throw Error('Missing original image');
+     if(!id)return;
      const urls=await imageResolver([id],'original',controller.signal);
      if(!urls.get(id))throw Error('No accessible original');
      if(!controller.signal.aborted&&viewerGuard.current.isCurrent(ticket))setViewerUrls(urls);
@@ -379,24 +383,34 @@ export function ProductCatalogV2({apiFetch,canManage=false,allowExport=true,onCr
    </div>
   </div>
   {filters.productId&&<p className="text-sm text-slate-600">正在查看关联产品{referenceNo?' '+referenceNo:''}</p>}
-  <div className="v2-catalog-filters v2-library-filters flex flex-wrap items-center gap-2 rounded-lg border border-[#c3c6d7] bg-white p-2.5 text-xs">
-   <label className="relative"><span className="sr-only">货号</span>
+  <div role="search" aria-label="产品筛选" className="v2-catalog-filters v2-library-filters sticky top-0 z-20 flex flex-wrap items-center gap-2 rounded-lg border border-[#c3c6d7] bg-white p-2.5 text-xs">
+   <div className="flex min-w-0 gap-2 max-sm:w-full">
+    <label className="relative min-w-0 max-sm:flex-1"><span className="sr-only">货号</span>
     <Search className="absolute left-2 top-2 text-[#737686]" size={14}/>
     <input aria-label="货号" value={filters.productNo} onChange={e=>dispatch({type:'productNo',value:e.target.value})}
-     placeholder="请输入货号" className="h-8 w-36 rounded-lg border border-[#c3c6d7] pl-7 pr-2 outline-[#346ef6]" /></label>
-   <label><span className="sr-only">品名</span>
+     placeholder="请输入货号" className="h-8 w-36 rounded-lg border border-[#c3c6d7] pl-7 pr-2 outline-[#346ef6] max-sm:!w-full" /></label>
+    <label className="min-w-0 max-sm:flex-1"><span className="sr-only">品名</span>
     <input aria-label="品名" value={filters.fabricName} onChange={e=>dispatch({type:'fabricName',value:e.target.value})}
-     placeholder="请输入品名" className="h-8 w-36 rounded-lg border border-[#c3c6d7] px-2 outline-[#346ef6]" /></label>
-    <label className="inline-flex items-center gap-1.5 whitespace-nowrap">色卡关联
+     placeholder="请输入品名" className="h-8 w-36 rounded-lg border border-[#c3c6d7] px-2 outline-[#346ef6] max-sm:!w-full" /></label>
+   </div>
+   <div className="flex min-w-0 flex-wrap items-center gap-2 max-sm:w-full">
+    <label className="inline-flex items-center gap-1.5 whitespace-nowrap"><span className="max-sm:sr-only">色卡关联</span>
      <select aria-label="色卡关联" value={filters.cardAssociation??'all'} onChange={e=>dispatch({type:'cardAssociation',value:e.target.value as 'all'|'linked'|'unlinked'})} className="h-8 rounded-lg border border-[#c3c6d7] bg-white px-2">
-      <option value="all">全部</option><option value="linked">已关联</option><option value="unlinked">未关联</option>
+      <option value="all">全部色卡</option><option value="linked">已关联</option><option value="unlinked">未关联</option>
      </select>
     </label>
-   <button type="button" onClick={()=>dispatch({type:'reset'})}
-    className="inline-flex items-center gap-1 rounded px-2 py-1.5 text-[#0053da] hover:bg-[#eef1fd]"><RotateCcw size={13}/>清空筛选</button>
-
+    <button type="button" onClick={()=>dispatch({type:'reset'})} title="清空筛选" aria-label="清空筛选"
+     className="inline-flex min-h-10 items-center gap-1 rounded px-2 py-1.5 text-[#0053da] hover:bg-[#eef1fd] max-md:min-h-11 max-sm:min-w-11 max-sm:justify-center">
+     <RotateCcw size={15} aria-hidden="true"/><span className="max-sm:sr-only">清空筛选</span></button>
+    <div className="pattern-view-switch max-sm:ml-auto" role="group" aria-label="产品库视图">
+     <button type="button" aria-pressed={view==='list'} onClick={()=>setView('list')}><List size={16} aria-hidden="true"/>列表</button>
+     <button type="button" aria-pressed={view==='grid'} onClick={()=>setView('grid')}><Grid2X2 size={16} aria-hidden="true"/>看图</button>
+    </div>
+   </div>
   </div>
 
+  {view==='grid'?<ProductCatalogGrid key={JSON.stringify(filters)}
+   apiFetch={apiFetch} filters={filters} imageResolver={imageResolver} onPreview={item=>setViewer({type:'pattern',item})}/>:<>
    {busy&&<div className="v2-catalog-status" role="status">{page?'正在更新产品…':'正在查找产品…'}</div>}
    {failure?<div role="alert" className="rounded-lg border border-rose-200 bg-white p-4 text-sm text-rose-700">
    {failure}<button type="button" onClick={()=>setRetry(n=>n+1)} className="ml-3 underline"><ActionIcon name="refresh"/>重试</button></div>:null}
@@ -408,6 +422,7 @@ export function ProductCatalogV2({apiFetch,canManage=false,allowExport=true,onCr
      onCard={item=>setViewingCard(item)}
     canManage={canManage} onShare={onShare} onTryOn={onTryOn??setTryOn} onEdit={onEdit} onDeleteRequest={onDeleteRequest?item=>{setDeleteError('');setImpact(undefined);setCheckFailed(false);setPendingDelete(item);}:undefined}/>:<div className="v2-catalog-skeleton" aria-hidden="true"/>}
    </div>
+  </>}
   {tryOn&&<ProductTryOnDialog product={tryOn} apiFetch={apiFetch} onClose={()=>setTryOn(null)} onSaved={()=>setRetry(n=>n+1)}/>}
   {pendingDelete&&onDeleteRequest?<CatalogDeleteConfirmation product={pendingDelete}
     busy={deleteBusy} error={deleteError} impact={impact} checking={!impact&&!checkFailed} checkFailed={checkFailed} onRecheck={()=>{setDeleteError('');recheck();}} onCancel={()=>{if(!deleting.current)setPendingDelete(null);}}
@@ -417,13 +432,27 @@ export function ProductCatalogV2({apiFetch,canManage=false,allowExport=true,onCr
   </ImageDialog>:null}
   {viewingCard?.sampleCard&&<SampleCardPatternsDialog card={{id:viewingCard.sampleCard.id,cardNo:viewingCard.sampleCard.cardNo,masterId:viewingCard.masterId,fabricId:viewingCard.fabricId}} apiFetch={apiFetch} onClose={()=>setViewingCard(null)}/>}
   {viewer?<ImageDialog title={(viewer.type==='pattern'?'花型原图 · ':'产品图片 · ')+viewer.item.productNo} onClose={closeViewer}>
-   {viewerError?<p role="alert" className="text-sm text-rose-700">{viewerError}</p>:null}
-   {!viewerError&&viewer.type==='pattern'?
-    (viewerUrls.get(viewer.item.patternImageAssetId??'')?
-     <img src={viewerUrls.get(viewer.item.patternImageAssetId??'')} alt="当前配色花型原图"
-      className="mx-auto max-h-[75vh] max-w-full object-contain"/>:
-     <p className="text-center text-slate-500">正在加载原图…</p>):
-    null}
+   {viewer.type==='pattern'&&<div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,15rem)]">
+    <div className="min-w-0 break-words md:order-last">
+     <h2 className="text-base font-semibold">{display(viewer.item.fabricName)}</h2>
+     <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
+      <dt className="text-slate-500">成分</dt><dd>{display(viewer.item.composition)}</dd>
+      <dt className="text-slate-500">克重</dt><dd>{viewer.item.weightValue===null?'—':viewer.item.weightValue+' '+(viewer.item.weightUnit??'')}</dd>
+      <dt className="text-slate-500">门幅</dt><dd>{viewer.item.widthCm===null?'—':viewer.item.widthCm+' cm'}</dd>
+      {viewer.item.remark.trim()&&<><dt className="text-slate-500">备注</dt><dd className="whitespace-pre-wrap">{viewer.item.remark}</dd></>}
+     </dl>
+    </div>
+    <div className="grid min-h-40 min-w-0 place-items-center rounded-lg border border-slate-200 bg-slate-50 p-2 text-center text-sm">
+     {viewerError?<div role="alert" className="text-rose-700">
+      原图加载失败。<button type="button" onClick={()=>setViewer({...viewer})} className="ml-2 min-h-11 underline">重试原图</button>
+     </div>:!viewer.item.patternImageAssetId?<p className="text-slate-500">暂无花型图</p>:
+     viewerUrls.get(viewer.item.patternImageAssetId)?
+      <img src={viewerUrls.get(viewer.item.patternImageAssetId)} alt="当前配色花型原图"
+       onError={()=>setViewerError('原图加载失败。')} className="max-h-[70dvh] max-w-full object-contain"/>:
+      <p role="status" className="text-slate-500">正在加载原图…</p>}
+    </div>
+   </div>}
+   {viewerError&&viewer.type==='product'?<p role="alert" className="text-sm text-rose-700">{viewerError}</p>:null}
    {!viewerError&&viewer.type==='product'?
     (viewerImages?<ProductImageTabs key={viewer.item.id} images={viewerImages} resolveImages={imageResolver}/>:
      <p className="text-center text-slate-500">正在加载图片资料…</p>):null}

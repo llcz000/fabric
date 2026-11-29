@@ -96,6 +96,19 @@ test('gallery changes and their exact fixture/spec select module checks plus sha
  assert.equal(result.baselineReleaseId,'verified-release');assert.equal(result.candidateManifestSha256,'candidate-sha');
  assert.deepEqual(result.changedFiles,[gallery,gallerySpec,'tools/ui-preview/modelGalleryReview.tsx','docs/project/项目需求总览.md'].sort());
 });
+
+test('product grid additions include the new browser flow in the scoped release',()=>{
+ const component='src/components/product-master-v2/ProductCatalogGrid.tsx';
+ const spec='tests/ui/product-image-grid.spec.ts';
+ const candidate=context([component,spec]);
+ candidate.previous.files=candidate.previous.files.filter(file=>![component,spec].includes(file.path));
+ const plan=selectBrowserValidation(candidate);
+ assert.equal(plan.mode,'scoped');
+ assert.deepEqual(plan.profiles,['product-grid']);
+ assert.deepEqual(plan.specs,[spec,...smoke].sort());
+ candidate.current.files=candidate.current.files.filter(file=>file.path!==spec);
+ assert.equal(selectBrowserValidation(candidate).reason,'missing-required-check');
+});
 test('fabric scope preserves unit and post-build geometry checks and unions multiple known pages without duplicate smoke',()=>{
  const result=selectBrowserValidation(context([fabric,gallery]));
  assert.equal(result.mode,'scoped');assert.deepEqual(result.profiles,['fabric-library','model-gallery']);
