@@ -16,6 +16,13 @@ export default defineConfig({
   ...devices['Desktop Chrome'],
   browserName:'chromium',
   channel:'msedge',
+  // Specs use the local preview and intercepted fixtures. Block browser background traffic.
+  launchOptions:{args:[
+   '--disable-background-networking',
+   '--disable-quic',
+   '--proxy-server=http://127.0.0.1:1',
+   '--proxy-bypass-list=127.0.0.1;localhost;[::1]',
+  ]},
   baseURL:origin,
   viewport:{width:1440,height:900},
   screenshot:'only-on-failure',

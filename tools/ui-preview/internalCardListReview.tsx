@@ -18,7 +18,11 @@ if(params.has('exhibition'))demoRows.slice(1).forEach((row,index)=>{row.colorway
 const exhibitionMode=params.has('exhibition');
 const previewView=params.get('view');
 const uploadedCoverId='eeeeeeee-4444-4444-8444-000000000001';
-const demoImages=['fabric-a.webp','fabric-b.webp','look.webp'].map(name=>'/tools/ui-preview/assets/miniapp/'+name);
+const demoImages=[
+ new URL('./assets/miniapp/fabric-a.webp',import.meta.url).href,
+ new URL('./assets/miniapp/fabric-b.webp',import.meta.url).href,
+ new URL('./assets/miniapp/look.webp',import.meta.url).href,
+];
 const themes=[{id:'1',title:'春日花园',description:'以色彩描绘花园的变化。',coverAssetId:card.colorways[0].patternImageAssetId,sortOrder:1,active:true},
  {id:'2',title:'几何回声',description:'',coverAssetId:card.colorways[1].patternImageAssetId,sortOrder:2,active:false}];
 const exhibits=new Map<string,{themeId:string|null;featured:boolean;chosenProductId:string|null}>([
