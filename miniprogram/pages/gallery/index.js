@@ -1,0 +1,793 @@
+const {request,privateRequest,restore,media}=require('../../lib/transport');
+const {cardIndex,nextPosition,layout,dragPosition,swipeDirection}=require('../../lib/gallery-carousel');
+const {themePaletteStyle}=require('../../lib/theme-palette');
+const turnDuration=380;
+const drawerDuration=280;
+const detailOpenDuration=320;
+const detailCloseDuration=260;
+const detailPaintBuffer=24;
+const fabricSearchDelay=250;
+const autoplayDelay=4400;
+const emptyProfile={company:'',contact:'',phone:'',address:'',brand:'',priceBand:''};
+const formFields=[
+ {key:'company',label:'公司名称',placeholder:'填写公司全称',required:true,limit:160},
+ {key:'contact',label:'联系人',placeholder:'填写姓名',required:true,limit:50},
+ {key:'phone',label:'手机号',placeholder:'填写联系电话',required:true,type:'number',limit:24},
+ {key:'address',label:'收货地址',placeholder:'省市区、街道、门牌号',required:true,long:true,limit:500},
+ {key:'brand',label:'品牌名称',limit:80},
+ {key:'priceBand',label:'偏好面料价格段',placeholder:'如 30–50 元/米',limit:80}
+];
+const effectKind={key:'effect',title:'成衣效果图'};
+const imageKinds=[{key:'display',title:'面料大图'},{key:'detail',title:'面料细节'},effectKind];
+const bagKey='fabric.gallery.bag';
+const draftKey='fabric.gallery.submission';
+const label={
+ gallery_unavailable:'展厅暂未开放，请稍后再来',
+ network:'网络连接失败，请重试',login_required:'请先用微信登录',unavailable_colors:'部分配色已下架，请核对后继续',
+ invalid_input:'请检查公司名称、联系人、手机号和收货地址',preparation_started:'样布已经备好啦。如需调整，请联系我们。',
+ selection_conflict:'这张选样单刚有更新，请重新打开后再调整。',submission_conflict:'该次提交已发生变化，请先在历史选样中核对',
+ not_found:'当前作品已下架',sample_color_unavailable:'此配色已下架',staff_unavailable:'选样暂不可提交，请稍后重试'
+};
+const message=error=>label[error.message]||'暂时无法完成，请重试';
+const emptyFilters=()=>({tags:{},fabrics:{}});
+const filterCount=filters=>Object.keys(filters.tags).length+Object.keys(filters.fabrics).length;
+function bagGroups(items){
+ const cards=new Map();
+ for(const product of items){
+  if(!cards.has(product.cardId))cards.set(product.cardId,{id:product.cardId,cardNo:product.cardNo,fabricName:product.fabricName,colors:[]});
+  cards.get(product.cardId).colors.push(product);
+ }
+ return Array.from(cards.values());
+}
+function enrich(work){return {...work,cover:media(work.cover)};}
+function sampleThumbnail(color){
+ const path=color.display?.[0]||color.detail?.[0]||color.effect?.[0];
+ return path?(path.startsWith('https://')||path.startsWith('http://')?path:media(path))+'?size=thumb':'';
+}
+function coverColorIndex(work,summary){
+ const index=work.colors.findIndex(color=>color.id===(summary.coverProductId||work.coverProductId)||
+  [...color.display,...color.effect].some(src=>media(src)===summary.cover));
+ return index>=0?index:Math.max(0,work.colors.findIndex(color=>color.display.length));
+}
+function colorView(work,index){
+ const color=work.colors[index];
+ return {color,colorIndex:index,sections:imageKinds.map(kind=>({...kind,images:color[kind.key].map(media)})).filter(kind=>kind.images.length)};
+}
+function drawerColorView(work,index,bags,previousKind){
+ const {color,colorIndex,sections}=colorView(work,index);
+ const categories=color.effect.length?sections:[...sections,{...effectKind,images:[]}];
+ const category=categories.find(section=>section.key===previousKind)||sections[0]||categories[0];
+ return {color,colorIndex,categories,kind:category?.key||'',images:category?.images||[],imageIndex:0,
+  otherColorEffects:!color.effect.length&&work.colors.some(entry=>entry.effect.length),
+  inBag:bags.some(item=>item.productId===color.id)};
+}
+function spotlightView(value){
+ if(!value)return null;
+ const members=value.members.map(item=>({...item,photos:{display:media(item.photos.display),detail:media(item.photos.detail)},
+  covers:{display:media(item.covers?.display||item.photos.display),detail:media(item.covers?.detail||item.photos.detail)}}));
+ const kinds=imageKinds.filter(kind=>kind.key!=='effect'&&members.every(item=>item.photos[kind.key]));
+ return {...value,members,kinds,selected:0,kind:kinds.find(kind=>kind.key==='detail')?.key||kinds[0]?.key||''};
+}
+function comparisonMember(work,color){
+ return {productId:color.id,productNo:color.productNo,cardId:work.id,cardNo:work.cardNo,patternNo:work.patternNo,colorNo:color.no,
+  fabricId:work.fabricId,fabricName:work.fabricName,composition:work.composition,weight:work.weight,weightUnit:work.weightUnit,
+  available:color.available,photos:{display:color.display[0]||null,detail:color.detail[0]||null}};
+}
+Page({
+ data:{
+  tab:'home',panel:'',nav:[{id:'home',name:'发现'},{id:'works',name:'作品集'},{id:'bag',name:'选样册'},{id:'mine',name:'我的'}],
+  featured:[],themes:[],themeSlide:0,themeDirectory:false,spotlight:null,comparison:null,current:0,featuredCards:[],drawer:null,drawerVisible:false,visible:false,active:false,autoplayPaused:false,
+ subjects:[],q:'',searchTerm:'',theme:'',themeTitle:'',fabricTitle:'',filters:emptyFilters(),filterCount:0,filtersOpen:false,filtersVisible:false,showThemeWall:true,works:[],more:false,listLoaded:false,loading:false,
+ profile:{...emptyProfile},formFields,bags:[],bagGroups:[],bagProducts:{},removePrompt:null,error:'',orderHistory:[],historyMore:false,errorPhotos:{}
+ },
+ onLoad(){
+  this.viewportWidth=wx.getWindowInfo?wx.getWindowInfo().windowWidth:375;
+  const bags=wx.getStorageSync(bagKey);
+  this.setBag(Array.isArray(bags)?bags:[]);
+  this.observer=this.createIntersectionObserver();
+  wx.nextTick(()=>this.observer.relativeToViewport().observe('#featured-stage',entry=>{this.setData({visible:entry.intersectionRatio>.25});this.autoplay();}));
+ },
+ onShow(){this.setData({active:true});this.autoplay();if(this.data.tab==='home')void this.loadHome();},
+ onHide(){this.setData({active:false});this.stopCarousel();},
+ onUnload(){
+  this.observer&&this.observer.disconnect();this.stopCarousel();
+  clearTimeout(this.drawerEnter);clearTimeout(this.drawerExit);
+  this.drawerOpening=false;
+  this.pendingDrawer=null;
+  this.drawerVersion=(this.drawerVersion||0)+1;
+  clearTimeout(this.filterEnter);clearTimeout(this.filterExit);clearTimeout(this.fabricSearchTimer);
+ },
+ showTab(event){
+  const tab=event.currentTarget.dataset.tab;
+  this.dismissRemovePrompt();
+  this.stopCarousel();
+  if(this.data.filtersOpen)this.closeFilters();
+  this.setData({tab,panel:'',drawer:null,receipt:null,themeDirectory:false,companyContactOpen:false,error:''});
+  this.autoplay();
+  if(tab==='home')void this.loadHome();
+  if(tab==='works')this.openWorksHome();
+  if(tab==='bag')void this.loadBagThumbnails();
+  if(tab==='mine')void this.loadMine();
+  wx.pageScrollTo({scrollTop:0,duration:0});
+ },
+ async loadHome(){
+  try{
+   const response=await request('/home');
+   const featured=response.featured.map(enrich);
+   const selected=this.data.featured[this.data.current];
+   const current=Math.max(0,featured.findIndex(work=>work.id===(selected&&selected.id)));
+   const chosenTheme=this.data.themes[this.data.themeSlide]?.id;
+   const themes=response.themes.map(theme=>({...theme,cover:media(theme.cover),paletteStyle:themePaletteStyle(theme.title)}));
+   const themeSlide=Math.max(0,themes.findIndex(theme=>theme.id===chosenTheme));
+   this.stopCarousel();
+   this.featuredCenter=current;
+   this.setData({featured,themes,themeSlide,spotlight:spotlightView(response.spotlight),current,error:'',featuredCards:layout(featured,current,current)});
+   this.autoplay();
+  }catch(error){this.setData({error:message(error)});}
+ },
+ resetSearch(){this.setData({theme:'',themeTitle:'',fabricTitle:'',q:'',searchTerm:'',filters:emptyFilters(),filterCount:0,works:[],more:false,listLoaded:false});},
+ openWorksHome(){
+  this.listVersion=(this.listVersion||0)+1;
+  this.resetSearch();
+  this.setData({showThemeWall:true,loading:false,error:''});
+  if(!this.data.themes.length)void this.loadHome();
+  wx.pageScrollTo({scrollTop:0,duration:0});
+ },
+ themeChanged(event){this.setData({themeSlide:event.detail.current});},
+ toggleThemeDirectory(){this.setData({themeDirectory:!this.data.themeDirectory});this.autoplay();},
+ locateTheme(event){this.setData({themeSlide:Number(event.currentTarget.dataset.index),themeDirectory:false});this.autoplay();},
+ openTheme(event){
+  const {id,title}=event.currentTarget.dataset;
+  this.stopCarousel();
+  this.resetSearch();
+  this.setData({tab:'works',showThemeWall:false,theme:id,themeTitle:title,themeDirectory:false,error:''});
+  this.autoplay();void this.loadWorks(false);
+  wx.pageScrollTo({scrollTop:0,duration:0});
+ },
+ openSpotlightFabric(){
+  const fabric=this.data.spotlight?.members[0];
+  if(!fabric)return;
+  this.resetSearch();
+  this.setData({tab:'works',filters:{tags:{},fabrics:{[fabric.fabricId]:fabric.fabricName}},filterCount:1,fabricTitle:fabric.fabricName,error:''});
+  this.autoplay();void this.loadWorks(false);wx.pageScrollTo({scrollTop:0,duration:0});
+ },
+ openFilters(){
+  if(this.data.filtersOpen)return;
+  this.setData({filtersOpen:true,filtersVisible:false,fabricQuery:'',fabricOptions:[],fabricsMore:false},()=>{
+   this.filterEnter=setTimeout(()=>{if(!this.filterExit)this.setData({filtersVisible:true});},24);
+  });
+  this.setFilterDraft(this.data.filters);
+  if(!this.data.subjects.length)void this.loadSubjects();
+  void this.findFabrics();
+ },
+ closeFilters(){this.finishFilters(false);},
+ finishFilters(apply){
+  if(!this.data.filtersOpen||this.filterExit)return;
+  clearTimeout(this.filterEnter);clearTimeout(this.fabricSearchTimer);
+  this.fabricSearchVersion=(this.fabricSearchVersion||0)+1;
+  const {draftFilters,draftCount}=this.data;
+  this.setData({filtersVisible:false});
+  this.filterExit=setTimeout(()=>{
+   this.filterExit=null;
+   this.setData({filtersOpen:false,fabricsLoading:false});
+   if(apply){
+    this.setData({filters:draftFilters,filterCount:draftCount,fabricTitle:''});
+    this.applySearch();
+   }
+  },drawerDuration);
+ },
+ async loadSubjects(){
+  if(this.data.subjectsLoading)return;
+  this.setData({subjectsLoading:true,subjectsError:''});
+  try{this.setData({subjects:await request('/tags')});}
+  catch(error){this.setData({subjectsError:message(error)});}
+  finally{this.setData({subjectsLoading:false});}
+ },
+ fabricQueryInput(event){
+  clearTimeout(this.fabricSearchTimer);
+  this.fabricSearchVersion=(this.fabricSearchVersion||0)+1;
+  this.setData({fabricQuery:event.detail.value,fabricOptions:[],fabricsMore:false,fabricsError:'',fabricsLoading:true});
+  this.fabricSearchTimer=setTimeout(()=>this.findFabrics(),fabricSearchDelay);
+ },
+ findFabrics(){
+  clearTimeout(this.fabricSearchTimer);
+  if(this.data.filtersOpen&&!this.filterExit)void this.loadFabricOptions(false);
+ },
+ moreFabrics(){void this.loadFabricOptions(true);},
+ async loadFabricOptions(append){
+  if(append&&this.data.fabricsLoading)return;
+  const version=(this.fabricSearchVersion||0)+1;
+  this.fabricSearchVersion=version;
+  const page=append?this.fabricPage+1:1;
+  const q=append?this.fabricSearchQuery:this.data.fabricQuery.trim();
+  this.setData({fabricsLoading:true,fabricsError:'',...(append?{}:{fabricOptions:[],fabricsMore:false})});
+  try{
+   const result=await request('/fabrics?q='+encodeURIComponent(q)+'&page='+page);
+   if(this.fabricSearchVersion!==version)return;
+   this.fabricPage=page;this.fabricSearchQuery=q;
+   this.setData({fabricOptions:(append?this.data.fabricOptions:[]).concat(result.items),fabricsMore:result.more});
+  }catch(error){if(this.fabricSearchVersion===version)this.setData({fabricsError:message(error)});}
+  finally{if(this.fabricSearchVersion===version)this.setData({fabricsLoading:false});}
+ },
+ setFilterDraft(draftFilters){
+  const chosenFabrics=Object.entries(draftFilters.fabrics).map(([id,name])=>({id,name}));
+  this.setData({draftFilters,chosenFabrics,draftCount:filterCount(draftFilters)});
+ },
+ toggleFilter(event){
+  const {group,id,name}=event.currentTarget.dataset;
+  const draft=this.data.draftFilters;
+  const values={...draft[group]};
+  if(values[id])delete values[id];
+  else values[id]=name;
+  this.setFilterDraft({...draft,[group]:values});
+ },
+ resetFilters(){this.setFilterDraft(emptyFilters());},
+ applyFilters(){this.finishFilters(true);},
+ searchInput(event){this.setData({q:event.detail.value});},
+ search(){this.applySearch();},
+ applySearch(){
+  const searchTerm=this.data.q.trim();
+  if(!searchTerm&&!this.data.filterCount){this.openWorksHome();return;}
+  this.setData({searchTerm,theme:'',themeTitle:''});
+  void this.loadWorks(false);
+ },
+ retryWorks(){void this.loadWorks(false);},
+ async loadWorks(append){
+  if(append&&this.data.loading)return;
+  const version=(this.listVersion||0)+1;this.listVersion=version;
+  const page=append?this.pageNumber+1:1;
+  if(!append)this.setData({showThemeWall:false,works:[],more:false,listLoaded:false});
+  this.setData({loading:true,error:''});
+  try{
+   const tags=Object.keys(this.data.filters.tags);
+   const theme=this.data.theme?'&theme='+this.data.theme:'';
+   const fabrics=Object.keys(this.data.filters.fabrics);
+   const result=await request('/works?page='+page+'&q='+encodeURIComponent(this.data.searchTerm)+theme+
+    (tags.length?'&tags='+tags.join(','):'')+(fabrics.length?'&fabrics='+fabrics.join(','):''));
+   if(version!==this.listVersion)return;
+   this.pageNumber=page;
+   this.setData({works:(append?this.data.works:[]).concat(result.items.map(enrich)),more:result.more,listLoaded:true});
+  }catch(error){if(version===this.listVersion)this.setData({error:message(error)});}
+  finally{if(version===this.listVersion)this.setData({loading:false});}
+ },
+ onReachBottom(){
+  if(this.data.panel||this.data.drawer||this.data.filtersOpen)return;
+  if(this.data.tab==='works'&&this.data.more)void this.loadWorks(true);
+  if(this.data.tab==='mine'&&!this.data.panel&&this.data.historyMore&&!this.historyLoading)void this.loadHistory(true);
+ },
+ autoplay(){
+  clearTimeout(this.autoplayTimer);
+  if(this.data.tab!=='home'||!this.data.active||!this.data.visible||this.data.drawer||this.data.panel||this.data.themeDirectory||
+   this.data.autoplayPaused||this.gesture||this.carouselTurn||this.data.featured.length<2)return;
+  this.autoplayTimer=setTimeout(()=>{
+   const direction=this.data.featured.length===2&&this.data.current===1?-1:1;
+   this.turnCarousel(direction);
+  },autoplayDelay);
+ },
+ paintCarousel(anchor,position,moving){
+  this.setData({featuredCards:layout(this.data.featured,anchor,position),featuredMoving:moving});
+ },
+ finishCarouselTurn(resume=true){
+  clearTimeout(this.carouselTimer);
+  const turn=this.carouselTurn;
+  if(!turn)return;
+  this.carouselTurn=null;
+  this.featuredCenter=turn.target;
+  this.paintCarousel(turn.target,turn.target,false);
+  if(resume)this.autoplay();
+ },
+ stopCarousel(){
+  clearTimeout(this.autoplayTimer);
+  clearTimeout(this.dragFrameTimer);
+  this.dragFrameTimer=null;
+  if(this.gesture?.axis==='horizontal'){
+   const {anchor}=this.gesture;
+   this.paintCarousel(anchor,anchor,false);
+  }
+  this.gesture=null;
+  this.finishCarouselTurn(false);
+ },
+ turnCarousel(direction){
+  const anchor=this.featuredCenter??this.data.current;
+  const length=this.data.featured.length;
+  const target=nextPosition(anchor,direction,length);
+  this.carouselTurn={target};
+  this.setData({current:cardIndex(target,length)});
+  this.paintCarousel(anchor,target,true);
+  this.autoplay();
+  this.carouselTimer=setTimeout(()=>this.finishCarouselTurn(),turnDuration+35);
+ },
+ carouselTouchStart(event){
+  const touch=event.touches[0];
+  if(!touch||event.touches.length!==1)return;
+  if(this.data.featured.length<2)return;
+  this.gesture={anchor:this.featuredCenter??this.data.current,x:touch.clientX,y:touch.clientY,started:Date.now(),axis:this.carouselTurn?'settling':''};
+  this.autoplay();
+ },
+ carouselTouchMove(event){
+  const gesture=this.gesture,touch=event.touches[0];
+  if(!gesture||!touch||event.touches.length!==1)return;
+  const x=touch.clientX-gesture.x,y=touch.clientY-gesture.y;
+  if(!gesture.axis&&Math.max(Math.abs(x),Math.abs(y))>=6){
+   gesture.axis=Math.abs(x)>Math.abs(y)*1.12?'horizontal':'vertical';
+  }
+  if(gesture.axis!=='horizontal')return;
+  gesture.position=dragPosition(gesture.anchor,x,this.viewportWidth||375,this.data.featured.length);
+  if(this.dragFrameTimer)return;
+  this.dragFrameTimer=setTimeout(()=>{
+   this.dragFrameTimer=null;
+   if(this.gesture===gesture)this.paintCarousel(gesture.anchor,gesture.position,false);
+  },16);
+ },
+ carouselTouchEnd(event){
+  const gesture=this.gesture;
+  if(!gesture)return;
+  clearTimeout(this.dragFrameTimer);
+  this.dragFrameTimer=null;
+  this.gesture=null;
+  if(gesture.axis==='settling'){
+   const touch=event.changedTouches[0];
+   if(touch&&Math.max(Math.abs(touch.clientX-gesture.x),Math.abs(touch.clientY-gesture.y))>=8)this.ignoreTapUntil=Date.now()+220;
+  }
+  if(gesture.axis!=='horizontal'){this.autoplay();return;}
+  const x=(event.changedTouches[0]?.clientX??gesture.x)-gesture.x;
+  this.ignoreTapUntil=Date.now()+280;
+  const direction=event.type==='touchcancel'?0:swipeDirection(x,Date.now()-gesture.started,this.viewportWidth||375);
+  this.turnCarousel(direction);
+ },
+ toggleAutoplay(){
+  this.setData({autoplayPaused:!this.data.autoplayPaused});
+  this.autoplay();
+ },
+ async openFeatured(event){
+  if(Date.now()<(this.ignoreTapUntil||0)||this.data.drawer)return;
+  const index=Number(event.currentTarget.dataset.index);
+  const work=this.data.featured[index];
+  if(!work)return;
+  this.finishCarouselTurn(false);
+  this.drawerOpening=true;
+  this.setData({drawer:{work,loading:true},drawerVisible:true,drawerTall:false,error:''},()=>{
+   if(!this.drawerOpening)return;
+   this.drawerEnter=setTimeout(()=>{
+    this.drawerEnter=null;
+    this.drawerOpening=false;
+    if(this.pendingDrawer){
+     this.setData({drawer:this.pendingDrawer});
+     this.pendingDrawer=null;
+    }
+   },detailOpenDuration+detailPaintBuffer);
+  });
+  if(index!==this.data.current){
+   const offset=Number(event.currentTarget.dataset.slot)-(this.featuredCenter??this.data.current);
+   if(offset)this.turnCarousel(offset);
+  }
+  this.autoplay();
+  await this.loadDrawer(work);
+ },
+ async loadDrawer(summary){
+  const version=(this.drawerVersion||0)+1;
+  this.drawerVersion=version;
+  if(!this.data.drawer.loading)this.setData({drawer:{work:summary,loading:true}});
+  let updatedDrawer;
+  try{
+   const work=await request('/works/'+summary.id);
+   if(!work.colors.length)throw new Error('not_found');
+   const index=coverColorIndex(work,summary);
+   updatedDrawer={work,...drawerColorView(work,index,this.data.bags)};
+  }catch(error){
+   updatedDrawer={work:summary,error:message(error)};
+  }
+  if(this.drawerVersion!==version||!this.data.drawerVisible)return;
+  // Mount the image swiper after the sheet has finished moving.
+  if(this.drawerOpening)this.pendingDrawer=updatedDrawer;
+  else this.setData({drawer:updatedDrawer});
+ },
+ retryDrawer(){void this.loadDrawer(this.data.drawer.work);},
+ drawerColor(event){
+  const {work,kind}=this.data.drawer;
+  const index=Number(event.currentTarget.dataset.index);
+  this.setData({drawer:{work,...drawerColorView(work,index,this.data.bags,kind)}});
+ },
+ drawerKind(event){
+  const drawer=this.data.drawer;
+  const category=drawer.categories.find(item=>item.key===event.currentTarget.dataset.key);
+  if(category&&category.key!==drawer.kind)this.setData({drawer:{...drawer,kind:category.key,images:category.images,imageIndex:0}});
+ },
+ drawerImage(event){this.setData({'drawer.imageIndex':Number(event.currentTarget.dataset.index)});},
+ drawerSlide(event){
+  const {current,source}=event.detail;
+  if(source==='touch'&&current<this.data.drawer?.images?.length)this.setData({'drawer.imageIndex':current});
+ },
+ blockDrawerScroll(){},
+ drawerSize(){this.setData({drawerTall:!this.data.drawerTall});},
+ drawerTouch(event){this.drawerY=event.changedTouches[0]?.clientY;},
+ drawerRelease(event){
+  const distance=(event.changedTouches[0]?.clientY??this.drawerY)-this.drawerY;
+  if(distance>45){if(this.data.drawerTall)this.setData({drawerTall:false});else this.closeDrawer();}
+  if(distance< -45)this.setData({drawerTall:true});
+ },
+ closeDrawer(){
+  if(!this.data.drawerVisible)return;
+  clearTimeout(this.drawerEnter);
+  this.drawerOpening=false;
+  this.pendingDrawer=null;
+  this.drawerVersion=(this.drawerVersion||0)+1;
+  this.setData({drawerVisible:false},()=>{
+   this.drawerExit=setTimeout(()=>{
+    this.drawerExit=null;
+    this.setData({drawer:null});
+    this.autoplay();
+   },detailCloseDuration+detailPaintBuffer);
+  });
+ },
+ drawerSample(){
+  const {work,color,inBag}=this.data.drawer;
+  if(inBag||!color.available)return;
+  this.addColors(work,[color]);
+  this.setData({'drawer.inBag':true});
+ },
+ spotlightChange(event){
+  const {index,kind}=event.currentTarget.dataset;
+  const current=this.data.spotlight;
+  if(!current)return;
+  if(index!==undefined)this.setData({'spotlight.selected':Number(index)});
+  if(kind)this.setData({'spotlight.kind':kind});
+ },
+ spotlightSample(){
+  const value=this.data.spotlight;
+  this.addMemberSample(value?.members[value.selected]);
+ },
+ addMemberSample(member){
+  if(!member?.available||this.data.bags.some(item=>item.productId===member.productId))return;
+  this.addColors({id:member.cardId,cardNo:member.cardNo,patternNo:member.patternNo,fabricName:member.fabricName},
+   [{id:member.productId,productNo:member.productNo,no:member.colorNo,display:[member.photos.display||member.photos.detail]}]);
+ },
+ drawerCompare(){const {work,color}=this.data.drawer;this.startComparison(work,color);},
+ compareWork(){this.startComparison(this.data.work,this.data.color);},
+ startComparison(work,color){
+  const views=imageKinds.filter(item=>color.comparisonViews?.includes(item.key));
+  if(!views.length)return;
+  this.previousComparisonView={panel:this.data.panel,drawer:this.data.drawer,scroll:this.scrollTop||0};
+  this.compareSource=comparisonMember(work,color);
+  this.setData({panel:'comparison',drawer:null,comparison:{views,view:views[0].key,members:[],more:false,error:'',loading:false}});
+  this.autoplay();wx.pageScrollTo({scrollTop:0,duration:0});
+  void this.loadComparison(views[0].key);
+ },
+ async loadComparison(view,append=false){
+  if(append&&this.data.comparison.loading)return;
+  const source=this.compareSource;
+  const page=append?this.comparisonPage+1:1;
+  const version=(this.comparisonVersion||0)+1;
+  this.comparisonVersion=version;
+  const before=this.data.comparison;
+  const active=()=>source===this.compareSource&&version===this.comparisonVersion;
+  this.setData({comparison:{...before,view,members:append?before.members:[],more:append&&before.more,error:'',loading:true}});
+  try{
+   const result=await request('/works/'+source.cardId+'/bottoms?product='+source.productId+'&view='+view+'&page='+page);
+   if(!active())return;
+   this.comparisonPage=page;
+   const raw=append?result.items:result.items.length?[source,...result.items]:[];
+   const members=raw.map(member=>({...member,photo:media(member.photos[view])}));
+   this.setData({comparison:{...before,view,members:(append?before.members:[]).concat(members),more:result.more,error:'',loading:false}});
+  }catch(error){
+   if(active())this.setData({comparison:{...this.data.comparison,error:message(error),loading:false}});
+  }
+ },
+ retryComparison(){const {view,members}=this.data.comparison;void this.loadComparison(view,Boolean(members.length));},
+ moreComparison(){void this.loadComparison(this.data.comparison.view,true);},
+ comparisonView(event){
+  const {view}=event.currentTarget.dataset;
+  if(view!==this.data.comparison.view)void this.loadComparison(view);
+ },
+ comparisonSample(event){
+  this.addMemberSample(this.data.comparison.members.find(member=>member.productId===event.currentTarget.dataset.id));
+ },
+ openWork(event){void this.loadDetail(event.currentTarget.dataset.id);},
+ async loadDetail(id,productId=''){
+  const version=(this.detailVersion||0)+1;this.detailVersion=version;
+  if(this.data.panel!=='detail')this.detailReturn={scroll:this.scrollTop||0,error:this.data.error};
+  this.setData({panel:'detail',work:null,error:'',loadingDetail:true,requestedWork:id,requestedProduct:productId},()=>{
+   wx.pageScrollTo({scrollTop:0,duration:0});
+  });
+  this.autoplay();
+  try{
+   if(!id)throw new Error('sample_color_unavailable');
+   const work=enrich(await request('/works/'+id));
+   if(this.detailVersion!==version||this.data.panel!=='detail')return;
+   if(!work.colors.length)throw new Error('not_found');
+   const index=productId?work.colors.findIndex(color=>color.id===productId):coverColorIndex(work,work);
+   if(index<0)throw new Error('sample_color_unavailable');
+   this.setData({work,...colorView(work,index),loadingDetail:false});
+  }catch(error){if(this.detailVersion===version&&this.data.panel==='detail')this.setData({error:message(error),loadingDetail:false});}
+ },
+ retryDetail(){return this.loadDetail(this.data.requestedWork,this.data.requestedProduct);},
+ onPageScroll(event){this.scrollTop=event.scrollTop;},
+ back(){
+  const {panel}=this.data;
+  if(panel==='comparison'){
+   const previous=this.previousComparisonView;
+   this.compareSource=null;
+   const drawer=previous.drawer;
+   this.setData({panel:previous.panel,drawer:drawer?{...drawer,inBag:Boolean(this.data.bagProducts[drawer.color.id])}:null,comparison:null});
+   this.autoplay();wx.pageScrollTo({scrollTop:previous.scroll,duration:0});return;
+  }
+  const previous=panel==='detail'?this.detailReturn:null;
+  if(previous){
+   this.detailVersion++;
+   this.detailReturn=null;
+  }
+  this.setData({panel:'',error:previous?.error||''},()=>{
+   wx.pageScrollTo({scrollTop:previous?.scroll||0,duration:0});
+  });
+  this.autoplay();
+ },
+ viewColor(event){this.setData(colorView(this.data.work,Number(event.currentTarget.dataset.index)));},
+ detailSample(){
+  const {work,color,bagProducts}=this.data;
+  if(color.available&&!bagProducts[color.id])this.addColors(work,[color]);
+ },
+ imagePreview(event){
+  const {src:display,preview}=event.currentTarget.dataset;
+  const src=preview||display;
+  const urls=event.currentTarget.dataset.images;
+  wx.previewImage({current:src,urls:Array.isArray(urls)?urls:[src],showmenu:false});
+ },
+ imageError(event){
+  const src=event.currentTarget.dataset.src;
+  if(!src)return;
+  this.setData({errorPhotos:{...this.data.errorPhotos,[src]:true}});
+ },
+ retryImage(event){
+  const errors={...this.data.errorPhotos};
+  delete errors[event.currentTarget.dataset.src];
+  this.setData({errorPhotos:errors});
+ },
+ addColors(work,colors){
+  const picks=colors.map(color=>({
+   productId:color.id,cardId:work.id,cardNo:work.cardNo,patternNo:work.patternNo,fabricName:work.fabricName,colorNo:color.no,
+   productNo:color.productNo||'',thumbnail:sampleThumbnail(color)
+  }));
+  if(!picks.length)return;
+  const final=[...new Map([...this.data.bags,...picks].map(item=>[item.productId,item])).values()];
+  this.saveBag(final);
+  wx.showToast({title:'已加入选样册',icon:'success'});
+ },
+ saveBag(bags){
+  if(!this.data.editId){
+   wx.setStorageSync(bagKey,bags);
+   wx.removeStorageSync(draftKey);
+  }
+  this.setBag(bags);
+ },
+ setBag(bags){this.setData({bags,bagGroups:bagGroups(bags),bagProducts:Object.fromEntries(bags.map(item=>[item.productId,true]))});},
+ async loadBagThumbnails(){
+  const pending=new Set(this.data.bags.filter(item=>item.cardId&&!item.unavailable&&!('thumbnail' in item)).map(item=>item.cardId));
+  await Promise.all([...pending].map(async cardId=>{
+   try{
+    const work=await request('/works/'+cardId);
+    const colors=new Map(work.colors.map(color=>[color.id,color]));
+    this.setBag(this.data.bags.map(item=>{
+     if(item.cardId!==cardId||'thumbnail' in item)return item;
+     const color=colors.get(item.productId);
+     return {...item,productNo:color?.productNo||'',thumbnail:color?sampleThumbnail(color):''};
+    }));
+   }catch{}
+  }));
+ },
+ openSample(event){
+  const {id}=event.currentTarget.dataset;
+  const item=this.data.bags.find(color=>color.productId===id);
+  if(item){
+   this.dismissRemovePrompt();
+   return this.loadDetail(item.cardId,item.productId);
+  }
+ },
+ askRemoveSample(event){
+  const {id}=event.currentTarget.dataset;
+  const version=(this.removePromptVersion||0)+1;
+  this.removePromptVersion=version;
+  wx.createSelectorQuery().select('#sample-remove-'+id).boundingClientRect(anchor=>{
+   if(!anchor||this.removePromptVersion!==version||this.data.tab!=='bag'||this.data.panel)return;
+   const windowInfo=wx.getWindowInfo?wx.getWindowInfo():wx.getSystemInfoSync();
+   const width=Math.min(228,windowInfo.windowWidth-24),height=94,gap=8;
+   const center=anchor.left+anchor.width/2;
+   const left=Math.max(12,Math.min(center-width/2,windowInfo.windowWidth-width-12));
+   const above=anchor.bottom+gap+height>windowInfo.windowHeight-52;
+   const top=above?anchor.top-height-gap:anchor.bottom+gap;
+   this.setData({removePrompt:{id,above,style:'left:'+left+'px;top:'+Math.max(8,top)+'px;width:'+width+'px;--sample-caret-x:'+(center-left)+'px'}});
+  }).exec();
+ },
+ dismissRemovePrompt(){
+  this.removePromptVersion=(this.removePromptVersion||0)+1;
+  if(this.data.removePrompt)this.setData({removePrompt:null});
+ },
+ confirmRemoveSample(){
+  const id=this.data.removePrompt?.id;
+  if(!id)return;
+  this.dismissRemovePrompt();
+  this.saveBag(this.data.bags.filter(item=>item.productId!==id));
+ },
+ async begin(){
+  if(!this.data.bags.length||this.checking)return;
+  this.checking=true;
+  try{
+   const profile={...emptyProfile,...await privateRequest('/profile')};
+   const complete=formFields.every(field=>!field.required||String(profile[field.key]||'').trim());
+   this.setData({profile,panel:'contact',formPurpose:'submit',contactComplete:complete,
+    contactInvalid:'',contactFocused:'',error:''});
+   wx.pageScrollTo({scrollTop:0,duration:0});
+  }catch(error){
+   if(this.data.panel==='login'){this.setData({error:message(error)});return;}
+   this.setData({panel:'login',formPurpose:'submit',error:''});
+  }finally{this.checking=false;}
+ },
+ async login(){
+  if(this.data.submitting)return;
+  this.setData({submitting:true,error:''});
+  try{
+   await restore();
+   if(this.data.formPurpose==='submit')await this.begin();
+   else{this.setData({panel:''});await this.loadMine();}
+  }catch(error){this.setData({error:message(error)});}
+  finally{this.setData({submitting:false});}
+ },
+ updateField(event){
+  const {key,editing}=event.currentTarget.dataset;
+  if(!editing&&this.data.profile[key]!==event.detail.value)wx.removeStorageSync(draftKey);
+  const correction=this.data.contactInvalid===key?{contactInvalid:'',error:''}:{};
+  this.setData({[(editing?'editRecipient.':'profile.')+key]:event.detail.value,...correction});
+ },
+ focusContactField(event){this.setData({contactFocused:event.currentTarget.dataset.key});},
+ blurContactField(event){
+  if(this.data.contactFocused===event.currentTarget.dataset.key)this.setData({contactFocused:''});
+ },
+ showContactError(key,error){
+  this.setData({contactInvalid:key,error});
+  wx.pageScrollTo({selector:'#contact-'+key,offsetTop:-24,duration:0});
+ },
+ async saveContact(){
+  if(this.data.submitting)return;
+  const profile=Object.fromEntries(Object.entries(this.data.profile).map(([key,value])=>[key,String(value||'').trim()]));
+  const missing=formFields.find(field=>field.required&&!profile[field.key]);
+  if(missing){this.showContactError(missing.key,'请填写'+missing.label);return;}
+  if(!/^\+?[0-9][0-9 ()-]{5,22}[0-9]$/.test(profile.phone)){this.showContactError('phone','请填写有效手机号');return;}
+  if(this.data.contactInvalid)this.setData({contactInvalid:''});
+  if(this.data.formPurpose!=='submit'){
+   this.setData({submitting:true,error:''});
+   try{await privateRequest('/profile','PUT',profile);this.setData({panel:'',profile});wx.showToast({title:'联系信息已保存',icon:'success'});}
+   catch(error){this.setData({error:message(error)});}
+   finally{this.setData({submitting:false});}
+   return;
+  }
+  await this.submit(profile);
+ },
+ async submit(profile){
+  if(this.data.submitting)return;
+  this.setData({submitting:true,error:''});
+  const productIds=this.data.bags.map(item=>item.productId);
+  const signature=JSON.stringify(productIds);
+  let draft=wx.getStorageSync(draftKey);
+  if(!draft||draft.signature!==signature){
+   const requestId=Date.now().toString(36)+'-'+Math.random().toString(36).slice(2)+'-'+Math.random().toString(36).slice(2);
+   draft={signature,requestId};wx.setStorageSync(draftKey,draft);
+  }
+  try{
+   const order=await privateRequest('/selections','POST',{profile,productIds,requestId:draft.requestId});
+   this.saveBag([]);this.setData({panel:'',receipt:order.id});
+   wx.pageScrollTo({scrollTop:0,duration:0});
+  }catch(error){this.selectionError(error);}
+  finally{this.setData({submitting:false});}
+ },
+ dismissReceipt(){this.setData({receipt:null});},
+ selectionError(error){
+  if(Array.isArray(error.productIds)){
+   const ids=new Set(error.productIds);
+   const bags=this.data.bags.map(item=>({...item,unavailable:ids.has(item.productId)}));
+   this.setBag(bags);
+   this.setData({panel:'',tab:'bag',error:message(error)});return;
+  }
+  this.setData({error:message(error)});
+ },
+ discardUnavailable(){this.saveBag(this.data.bags.filter(item=>!item.unavailable));this.setData({error:''});},
+ async loadMine(){
+  const version=(this.mineVersion||0)+1;this.mineVersion=version;
+  const current=()=>this.mineVersion===version&&this.data.tab==='mine'&&!this.data.panel;
+  this.setData({mineReady:false,mineLoading:true,error:'',historyMore:false,orderHistory:[]});
+  try{
+   const profile=await privateRequest('/profile');
+   if(!current())return;
+   this.setData({profile:{...emptyProfile,...profile},mineReady:true});
+   await this.loadHistory(false);
+  }catch(error){if(current())this.setData({error:error.message==='login_required'?'':message(error)});}
+  finally{if(this.mineVersion===version)this.setData({mineLoading:false});}
+ },
+ openMineLogin(){this.setData({panel:'login',formPurpose:'mine',error:''});},
+ toggleCompanyContact(){
+  const open=!this.data.companyContactOpen;
+  this.setData({companyContactOpen:open});
+  if(open)return this.loadCompanyContact();
+  this.companyContactVersion++;
+ },
+ async loadCompanyContact(){
+  const version=(this.companyContactVersion||0)+1;this.companyContactVersion=version;
+  this.setData({companyContact:null,companyContactLoading:true,companyContactError:''});
+  try{
+   const contact=await request('/company-contact');
+   if(this.companyContactVersion!==version||!this.data.companyContactOpen)return;
+   const display={...contact,phoneLabel:/^(?:\+?86[ -]?)?1\d{10}$/.test(contact.phone)?'手机号':'联系电话',
+    codes:[{name:'微信',image:media(contact.wechatQr)},{name:'小红书',image:media(contact.xiaohongshuQr)}].filter(item=>item.image)};
+   this.setData({companyContact:display,companyContactLoading:false});
+  }catch(error){
+   if(this.companyContactVersion===version&&this.data.companyContactOpen)this.setData({companyContactLoading:false,companyContactError:'暂时没能加载联系方式，请再试一次。'});
+  }
+ },
+ async loadHistory(append){
+  this.historyLoading=true;
+  const page=append?this.historyPage+1:1;
+  try{
+   const result=await privateRequest('/selections?page='+page);
+   this.historyPage=page;
+   this.setData({orderHistory:(append?this.data.orderHistory:[]).concat(result.items),historyMore:result.more});
+  }catch(error){this.setData({error:message(error)});}
+  finally{this.historyLoading=false;}
+ },
+ editProfile(){
+  this.setData({panel:'contact',formPurpose:'profile',contactInvalid:'',contactFocused:'',error:''});
+  wx.pageScrollTo({scrollTop:0,duration:0});
+ },
+ openOrder(event){
+  const order=this.data.orderHistory.find(item=>item.id===event.currentTarget.dataset.id);
+  if(order)return this.showOrder(order);
+ },
+ async showOrder(order){
+  const version=(this.orderVersion||0)+1;this.orderVersion=version;
+  this.setData({panel:'order',order,orderLoading:true,orderError:''});
+  wx.pageScrollTo({scrollTop:0,duration:0});
+  try{
+   const fresh=await privateRequest('/selections/'+order.id);
+   if(this.orderVersion!==version||this.data.panel!=='order')return;
+   const loaded={...fresh,items:fresh.items.map(item=>({...item,thumbnail:media(item.thumbnail)}))};
+   this.setData({order:loaded,orderLoading:false,orderHistory:this.data.orderHistory.map(item=>item.id===loaded.id?fresh:item)});
+  }catch(error){
+   if(this.orderVersion===version&&this.data.panel==='order')this.setData({orderLoading:false,orderError:error.message==='not_found'?'这张选样单已无法查看。':'选样单暂时没加载出来，请再试一次。'});
+  }
+ },
+ retryOrder(){return this.showOrder(this.data.order);},
+ editOrder(){
+  const order=this.data.order;
+  if(this.data.orderLoading||this.data.orderError||order.started||order.prepared)return;
+  const {contact,phone,address}=order.profile;
+  this.setBag(order.items);
+  this.setData({tab:'bag',panel:'',editId:order.id,editRevision:order.revision,editVersion:order.selectionVersion,
+   editRecipient:{contact,phone,address},contactInvalid:'',contactFocused:'',error:''});
+  wx.pageScrollTo({scrollTop:0,duration:0});
+ },
+ resetEdit(){
+  const saved=wx.getStorageSync(bagKey);
+  this.setBag(Array.isArray(saved)?saved:[]);
+  this.setData({editId:null,editRecipient:null,contactInvalid:'',contactFocused:'',error:''});
+ },
+ cancelEdit(){
+  const order=this.data.order;
+  this.resetEdit();
+  this.setData({tab:'mine'});
+  return this.showOrder(order);
+ },
+ async saveEdit(){
+  if(this.data.submitting||!this.data.bags.length)return;
+  const recipient=Object.fromEntries(Object.entries(this.data.editRecipient).map(([key,value])=>[key,String(value||'').trim()]));
+  const missing=formFields.find(field=>field.key in recipient&&!recipient[field.key]);
+  if(missing){this.showContactError(missing.key,'请填写'+missing.label);return;}
+  if(!/^\+?[0-9][0-9 ()-]{5,22}[0-9]$/.test(recipient.phone)){this.showContactError('phone','请填写有效手机号');return;}
+  this.setData({submitting:true,contactInvalid:'',error:''});
+  try{
+   const result=await privateRequest('/selections/'+this.data.editId,'PUT',{revision:this.data.editRevision,selectionVersion:this.data.editVersion,...recipient,
+    productIds:this.data.bags.map(item=>item.productId)});
+   const order={...this.data.order,items:this.data.bags,profile:{...this.data.order.profile,...recipient},revision:result.revision};
+   this.resetEdit();this.setData({tab:'mine'});
+   wx.showToast({title:'选样单已更新',icon:'success'});
+   await this.showOrder(order);
+  }catch(error){this.selectionError(error);}
+  finally{this.setData({submitting:false});}
+ }
+});

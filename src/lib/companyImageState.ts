@@ -1,4 +1,6 @@
 import type { CompanyImageRole, CompanyProfile } from '../types';
+import {COMPANY_IMAGE_ROLES} from './companyImageRoles';
+export {COMPANY_IMAGE_ROLES} from './companyImageRoles';
 
 export type CompanyImageMutation =
   | { role: CompanyImageRole; action: 'replace'; assetId: string }
@@ -15,7 +17,6 @@ export interface PendingCompanyImage {
 export type CompanyImageState = Record<CompanyImageRole, PendingCompanyImage>;
 export type CompanyImageObjectUrls = Partial<Record<CompanyImageRole, string>>;
 
-export const COMPANY_IMAGE_ROLES: CompanyImageRole[] = ['brand_logo', 'wechat_qr', 'alipay_qr'];
 
 export function createCompanyImageState(profile: CompanyProfile): CompanyImageState {
   return COMPANY_IMAGE_ROLES.reduce<Partial<CompanyImageState>>((result, role) => {

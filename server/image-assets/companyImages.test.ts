@@ -41,7 +41,7 @@ function descriptor(id: string, status: AssetDescriptor['status'] = 'ready'): As
 
 interface MemoryState {
   company: Record<string, unknown>;
-  links: Partial<Record<'brand_logo' | 'wechat_qr' | 'alipay_qr', string>>;
+  links: Partial<Record<import('./types').CompanyImageRole, string>>;
   descriptors: Record<string, AssetDescriptor>;
   legacyReads: unknown[];
 }

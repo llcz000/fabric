@@ -57,6 +57,7 @@ export interface CompanyProfile {
   logoUrl?: string;     // 自定义Logo图片地址
   address: string;      // 公司地址
   phone: string;        // 公司电话
+  miniappContact?: {contactName:string;mobile:string;wechat:string;introduction?:string};
   defaultTerms: string; // 默认备注条款/免责声明（样布码单 & 销售发货码单）
   depositTerms: string; // 定金单备注条款
   issuerLabel: string;  // 开单人签字栏文案（如：开单人（签字））
@@ -66,7 +67,8 @@ export interface CompanyProfile {
   companyImages?: Partial<Record<CompanyImageRole, CompanyImageValue>>;
 }
 
-export type CompanyImageRole = 'brand_logo' | 'wechat_qr' | 'alipay_qr';
+import type {CompanyImageRole} from './lib/companyImageRoles';
+export type {CompanyImageRole} from './lib/companyImageRoles';
 
 export interface CompanyImageValue {
   role: CompanyImageRole;

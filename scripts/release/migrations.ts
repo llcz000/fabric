@@ -1,5 +1,6 @@
 import {migrateSampleContactIdentity,SAMPLE_CONTACT_IDENTITY_PLAN_SHA256,verifySampleContactIdentitySchema} from '../../server/customer-samples/sessionContactIdentitySchema';
 import {migrateActiveSampleProductReference,ACTIVE_SAMPLE_PRODUCT_PLAN_SHA256} from '../../server/customer-samples/activeProductReferenceSchema';
+import {migrateMiniappSchema,MINIAPP_SCHEMA_PLAN_SHA256} from '../../server/miniapp/schemaMigration';
 import {migrateSampleContact,SAMPLE_CONTACT_PLAN_SHA256,verifySampleContactSchema} from '../../server/customer-samples/sessionContactSchema';
 import {migrateSampleCardReview,SAMPLE_CARD_REVIEW_PLAN_SHA256,verifySampleCardReviewSchema} from '../../server/customer-samples/sessionCardReviewSchema';
 import {inventoryProductCards,migrateProductCards,PRODUCT_CARDS_PLAN_SHA256} from '../../server/customer-samples/productCardBackfill';
@@ -25,6 +26,7 @@ import {migrateCustomers,CUSTOMER_PLAN_SHA256} from '../../server/customers/sche
 import {migrateCardShareLinks,CARD_SHARE_PLAN_SHA256} from '../../server/customer-share/cardShareMigration';
 import {rehearseCustomers} from './customer-rehearsal';
 const registry={
+ 'miniapp-schema':{sha256:MINIAPP_SCHEMA_PLAN_SHA256,apply:migrateMiniappSchema},
  'active-sample-product-reference':{sha256:ACTIVE_SAMPLE_PRODUCT_PLAN_SHA256,apply:migrateActiveSampleProductReference},
  'sample-contact-identity':{sha256:SAMPLE_CONTACT_IDENTITY_PLAN_SHA256,apply:(p:any,t:any,b:string)=>migrateSampleContactIdentity(p,t,b)},
  'sample-contact':{sha256:SAMPLE_CONTACT_PLAN_SHA256,apply:(p:any,t:any,b:string)=>migrateSampleContact(p,t,b)},

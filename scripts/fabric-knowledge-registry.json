@@ -192,6 +192,13 @@
   ],
   "domains": [
     {
+      "id": "miniapp",
+      "name": "微信小程序展厅",
+      "req": ["MINIAPP-*"],
+      "source": ["miniprogram/pages/gallery", "miniprogram/lib", "server/miniapp", "src/components/product-master-v2/MiniappWorkspace.tsx", "src/components/product-master-v2/MiniappSpotlightEditor.tsx"],
+      "docs": ["docs/project/数据与API.md"]
+    },
+    {
       "id": "access",
       "name": "账户与权限",
       "req": [

@@ -28,7 +28,7 @@ async function requireAvailableCustomerName(tx:SampleTx,name:string,exceptId?:st
  const [matches]=await tx.query("SELECT id FROM customers WHERE display_name=? AND archived_at IS NULL AND JSON_EXTRACT(profile_json,'$.deletedAt') IS NULL"+(exceptId?' AND id<>?':'')+' LIMIT 1 FOR UPDATE',exceptId?[name,exceptId]:[name]);
  if(rows(matches).length)throw new CustomerError(409,'customer_name_taken');
 }
-async function writeCustomerProfile(tx:SampleTx,actor:AppPrincipal,c:CustomerDTO,p:CustomerProfile){
+export async function writeCustomerProfile(tx:SampleTx,actor:AppPrincipal,c:CustomerDTO,p:CustomerProfile){
  one((await tx.query('UPDATE customers SET display_name=?,profile_json=?,search_text=?,sales_channel=?,tier=?,relationship_stage=?,row_version=row_version+1 WHERE id=? AND row_version=?',[p.displayName,JSON.stringify(p),customerSearchText(p),p.salesChannel,p.tier,p.relationshipStage,c.id,c.rowVersion]))[0]);
  await syncSelectionContactNames(tx,c.id,c.profile,p);
  await event(tx,actor,c.id,'profile_updated');

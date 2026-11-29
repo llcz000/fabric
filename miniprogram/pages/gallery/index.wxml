@@ -1,0 +1,491 @@
+<template name="fabricSpotlight">
+ <view class="spotlight">
+  <view class="spotlight-heading">
+   <text class="home-section-heading">面料近观</text>
+   <text class="spotlight-title">{{story.title}}</text>
+   <text wx:if="{{story.note}}" class="spotlight-note">{{story.note}}</text>
+  </view>
+  <view class="spotlight-switches" wx:if="{{story.members.length > 1}}">
+   <button wx:for="{{story.members}}" wx:key="productId" class="spotlight-choice {{index === story.selected ? 'spotlight-choice--active' : ''}}"
+    data-index="{{index}}" bindtap="spotlightChange">{{item.fabricName}}</button>
+  </view>
+  <block wx:if="{{story.kind}}">
+   <view class="spotlight-photo">
+    <image wx:if="{{!errorPhotos[story.members[story.selected].covers[story.kind]]}}" mode="aspectFit" lazy-load
+     src="{{story.members[story.selected].covers[story.kind]}}" data-src="{{story.members[story.selected].covers[story.kind]}}"
+     data-preview="{{story.members[story.selected].photos[story.kind]}}" bindtap="imagePreview" binderror="imageError"/>
+    <button wx:else class="outline" data-src="{{story.members[story.selected].covers[story.kind]}}" bindtap="retryImage">重试图片</button>
+   </view>
+   <view class="spotlight-switches spotlight-views" wx:if="{{story.kinds.length>1}}">
+    <button wx:for="{{story.kinds}}" wx:key="key" class="spotlight-choice {{story.kind === item.key ? 'spotlight-choice--active' : ''}}"
+     data-kind="{{item.key}}" bindtap="spotlightChange">{{item.title}}</button>
+   </view>
+  </block>
+  <view class="spotlight-spec">
+   <text>{{story.members[story.selected].fabricName}}</text>
+   <text wx:if="{{story.members[story.selected].composition}}">{{story.members[story.selected].composition}}</text>
+   <text wx:if="{{story.members[story.selected].weight}}">{{story.members[story.selected].weight}} {{story.members[story.selected].weightUnit}}</text>
+  </view>
+  <button wx:if="{{story.mode === 'recommend'}}" class="link spotlight-action" bindtap="openSpotlightFabric">浏览印花</button>
+  <button wx:else class="link spotlight-action" bindtap="spotlightSample" disabled="{{!story.members[story.selected].available || bagProducts[story.members[story.selected].productId]}}">{{bagProducts[story.members[story.selected].productId] ? '已加入选样册' : story.members[story.selected].available ? '选样 · ' + story.members[story.selected].fabricName : '此配色暂不可选样'}}</button>
+ </view>
+</template>
+
+<template name="exhibitionBrand">
+ <view class="brand {{plain ? 'brand--plain' : ''}}" aria-label="FabricPlay">
+  <image class="brand-logo" src="/assets/fabricplay-logo.png" mode="aspectFit" aria-hidden="true"/>
+ </view>
+</template>
+
+<template name="contactField">
+ <view id="contact-{{item.key}}" class="contact-field contact-field--{{item.key}} {{invalid === item.key ? 'contact-field--invalid' : ''}} {{focused === item.key ? 'contact-field--focused' : ''}}">
+  <label for="contact-input-{{item.key}}" class="contact-label">{{item.label}}</label>
+  <textarea wx:if="{{item.long}}" id="contact-input-{{item.key}}" class="contact-input contact-input--address" placeholder-class="contact-placeholder"
+   value="{{value}}" placeholder="{{item.placeholder}}" maxlength="{{item.limit}}" cursor-spacing="24" data-key="{{item.key}}" data-editing="{{editing}}" aria-label="{{item.label}}（必填）"
+   bindinput="updateField" bindfocus="focusContactField" bindblur="blurContactField" auto-height/>
+  <input wx:else id="contact-input-{{item.key}}" class="contact-input" placeholder-class="contact-placeholder"
+   value="{{value}}" type="{{item.type || 'text'}}" placeholder="{{item.placeholder || ''}}" maxlength="{{item.limit}}" cursor-spacing="24" data-key="{{item.key}}" data-editing="{{editing}}"
+   aria-label="{{item.label}}{{item.required ? '（必填）' : ''}}" bindinput="updateField" bindfocus="focusContactField" bindblur="blurContactField"/>
+  <text wx:if="{{invalid === item.key}}" class="contact-error" role="alert">{{error}}</text>
+ </view>
+</template>
+
+<view class="screen {{panel || tab === 'home' ? '' : 'screen--spaced'}} {{panel === 'contact' ? 'screen--contact' : ''}}" aria-hidden="{{!!receipt}}">
+ <view hidden="{{tab !== 'home' || panel}}">
+  <view id="featured-stage" class="stage" hidden="{{!featured.length}}">
+   <image class="stage-bg" src="/assets/exhibition.jpg" mode="aspectFill"/>
+   <view class="stage-shade"></view>
+   <template is="exhibitionBrand"/>
+   <view class="carousel featured {{featuredMoving ? 'carousel--moving' : ''}}" aria-label="首页精选"
+     bindtouchstart="carouselTouchStart" bindtouchmove="carouselTouchMove" bindtouchend="carouselTouchEnd" bindtouchcancel="carouselTouchEnd">
+    <view class="carousel-card featured-card" wx:for="{{featuredCards}}" wx:key="key" style="{{item.style}}" aria-hidden="{{!item.visible}}">
+     <button class="featured-frame {{item.center ? 'featured-frame--main' : ''}}" data-index="{{item.index}}" data-slot="{{item.key}}"
+       catchtap="openFeatured" aria-label="查看{{featured[item.index].fabricName || '精选作品'}}"
+       hover-class="featured-frame--pressed" hover-start-time="35" hover-stay-time="80">
+      <image wx:if="{{featured[item.index].cover && !errorPhotos[featured[item.index].cover]}}" style="{{item.imageStyle}}"
+        src="{{featured[item.index].cover}}" data-src="{{featured[item.index].cover}}" binderror="imageError" mode="aspectFit"/>
+      <text wx:elif="{{item.visible && errorPhotos[featured[item.index].cover]}}" class="photo-alert" data-src="{{featured[item.index].cover}}" catchtap="retryImage">重试图片</text>
+     </button>
+    </view>
+   </view>
+   <view class="stage-controls">
+    <button wx:if="{{featured.length > 1}}" class="motion-toggle" catchtap="toggleAutoplay" aria-hidden="{{!!drawer}}" aria-label="{{autoplayPaused ? '播放精选轮播' : '暂停精选轮播'}}">
+     <view class="motion-symbol {{autoplayPaused ? 'motion-symbol--play' : ''}}" aria-hidden="true"></view>
+    </button>
+   </view>
+  </view>
+  <view class="home-content">
+   <template wx:if="{{!featured.length}}" is="exhibitionBrand" data="{{plain: true}}"/>
+   <view class="section-head home-title" wx:if="{{themes.length}}">
+    <view class="home-section-heading">展览主题</view>
+    <button class="theme-toggle" aria-label="打开主题目录" bindtap="toggleThemeDirectory">{{themeSlide + 1}} / {{themes.length}} <text class="theme-index-icon" aria-hidden="true">≡</text></button>
+   </view>
+   <swiper class="theme-spread" wx:if="{{themes.length}}" current="{{themeSlide}}" bindchange="themeChanged"
+    next-margin="{{themes.length>1 ? '104rpx' : '0'}}" duration="340" skip-hidden-item-layout="{{true}}">
+    <swiper-item wx:for="{{themes}}" wx:key="id">
+     <view class="theme-spread-page">
+      <button class="theme-tile {{themeSlide === index ? 'theme-tile--current' : ''}}" style="{{item.paletteStyle}}" hover-class="theme-tile--pressed"
+       hover-start-time="60" hover-stay-time="90" data-id="{{item.id}}" data-title="{{item.title}}" bindtap="openTheme" aria-label="{{item.title}}">
+       <view class="theme-tile-cover">
+        <image wx:if="{{index >= themeSlide-1 && index <= themeSlide+2 && item.cover && !errorPhotos[item.cover]}}" src="{{item.cover}}" data-src="{{item.cover}}" binderror="imageError" mode="aspectFit"/>
+        <text wx:elif="{{errorPhotos[item.cover]}}" class="photo-alert" data-src="{{item.cover}}" catchtap="retryImage">重试封面</text>
+       </view>
+       <view class="theme-tile-copy">
+        <text class="theme-tile-title">{{item.title}}</text>
+        <text class="theme-tile-description" wx:if="{{item.description}}">{{item.description}}</text>
+       </view>
+      </button>
+     </view>
+    </swiper-item>
+   </swiper>
+   <template wx:if="{{spotlight}}" is="fabricSpotlight" data="{{story:spotlight,errorPhotos:errorPhotos,bagProducts:bagProducts}}" />
+   <text class="status" wx:if="{{error}}">{{error}}</text>
+   <button class="outline" wx:if="{{error}}" bindtap="loadHome">重新加载</button>
+  </view>
+ </view>
+
+ <view wx:if="{{tab === 'works' && !panel}}">
+  <view class="section-head works-heading">
+   <button wx:if="{{!showThemeWall}}" class="link" bindtap="openWorksHome">‹ 作品集</button>
+   <view class="heading">{{themeTitle || fabricTitle || (showThemeWall ? '作品集' : searchTerm ? '搜索结果' : '筛选结果')}}</view>
+  </view>
+  <view wx:if="{{!themeTitle}}" class="works-toolbar">
+   <view class="search works-search">
+    <input value="{{q}}" maxlength="80" placeholder="色卡编号或面料名称" confirm-type="search" bindinput="searchInput" bindconfirm="search" aria-label="按色卡编号或面料名称搜索"/>
+    <button class="works-search-trigger" bindtap="search" aria-label="搜索"><image src="/assets/search.png" mode="aspectFit" aria-hidden="true"/></button>
+   </view>
+   <button class="works-more {{filterCount ? 'works-more--active' : ''}}" bindtap="openFilters" aria-label="更多筛选" aria-expanded="{{filtersOpen}}">
+    更多<text class="works-filter-count" wx:if="{{filterCount}}">{{filterCount}}</text>
+   </button>
+  </view>
+  <view wx:if="{{showThemeWall}}" class="collection-wall" aria-label="主题封面">
+   <button wx:for="{{themes}}" wx:key="id" class="collection-tile {{index % 4 === 0 || index % 4 === 3 ? 'collection-tile--wide' : ''}}"
+    data-id="{{item.id}}" data-title="{{item.title}}" bindtap="openTheme" hover-class="collection-tile--pressed">
+    <view class="collection-cover">
+     <image wx:if="{{item.cover && !errorPhotos[item.cover]}}" src="{{item.cover}}" data-src="{{item.cover}}" binderror="imageError" mode="aspectFit" lazy-load/>
+     <text wx:elif="{{errorPhotos[item.cover]}}" class="photo-alert" data-src="{{item.cover}}" catchtap="retryImage">重试封面</text>
+    </view>
+    <text class="collection-title">{{item.title}}</text>
+   </button>
+  </view>
+  <block wx:else>
+   <view class="grid">
+    <button class="work-card" wx:for="{{works}}" wx:key="id" data-id="{{item.id}}" bindtap="openWork">
+     <view class="cover">
+      <image wx:if="{{item.cover && !errorPhotos[item.cover]}}" src="{{item.cover}}" data-src="{{item.cover}}" binderror="imageError" mode="aspectFit" lazy-load/>
+      <text wx:elif="{{errorPhotos[item.cover]}}" class="photo-alert" data-src="{{item.cover}}" catchtap="retryImage">重新加载图片</text>
+      <text wx:else class="photo-alert">面料图片待更新</text>
+     </view>
+     <text class="work-name">{{item.cardNo}} · {{item.fabricName}}</text>
+    </button>
+   </view>
+  <text class="status" wx:if="{{loading}}">正在加载作品…</text>
+  <text class="status" wx:if="{{listLoaded && !works.length && !loading}}">暂无符合条件的作品</text>
+  </block>
+  <button class="outline" wx:if="{{error && showThemeWall}}" bindtap="loadHome">{{error}} · 重试</button>
+  <button class="outline" wx:elif="{{error}}" bindtap="retryWorks">{{error}} · 重试</button>
+ </view>
+
+ <view wx:if="{{tab === 'bag' && !panel}}">
+  <view class="section-head"><view class="heading">{{editId ? '调整选样' : '选样册'}}</view><text class="bag-count">{{bags.length}} 个作品</text></view>
+  <view wx:if="{{!bags.length}}" class="bag-empty">
+   <image class="bag-empty-icon" src="/assets/nav-bag.png" mode="aspectFit" aria-hidden="true"/>
+   <view class="bag-empty-title">把心动的印花留下来</view>
+   <text class="bag-empty-note">遇到喜欢的印花，就在作品详情里选个配色，放进选样册。</text>
+   <button class="outline bag-empty-action" data-tab="works" bindtap="showTab">浏览作品集</button>
+  </view>
+  <view class="pattern" wx:for="{{bagGroups}}" wx:key="id" wx:for-item="group">
+   <view class="subheading">{{group.cardNo}} · {{group.fabricName}}</view>
+   <view class="sample-colors">
+    <view class="sample-color" wx:for="{{group.colors}}" wx:key="productId" hover-class="sample-color--pressed" hover-start-time="90" hover-stay-time="0">
+     <button class="sample-photo" data-id="{{item.productId}}" bindtap="openSample" bindlongpress="askRemoveSample"
+      aria-label="查看配色 {{item.productNo || item.cardNo}} 的作品详情，长按可移除">
+      <image wx:if="{{item.thumbnail && !errorPhotos[item.thumbnail]}}" src="{{item.thumbnail}}" data-src="{{item.thumbnail}}" binderror="imageError" mode="aspectFill" lazy-load/>
+      <text wx:else>{{item.unavailable ? '已下架' : '查看详情'}}</text>
+     </button>
+     <text class="caption" wx:if="{{item.unavailable && item.thumbnail && !errorPhotos[item.thumbnail]}}">已下架</text>
+     <button class="sample-remove-trigger" data-id="{{item.productId}}" bindtap="askRemoveSample"
+      aria-label="移除配色 {{item.productNo || item.cardNo}}" aria-expanded="{{removePrompt.id === item.productId}}">
+      <view class="sample-remove-mark" id="sample-remove-{{item.productId}}" aria-hidden="true"></view>
+     </button>
+    </view>
+   </view>
+  </view>
+  <view wx:if="{{editId}}" class="order-recipient order-recipient--edit">
+   <view class="subheading">样布寄给谁</view>
+   <text class="order-note">想换收件人或地址，直接在这里改就好。</text>
+   <view class="contact-grid">
+    <block wx:for="{{formFields}}" wx:key="key">
+     <template wx:if="{{item.key === 'contact' || item.key === 'phone' || item.key === 'address'}}" is="contactField" data="{{item:item,value:editRecipient[item.key],invalid:contactInvalid,focused:contactFocused,error:error,editing:true}}"/>
+    </block>
+   </view>
+  </view>
+  <text class="status error" wx:if="{{error && (!editId || !contactInvalid)}}">{{error}}</text>
+  <view class="actions">
+   <button class="outline" wx:if="{{error === '部分配色已下架，请核对后继续'}}" bindtap="discardUnavailable">移除下架配色</button>
+   <button class="primary" wx:if="{{bags.length && !editId}}" bindtap="begin">提交选样</button>
+   <button class="primary" wx:if="{{editId}}" disabled="{{!bags.length || submitting}}" bindtap="saveEdit">{{submitting ? '正在保存…' : '保存这次调整'}}</button>
+   <button class="outline" wx:if="{{editId}}" disabled="{{submitting}}" bindtap="cancelEdit">暂不调整</button>
+  </view>
+ </view>
+
+ <view wx:if="{{tab === 'mine' && !panel}}">
+  <view class="mine-header">
+   <view class="heading">我的</view>
+   <button class="company-contact-toggle" bindtap="toggleCompanyContact" aria-expanded="{{!!companyContactOpen}}">
+    <view class="company-contact-icon" aria-hidden="true"></view><text>联系我们</text>
+   </button>
+  </view>
+  <view wx:if="{{companyContactOpen}}" class="company-contact-panel">
+   <text wx:if="{{companyContactLoading}}" class="status">正在加载联系方式…</text>
+   <block wx:elif="{{companyContact}}">
+    <view class="company-contact-name">{{companyContact.companyName}}</view>
+    <text wx:if="{{companyContact.introduction}}" class="company-contact-intro">{{companyContact.introduction}}</text>
+    <view class="company-contact-codes" wx:if="{{companyContact.codes.length}}">
+     <view class="company-contact-code" wx:for="{{companyContact.codes}}" wx:key="name">
+      <image wx:if="{{!errorPhotos[item.image]}}" class="company-contact-qr" src="{{item.image}}" mode="aspectFit" data-src="{{item.image}}" bindtap="imagePreview" binderror="imageError" aria-label="{{item.name}}二维码"/>
+      <button wx:else class="outline" data-src="{{item.image}}" bindtap="retryImage">重新加载</button>
+      <text>{{item.name}}</text>
+     </view>
+    </view>
+    <view class="company-contact-row" wx:if="{{companyContact.contactName}}"><text class="company-contact-label">联系人</text><text>{{companyContact.contactName}}</text></view>
+    <view class="company-contact-row" wx:if="{{companyContact.phone}}"><text class="company-contact-label">{{companyContact.phoneLabel}}</text><text>{{companyContact.phone}}</text></view>
+    <view class="company-contact-row" wx:if="{{companyContact.address}}"><text class="company-contact-label">公司地址</text><text>{{companyContact.address}}</text></view>
+   </block>
+   <block wx:elif="{{companyContactError}}"><text class="status error">{{companyContactError}}</text><button class="outline" bindtap="loadCompanyContact">重新加载</button></block>
+  </view>
+  <button class="line line--button" wx:if="{{mineReady}}" bindtap="editProfile"><view class="line-main">我的联系信息<text class="caption">{{profile.company || '填写联系信息'}}</text></view><text aria-hidden="true">›</text></button>
+  <view class="subheading">历史选样</view>
+  <text class="status" wx:if="{{mineReady && !orderHistory.length}}">你提交的选样单会显示在这里。</text>
+  <button wx:if="{{!mineReady && !mineLoading}}" class="outline mine-login" bindtap="openMineLogin">登录后查看选样</button>
+  <button wx:for="{{orderHistory}}" wx:key="id" class="line line--button" data-id="{{item.id}}" bindtap="openOrder">
+   <view class="line-main">选样单 {{item.id}}<text class="caption">{{item.date}} · {{item.items.length}} 个作品</text></view><text>{{item.started || item.prepared ? '已备样' : '已提交'}} ›</text>
+  </button>
+  <text class="error" wx:if="{{error}}">{{error}}</text>
+ </view>
+
+ <view wx:if="{{panel === 'detail'}}" class="panel detail">
+  <button class="link back" bindtap="back">{{tab === 'bag' ? (editId ? '‹ 返回修改选样单' : '‹ 返回选样册') : '‹ 返回'}}</button>
+  <text class="status" wx:if="{{loadingDetail}}">正在加载作品…</text>
+  <button class="outline" wx:if="{{error && !work}}" bindtap="retryDetail">{{error}} · 重试</button>
+  <block wx:if="{{work}}">
+   <view class="section-head"><view class="heading">{{work.cardNo}} · {{work.fabricName}}</view></view>
+   <view class="spec">
+    <text wx:if="{{work.composition}}">{{work.composition}}</text><text wx:if="{{work.weight}}">{{work.weight}} {{work.weightUnit}}</text><text wx:if="{{work.width}}">门幅 {{work.width}} cm</text>
+   </view>
+   <scroll-view class="drawer-colors" scroll-x enhanced="{{true}}" show-scrollbar="{{false}}" aria-label="查看配色">
+    <view class="drawer-color-strip">
+     <button wx:for="{{work.colors}}" wx:key="id" class="chip {{index === colorIndex ? 'chosen' : ''}}" data-index="{{index}}" bindtap="viewColor">{{item.productNo}}</button>
+    </view>
+   </scroll-view>
+   <button wx:if="{{color.otherFabrics}}" class="link compare-entry" bindtap="compareWork">比较底布</button>
+   <view wx:for="{{sections}}" wx:key="key" wx:for-item="section" class="photo-group">
+    <view class="subheading">{{section.title}}</view>
+    <block wx:for="{{section.images}}" wx:key="*this">
+     <image wx:if="{{!errorPhotos[item]}}" class="display-image" src="{{item}}" data-src="{{item}}" data-images="{{section.images}}" bindtap="imagePreview" binderror="imageError" mode="widthFix" lazy-load/>
+     <button wx:else class="outline" data-src="{{item}}" bindtap="retryImage">图片加载失败，重试</button>
+    </block>
+   </view>
+   <view class="selection">
+    <button class="primary" disabled="{{!color.available || bagProducts[color.id]}}" bindtap="detailSample">{{bagProducts[color.id] ? '已加入选样册' : color.available ? '选这款配色' : '此配色暂不可选样'}}</button>
+   </view>
+  </block>
+ </view>
+
+ <view wx:if="{{panel === 'comparison'}}" class="panel compare-page">
+  <button class="link back" bindtap="back">‹ 返回</button>
+  <view class="section-head compare-heading">
+   <view class="heading">底布对照</view>
+   <text class="compare-intro">同花同色，对比底布的纹理与印花效果。</text>
+  </view>
+  <view class="compare-views" aria-label="图片视图">
+   <block wx:if="{{comparison.views.length>1}}">
+    <button wx:for="{{comparison.views}}" wx:key="key" class="drawer-category {{comparison.view === item.key ? 'drawer-category--active' : ''}}"
+     data-view="{{item.key}}" aria-pressed="{{comparison.view === item.key}}" bindtap="comparisonView">{{item.title}}</button>
+   </block>
+   <text wx:else class="compare-view-label">{{comparison.views[0].title}}</text>
+  </view>
+  <view class="compare-grid" wx:if="{{comparison.members.length}}">
+   <view class="compare-fabric" wx:for="{{comparison.members}}" wx:key="productId">
+    <view class="compare-fabric-heading">
+     <text class="compare-fabric-name">{{item.fabricName}}</text>
+     <text class="compare-reference" wx:if="{{index === 0}}">当前底布</text>
+    </view>
+    <button class="compare-photo" data-src="{{item.photo}}" wx:if="{{!errorPhotos[item.photo]}}" bindtap="imagePreview"
+     aria-label="放大{{item.fabricName}}图片">
+     <image mode="aspectFit" lazy-load src="{{item.photo}}" data-src="{{item.photo}}" binderror="imageError"/>
+    </button>
+    <button wx:else class="compare-photo" data-src="{{item.photo}}" bindtap="retryImage">重试图片</button>
+    <view class="compare-spec">
+     <text wx:if="{{item.composition}}">{{item.composition}}</text>
+     <text wx:if="{{item.weight}}">{{item.weight}} {{item.weightUnit}}</text>
+    </view>
+    <button class="compare-sample" data-id="{{item.productId}}" bindtap="comparisonSample"
+     aria-label="{{bagProducts[item.productId] ? '已加入选样册' : '选样' + item.fabricName}}" disabled="{{!item.available || bagProducts[item.productId]}}">{{bagProducts[item.productId] ? '已加入选样册' : item.available ? '选这款' : '暂不可选样'}}</button>
+   </view>
+  </view>
+  <text class="status" wx:if="{{comparison.loading}}">正在加载底布…</text>
+  <text class="status" wx:elif="{{!comparison.members.length && !comparison.error}}">这个视图暂无可对照的底布。</text>
+  <view wx:if="{{comparison.error}}">
+   <text class="status">{{comparison.error}}</text>
+   <button class="link" bindtap="retryComparison">重新加载</button>
+  </view>
+  <button wx:elif="{{comparison.more && !comparison.loading}}" class="link compare-entry" bindtap="moreComparison">查看更多底布</button>
+ </view>
+
+ <view wx:if="{{panel === 'login'}}" class="panel">
+  <button class="link back" bindtap="back">‹ 返回</button>
+  <view class="section-head"><view class="heading">微信登录</view></view>
+  <text class="status">{{formPurpose === 'submit' ? '登录后核对联系信息并提交选样。' : '登录后查看自己的联系信息和历史选样。'}}</text>
+  <text class="error" wx:if="{{error}}">{{error}}</text>
+  <button class="primary" bindtap="login" disabled="{{submitting}}">微信登录</button>
+ </view>
+
+ <view wx:if="{{panel === 'contact'}}" class="panel contact-panel">
+  <button class="link back contact-back" bindtap="back">‹ 返回</button>
+  <view class="contact-heading">
+   <view class="heading" role="heading">{{formPurpose === 'submit' ? (contactComplete ? '核对收货信息' : '填写收货信息') : '联系信息'}}</view>
+   <text wx:if="{{formPurpose === 'submit'}}" class="contact-intro">告诉我们把样布寄到哪里。</text>
+  </view>
+  <view class="contact-section">
+   <view class="contact-section-title"><text>收件资料</text><text class="contact-section-hint">必填</text></view>
+   <view class="contact-grid">
+    <block wx:for="{{formFields}}" wx:key="key">
+     <template wx:if="{{item.required}}" is="contactField" data="{{item:item,value:profile[item.key],invalid:contactInvalid,focused:contactFocused,error:error}}"/>
+    </block>
+   </view>
+  </view>
+  <view class="contact-section contact-section--optional">
+   <view class="contact-section-title"><text>选填资料</text></view>
+   <view class="contact-grid contact-grid--optional">
+    <block wx:for="{{formFields}}" wx:key="key">
+     <template wx:if="{{!item.required}}" is="contactField" data="{{item:item,value:profile[item.key],invalid:contactInvalid,focused:contactFocused,error:error}}"/>
+    </block>
+   </view>
+  </view>
+  <view class="contact-actions">
+   <text class="contact-error" wx:if="{{error && !contactInvalid}}" role="alert">{{error}}</text>
+   <button class="primary contact-submit" bindtap="saveContact" disabled="{{submitting}}" aria-busy="{{submitting}}">{{formPurpose === 'submit' ? (submitting ? '正在提交…' : '提交选样') : (submitting ? '正在保存…' : '保存联系信息')}}</button>
+  </view>
+ </view>
+
+ <view wx:if="{{panel === 'order'}}" class="panel order-panel">
+  <button class="link back" bindtap="back">‹ 返回</button>
+  <view class="section-head">
+   <view class="heading">选样单 {{order.id}}</view>
+   <view class="order-meta"><text>{{order.date}}</text><text>{{order.started || order.prepared ? '已备样' : '已提交'}}</text></view>
+  </view>
+  <view class="order-works">
+   <view class="subheading">已选作品</view>
+   <view class="order-work" wx:for="{{order.items}}" wx:key="productId">
+    <view class="order-thumb">
+     <image wx:if="{{item.thumbnail && !errorPhotos[item.thumbnail]}}" src="{{item.thumbnail}}" data-src="{{item.thumbnail}}" mode="aspectFill" binderror="imageError" lazy-load aria-hidden="true"/>
+     <text wx:else>{{orderLoading ? '加载中' : '暂无图片'}}</text>
+    </view>
+    <view class="line-main"><text>{{item.cardNo ? item.cardNo + ' · ' : ''}}{{item.fabricName}}</text><text class="caption">{{item.productNo || item.patternNo + '-' + item.colorNo}}</text></view>
+   </view>
+  </view>
+  <view class="order-recipient">
+   <view class="subheading">样布寄送信息</view>
+   <view class="order-recipient-line"><text>{{order.profile.contact}}</text><text>{{order.profile.phone}}</text></view>
+   <text class="order-address">{{order.profile.address}}</text>
+  </view>
+  <view wx:if="{{orderError}}"><text class="status error">{{orderError}}</text><button class="outline" bindtap="retryOrder">重新加载</button></view>
+  <block wx:elif="{{!order.started && !order.prepared}}">
+   <text class="order-note">备样前，想换作品或改收货信息都可以。</text>
+   <button class="primary order-action" bindtap="editOrder" disabled="{{orderLoading}}">调整选样或收货信息</button>
+  </block>
+  <text wx:else class="order-note">样布已经备好啦。如需调整，欢迎联系我们。</text>
+ </view>
+</view>
+
+<view wx:if="{{receipt}}" class="receipt-layer" catchtouchmove="blockDrawerScroll">
+ <button class="receipt-backdrop" bindtap="dismissReceipt" aria-label="关闭提交提示"></button>
+ <view class="receipt-dialog" role="dialog" aria-modal="true" aria-label="选样已提交">
+  <text class="receipt-mark" aria-hidden="true">✓</text>
+  <view class="heading receipt-heading">选样已提交</view>
+  <text class="receipt-number">选样单 {{receipt}}</text>
+  <text class="receipt-note">谢谢你的选样！备样进度可随时查看。</text>
+  <button class="primary receipt-action" data-tab="mine" bindtap="showTab">查看历史选样</button>
+  <button class="link receipt-close" bindtap="dismissReceipt">好的</button>
+ </view>
+</view>
+
+<block wx:if="{{removePrompt && tab === 'bag' && !panel}}">
+ <button class="sample-popover-cover" bindtap="dismissRemovePrompt" catchtouchmove="blockDrawerScroll" aria-label="关闭移除确认"></button>
+ <view class="sample-popover {{removePrompt.above ? 'sample-popover--above' : ''}}" style="{{removePrompt.style}}" role="alertdialog" aria-label="移除此配色？">
+  <text class="sample-popover-title">移除此配色？</text>
+  <view class="sample-popover-actions">
+   <button bindtap="dismissRemovePrompt">取消</button>
+   <button class="sample-popover-confirm" bindtap="confirmRemoveSample">移除</button>
+  </view>
+ </view>
+</block>
+
+<view class="tabs" wx:if="{{!panel}}" aria-hidden="{{!!drawer || !!receipt}}" aria-label="主导航">
+ <button class="tab {{tab === item.id ? 'tab--active' : ''}}" wx:for="{{nav}}" wx:key="id" data-tab="{{item.id}}" bindtap="showTab" aria-current="{{tab === item.id ? 'page' : 'false'}}">
+  <view class="tab-symbol"><view class="tab-icon-window"><image class="tab-icon" src="/assets/nav-{{item.id}}.png" mode="aspectFit" aria-hidden="true"/></view><text class="tab-count" wx:if="{{item.id === 'bag' && bags.length}}">{{bags.length}}</text></view>
+  <text class="tab-label">{{item.name}}</text>
+ </button>
+</view>
+
+<button class="scrim work-scrim work-detail-scrim {{drawerVisible ? 'work-scrim--visible' : ''}} {{!drawer ? 'work-detail-idle' : ''}}" bindtap="closeDrawer" catchtouchmove="blockDrawerScroll" aria-hidden="{{!drawer}}" aria-label="关闭作品"></button>
+<view class="drawer work-drawer work-detail-drawer {{drawerVisible ? 'work-drawer--visible' : ''}} {{drawerTall ? 'drawer--tall' : ''}} {{!drawer ? 'work-detail-idle' : ''}}" aria-hidden="{{!drawer}}">
+ <block wx:if="{{drawer}}">
+  <button class="handle" bindtap="drawerSize" bindtouchstart="drawerTouch" bindtouchend="drawerRelease" aria-label="{{drawerTall ? '收起作品抽屉' : '展开作品抽屉'}}"><view></view></button>
+  <view class="drawer-header">
+   <scroll-view class="drawer-identity" scroll-x enhanced="{{true}}" show-scrollbar="{{false}}">
+    <view class="drawer-identity-line">
+     <text class="drawer-code">{{drawer.work.cardNo}} · {{drawer.work.fabricName}}</text>
+     <text wx:if="{{drawer.work.composition}}" class="drawer-composition">{{drawer.work.composition}}</text>
+    </view>
+   </scroll-view>
+   <button class="drawer-close" bindtap="closeDrawer" aria-label="关闭作品">×</button>
+  </view>
+  <scroll-view class="drawer-body" scroll-y="{{true}}" enhanced="{{true}}" show-scrollbar="{{false}}">
+   <text class="status" wx:if="{{drawer.loading}}">正在加载…</text>
+   <view wx:elif="{{drawer.error}}" class="drawer-state">
+    <text class="status">{{drawer.error}}</text>
+    <button class="outline" bindtap="retryDrawer">重新加载</button>
+   </view>
+   <block wx:else>
+    <view class="drawer-color-row">
+     <text class="drawer-label">配色</text>
+     <scroll-view class="drawer-colors" scroll-x enhanced="{{true}}" show-scrollbar="{{false}}">
+      <view class="drawer-color-strip">
+      <button wx:for="{{drawer.work.colors}}" wx:key="id" class="chip {{index === drawer.colorIndex ? 'chosen' : ''}}" data-index="{{index}}" bindtap="drawerColor" aria-label="{{item.productNo}}{{item.available ? '' : '，暂不可选样'}}">{{item.productNo}}</button>
+      </view>
+     </scroll-view>
+    </view>
+    <button wx:if="{{drawer.color.otherFabrics}}" class="link compare-entry" bindtap="drawerCompare">比较底布</button>
+    <view class="drawer-categories" wx:if="{{drawer.categories.length}}">
+     <button wx:for="{{drawer.categories}}" wx:key="key" class="drawer-category {{drawer.kind === item.key ? 'drawer-category--active' : ''}}" data-key="{{item.key}}" aria-pressed="{{drawer.kind === item.key}}" bindtap="drawerKind">{{item.title}}</button>
+     <text class="drawer-count" wx:if="{{drawer.images.length > 1}}">{{drawer.imageIndex + 1}} / {{drawer.images.length}}</text>
+    </view>
+    <swiper wx:if="{{drawer.images.length}}" class="drawer-gallery" current="{{drawer.imageIndex}}" duration="220" skip-hidden-item-layout="{{true}}" bindchange="drawerSlide">
+     <swiper-item wx:for="{{drawer.images}}" wx:key="*this">
+      <image wx:if="{{!errorPhotos[item] && index >= drawer.imageIndex - 1 && index <= drawer.imageIndex + 1}}" class="drawer-image" src="{{item}}" data-src="{{item}}" data-images="{{drawer.images}}" bindtap="imagePreview" binderror="imageError" mode="aspectFit"/>
+      <button wx:elif="{{errorPhotos[item]}}" class="outline drawer-retry" data-src="{{item}}" bindtap="retryImage">图片加载失败，重试</button>
+     </swiper-item>
+    </swiper>
+    <text class="status" wx:else>{{drawer.kind === 'effect' ? (drawer.otherColorEffects ? '此配色暂无成衣效果图，切换其他配色可查看。' : '此配色暂无成衣效果图。') : '此配色暂无可展示的图片。'}}</text>
+    <scroll-view class="drawer-thumbs" scroll-x scroll-into-view="drawer-thumb-{{drawer.imageIndex}}" wx:if="{{drawer.images.length > 1}}" enhanced="{{true}}" show-scrollbar="{{false}}">
+     <button wx:for="{{drawer.images}}" wx:key="*this" id="drawer-thumb-{{index}}" class="thumb {{drawer.imageIndex === index ? 'chosen' : ''}}" data-index="{{index}}" bindtap="drawerImage" aria-label="查看第 {{index + 1}} 张"><image src="{{item}}" mode="aspectFill" lazy-load/></button>
+    </scroll-view>
+   </block>
+  </scroll-view>
+  <view class="drawer-footer">
+   <view class="drawer-action-placeholder" wx:if="{{!drawer.color}}" aria-hidden="true"></view>
+   <button wx:else class="primary" disabled="{{!drawer.color.available || drawer.inBag}}" bindtap="drawerSample">{{drawer.inBag ? '已加入选样册' : drawer.color.available ? '选这款配色' : '此配色暂不可选样'}}</button>
+  </view>
+ </block>
+</view>
+
+<block wx:if="{{filtersOpen}}">
+ <button class="scrim work-scrim {{filtersVisible ? 'work-scrim--visible' : ''}}" bindtap="closeFilters" catchtouchmove="blockDrawerScroll" aria-label="关闭更多筛选"></button>
+ <view class="drawer filter-drawer work-drawer {{filtersVisible ? 'work-drawer--visible' : ''}}">
+  <view class="drawer-header"><text class="subheading">更多筛选</text><button class="drawer-close" bindtap="closeFilters" aria-label="关闭更多筛选">×</button></view>
+  <scroll-view class="drawer-body" scroll-y="{{true}}">
+   <view class="filter-section"><text class="filter-heading">题材</text>
+    <view wx:if="{{subjects.length}}" class="filter-subjects" aria-label="题材筛选">
+     <button wx:for="{{subjects}}" wx:key="id" class="chip {{draftFilters.tags[item.id] ? 'chosen' : ''}}" aria-pressed="{{!!draftFilters.tags[item.id]}}"
+      data-group="tags" data-id="{{item.id}}" data-name="{{item.name}}" bindtap="toggleFilter">{{item.name}}</button>
+    </view>
+    <text class="status" wx:elif="{{subjectsLoading}}">正在载入题材…</text>
+    <button class="link" wx:elif="{{subjectsError}}" bindtap="loadSubjects">重试载入题材</button>
+    <text class="status" wx:else>暂无题材</text>
+   </view>
+   <view class="filter-section"><text class="filter-heading">面料名称</text>
+   <view class="search works-search"><input maxlength="80" aria-label="搜索面料名称" placeholder="搜索面料名称" value="{{fabricQuery}}" bindinput="fabricQueryInput" bindconfirm="findFabrics" confirm-type="search"/><button class="works-search-trigger" bindtap="findFabrics" aria-label="搜索面料"><image src="/assets/search.png" mode="aspectFit" aria-hidden="true"/></button></view>
+   <scroll-view class="filter-chosen-fabrics" scroll-x enhanced="{{true}}" show-scrollbar="{{false}}" wx:if="{{chosenFabrics.length}}" aria-label="已选面料">
+    <view class="filter-chosen-strip">
+     <button wx:for="{{chosenFabrics}}" wx:key="id" class="chip chosen" data-group="fabrics" data-id="{{item.id}}" data-name="{{item.name}}"
+      bindtap="toggleFilter" aria-label="取消{{item.name}}">{{item.name}} <text aria-hidden="true">×</text></button>
+    </view>
+   </scroll-view>
+   <button wx:for="{{fabricOptions}}" wx:key="id" class="theme-directory-row filter-fabric-row" aria-pressed="{{!!draftFilters.fabrics[item.id]}}"
+    data-group="fabrics" data-id="{{item.id}}" data-name="{{item.name}}" bindtap="toggleFilter"><text>{{item.name}}</text><text class="filter-check {{draftFilters.fabrics[item.id] ? 'filter-check--chosen' : ''}}" aria-hidden="true">{{draftFilters.fabrics[item.id] ? '✓' : ''}}</text></button>
+   <text class="status" wx:if="{{fabricsLoading}}">正在加载面料…</text>
+   <button class="link" wx:elif="{{fabricsError}}" bindtap="findFabrics">{{fabricsError}} · 重试</button>
+   <text class="status" wx:elif="{{!fabricOptions.length}}">没有找到符合名称的面料</text>
+   <button class="link" wx:if="{{fabricsMore}}" bindtap="moreFabrics">加载更多面料</button>
+   </view>
+  </scroll-view>
+  <view class="filter-actions">
+   <button class="outline" bindtap="resetFilters" disabled="{{!draftCount}}">清空</button>
+   <button class="primary" bindtap="applyFilters">{{draftCount ? '应用筛选（' + draftCount + '）' : '应用筛选'}}</button>
+  </view>
+ </view>
+</block>
+
+<block wx:if="{{themeDirectory}}">
+ <button class="scrim" bindtap="toggleThemeDirectory" catchtouchmove="blockDrawerScroll" aria-label="关闭主题目录"></button>
+ <view class="drawer theme-directory">
+  <view class="drawer-header"><text class="subheading">主题目录</text><button class="drawer-close" bindtap="toggleThemeDirectory" aria-label="关闭主题目录">×</button></view>
+  <scroll-view class="drawer-body" scroll-y="{{true}}">
+   <button wx:for="{{themes}}" wx:key="id" class="theme-directory-row {{index === themeSlide ? 'theme-directory-row--current' : ''}}" data-index="{{index}}" bindtap="locateTheme">
+    <text class="theme-directory-number">{{index + 1}}</text><text>{{item.title}}</text>
+   </button>
+  </scroll-view>
+ </view>
+</block>

@@ -6,10 +6,10 @@ import { z } from 'zod';
 import { ImageAssetError } from './errors';
 import type { AssetContent } from './service';
 import type { AssetDescriptor, AssetVariantName, CompanyImageRole } from './types';
+import {COMPANY_IMAGE_ROLES,PRINT_COMPANY_IMAGE_ROLES,isContactCompanyImageRole} from '../../src/lib/companyImageRoles';
 
 const COMPANY_ID = 1;
 const PRINCIPAL_ID = 'admin';
-const COMPANY_IMAGE_ROLES = ['brand_logo', 'wechat_qr', 'alipay_qr'] as const;
 const companyImageRoleSchema = z.enum(COMPANY_IMAGE_ROLES);
 const assetIdSchema = z.string().min(1).max(128).regex(/^[a-zA-Z0-9_-]+$/);
 const replaceSchema = z.object({ assetId: assetIdSchema }).strict();
@@ -37,6 +37,7 @@ export interface CompanyImageRouteService {
 
 export interface CompanyImageRuntime {
   readonly enabled: boolean;
+  readonly miniappContactEnabled?: boolean;
   readonly service: CompanyImageRouteService | null;
   findAssociation(role: CompanyImageRole): Promise<string | null>;
   getCompany(): Promise<Record<string, unknown>>;
@@ -54,9 +55,9 @@ function requireService(runtime: CompanyImageRuntime): CompanyImageRouteService 
   return runtime.service;
 }
 
-function parseRole(value: unknown): CompanyImageRole {
+function parseRole(value: unknown,runtime:CompanyImageRuntime): CompanyImageRole {
   const parsed = companyImageRoleSchema.safeParse(value);
-  if (!parsed.success) throw new ImageAssetError('IMAGE_CONTENT_INVALID', 400, false, 'Unknown company image role');
+  if (!parsed.success||(!runtime.miniappContactEnabled&&isContactCompanyImageRole(parsed.data))) throw new ImageAssetError('IMAGE_CONTENT_INVALID', 400, false, 'Unknown company image role');
   return parsed.data;
 }
 
@@ -86,7 +87,7 @@ async function readyAssociation(runtime: CompanyImageRuntime, role: CompanyImage
 }
 
 async function legacyContent(runtime: CompanyImageRuntime, company: Record<string, unknown>, role: CompanyImageRole): Promise<Buffer | null> {
-  return runtime.readLegacy(company[role]);
+  return isContactCompanyImageRole(role)?null:runtime.readLegacy(company[role]);
 }
 
 export async function describeCompanyImages(
@@ -95,7 +96,7 @@ export async function describeCompanyImages(
 ): Promise<Partial<Record<CompanyImageRole, CompanyImageDescriptor>>> {
   if (!runtime.enabled || !runtime.service) return {};
   const images: Partial<Record<CompanyImageRole, CompanyImageDescriptor>> = {};
-  for (const role of COMPANY_IMAGE_ROLES) {
+  for (const role of runtime.miniappContactEnabled?COMPANY_IMAGE_ROLES:PRINT_COMPANY_IMAGE_ROLES) {
     const assetId = await readyAssociation(runtime, role);
     if (assetId) {
       images[role] = { role, source: 'asset', assetId, displayUrl: roleUrl(role) };
@@ -146,7 +147,7 @@ export function createCompanyImageRouter(runtime: CompanyImageRuntime): express.
   router.get('/:role/content', asyncRoute(async (req, res) => {
     parse(emptyObjectSchema, req.query);
     parseEmptyBody(req.body);
-    const role = parseRole(req.params.role);
+    const role = parseRole(req.params.role,runtime);
     const company = await runtime.getCompany();
     const assetId = await readyAssociation(runtime, role);
     if (assetId) {
@@ -167,7 +168,7 @@ export function createCompanyImageRouter(runtime: CompanyImageRuntime): express.
 
   router.put('/:role', asyncRoute(async (req, res) => {
     parse(emptyObjectSchema, req.query);
-    const role = parseRole(req.params.role);
+    const role = parseRole(req.params.role,runtime);
     const input = parseDeclaredJsonBody(replaceSchema, req);
     await requireService(runtime).replaceCompanyImage(COMPANY_ID, role, input.assetId);
     res.json({ success: true });
@@ -176,7 +177,7 @@ export function createCompanyImageRouter(runtime: CompanyImageRuntime): express.
   router.delete('/:role', asyncRoute(async (req, res) => {
     parse(emptyObjectSchema, req.query);
     parseEmptyBody(req.body);
-    const role = parseRole(req.params.role);
+    const role = parseRole(req.params.role,runtime);
     await requireService(runtime).replaceCompanyImage(COMPANY_ID, role, null);
     res.json({ success: true });
   }));

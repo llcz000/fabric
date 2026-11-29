@@ -2,11 +2,12 @@ import {useCallback,useEffect,useRef,useState} from 'react';
 import type {CompanyProfile,CompanyImageRole} from '../../types';
 import {applyCompanyImageMutations} from '../../lib/imageAssets';
 import type {CompanyImageMutation} from '../../lib/companyImageState';
+import {COMPANY_IMAGE_ROLES} from '../../lib/companyImageRoles';
 import {mapV2Company,parseV2AppPrincipal,type V2AppPrincipal} from './v2AppModel';
 
 type Workspace={token:string;actor:V2AppPrincipal;company:CompanyProfile;shareEnabled:boolean};
 const companyRole=(value:string):value is CompanyImageRole=>
- value==='brand_logo'||value==='wechat_qr'||value==='alipay_qr';
+ COMPANY_IMAGE_ROLES.some(role=>role===value);
 
 /** Loads the current account/company together and owns all temporary image URLs. */
 export function useV2Company(apiFetch:typeof fetch,token:string){
@@ -36,7 +37,7 @@ export function useV2Company(apiFetch:typeof fetch,token:string){
     await Promise.all(Object.entries(raw.images??{}).map(async([role,value])=>{
      if(!companyRole(role)||!value||typeof value!=='object')return;
      const image=value as {source:'asset'|'legacy';assetId?:string;displayUrl:string};
-     if(!/^\/api\/company\/images\/(brand_logo|wechat_qr|alipay_qr)\/content$/.test(image.displayUrl))return;
+     if(image.displayUrl!==`/api/company/images/${role}/content`)return;
      try{
       const imageResponse=await apiFetch(image.displayUrl,{signal:controller.signal});
       if(!imageResponse.ok)return;
@@ -47,7 +48,8 @@ export function useV2Company(apiFetch:typeof fetch,token:string){
        if(!previous||previous.token!==token||!active())return previous;
        const next={...previous.company,companyImages:{...previous.company.companyImages,[role]:{role,source:image.source,assetId:image.assetId,displayUrl:url}}};
        if(role==='brand_logo'){next.logoType='image';next.logoUrl=url;}
-       else if(role==='wechat_qr')next.weChatPayUrl=url;else next.aliPayUrl=url;
+       else if(role==='wechat_qr')next.weChatPayUrl=url;
+       else if(role==='alipay_qr')next.aliPayUrl=url;
        return {...previous,company:next};
       });
      }catch{ /* Optional image failure leaves the text/empty fallback in place. */ }
@@ -64,7 +66,7 @@ export function useV2Company(apiFetch:typeof fetch,token:string){
  };
  const saveCompany=async(profile:CompanyProfile,mutations:CompanyImageMutation[])=>{
   const issuedFor=token;
-  const response=await apiFetch('/api/company',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company_name:profile.name,brand_name:profile.logoText,address:profile.address,phone:profile.phone,default_terms:profile.defaultTerms,deposit_terms:profile.depositTerms??'',issuer_label:profile.issuerLabel,receiver_label:profile.receiverLabel})});
+  const response=await apiFetch('/api/company',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company_name:profile.name,brand_name:profile.logoText,address:profile.address,phone:profile.phone,default_terms:profile.defaultTerms,deposit_terms:profile.depositTerms??'',issuer_label:profile.issuerLabel,receiver_label:profile.receiverLabel,miniappContact:profile.miniappContact})});
   if(!response.ok)throw Error('公司资料保存失败');
   const reloadIfCurrent=async()=>{if(currentToken.current===issuedFor)reload();};
   await applyCompanyImageMutations(mutations,{apiFetch,reloadCompanyProfile:reloadIfCurrent});

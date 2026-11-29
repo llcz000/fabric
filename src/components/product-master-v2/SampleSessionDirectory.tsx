@@ -1,4 +1,5 @@
 import {useSampleCardExport} from './useSampleCardExport';
+import {MiniappTodo} from './MiniappWorkspace';
 import {SamplePreparationSummary} from './SamplePreparationSummary';
 import React,{useEffect,useMemo,useRef,useState} from 'react';
 
@@ -102,6 +103,7 @@ export function SampleSessionDirectory({apiFetch,onRegisterLeaveGuard,resolveIma
    <button ref={batchToggle} className={touch+' !px-2 whitespace-nowrap'} type="button" disabled={busy} aria-pressed={batchMode} onClick={()=>{if(batchMode)resetBatch();else setBatchMode(true);}}>多选</button>
    <button ref={searchButton} className="v2-business-icon-button" type="button" aria-label="搜索选样单" aria-expanded={searching} onClick={()=>setSearching(v=>!v)}><ActionIcon name="search"/></button>
   </header>
+  <MiniappTodo apiFetch={apiFetch} onOpen={onOpenSession}/>
   {searching&&<form role="search" onSubmit={e=>{e.preventDefault();setQuery(draft.trim());setOffset(0);setRevision(n=>n+1);}} className="flex items-center gap-1"><input ref={searchInput} type="search" aria-label="搜索选样单客户" placeholder="搜索客户名称或联系人" value={draft} maxLength={160} className={field} onChange={e=>setDraft(e.target.value)} onKeyDown={e=>{if(e.key==='Escape'){e.preventDefault();setSearching(false);setDraft('');searchButton.current?.focus();}}}/><button type="button" className={touch+' whitespace-nowrap'} onClick={()=>{setSearching(false);setDraft('');searchButton.current?.focus();}}>取消</button></form>}
   {!searching&&query&&<button className="v2-business-button-quiet v2-business-touch" onClick={()=>{setDraft('');setQuery('');}}>清除“{query}”筛选</button>}
   {batchMode&&<div className="flex min-w-0 flex-wrap items-center gap-x-2 rounded-lg bg-blue-50 px-2 text-sm text-slate-700">

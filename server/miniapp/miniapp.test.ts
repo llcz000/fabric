@@ -1,0 +1,775 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {DatabaseSync,type SQLInputValue} from 'node:sqlite';
+import {readFileSync} from 'node:fs';
+import {runInNewContext} from 'node:vm';
+import {SaxesParser} from 'saxes';
+import express from 'express';
+import sharp from 'sharp';
+import type {AddressInfo} from 'node:net';
+import {createMiniappAuth,createMiniappRouters,miniappConfig} from './routes';
+import {createMiniappOrders} from './orders';
+import {createMiniappCatalog,listInput} from './catalog';
+import {createMiniappSpotlights,spotlightInput} from './spotlights';
+import {hydrateContactIds} from '../customers/contactIdentity';
+import {parseCustomerProfile} from '../customers/model';
+import {createV2ProductionHttpApp} from '../product-master/v2ProductionHttp';
+
+const staff={userId:'3',sessionId:'1',role:'sales' as const,username:'test',displayName:'Test',canManageOwnOrders:true,canManageProducts:true};
+const key=Buffer.alloc(32,7);
+const carouselModule={exports:{} as Record<string,(...args:any[])=>any>};
+runInNewContext(readFileSync('miniprogram/lib/gallery-carousel.js','utf8'),{module:carouselModule});
+const carousel=carouselModule.exports;
+const profile={company:'测试织造',contact:'林女士',phone:'13800138000',address:'杭州测试路 16 号',brand:'',priceBand:''};
+function fixture(){
+ const db=new DatabaseSync(':memory:');
+ db.function('UTC_TIMESTAMP',()=> '2026-11-27 07:00:00');
+ db.function('UNIX_TIMESTAMP',value=>Date.parse(String(value))/1000);
+ db.function('CHAR_LENGTH',value=>String(value).length);
+ db.exec(`
+  CREATE TABLE miniapp_accounts(id INTEGER PRIMARY KEY,openid_hash TEXT,profile TEXT,customer_id INTEGER,contact_id TEXT,confirmed_key TEXT);
+  CREATE TABLE miniapp_orders(session_id INTEGER PRIMARY KEY,account_id INTEGER,request_id TEXT,submission_hash TEXT,contact TEXT,selection TEXT,needs_match INTEGER,started_at TEXT,revision INTEGER DEFAULT 1,UNIQUE(account_id,request_id));
+  CREATE TABLE miniapp_company_contact(id INTEGER PRIMARY KEY,contact_name TEXT,mobile TEXT,wechat TEXT);
+  CREATE TABLE miniapp_company_intro(id INTEGER PRIMARY KEY,introduction TEXT);
+  CREATE TABLE company_image_assets(company_id INTEGER,role TEXT,asset_id TEXT);
+  CREATE TABLE company_config(id INTEGER PRIMARY KEY,company_name TEXT,phone TEXT,address TEXT,default_terms TEXT);
+  INSERT INTO company_config VALUES(1,'演示面料公司','0575-12345678','演示路8号','内部条款');
+  CREATE TABLE miniapp_themes(id INTEGER PRIMARY KEY,title TEXT,cover_asset_id TEXT,sort_order INTEGER,is_active INTEGER);
+  CREATE TABLE miniapp_exhibits(card_id INTEGER PRIMARY KEY,theme_id INTEGER,featured INTEGER,featured_order INTEGER);
+ CREATE TABLE miniapp_featured_colors(card_id INTEGER PRIMARY KEY,product_id INTEGER);
+ CREATE TABLE shared_tags(id INTEGER PRIMARY KEY,name TEXT,dimension TEXT,is_archived INTEGER);
+ CREATE TABLE pattern_master_tag_links(master_id INTEGER,tag_id INTEGER);
+  CREATE TABLE miniapp_settings(id INTEGER PRIMARY KEY,featured_limit INTEGER);
+  CREATE TABLE miniapp_theme_text(theme_id INTEGER PRIMARY KEY,description TEXT,managed_cover_id TEXT);
+  CREATE TABLE miniapp_spotlights(id INTEGER PRIMARY KEY,config TEXT);
+  CREATE TABLE miniapp_spotlight_selection(id INTEGER PRIMARY KEY,spotlight_id INTEGER);
+  CREATE TABLE sample_cards(id INTEGER PRIMARY KEY,master_id INTEGER,fabric_id INTEGER,card_no TEXT,deleted_at TEXT,is_active INTEGER);
+  CREATE TABLE pattern_masters(id INTEGER PRIMARY KEY,master_no TEXT,is_active INTEGER);
+  CREATE TABLE v2_fabrics(id INTEGER PRIMARY KEY,fabric_no TEXT,fabric_name TEXT,is_active INTEGER,composition TEXT,width_value REAL,weight_value REAL,weight_unit TEXT);
+  CREATE TABLE pattern_colorways(id INTEGER PRIMARY KEY,master_id INTEGER,colorway_no INTEGER,is_active INTEGER);
+  CREATE TABLE v2_products(id INTEGER PRIMARY KEY,fabric_id INTEGER,pattern_colorway_id INTEGER,is_active INTEGER,is_available_for_sampling INTEGER,product_no TEXT);
+  CREATE TABLE image_assets(id TEXT PRIMARY KEY,status TEXT);
+  CREATE TABLE image_asset_variants(asset_id TEXT,variant TEXT,byte_size INTEGER,mime TEXT);
+  CREATE TABLE v2_product_image_assets(id INTEGER PRIMARY KEY,product_id INTEGER,asset_id TEXT,role TEXT,deleted_at TEXT,sort_order INTEGER);
+  CREATE TABLE customer_sample_sessions(id INTEGER PRIMARY KEY,customer_reference TEXT,created_by_user_id INTEGER,contact_name TEXT,contact_id TEXT,deleted_at TEXT,created_at TEXT DEFAULT '2026-11-27');
+  CREATE TABLE customer_sample_session_access(session_id INTEGER,user_id INTEGER,can_manage INTEGER);
+  CREATE TABLE customer_sample_items(id INTEGER PRIMARY KEY,session_id INTEGER,product_id INTEGER,selected_by_user_id INTEGER,removed_at TEXT,removed_by_user_id INTEGER,UNIQUE(session_id,product_id));
+  CREATE TABLE customer_sample_manual_events(session_id INTEGER,product_id INTEGER,actor_user_id INTEGER,action TEXT,card_id INTEGER);
+  CREATE TABLE customer_sample_selected_cards(id INTEGER PRIMARY KEY,session_id INTEGER,card_id INTEGER,UNIQUE(session_id,card_id));
+  CREATE TABLE customer_sample_item_removal_events(session_id INTEGER,product_id INTEGER,actor_user_id INTEGER,removed_at TEXT);
+  CREATE TABLE v2_access_users(id INTEGER PRIMARY KEY,role TEXT,is_active INTEGER);
+  CREATE TABLE v2_access_sessions(id INTEGER PRIMARY KEY,user_id INTEGER,revoked_at TEXT,expires_at TEXT);
+ CREATE TABLE customers(id INTEGER PRIMARY KEY,display_name TEXT,profile_json TEXT,search_text TEXT,owner_user_id INTEGER,created_by_user_id INTEGER,sales_channel TEXT,tier TEXT,relationship_stage TEXT,archived_at TEXT,row_version INTEGER DEFAULT 1);
+ CREATE TABLE customer_access(customer_id INTEGER,user_id INTEGER,permission TEXT);
+ CREATE TABLE customer_profile_events(customer_id INTEGER,actor_user_id INTEGER,event_type TEXT,detail_json TEXT);
+ CREATE TABLE customer_session_links(session_id INTEGER PRIMARY KEY,customer_id INTEGER,linked_by_user_id INTEGER,row_version INTEGER DEFAULT 1);
+  INSERT INTO v2_access_users VALUES(3,'sales',1),(9,'sales',1);
+  INSERT INTO v2_access_sessions VALUES(1,3,NULL,'2028-01-01'),(9,9,NULL,'2028-01-01');
+  INSERT INTO miniapp_accounts(id,openid_hash) VALUES(1,'a'),(2,'b');
+  INSERT INTO miniapp_themes VALUES(1,'蓝白','a1',1,1);
+  INSERT INTO miniapp_exhibits VALUES(10,1,1,1),(11,1,0,0);
+  INSERT INTO pattern_masters VALUES(1,'G0008',1);
+  INSERT INTO shared_tags VALUES(7,'条纹','topic',0),(8,'旧标签','topic',1);
+  INSERT INTO pattern_master_tag_links VALUES(1,7),(1,8);
+  INSERT INTO v2_fabrics VALUES(1,'F001','府绸',1,'全棉',145,120,'gsm'),(2,'F002','棉麻',1,NULL,148,NULL,NULL);
+  INSERT INTO sample_cards VALUES(10,1,1,'G0008-F001',NULL,1),(11,1,2,'G0008-F002',NULL,1);
+  INSERT INTO pattern_colorways VALUES(1,1,1,1),(2,1,2,1);
+  INSERT INTO v2_products VALUES(101,1,1,1,1,'G0008-1-F001'),(102,1,2,1,1,'G0008-2-F001'),(103,2,1,1,1,'G0008-1-F002');
+  INSERT INTO image_assets VALUES('a1','ready'),('a2','ready'),('a3','ready');
+  INSERT INTO image_asset_variants VALUES('a1','display',100,'image/webp'),('a2','display',100,'image/webp'),('a3','display',100,'image/webp');
+  INSERT INTO v2_product_image_assets VALUES(10,101,'a1','fabric_display',NULL,2),(11,101,'a2','fabric_display',NULL,1),(12,101,'a3','detail',NULL,1);
+ `);
+ const query=async(sql:string,args:unknown[]=[]):Promise<[unknown,unknown]>=>{
+  const clean=sql.replace(/FOR (?:SHARE|UPDATE)/g,'')
+   .replace('ON DUPLICATE KEY UPDATE id=id','ON CONFLICT(session_id,card_id) DO NOTHING')
+   .replace(/ HAVING cover_id IS NOT NULL/g,' AND cover_id IS NOT NULL')
+   .replace('ON DUPLICATE KEY UPDATE spotlight_id=?','ON CONFLICT(id) DO UPDATE SET spotlight_id=?');
+  if(/^SELECT/i.test(clean.trim()))return [db.prepare(clean).all(...args as SQLInputValue[]),[]];
+  const result=db.prepare(clean).run(...args as SQLInputValue[]);
+  return [{affectedRows:result.changes,insertId:result.lastInsertRowid},[]];
+ };
+ const tx={query,beginTransaction:async()=>{db.exec('BEGIN');},commit:async()=>{db.exec('COMMIT');},rollback:async()=>{db.exec('ROLLBACK');},release(){}};
+ return {db,query,pool:{getConnection:async()=>tx}};
+}
+
+test('showcases group by card, preserve the library image order and revoke downgraded media',async()=>{
+ const f=fixture();
+ try{
+  const catalog=createMiniappCatalog(f,key);
+  const home=await catalog.home();
+  assert.deepEqual(home.featured.map(item=>item.id),['10']);
+  assert.equal(home.featured[0].cover?.split('/')[4],'11');
+  assert.equal(home.featured[0].productNo,'G0008-1-F001');
+  const works=await catalog.list({q:'G0008',page:1});
+  assert.deepEqual(works.items.map(item=>[item.patternNo,item.fabricName]),[['G0008','府绸'],['G0008','棉麻']]);
+  assert.deepEqual((await catalog.list({q:'府绸',page:1})).items.map(item=>item.id),['10']);
+  assert.deepEqual((await catalog.list({q:'G0008-F002',page:1})).items.map(item=>item.id),['11']);
+  assert.deepEqual((await catalog.list({q:'',tag:'7',page:1})).items.map(item=>item.id),['10','11']);
+  assert.deepEqual((await catalog.list({q:'棉麻',tag:'7',page:1})).items.map(item=>item.id),['11']);
+  assert.deepEqual((await catalog.list(listInput.parse({tags:'999,7',fabrics:'2,999'}))).items.map(item=>item.id),['11']);
+  assert.deepEqual((await catalog.list(listInput.parse({tags:'7',fabrics:'1,2',q:'府绸'}))).items.map(item=>item.id),['10']);
+  assert.deepEqual((await catalog.fabrics('府绸',1)).items,[{id:'1',name:'府绸'}]);
+  assert.deepEqual((await catalog.fabrics('F001',1)).items,[]);
+  assert.deepEqual((await catalog.list({q:'',tag:'8',page:1})).items,[]);
+  f.db.exec('UPDATE miniapp_exhibits SET theme_id=999 WHERE card_id=11');
+  assert.deepEqual((await catalog.list({q:'',tag:'7',page:1})).items.map(item=>item.id),['10']);
+  const detail=await catalog.detail('10');
+  assert.deepEqual(detail?.colors.map(item=>item.id),['101','102']);
+  assert.deepEqual(detail?.colors.map(item=>item.productNo),['G0008-1-F001','G0008-2-F001']);
+  assert.deepEqual(detail?.colors[0].display.map(src=>src.split('/')[4]),['11','10']);
+  const sig=detail!.colors[0].display[0].split('/').at(-1)!;
+  assert.equal(await catalog.media('work','10',sig,'11'),'a2');
+  assert.equal(await catalog.media('work','11',sig,'11'),null);
+  f.db.exec("UPDATE miniapp_themes SET is_active=0 WHERE id=1");
+  assert.equal(await catalog.media('work','10',sig,'11'),null);
+  assert.equal(await catalog.detail('10'),null);
+ }finally{f.db.close();}
+});
+
+test('public fabric directory paginates a large catalog and matches names only',async()=>{
+ const f=fixture();
+ try{
+  const addFabric=f.db.prepare("INSERT INTO v2_fabrics VALUES(?,?,?,1,NULL,NULL,NULL,NULL)");
+  const addCard=f.db.prepare('INSERT INTO sample_cards VALUES(?,1,?,?,NULL,1)');
+  const exhibit=f.db.prepare('INSERT INTO miniapp_exhibits VALUES(?,1,0,0)');
+  const addProduct=f.db.prepare('INSERT INTO v2_products VALUES(?,?,1,1,1,?)');
+  for(let i=200;i<320;i++){
+   addFabric.run(i,'F'+i,'测试面料 '+i);
+   addCard.run(i,i,'G0008-F'+i);
+   exhibit.run(i);
+   addProduct.run(i,i,'G0008-1-F'+i);
+  }
+  const catalog=createMiniappCatalog(f,key);
+  const pages=await Promise.all(Array.from({length:8},(_,index)=>catalog.fabrics('测试面料',index+1)));
+  assert.deepEqual(pages.map(page=>page.items.length),[16,16,16,16,16,16,16,8]);
+  assert.equal(new Set(pages.flatMap(page=>page.items.map(item=>item.id))).size,120);
+  assert.equal(pages[7].more,false);
+  assert.deepEqual((await catalog.fabrics('面料 319',1)).items,[{id:'319',name:'测试面料 319'}]);
+  assert.deepEqual((await catalog.fabrics('F319',1)).items,[]);
+ }finally{f.db.close();}
+});
+
+test('featured uses an eligible look before any fabric photo and the collection retains its fabric cover',async()=>{
+ const f=fixture();
+ try{
+  f.db.exec("INSERT INTO v2_product_image_assets VALUES(13,102,'a3','ai_effect',NULL,1),(14,101,'a1','ai_effect','removed',1)");
+  const catalog=createMiniappCatalog(f,key);
+  const home=await catalog.home();
+  const cover=home.featured[0].cover!;
+  assert.equal(cover.split('/')[4],'13');
+  assert.equal(home.featured[0].productNo,'G0008-2-F001');
+  assert.equal(home.featured[0].coverProductId,'102');
+  f.db.exec("INSERT INTO miniapp_featured_colors VALUES(10,101)");
+  assert.equal((await catalog.home()).featured[0].coverProductId,'101');
+  f.db.exec("UPDATE miniapp_featured_colors SET product_id=103 WHERE card_id=10");
+  assert.equal((await catalog.home()).featured[0].coverProductId,'102');
+ assert.equal(await catalog.media('cover','10',cover.split('/').at(-1)!,'13'),'a3');
+  assert.equal((await catalog.list({q:'',page:1})).items[0].cover?.split('/')[4],'11');
+  assert.equal((await catalog.detail('10'))?.cover?.split('/')[4],'11');
+ }finally{f.db.close();}
+});
+
+test('staff can publish either spotlight and only matching, visible product photos can be compared',async()=>{
+ const f=fixture();
+ try{
+  f.db.exec("INSERT INTO v2_product_image_assets VALUES(13,103,'a1','fabric_display',NULL,1)");
+  const catalog=createMiniappCatalog(f,key);
+  const spotlights=createMiniappSpotlights(catalog.workPhoto);
+  const tx=await f.pool.getConnection();
+  const first={productId:'101',photos:{display:'11',detail:null}};
+  const second={productId:'103',photos:{display:'13',detail:null}};
+  const pair=spotlightInput.parse({mode:'compare',title:'',note:'同配色',members:[first,second]});
+  await assert.rejects(spotlights.save(tx,{...pair,members:[first,{...second,photos:first.photos}]}),/spotlight_unavailable/);
+  await spotlights.save(tx,pair);
+  assert.equal(await spotlights.public(f),null);
+  await spotlights.activate(tx,'1');
+  assert.deepEqual((await spotlights.public(f))?.members.map(item=>item.fabricId),['1','2']);
+  assert.deepEqual((await catalog.otherFabrics('10','101',1))?.items.map(item=>item.productId),['103']);
+  const availableViews=(await catalog.detail('10'))?.colors.map(color=>color.comparisonViews);
+  assert.deepEqual(availableViews,[['display'],[]]);
+  assert.deepEqual((await catalog.otherFabrics('10','101',1,'detail'))?.items,[]);
+  const match=(await catalog.otherFabrics('10','101',1,'display'))?.items[0];
+  assert.equal(match?.productNo,'G0008-1-F002');
+  assert.equal(match?.photos.display?.split('/')[4],'13');
+  assert.deepEqual((await catalog.otherFabrics('10','102',1))?.items,[]);
+  assert.deepEqual((await catalog.list({q:'',page:1,fabric:'2'})).items.map(item=>item.id),['11']);
+  await spotlights.save(tx,{mode:'recommend',title:'本期面料',note:'',members:[second]});
+  await spotlights.activate(tx,'2');
+  assert.equal((await spotlights.public(f))?.title,'本期面料');
+  f.db.exec('DELETE FROM miniapp_exhibits WHERE card_id=11');
+  assert.equal(await spotlights.public(f),null);
+  await assert.rejects(spotlights.activate(tx,'1'),/spotlight_unavailable/);
+  await spotlights.activate(tx,null);
+  assert.equal((await spotlights.list(f)).activeId,null);
+ }finally{f.db.close();}
+});
+
+test('formal selection writes only chosen colors, rejects a different account and serializes edits with preparation',async()=>{
+ const f=fixture();
+ try{
+  const orders=createMiniappOrders(f.pool,'3');
+  const body={requestId:'request-id-12345678',profile,productIds:['101','103']};
+  const submit=await orders.submit('1',body);
+  assert.deepEqual(await orders.submit('1',body),submit);
+  assert.equal(f.db.prepare('SELECT COUNT(*) AS count FROM customer_sample_sessions').get()?.count,1);
+  assert.deepEqual(f.db.prepare('SELECT product_id,card_id FROM customer_sample_manual_events ORDER BY product_id').all().map(row=>[row.product_id,row.card_id]),[[101,10],[103,11]]);
+  assert.deepEqual(await orders.history(f,'2',1),{items:[],more:false});
+  const initial=(await orders.history(f,'1',1)).items[0];
+  assert.equal(initial.profile.address,profile.address);
+  const first={revision:1,selectionVersion:initial.selectionVersion};
+  await assert.rejects(orders.edit('2',submit.id,{...first,address:profile.address,productIds:['101']}),{message:'not_found'});
+  await assert.rejects(orders.prepare(staff,submit.id,first),{message:'match_customer'});
+  f.db.exec('UPDATE miniapp_orders SET needs_match=0');
+  f.db.exec("UPDATE customer_sample_items SET removed_at='2026-11-27',removed_by_user_id=3 WHERE product_id=103");
+  await assert.rejects(orders.edit('1',submit.id,{...first,address:'新地址',productIds:['102']}),{message:'selection_conflict'});
+  await assert.rejects(orders.prepare(staff,submit.id,first),{message:'selection_conflict'});
+  const current=(await orders.history(f,'1',1)).items[0];
+  assert.deepEqual(current.items.map(item=>item.productId),['101']);
+  await orders.edit('1',submit.id,{revision:current.revision,selectionVersion:current.selectionVersion,address:'新地址',productIds:['102']});
+  const latest=(await orders.history(f,'1',1)).items[0];
+  const prepare={revision:latest.revision,selectionVersion:latest.selectionVersion};
+  await orders.prepare(staff,submit.id,prepare);
+  await orders.prepare(staff,submit.id,prepare);
+  await assert.rejects(orders.edit('1',submit.id,{revision:latest.revision,selectionVersion:latest.selectionVersion,address:'旧地址',productIds:['101']}),{message:'preparation_started'});
+  assert.deepEqual(f.db.prepare('SELECT product_id FROM customer_sample_items WHERE removed_at IS NULL').all().map(row=>row.product_id),[102]);
+  const saved=(await orders.history(f,'1',1)).items[0];
+  assert.equal(saved.profile.address,'新地址');
+  assert.equal(saved.started,true);
+  assert.equal(saved.prepared,true);
+  assert.equal(saved.revision,latest.revision+1);
+  await orders.shipping(staff,submit.id,{value:'人工修正地址',revision:saved.revision});
+  assert.equal((await orders.history(f,'1',1)).items[0].profile.address,'人工修正地址');
+  const prepared=(await orders.history(f,'1',1)).items[0];
+  assert.equal(prepared.prepared,true);
+  assert.equal((await orders.shipping(staff,submit.id))?.prepared,true);
+  await assert.rejects(orders.edit('1',submit.id,{revision:prepared.revision,selectionVersion:prepared.selectionVersion,address:'已冻结',productIds:['102']}),{message:'preparation_started'});
+ }finally{f.db.close();}
+});
+
+test('invalidated colors and downstream write failures leave no partial selection or profile',async()=>{
+ const f=fixture();
+ try{
+  const orders=createMiniappOrders(f.pool,'3');
+  const body={requestId:'request-id-12345678',profile,productIds:['101','103']};
+  f.db.exec('UPDATE v2_products SET is_available_for_sampling=0 WHERE id=103');
+  await assert.rejects(orders.submit('1',body),{message:'unavailable_colors',products:['103']});
+  f.db.exec(`UPDATE v2_products SET is_available_for_sampling=1 WHERE id=103;
+   CREATE TRIGGER fail_item BEFORE INSERT ON customer_sample_manual_events BEGIN SELECT RAISE(ABORT,'stop'); END;`);
+  await assert.rejects(orders.submit('1',body),/stop/);
+  for(const table of ['customer_sample_sessions','customer_sample_items','miniapp_orders'])
+   assert.equal(f.db.prepare('SELECT COUNT(*) AS count FROM '+table).get()?.count,0);
+  assert.equal(await orders.profile(f,'1'),null);
+ }finally{f.db.close();}
+});
+
+test('an order exposes only its own visible thumbnails and edits the recipient seen by staff',async()=>{
+ const f=fixture();
+ const orders=createMiniappOrders(f.pool,'3');
+ const {publicRoutes,staffRoutes}=createMiniappRouters({db:f,pool:f.pool,assetService:{readContent:async()=>{throw Error('Unexpected');}},
+  authenticate:(_req,res,next)=>{res.locals.principal=staff;next();},key,appId:'test',appSecret:'test',assignee:'3'});
+ const server=express().use('/customer',publicRoutes).use('/staff',staffRoutes).listen(0,'127.0.0.1');
+ await new Promise<void>(resolve=>server.once('listening',resolve));
+ const url='http://127.0.0.1:'+(server.address() as AddressInfo).port;
+ const auth=createMiniappAuth(key);
+ const headers={Authorization:'Bearer '+auth.issue('1'),'Content-Type':'application/json'};
+ try{
+  const {id}=await orders.submit('1',{requestId:'recipient-edit-1234',profile,productIds:['101','103']});
+  const path=url+'/customer/selections/'+id;
+  assert.equal((await fetch(path)).status,401);
+  assert.equal((await fetch(path,{headers:{Authorization:'Bearer '+auth.issue('2')}})).status,404);
+  const before=await (await fetch(path,{headers})).json();
+  assert.deepEqual(before.items.map((item:{productId:string;thumbnail:string|null})=>[item.productId,Boolean(item.thumbnail)]),[['101',true],['103',false]]);
+  assert.match(before.items[0].thumbnail,/\/media\/work\/10\/11\/.+\?size=thumb$/);
+  const recipient={contact:'周女士',phone:'13900139000',address:'上海市示例路\n15号二楼'};
+  const input={...recipient,revision:before.revision,selectionVersion:before.selectionVersion,productIds:['101','103']};
+  const put=(value:object)=>fetch(path,{method:'PUT',headers,body:JSON.stringify(value)});
+  assert.equal((await put({...input,phone:'12'})).status,400);
+  assert.equal((await put(input)).status,200);
+  assert.equal((await put(input)).status,409);
+  for(const endpoint of [path,url+'/staff/order/'+id+'/shipping']){
+   const saved=await (await fetch(endpoint,{headers})).json();
+   assert.deepEqual(saved.profile,{...profile,...recipient});
+   assert.equal(saved.revision,before.revision+1);
+  }
+  const todo=await (await fetch(url+'/staff/todo')).json();
+  assert.deepEqual(todo.items[0].profile,{...profile,...recipient});
+  assert.equal(f.db.prepare('SELECT contact_name FROM customer_sample_sessions WHERE id=?').get(id)?.contact_name,recipient.contact);
+  assert.deepEqual(await orders.profile(f,'1'),profile);
+  assert.equal(f.db.prepare('SELECT COUNT(*) AS count FROM customer_sample_manual_events').get()?.count,2);
+  f.db.exec('UPDATE miniapp_themes SET is_active=0');
+  const hidden=await (await fetch(path,{headers})).json();
+  assert.equal(hidden.items[0].thumbnail,null);
+ }finally{await new Promise<void>(resolve=>server.close(()=>resolve()));f.db.close();}
+});
+
+test('first customer confirmation checks the assignee, then binds the selected contact and keeps repeat selections independent',async()=>{
+ const f=fixture();
+ try{
+  const orders=createMiniappOrders(f.pool,'3');
+  const input={requestId:'first-customer-123456',profile,productIds:['101']};
+  const {id}=await orders.submit('1',input);
+  await assert.rejects(orders.confirmCustomer({...staff,userId:'9',sessionId:'9'},id,{revision:1}),{message:'not_found'});
+  assert.equal(f.db.prepare('SELECT COUNT(*) AS n FROM customers').get()?.n,0);
+  await orders.confirmCustomer(staff,id,{revision:1});
+  assert.equal(f.db.prepare('SELECT display_name FROM customers').get()?.display_name,profile.company);
+  assert.equal(f.db.prepare('SELECT contact_name FROM customer_sample_sessions').get()?.contact_name,profile.contact);
+  assert.match(String(f.db.prepare('SELECT contact_id FROM customer_sample_sessions').get()?.contact_id),/^[0-9a-f]{32}$/);
+  assert.equal(f.db.prepare('SELECT COUNT(*) AS n FROM customer_session_links').get()?.n,1);
+  assert.equal((await orders.history(f,'1',1)).items[0].needsMatch,false);
+  const second=await orders.submit('1',{...input,requestId:'second-customer-123456',profile:{...profile,contact:'陈女士'}});
+  assert.notEqual(id,second.id);
+  assert.equal((await orders.history(f,'1',1)).items[0].needsMatch,true);
+ }finally{f.db.close();}
+});
+
+test('a verified WeChat account keeps using the same contact in a pre-existing customer profile',async()=>{
+ const f=fixture();
+ try{
+  const orders=createMiniappOrders(f.pool,'3');
+  const existing=parseCustomerProfile({displayName:profile.company,contacts:[{name:profile.contact,phone:profile.phone,wechat:null}]});
+  f.db.prepare('INSERT INTO customers(id,display_name,profile_json,owner_user_id) VALUES (?,?,?,?)')
+   .run(20,profile.company,JSON.stringify(existing),3);
+  const contactId=hydrateContactIds(existing,'20').contacts[0].id!;
+  const input={requestId:'legacy-customer-first-01',profile,productIds:['101']};
+  const first=await orders.submit('1',input);
+  await orders.confirmCustomer(staff,first.id,{revision:1,customerId:'20',contactId});
+  const second=await orders.submit('1',{...input,requestId:'legacy-customer-repeat-02'});
+  assert.notEqual(first.id,second.id);
+  assert.equal((await orders.history(f,'1',1)).items[0].needsMatch,false);
+  assert.equal(f.db.prepare('SELECT customer_id FROM customer_session_links WHERE session_id=?').get(second.id)?.customer_id,20);
+  assert.equal(f.db.prepare('SELECT COUNT(*) AS n FROM customers').get()?.n,1);
+ }finally{f.db.close();}
+});
+
+test('login keeps raw WeChat identity out of the database and refuses tampered or stale credentials',async()=>{
+ const now=1_800_000_000_000;
+ const auth=createMiniappAuth(key,()=>now);
+ const token=auth.issue('8');
+ assert.equal(auth.verify('Bearer '+token),'8');
+ assert.notEqual(auth.ownerKey('example-openid'),'example-openid');
+ assert.throws(()=>auth.verify('Bearer '+token.replace(/^8/,'9')),{message:'login_required'});
+ assert.throws(()=>createMiniappAuth(key,()=>now+8*86_400_000).verify('Bearer '+token),{message:'login_required'});
+ assert.equal(miniappConfig({}),null);
+ assert.throws(()=>miniappConfig({FABRIC_MINIAPP_ENABLED:'true'}),/configuration/);
+});
+
+test('public HTTP exposes only published contact QR codes and never reads private profiles or staff settings',async()=>{
+ const f=fixture(),routes=express.Router(),extras=express.Router();
+ f.db.exec('ALTER TABLE image_assets ADD COLUMN purpose TEXT');
+ const qr=Buffer.from('qr-fixture');
+ const router=createMiniappRouters({db:f,pool:f.pool,assetService:{readContent:async(id,variant)=>{
+  assert.equal(id,'a2');assert.equal(variant,'original');
+  return {body:qr,mime:'image/png',byteSize:qr.length,etag:'"test"'};
+ }},
+  authenticate:(_req,res)=>{res.sendStatus(401);},key,appId:'test',appSecret:'test',assignee:'3'});
+ extras.use('/api/public/miniapp',router.publicRoutes);
+ routes.use('/miniapp',router.staffRoutes);
+ const app=createV2ProductionHttpApp(routes,async()=>true,extras);
+ const server=app.listen(0,'127.0.0.1');
+ await new Promise<void>(resolve=>server.once('listening',resolve));
+ const url='http://127.0.0.1:'+(server.address() as AddressInfo).port+'/api';
+ const publicUrl=url+'/public/miniapp';
+ try{
+  const home=await fetch(publicUrl+'/home');
+  assert.equal(home.status,200);
+  const body=await home.json();
+  assert.equal(body.featured[0].id,'10');
+  assert.equal(body.themes[0].id,'1');
+  const initialContact=await (await fetch(publicUrl+'/company-contact')).json();
+  assert.deepEqual(initialContact,{companyName:'演示面料公司',contactName:'',phone:'0575-12345678',address:'演示路8号',introduction:'',wechatQr:null,xiaohongshuQr:null});
+  f.db.exec(`INSERT INTO miniapp_company_contact VALUES(1,'林女士','13800138000','fabric_demo');
+   INSERT INTO miniapp_company_intro VALUES(1,'原创印花面料展厅');
+   UPDATE image_assets SET purpose='company_qr' WHERE id IN ('a2','a3');
+   INSERT INTO company_image_assets VALUES(1,'miniapp_wechat_qr','a2'),(1,'wechat_qr','a3'),(1,'miniapp_xiaohongshu_qr','a3');`);
+  const contact=await fetch(publicUrl+'/company-contact');
+  assert.equal(contact.headers.get('cache-control'),'no-store');
+  const data=await contact.json();
+  assert.deepEqual(data,{...initialContact,contactName:'林女士',phone:'13800138000',introduction:'原创印花面料展厅',wechatQr:'/company-contact/code/wechat'});
+  assert.equal(await (await fetch(publicUrl+data.wechatQr)).text(),qr.toString());
+  assert.equal((await fetch(publicUrl+'/company-contact/code/xiaohongshu')).status,404);
+  f.db.exec("DELETE FROM company_image_assets WHERE role='miniapp_wechat_qr'");
+  assert.equal((await fetch(publicUrl+data.wechatQr)).status,404);
+  assert.equal((await fetch(url+'/disabled-legacy-route')).status,410);
+  assert.equal((await fetch(publicUrl+'/profile')).status,401);
+  assert.equal((await fetch(url+'/v2/miniapp/settings')).status,401);
+  assert.equal((await fetch(publicUrl+'/works/10')).status,200);
+  const response=await fetch(publicUrl+'/profile',{headers:{Authorization:'Bearer '+createMiniappAuth(key).issue('1')}});
+  assert.equal(response.status,200);
+  assert.equal(response.headers.get('cache-control'),'no-store');
+ }finally{await new Promise<void>(resolve=>server.close(()=>resolve()));f.db.close();}
+});
+
+test('public work photos put the mark into detail pixels and preserve clean, bounded covers and thumbnails',async()=>{
+ const f=fixture();
+ const original=await sharp({create:{width:1000,height:1000,channels:3,background:'#485a69'}}).png().toBuffer();
+ let reads=0;
+ const {publicRoutes}=createMiniappRouters({db:f,pool:f.pool,assetService:{readContent:async()=>{
+  reads++;
+  return {body:original,mime:'image/png',byteSize:original.length,etag:'"test"'};
+ }},authenticate:(_req,res)=>{res.sendStatus(401);},key,appId:'test',appSecret:'test',assignee:'3'});
+ const server=express().use(publicRoutes).listen(0,'127.0.0.1');
+ await new Promise<void>(resolve=>server.once('listening',resolve));
+ const url='http://127.0.0.1:'+(server.address() as AddressInfo).port;
+ try{
+  const home=await (await fetch(url+'/home')).json();
+  const detail=await (await fetch(url+'/works/10')).json();
+  const work=detail.colors[0].display[0];
+  assert.equal(detail.coverProductId,'101');
+  assert.notEqual(home.featured[0].cover,work);
+  assert.equal((await fetch(url+work.replace('/media/work/','/media/cover/'))).status,404);
+  const view=await fetch(url+work);
+  assert.equal(view.status,200);
+  const stamped=Buffer.from(await view.arrayBuffer());
+  const marked=await sharp(stamped).raw().toBuffer({resolveWithObject:true});
+  assert.equal(marked.info.width,1000);
+  assert.ok(marked.data.some((channel,index)=>index%3===0&&channel>150),'detail pixels contain the light brand mark');
+  const repeated=await fetch(url+work);
+  assert.deepEqual(Buffer.from(await repeated.arrayBuffer()),stamped);
+  assert.equal(reads,1);
+  const clean=async(path:string,width:number)=>{
+   const response=await fetch(url+path);
+   assert.equal(response.status,200);
+   const image=await sharp(Buffer.from(await response.arrayBuffer())).raw().toBuffer({resolveWithObject:true});
+   assert.equal(image.info.width,width);
+   assert.ok(image.data.every(channel=>channel<150));
+  };
+  await clean(home.featured[0].cover,640);
+  await clean(work+'?size=thumb',320);
+  f.db.exec("UPDATE v2_product_image_assets SET deleted_at='now' WHERE id=11");
+  assert.equal((await fetch(url+work)).status,404);
+ }finally{await new Promise<void>(resolve=>server.close(()=>resolve()));f.db.close();}
+});
+
+test('native gallery distinguishes an undeployed home endpoint from a network error',async()=>{
+ const transport=readFileSync('miniprogram/lib/transport.js','utf8');
+ const module={exports:{request:async(_path:string)=>{}}};
+ const wx={request(options:{success:(response:object)=>void}){
+  options.success({statusCode:410,data:{error:'Legacy endpoint disabled during V2 cutover'}});
+ }};
+ runInNewContext(transport,{wx,module});
+ await assert.rejects(module.exports.request('/home'),{message:'gallery_unavailable',status:410});
+ await assert.rejects(module.exports.request('/works'),{message:'Legacy endpoint disabled during V2 cutover',status:410});
+ const source=readFileSync('miniprogram/pages/gallery/index.js','utf8');
+ let registration:any;
+ runInNewContext(source,{wx,require:(id:string)=>id.endsWith('gallery-carousel')?carousel:module.exports,Page(page:unknown){registration=page;}});
+ const page={...registration,data:{...registration.data},setData(patch:object){Object.assign(this.data,patch);}};
+ await page.loadHome();
+ assert.equal(page.data.error,'展厅暂未开放，请稍后再来');
+});
+
+test('native gallery keeps the first login and form in sequence and carries only explicitly picked colors',async()=>{
+ const source=readFileSync('miniprogram/pages/gallery/index.js','utf8');
+ let registration:any;
+ const calls:unknown[]=[];
+ const store=new Map();
+ const wx={getStorageSync:(k:string)=>store.get(k),setStorageSync:(k:string,v:unknown)=>store.set(k,v),
+  removeStorageSync:(k:string)=>store.delete(k),pageScrollTo(){},showToast(){}};
+ let active=false;
+ runInNewContext(source,{wx,Page(page:unknown){registration=page;},require:(id:string)=>id.endsWith('gallery-carousel')?carousel:({
+  restore:async()=>{active=true;},
+  privateRequest:async(path:string,method?:string,body?:unknown)=>{
+   if(!active)throw Error('login_required');
+   calls.push([path,method,body]);
+   return path==='/profile'?null:{id:'41'};
+  },media:(value:string)=>value
+ })});
+ const page={...registration,data:{...registration.data},setData(patch:object){Object.assign(this.data,patch);}};
+ const ids=['101','102','103'];
+ page.data.work={id:'10',patternNo:'G0008',fabricName:'府绸',colors:ids.map((id,index)=>({id,no:index+1,available:true,display:[],detail:[],effect:[]}))};
+ page.setBag([]);
+ page.viewColor({currentTarget:{dataset:{index:1}}});
+ assert.equal(page.data.bags.length,0);
+ page.detailSample();
+ assert.equal(page.data.bags.length,1);
+ assert.equal(page.data.bags[0].productId,'102');
+ await page.begin();
+ assert.equal(page.data.panel,'login');
+ await page.login();
+ assert.equal(page.data.panel,'contact');
+ assert.equal(page.data.contactComplete,false);
+ await page.saveContact();
+ assert.match(page.data.error,/公司名称/);
+ assert.equal(page.data.contactInvalid,'company');
+ page.setData({profile:{...profile,phone:'123'}});
+ await page.saveContact();
+ assert.equal(page.data.contactInvalid,'phone');
+ assert.match(page.data.error,/有效手机号/);
+ assert.equal(calls.some(([path])=>path==='/selections'),false);
+ page.setData({profile});
+ await page.saveContact();
+ assert.equal(page.data.panel,'');
+ assert.equal(page.data.receipt,'41');
+ page.dismissReceipt();
+ assert.equal(page.data.receipt,null);
+ assert.equal(store.has('fabric.gallery.submission'),false);
+ assert.equal(JSON.stringify(calls).includes('"productIds":["102"]'),true);
+});
+
+test('native image preview keeps gallery browsing and disables the long-press menu',()=>{
+ let registration:any;
+ const previews:unknown[]=[];
+ runInNewContext(readFileSync('miniprogram/pages/gallery/index.js','utf8'),{
+  wx:{previewImage(options:unknown){previews.push(options);}},
+  Page(page:unknown){registration=page;},
+  require:(id:string)=>id.endsWith('gallery-carousel')?carousel:{}
+ });
+ registration.imagePreview({currentTarget:{dataset:{src:'detail-2',images:['detail-1','detail-2']}}});
+ registration.imagePreview({currentTarget:{dataset:{src:'spotlight'}}});
+ assert.deepEqual(JSON.parse(JSON.stringify(previews)),[
+  {current:'detail-2',urls:['detail-1','detail-2'],showmenu:false},
+  {current:'spotlight',urls:['spotlight'],showmenu:false}
+ ]);
+});
+
+test('native editing restores the ordinary booklet and returns to the refreshed submitted order',async()=>{
+ let registration:any;
+ const calls:Record<string,unknown>[]=[];
+ const picks=[{productId:'101',cardId:'10',thumbnail:'/image?size=thumb'}];
+ const savedBag=[{productId:'other',cardId:'20'}];
+ let order={id:'41',profile,items:picks,revision:1,selectionVersion:'version',started:false};
+ runInNewContext(readFileSync('miniprogram/pages/gallery/index.js','utf8'),{
+  wx:{getStorageSync:()=>savedBag,pageScrollTo(){},showToast(){}},Page(page:unknown){registration=page;},
+  require:(id:string)=>id.endsWith('gallery-carousel')?carousel:{media:(url:string)=>url?'origin'+url:'',
+   privateRequest:async(path:string,method?:string,input?:Record<string,any>)=>{
+    assert.equal(path,'/selections/41');
+    if(method==='PUT'&&input){
+     calls.push(input);
+     order={...order,revision:2,profile:{...profile,contact:input.contact,phone:input.phone,address:input.address}};
+     return {id:'41',revision:2};
+    }
+    return order;
+   }}
+ });
+ const page={...registration,data:{...registration.data,tab:'mine',orderHistory:[order]},
+  setData(patch:Record<string,any>){for(const [key,value] of Object.entries(patch)){
+   const [parent,field]=key.split('.');
+   if(field)this.data[parent][field]=value;else this.data[parent]=value;
+  }}};
+ await page.openOrder({currentTarget:{dataset:{id:'41'}}});
+ assert.equal(page.data.order.items[0].thumbnail,'origin/image?size=thumb');
+ page.editOrder();
+ for(const [key,value] of Object.entries({contact:' 周女士 ',phone:'13900139000',address:'新地址'})){
+  page.updateField({currentTarget:{dataset:{key,editing:true}},detail:{value}});
+ }
+ await page.saveEdit();
+ assert.deepEqual(JSON.parse(JSON.stringify(calls)),[{revision:1,selectionVersion:'version',contact:'周女士',phone:'13900139000',address:'新地址',productIds:['101']}]);
+ assert.equal(page.data.panel,'order');
+ assert.equal(page.data.order.profile.contact,'周女士');
+ assert.equal(page.data.bags[0].productId,'other');
+ page.editOrder();
+ await page.cancelEdit();
+ assert.equal(page.data.order.profile.address,'新地址');
+ assert.equal(calls.length,1);
+});
+
+test('native sample photos open the exact color and return to the selection booklet position',async()=>{
+ let registration:any;
+ const scrolls:number[]=[];
+ const colors=[
+  {id:'101',no:1,available:true,display:['cover'],detail:[],effect:[]},
+  {id:'102',no:2,available:true,display:['second-color'],detail:[],effect:[]}
+ ];
+ let work={id:'10',cover:'cover',colors};
+ runInNewContext(readFileSync('miniprogram/pages/gallery/index.js','utf8'),{
+  wx:{
+   pageScrollTo({scrollTop}:{scrollTop:number}){scrolls.push(scrollTop);},
+   getWindowInfo(){return {windowWidth:390,windowHeight:720};},
+   createSelectorQuery(){return {
+    select(){return this;},
+    boundingClientRect(callback:(rect:object)=>void){callback({left:330,top:620,bottom:640,width:20});return this;},
+    exec(){}
+   };}
+  },
+  clearTimeout,
+  Page(page:unknown){registration=page;},
+  require:(id:string)=>id.endsWith('gallery-carousel')?carousel:{media:(value:string)=>value,request:async()=>work}
+ });
+ const page={...registration,data:{...registration.data,tab:'bag',editId:'41',editRecipient:{address:'收货地址'}},
+  setData(patch:object,done?:()=>void){Object.assign(this.data,patch);done?.();}};
+ const item={cardId:'10',productId:'102',cardNo:'G0008-F001',fabricName:'府绸'};
+ const tap={currentTarget:{dataset:{id:'102'}}};
+ page.setBag([item]);
+ page.onPageScroll({scrollTop:380});
+ await page.openSample(tap);
+ assert.equal(page.data.panel,'detail');
+ assert.equal(page.data.color.id,'102');
+ assert.equal(page.data.sections[0].images[0],'second-color');
+ assert.equal(page.data.bagProducts['102'],true);
+ page.onPageScroll({scrollTop:35});
+ await page.retryDetail();
+ page.back();
+ assert.deepEqual(scrolls,[0,0,380]);
+ assert.equal(page.data.tab,'bag');
+ assert.equal(page.data.panel,'');
+ assert.equal(page.data.bags.length,1);
+ assert.equal(page.data.editId,'41');
+ assert.equal(page.data.editRecipient.address,'收货地址');
+
+ work={...work,colors:[colors[0]]};
+ await page.openSample(tap);
+ assert.equal(page.data.work,null);
+ assert.equal(page.data.error,'此配色已下架');
+ page.back();
+ page.askRemoveSample(tap);
+ assert.equal(page.data.removePrompt.above,true);
+ assert.equal(page.data.bags.length,1);
+ page.dismissRemovePrompt();
+ assert.equal(page.data.removePrompt,null);
+ assert.equal(page.data.bags.length,1);
+ page.askRemoveSample(tap);
+ page.confirmRemoveSample();
+ assert.equal(page.data.bags.length,0);
+ assert.equal(page.data.editId,'41');
+});
+
+test('native carousels keep the same neighboring slots through wrap and preload a bounded window',()=>{
+ const items=Array.from({length:12},(_,index)=>({id:String(index)}));
+ const first=carousel.layout(items,0,0);
+ const last=carousel.layout(items,0,-1);
+ assert.equal(first.find((card:any)=>card.key==='-1').index,11);
+ assert.ok(last.find((card:any)=>card.key==='-1').center);
+ assert.equal(first.length,5);
+ assert.equal(carousel.layout(items.slice(0,1),0,0).length,1);
+ assert.equal(carousel.nextPosition(1,1,2),1);
+ assert.equal(carousel.nextPosition(1,-1,2),0);
+ assert.match(first[3].style,/rotateY\(-39\.[0-9]+deg\)/);
+ let previous=first.find((card:any)=>card.key==='0');
+ for(let step=1;step<=100;step++){
+  const frames=carousel.layout(items,0,step/100);
+  assert.deepEqual(frames.map((card:any)=>card.key),first.map((card:any)=>card.key));
+  const current=frames.find((card:any)=>card.key==='0');
+  const readScale=(card:any)=>Number(card.imageStyle.match(/scale\(([^)]+)\)/)[1]);
+  assert.ok(Math.abs(readScale(current)-readScale(previous))<.004);
+  previous=current;
+ }
+ assert.equal(carousel.swipeDirection(-90,400,390),1);
+ assert.equal(carousel.swipeDirection(24,500,390),0);
+});
+
+test('a single featured tap opens the image sheet, pauses autoplay, and keeps the centered artwork',async()=>{
+ let registration:any;
+ let nextTimer=0;
+ const timers=new Map<number,()=>void>();
+ runInNewContext(readFileSync('miniprogram/pages/gallery/index.js','utf8'),{
+  wx:{setStorageSync(){},removeStorageSync(){},showToast(){}},Page(page:unknown){registration=page;},
+  require:(id:string)=>id.endsWith('gallery-carousel')?carousel:{
+   media:(path:string)=>path,request:async()=>({id:'1',colors:[
+    {id:'101',no:1,available:false,display:['cover'],detail:[],effect:[]},
+    {id:'102',no:2,available:true,display:['fabric-1','fabric-2'],detail:['detail-1','detail-2'],effect:['effect','effect-2']}
+   ]})
+  },
+  setTimeout(fn:()=>void){const id=++nextTimer;timers.set(id,fn);return id;},
+  clearTimeout(id:number){timers.delete(id);}
+ });
+ const page={...registration,data:{...registration.data,active:true,visible:true,featured:[{id:'1',cover:'effect'},{id:'2'},{id:'3'}]},
+  setData(patch:Record<string,unknown>,done?:()=>void){for(const [key,value] of Object.entries(patch)){
+   if(key.startsWith('drawer.'))this.data.drawer[key.slice(7)]=value;else this.data[key]=value;
+  }done?.();}};
+ const main={currentTarget:{dataset:{index:0,slot:'0'}}};
+ page.autoplay();
+ assert.equal(timers.size,1);
+ await page.openFeatured(main);
+ assert.equal(page.data.drawer.work.id,'1');
+ assert.equal(page.data.drawerTall,false);
+ assert.equal(page.data.drawerVisible,true);
+ assert.equal(page.data.drawer.loading,true);
+ const tick=()=>{
+  const [id,callback]=[...timers.entries()][0];
+  timers.delete(id);callback();
+ };
+ assert.equal(timers.size,1);
+ tick();
+ assert.equal(page.data.drawerVisible,true);
+ assert.equal(timers.size,0);
+  assert.equal(page.data.drawer.color.id,'102');
+  assert.equal(page.data.drawer.images.join(','),'fabric-1,fabric-2');
+  page.drawerSlide({detail:{current:1,source:'touch'}});
+  assert.equal(page.data.drawer.imageIndex,1);
+  page.drawerKind({currentTarget:{dataset:{key:'detail'}}});
+  assert.equal(page.data.drawer.images.join(','),'detail-1,detail-2');
+  assert.equal(page.data.drawer.imageIndex,0);
+  assert.equal(page.data.drawer.categories.map((item:{title:string})=>item.title).join(','),'面料大图,面料细节,成衣效果图');
+  page.drawerKind({currentTarget:{dataset:{key:'effect'}}});
+  assert.equal(page.data.drawer.images.join(','),'effect,effect-2');
+  page.drawerImage({currentTarget:{dataset:{index:1}}});
+  assert.equal(page.data.drawer.imageIndex,1);
+  page.setData({work:page.data.drawer.work});
+  page.viewColor({currentTarget:{dataset:{index:1}}});
+  assert.equal(page.data.sections.find((item:{key:string})=>item.key==='effect').images.join(','),'effect,effect-2');
+  page.drawerSample();
+  page.drawerSample();
+  assert.equal(page.data.bags.length,1);
+  assert.equal(page.data.bags[0].productId,'102');
+  page.drawerColor({currentTarget:{dataset:{index:0}}});
+  assert.equal(page.data.drawer.kind,'effect');
+  assert.equal(page.data.drawer.images.length,0);
+  assert.equal(page.data.drawer.otherColorEffects,true);
+  assert.ok(page.data.drawer.categories.some((item:{key:string})=>item.key==='effect'));
+  page.drawerSample();
+  assert.equal(page.data.bags.length,1);
+ page.closeDrawer();
+ assert.equal(page.data.current,0);
+ assert.equal(page.data.drawerVisible,false);
+ assert.equal(page.data.drawer.work.id,'1');
+ tick();
+ assert.equal(page.data.drawer,null);
+ assert.equal(timers.size,1);
+ page.toggleAutoplay();
+ assert.equal(timers.size,0);
+ await page.openFeatured(main);
+ assert.equal(page.data.drawer.loading,true);
+ page.closeDrawer();
+ assert.equal(page.pendingDrawer,null);
+ assert.equal(timers.size,1);
+ tick();
+ assert.equal(page.data.drawer,null);
+ assert.equal(timers.size,0);
+});
+
+test('tapping an adjacent featured work previews that work immediately and centers it for the return',async()=>{
+ let registration:any;
+ runInNewContext(readFileSync('miniprogram/pages/gallery/index.js','utf8'),{
+  wx:{},Page(page:unknown){registration=page;},
+  require:(id:string)=>id.endsWith('gallery-carousel')?carousel:{
+   media:(path:string)=>path,request:async()=>({id:'3',colors:[{display:['cover'],detail:['detail'],effect:[]}]})
+  },
+  setTimeout(){return 1;},clearTimeout(){}
+ });
+ const page={...registration,data:{...registration.data,featured:[{id:'1'},{id:'2'},{id:'3'}]},
+  setData(patch:object,done?:()=>void){Object.assign(this.data,patch);done?.();}};
+ await page.openFeatured({currentTarget:{dataset:{index:2,slot:'-1'}}});
+ assert.equal(page.data.drawer.work.id,'3');
+ assert.equal(page.data.current,2);
+ page.closeDrawer();
+ assert.equal(page.data.current,2);
+});
+
+test('native gallery WXML has matching tags and references registered event handlers',()=>{
+ const wxml=readFileSync('miniprogram/pages/gallery/index.wxml','utf8');
+ const script=readFileSync('miniprogram/pages/gallery/index.js','utf8');
+ const markup=wxml.replace(/\{\{[\s\S]*?\}\}/g,'EXPRESSION').replace(/\s+(lazy-load|scroll-x|auto-height)(?=[\s/>])/g,' $1="true"')
+  .replace(/\s+(wx:(?:else))(?=[\s/>])/g,' $1="true"');
+ const parser=new SaxesParser();
+ const names=new Set<string>();
+ parser.on('opentag',node=>{for(const [attribute,value] of Object.entries(node.attributes))if(/^(?:bind|catch)[a-z]+$/.test(attribute))names.add(String(value));});
+ parser.write('<root>'+markup+'</root>').close();
+ for(const name of names)assert.match(script,new RegExp('\\b'+name+'\\s*\\('));
+ assert.match(wxml,/wx:for="{{works}}"/);
+ assert.match(wxml,/wx:for="{{featuredCards}}"/);
+ assert.doesNotMatch(wxml,/featured-caption|featured-number/);
+ assert.match(wxml,/class="tab-icon-window"/);
+ assert.match(wxml,/<swiper class="theme-spread"/);
+ assert.match(wxml,/hover-class="theme-tile--pressed"/);
+ assert.match(wxml,/class="theme-directory-row /);
+ assert.match(wxml,/class="collection-wall"/);
+ assert.match(wxml,/placeholder="色卡编号或面料名称"/);
+ assert.match(wxml,/aria-label="更多筛选"/);
+ assert.match(wxml,/placeholder="搜索面料名称"/);
+ assert.match(wxml,/bindtap="applyFilters"/);
+ assert.doesNotMatch(wxml,/选择对照底布|同一花型，两种底布/);
+ assert.doesNotMatch(wxml,/>浏览作品<|全部花型/);
+ assert.match(wxml,/\{\{bags\.length\}\} 个作品/);
+ assert.match(wxml,/data-tab="works" bindtap="showTab">浏览作品集<\/button>/);
+ assert.match(wxml,/src="\/assets\/nav-{{item.id}}.png"/);
+ assert.doesNotMatch(wxml,/再点看细节/);
+});

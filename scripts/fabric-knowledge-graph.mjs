@@ -15,7 +15,7 @@ const unix = (p) => p.replace(/\\/g, '/');
 const isTest = (p) => /\.(?:test|spec)\.[cm]?[jt]sx?$/.test(p);
 const idSort = (a, b) => a.localeCompare(b, 'en', { numeric: true });
 const uniq = (xs) => [...new Set(xs)].sort(idSort);
-const sourceBinding = (p) => /^(server|src|scripts|tests|tools)\//.test(p) && !p.includes('\\') && !p.split('/').some(x=>!x||x==='.'||x==='..');
+const sourceBinding = (p) => /^(server|src|scripts|tests|tools|miniprogram)\//.test(p) && !p.includes('\\') && !p.split('/').some(x=>!x||x==='.'||x==='..');
 const entryRe = /(^|[^A-Z0-9])([A-Z][A-Z0-9]*-\d{2,3})(?![A-Z0-9])/g;
 function walk(dir, root) {
   if (!fs.existsSync(dir)) return [];

@@ -1,4 +1,5 @@
 import {useSampleCardExport} from './useSampleCardExport';
+import {MiniappShipping} from './MiniappWorkspace';
 import React,{useEffect,useMemo,useRef} from 'react';
 import type {SampleSessionPage} from '../../../server/customer-samples/sessionRead';
 import {SampleSelectionPanel} from './SampleSelectionPanel';
@@ -41,7 +42,7 @@ export function SampleSelectionWorkspaceV2({sessionId,apiFetch,getV2SessionToken
    const url=URL.createObjectURL(result.blob),link=document.createElement('a');link.href=url;link.download=result.filename;document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),60_000);return true;
   }catch(error){if(!controller.signal.aborted&&selectionAccessRevoked(error))onAccessRevoked?.();throw error;}
  };
- return <><SampleSelectionPanel key={sessionId} sessionId={sessionId}
+ return <><MiniappShipping key={'shipping-'+sessionId} apiFetch={privateFetch} id={sessionId} readOnly={readOnly}/><SampleSelectionPanel key={sessionId} sessionId={sessionId}
   load={api.load} onExport={exportCards} remove={api.remove} removeItems={api.removeItems} readOnly={readOnly} addManual={api.addManual} searchManual={search} resolveThumbnails={thumbnails} onRescan={onRescan} initialPage={initialPage}/>{exporter.dialog}</>;
 }
 export default SampleSelectionWorkspaceV2;

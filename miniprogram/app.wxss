@@ -1,0 +1,40 @@
+/* Hallmark v2 · Atelier · Fabric mobile gallery */
+/* The textile carries the colour; labels belong to the print, and controls use slate. */
+page{
+ --paper:#f7f4ec;
+ --paper-warm:#eee9de;
+ --print:#fbf7ee;
+ --ink:#29241e;
+ --muted:#625b50;
+ --rule:#d6cec0;
+ --control-edge:#897f70;
+ --slate:#3a5260;
+ --slate-light:#e2e8e9;
+ --tab-current:#9b302f;
+ --theme-sheet:#efebe0;
+ --theme-ink:#314b49;
+ --theme-copy-ink:#554b40;
+ --gallery-tab-height:112rpx;
+ --gallery-safe-bottom:env(safe-area-inset-bottom,0px);
+ --gallery-page-bottom:calc(var(--gallery-tab-height) + var(--gallery-safe-bottom) + 44rpx);
+ --alert:#883a30;
+ --stage-base:#e6d9c5;
+ --stage-light:rgba(255,249,235,.07);
+ --stage-focus:rgba(255,248,230,.24);
+ --stage-shade:rgba(44,31,22,.18);
+ --mat:#e8dfd0;
+ --mat-shadow:rgba(42,33,23,.20);
+ --scrim:rgba(30,25,20,.47);
+ --font-body:system-ui,-apple-system,"PingFang SC",sans-serif;
+ --font-display:"Songti SC","Noto Serif CJK SC","STSong",SimSun,serif;
+ --font-brand:Georgia,"Times New Roman",serif;
+ background:var(--paper);
+ color:var(--ink);
+ font-family:var(--font-body);
+}
+button{background:transparent;color:inherit;font-size:inherit;line-height:1.4;margin:0;padding:0;text-align:left}
+button::after{border:none}
+button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--slate);outline-offset:-2px}
+button[disabled],button[disabled][class]{background:var(--paper-warm);color:var(--muted);border-color:var(--rule);opacity:1;cursor:not-allowed}
+image{display:block}
+input,textarea{box-sizing:border-box;font-size:28rpx}

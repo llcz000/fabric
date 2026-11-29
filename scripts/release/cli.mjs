@@ -65,6 +65,8 @@ function migrationRequirements(changed,migrations){
  const requirements=candidateMigrationGuards.flatMap(check=>{try{check(changed,migrations);return [];}catch(e){return [e.message];}});
  if(changed.includes('server/customer-samples/activeProductReferenceSchema.ts')&&!migrations.includes('active-sample-product-reference'))
   requirements.push('This candidate requires --migrations active-sample-product-reference and isolated restore rehearsal');
+ if(changed.some(file=>file==='server/miniapp/schema.sql'||file==='server/miniapp/schemaMigration.ts')&&!migrations.includes('miniapp-schema'))
+  requirements.push('This candidate requires --migrations miniapp-schema and isolated restore rehearsal');
  return requirements;
 }
 function prepare(){
@@ -193,7 +195,7 @@ function prepare(){
 }
 function awaitlessBuildMigration(pkg){
  // Run esbuild in a separate native process so the prepared bundle is fully flushed before hashing.
- processRun(process.execPath,['--input-type=module','-e',"import {build} from 'esbuild'; await build({entryPoints:['scripts/release/migrations.ts'],outfile:process.argv[1],bundle:true,platform:'node',format:'cjs',target:'node20'});",path.join(pkg,'operator.cjs')],{log:path.join(path.dirname(pkg),'migration-build.log')});
+ processRun(process.execPath,['--input-type=module','-e',"import {build} from 'esbuild'; await build({entryPoints:['scripts/release/migrations.ts'],outfile:process.argv[1],bundle:true,platform:'node',format:'cjs',target:'node20',loader:{'.sql':'text'}});",path.join(pkg,'operator.cjs')],{log:path.join(path.dirname(pkg),'migration-build.log')});
 }
 function loadRun(id,forRetry=false){const dir=path.join(root,'artifacts/releases',id),run=json(path.join(dir,'run.json'));if(run.id!==id||run.dir!==dir||run.archive!==path.join(dir,'release.tar.gz'))throw Error('Release state identity drift');const manifestFile=path.join(dir,'package/manifest.json');if(hash(fs.readFileSync(manifestFile))!==run.manifestSha256||JSON.stringify(json(manifestFile))!==JSON.stringify(run.manifest))throw Error('Frozen manifest drift');verifyFiles(path.join(dir,'package'),run.manifest.files);if(hash(fs.readFileSync(run.archive))!==run.archiveSha256)throw Error('Frozen archive drift');if(run.rolledBack&&!forRetry&&!['status','report','help'].includes(args.command))throw Error('Release was rolled back; prepare a new immutable release');return run;}
 async function offsiteProof(encrypted,key){

@@ -17,5 +17,7 @@ export function v2AuthenticatedFetch(transport:typeof fetch,token:string,onExpir
 export function mapV2Company(raw:unknown):CompanyProfile{
  if(!raw||typeof raw!=='object'||typeof (raw as any).company_name!=='string'||!(raw as any).company_name.trim())throw Error('当前公司设置不可用');
  const x=raw as Record<string,unknown>,str=(key:string)=>typeof x[key]==='string'?x[key] as string:'';
- return {name:str('company_name'),logoText:str('brand_name')||str('company_name'),logoType:'text',logoUrl:'',address:str('address'),phone:str('phone'),defaultTerms:str('default_terms'),depositTerms:str('deposit_terms'),issuerLabel:str('issuer_label')||'开单人签字',receiverLabel:str('receiver_label')||'收货人签字',weChatPayUrl:'',aliPayUrl:'',companyImages:{}};
+ const contact=x.miniappContact as Record<string,unknown>|undefined;
+ const miniappContact=contact&&typeof contact==='object'?{contactName:String(contact.contactName??''),mobile:String(contact.mobile??''),wechat:String(contact.wechat??''),introduction:String(contact.introduction??'')}:undefined;
+ return {name:str('company_name'),logoText:str('brand_name')||str('company_name'),logoType:'text',logoUrl:'',address:str('address'),phone:str('phone'),defaultTerms:str('default_terms'),depositTerms:str('deposit_terms'),issuerLabel:str('issuer_label')||'开单人签字',receiverLabel:str('receiver_label')||'收货人签字',weChatPayUrl:'',aliPayUrl:'',companyImages:{},...(miniappContact?{miniappContact}:{})};
 }

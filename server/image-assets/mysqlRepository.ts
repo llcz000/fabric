@@ -17,6 +17,7 @@ import type {
   LegacyProductImageRecord,
 } from './repository';
 import { MAX_PRODUCT_IMAGE_ASSOCIATIONS, type AssetStatus, type CompanyImageRole, type ImageAssetRecord, type UploadSessionRecord } from './types';
+import {COMPANY_IMAGE_ROLES,isContactCompanyImageRole} from '../../src/lib/companyImageRoles';
 
 interface AssetPool {
   query(sql: string, params?: unknown[]): Promise<[unknown, unknown]>;
@@ -367,11 +368,11 @@ export class MySqlAssetRepository implements AssetRepository {
   }
 
   async replaceCompanyImage(companyId: number, role: CompanyImageRole, assetId: string | null): Promise<void> {
-    if(!['brand_logo','wechat_qr','alipay_qr'].includes(role))throw new Error('Invalid company image role');
+    if(!COMPANY_IMAGE_ROLES.includes(role))throw new Error('Invalid company image role');
     await this.inTransaction(async (connection) => {
       // Serialize both an association change and explicit legacy-only removal.
       await connection.query('SELECT id FROM company_config WHERE id = ? FOR UPDATE',[companyId]);
-      if(assetId===null)await connection.query('UPDATE company_config SET '+role+' = NULL WHERE id = ?',[companyId]);
+      if(assetId===null&&!isContactCompanyImageRole(role))await connection.query('UPDATE company_config SET '+role+' = NULL WHERE id = ?',[companyId]);
       const linked = rows(await connection.query(
         'SELECT asset_id FROM company_image_assets WHERE company_id = ? AND role = ? FOR UPDATE',
         [companyId, role],
@@ -379,6 +380,12 @@ export class MySqlAssetRepository implements AssetRepository {
       const previousAssetId = linked[0]?.asset_id == null ? null : String(linked[0].asset_id);
       if (previousAssetId === assetId) return;
       await this.lockReadyTargets(connection, [previousAssetId, assetId], assetId ? [assetId] : []);
+
+      if(assetId&&isContactCompanyImageRole(role)){
+        const [eligible]=rows(await connection.query(`SELECT id FROM image_assets a WHERE a.id=? AND a.purpose='company_qr'
+          AND NOT EXISTS (SELECT 1 FROM company_image_assets i WHERE i.company_id=? AND i.asset_id=a.id AND i.role IN ('brand_logo','wechat_qr','alipay_qr'))`,[assetId,companyId]));
+        if(!eligible)throw new ImageAssetError('IMAGE_CONTENT_INVALID',422,false,'Upload a separate contact QR image');
+      }
 
       if (assetId) {
         await connection.query(
