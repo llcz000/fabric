@@ -27,6 +27,7 @@ export async function generateImageVariants(
       const sourceMetadata = await sharp(original, { limitInputPixels: policy.maxPixels, animated: false }).metadata();
       if (sourceMetadata.format === 'tiff') {
         const output = await sharp(original, { limitInputPixels: policy.maxPixels, animated: false })
+          .autoOrient()
           .webp({ lossless: true })
           .toBuffer({ resolveWithObject: true });
         variants.push({
@@ -52,7 +53,7 @@ export async function generateImageVariants(
       continue;
     }
 
-    const pipeline = sharp(original, { limitInputPixels: policy.maxPixels, animated: false });
+    const pipeline = sharp(original, { limitInputPixels: policy.maxPixels, animated: false }).autoOrient();
     const output = variant === 'display'
       ? await pipeline
         .resize({ width: 1600, height: 1600, fit: 'inside', withoutEnlargement: true })

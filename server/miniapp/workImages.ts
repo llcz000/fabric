@@ -26,9 +26,9 @@ export function createWorkImages(){
 
   const task=(async()=>{
    const source=await readImage();
-   const image=sharp(source,{limitInputPixels:40_000_000});
+   const image=sharp(source,{limitInputPixels:40_000_000}).autoOrient();
    if(size==='detail'){
-    const {width,height}=await image.metadata();
+    const {width,height}=(await image.metadata()).autoOrient;
     const shortEdge=Math.min(width,height);
     const inset=Math.floor(shortEdge*.075);
     const mark=await sharp(workWatermarkMark).resize(Math.max(1,Math.round(shortEdge*.34)))

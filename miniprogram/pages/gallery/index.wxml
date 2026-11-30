@@ -63,7 +63,7 @@
        catchtap="openFeatured" aria-label="查看{{featured[item.index].fabricName || '精选作品'}}"
        hover-class="featured-frame--pressed" hover-start-time="35" hover-stay-time="80">
       <image wx:if="{{featured[item.index].cover && !errorPhotos[featured[item.index].cover]}}"
-        src="{{featured[item.index].cover}}" data-src="{{featured[item.index].cover}}" binderror="imageError" mode="aspectFill"/>
+        src="{{featured[item.index].cover}}" data-src="{{featured[item.index].cover}}" binderror="imageError" mode="aspectFit"/>
       <text wx:elif="{{item.visible && errorPhotos[featured[item.index].cover]}}" class="photo-alert" data-src="{{featured[item.index].cover}}" catchtap="retryImage">重试图片</text>
      </button>
     </view>
@@ -422,10 +422,10 @@
      <button wx:for="{{drawer.categories}}" wx:key="key" class="drawer-category {{drawer.kind === item.key ? 'drawer-category--active' : ''}}" data-key="{{item.key}}" aria-pressed="{{drawer.kind === item.key}}" bindtap="drawerKind">{{item.title}}</button>
      <text class="drawer-count" wx:if="{{drawer.images.length > 1}}">{{drawer.imageIndex + 1}} / {{drawer.images.length}}</text>
     </view>
-    <swiper wx:if="{{drawer.images.length}}" class="drawer-gallery" current="{{drawer.imageIndex}}" duration="220" skip-hidden-item-layout="{{true}}" bindchange="drawerSlide">
-     <swiper-item wx:for="{{drawer.images}}" wx:key="*this">
-      <image wx:if="{{!errorPhotos[item] && index >= drawer.imageIndex - 1 && index <= drawer.imageIndex + 1}}" class="drawer-image" src="{{item}}" data-src="{{item}}" data-images="{{drawer.images}}" bindtap="imagePreview" binderror="imageError" mode="aspectFit"/>
-      <button wx:elif="{{errorPhotos[item]}}" class="outline drawer-retry" data-src="{{item}}" bindtap="retryImage">图片加载失败，重试</button>
+    <swiper wx:if="{{drawer.images.length}}" class="drawer-gallery" current="{{drawer.slideIndex}}" data-color="{{drawer.color.id}}" duration="220" skip-hidden-item-layout="{{true}}" bindchange="drawerSlide">
+     <swiper-item wx:for="{{drawer.slides}}" wx:key="key">
+      <image wx:if="{{!errorPhotos[item.url] && index >= drawer.slideIndex - 1 && index <= drawer.slideIndex + 1}}" class="drawer-image" src="{{item.url}}" data-src="{{item.url}}" data-images="{{drawer.images}}" bindtap="imagePreview" binderror="imageError" mode="aspectFit"/>
+      <button wx:elif="{{errorPhotos[item.url]}}" class="outline drawer-retry" data-src="{{item.url}}" bindtap="retryImage">图片加载失败，重试</button>
      </swiper-item>
     </swiper>
     <text class="status" wx:else>{{drawer.kind === 'effect' ? (drawer.otherColorEffects ? '此配色暂无成衣效果图，切换其他配色可查看。' : '此配色暂无成衣效果图。') : '此配色暂无可展示的图片。'}}</text>

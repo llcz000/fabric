@@ -55,9 +55,15 @@ function colorView(work,index){
 }
 function drawerColorView(work,index,bags,previousKind){
  const {color,colorIndex,sections}=colorView(work,index);
- const categories=color.effect.length?sections:[...sections,{...effectKind,images:[]}];
- const category=categories.find(section=>section.key===previousKind)||sections[0]||categories[0];
- return {color,colorIndex,categories,kind:category?.key||'',images:category?.images||[],imageIndex:0,
+ const slides=[];
+ const groups=color.effect.length?sections:[...sections,{...effectKind,images:[]}];
+ const categories=groups.map(category=>{
+  const start=slides.length;
+  category.images.forEach((url,index)=>slides.push({url,category:category.key,index,key:category.key+'-'+index}));
+  return {...category,start};
+ });
+ const category=categories.find(section=>section.key===previousKind)||categories[0];
+ return {color,colorIndex,categories,slides,kind:category?.key||'',images:category?.images||[],imageIndex:0,slideIndex:category?.images.length?category.start:0,
   otherColorEffects:!color.effect.length&&work.colors.some(entry=>entry.effect.length),
   inBag:bags.some(item=>item.productId===color.id)};
 }
@@ -391,12 +397,29 @@ Page({
  drawerKind(event){
   const drawer=this.data.drawer;
   const category=drawer.categories.find(item=>item.key===event.currentTarget.dataset.key);
-  if(category&&category.key!==drawer.kind)this.setData({drawer:{...drawer,kind:category.key,images:category.images,imageIndex:0}});
+  if(category&&category.key!==drawer.kind)this.selectDrawerImage(category,0);
  },
- drawerImage(event){this.setData({'drawer.imageIndex':Number(event.currentTarget.dataset.index)});},
+ drawerImage(event){
+  const drawer=this.data.drawer;
+  const index=Number(event.currentTarget.dataset.index);
+  const category=drawer.categories.find(item=>item.key===drawer.kind);
+  if(category?.images[index])this.selectDrawerImage(category,index);
+ },
+ selectDrawerImage(category,index){
+  const changes={'drawer.imageIndex':index,'drawer.slideIndex':category.images.length?category.start+index:0};
+  if(category.key!==this.data.drawer.kind){
+   changes['drawer.kind']=category.key;
+   changes['drawer.images']=category.images;
+  }
+  this.setData(changes);
+ },
  drawerSlide(event){
   const {current,source}=event.detail;
-  if(source==='touch'&&current<this.data.drawer?.images?.length)this.setData({'drawer.imageIndex':current});
+  const drawer=this.data.drawer;
+  if(source!=='touch'||!drawer?.images?.length||event.currentTarget.dataset.color!==drawer.color.id)return;
+  const slide=drawer.slides[current];
+  const category=drawer.categories.find(item=>item.key===slide?.category);
+  if(category)this.selectDrawerImage(category,slide.index);
  },
  blockDrawerScroll(){},
  drawerSize(){this.setData({drawerTall:!this.data.drawerTall});},

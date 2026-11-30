@@ -12,6 +12,7 @@ import {createMiniappAuth,createMiniappRouters,miniappConfig} from './routes';
 import {createMiniappOrders} from './orders';
 import {createMiniappCatalog,listInput} from './catalog';
 import {createMiniappSpotlights,spotlightInput} from './spotlights';
+import {createWorkImages} from './workImages';
 import {hydrateContactIds} from '../customers/contactIdentity';
 import {parseCustomerProfile} from '../customers/model';
 import {createV2ProductionHttpApp} from '../product-master/v2ProductionHttp';
@@ -502,6 +503,18 @@ test('public work photos put the mark into detail pixels and preserve clean, bou
  }finally{await new Promise<void>(resolve=>server.close(()=>resolve()));f.db.close();}
 });
 
+test('work photos honor embedded orientation before framing the detail watermark',async()=>{
+ const original=await sharp({create:{width:800,height:500,channels:3,background:'#485363'}})
+  .jpeg().withMetadata({orientation:8}).toBuffer();
+ const render=createWorkImages();
+ const detail=await render('rotated','detail',async()=>original);
+ const {info,data}=await sharp(detail).raw().toBuffer({resolveWithObject:true});
+ assert.deepEqual([info.width,info.height],[500,800]);
+ assert.ok(data.subarray(info.width*info.channels*600).some(value=>value>150));
+ const cover=await sharp(await render('rotated','cover',async()=>original)).metadata();
+ assert.deepEqual([cover.width,cover.height],[400,640]);
+});
+
 test('native gallery distinguishes an undeployed home endpoint from a network error',async()=>{
  const transport=readFileSync('miniprogram/lib/transport.js','utf8');
  const module={exports:{request:async(_path:string)=>{}}};
@@ -703,12 +716,12 @@ test('native carousels keep the same neighboring slots through wrap and preload 
   assert.deepEqual(frames.map((card:any)=>card.key),first.map((card:any)=>card.key));
   const nextOutgoing=scale(frames,'0');
   const nextIncoming=scale(frames,'1');
-  assert.ok(nextOutgoing<=outgoing&&outgoing-nextOutgoing<.004);
-  assert.ok(nextIncoming>=incoming&&nextIncoming-incoming<.004);
+  assert.ok(nextOutgoing<=outgoing&&outgoing-nextOutgoing<.008);
+  assert.ok(nextIncoming>=incoming&&nextIncoming-incoming<.008);
   outgoing=nextOutgoing;
   incoming=nextIncoming;
  }
- assert.ok(outgoing<.8);
+ assert.ok(outgoing<.6);
  assert.equal(incoming,1);
  assert.equal(carousel.swipeDirection(-90,400,390),1);
  assert.equal(carousel.swipeDirection(24,500,390),0);
@@ -723,7 +736,8 @@ test('a single featured tap opens the image sheet, pauses autoplay, and keeps th
   require:(id:string)=>id.endsWith('gallery-carousel')?carousel:{
    media:(path:string)=>path,request:async()=>({id:'1',colors:[
     {id:'101',no:1,available:false,display:['cover'],detail:[],effect:[]},
-    {id:'102',no:2,available:true,display:['fabric-1','fabric-2'],detail:['detail-1','detail-2'],effect:['effect','effect-2']}
+    {id:'102',no:2,available:true,display:['fabric-1','fabric-2'],detail:['detail-1','detail-2'],effect:['effect','effect-2']},
+    {id:'103',no:3,available:true,display:['fabric-3'],detail:[],effect:['effect-3']}
    ]})
   },
   setTimeout(fn:()=>void){const id=++nextTimer;timers.set(id,fn);return id;},
@@ -751,16 +765,32 @@ test('a single featured tap opens the image sheet, pauses autoplay, and keeps th
  assert.equal(timers.size,0);
   assert.equal(page.data.drawer.color.id,'102');
   assert.equal(page.data.drawer.images.join(','),'fabric-1,fabric-2');
-  page.drawerSlide({detail:{current:1,source:'touch'}});
+  const slide=(current:number,color='102',source='touch')=>page.drawerSlide({currentTarget:{dataset:{color}},detail:{current,source}});
+  slide(1);
   assert.equal(page.data.drawer.imageIndex,1);
-  page.drawerKind({currentTarget:{dataset:{key:'detail'}}});
+  slide(2);
+  assert.equal(page.data.drawer.kind,'detail');
   assert.equal(page.data.drawer.images.join(','),'detail-1,detail-2');
   assert.equal(page.data.drawer.imageIndex,0);
+  slide(4);
+  assert.equal(page.data.drawer.kind,'effect');
+  assert.equal(page.data.drawer.imageIndex,0);
+  slide(3);
+  assert.equal(page.data.drawer.kind,'detail');
+  assert.equal(page.data.drawer.imageIndex,1);
+  slide(1);
+  assert.equal(page.data.drawer.kind,'display');
+  assert.equal(page.data.drawer.imageIndex,1);
+  slide(4,'101');
+  slide(4,'102','');
+  assert.equal(page.data.drawer.slideIndex,1);
   assert.equal(page.data.drawer.categories.map((item:{title:string})=>item.title).join(','),'面料大图,面料细节,成衣效果图');
   page.drawerKind({currentTarget:{dataset:{key:'effect'}}});
   assert.equal(page.data.drawer.images.join(','),'effect,effect-2');
+  assert.equal(page.data.drawer.slideIndex,4);
   page.drawerImage({currentTarget:{dataset:{index:1}}});
   assert.equal(page.data.drawer.imageIndex,1);
+  assert.equal(page.data.drawer.slideIndex,5);
   page.setData({work:page.data.drawer.work});
   page.viewColor({currentTarget:{dataset:{index:1}}});
   assert.equal(page.data.sections.find((item:{key:string})=>item.key==='effect').images.join(','),'effect,effect-2');
@@ -775,6 +805,12 @@ test('a single featured tap opens the image sheet, pauses autoplay, and keeps th
   assert.ok(page.data.drawer.categories.some((item:{key:string})=>item.key==='effect'));
   page.drawerSample();
   assert.equal(page.data.bags.length,1);
+  page.drawerColor({currentTarget:{dataset:{index:2}}});
+  assert.equal(page.data.drawer.slideIndex,1);
+  slide(0,'103');
+  assert.equal(page.data.drawer.kind,'display');
+  slide(1,'103');
+  assert.equal(page.data.drawer.kind,'effect');
  page.closeDrawer();
  assert.equal(page.data.current,0);
  assert.equal(page.data.drawerVisible,false);

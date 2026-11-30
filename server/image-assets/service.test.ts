@@ -1310,6 +1310,15 @@ test('descriptor, signed URL, and content reads enforce creator-window or linked
   assert.equal(content.mime, 'image/webp');
   assert.deepEqual(content.body, Buffer.from('webp'));
   assert.equal(content.etag, `\"${asset.sha256}-display\"`);
+
+  const revised = Buffer.from('normalized');
+  const revision = createHash('sha256').update(revised).digest('hex');
+  variant.objectKey = `display-oriented-${revision}.webp`;
+  variant.byteSize = revised.length;
+  storage.objects.set(variant.objectKey,{body:revised,contentType:variant.mime});
+  const updated=await service.readContent(asset.id,'display','other-principal');
+  assert.deepEqual(updated.body,revised);
+  assert.equal(updated.etag,`"${revision}"`);
 });
 
 test('business link methods delegate only through the repository contract', async () => {

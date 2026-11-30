@@ -207,11 +207,12 @@ export class ImageAssetService {
     const asset = await this.requireReadyAsset(assetId, principalId);
     const variant = await this.requireVariant(asset.id, variantName);
     const body = await this.storage.read(variant.objectKey, variant.byteSize);
+    const revision = /-oriented-([a-f0-9]{64})\.webp$/.exec(variant.objectKey)?.[1];
     return {
       body,
       mime: variant.mime,
       byteSize: body.length,
-      etag: `\"${asset.sha256}-${variantName}\"`,
+      etag: `"${revision ?? `${asset.sha256}-${variantName}`}"`,
     };
   }
 

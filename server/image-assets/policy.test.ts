@@ -72,6 +72,25 @@ test('product images accept mislabelled TIFF bytes and normalize the original va
  assert.deepEqual(await sharp(variants[0].body).raw().toBuffer(),await sharp(buffer).raw().toBuffer());
 });
 
+test('display and square thumbnail bake in a JPEG orientation before encoding',async()=>{
+ const sharp=(await import('sharp')).default;
+ const {validateImageBuffer}=await import('./validator');
+ const {generateImageVariants}=await import('./processor');
+ const red=await sharp({create:{width:180,height:240,channels:3,background:'#ed1616'}}).png().toBuffer();
+ const original=await sharp({create:{width:360,height:240,channels:3,background:'#123cd2'}})
+  .composite([{input:red,top:0,left:0}]).jpeg().withMetadata({orientation:8}).toBuffer();
+ const policy=getAssetPolicy('product_image');
+ const image=await validateImageBuffer(original,{mime:'image/jpeg',byteSize:original.length},policy);
+ const [stored,display,thumbnail]=await generateImageVariants(original,image,policy);
+ assert.deepEqual(stored.body,original);
+ assert.deepEqual([display.width,display.height],[240,360]);
+ assert.equal((await sharp(display.body).metadata()).orientation,undefined);
+ const {data,info}=await sharp(thumbnail.body).raw().toBuffer({resolveWithObject:true});
+ const pixel=(x:number,y:number)=>data.subarray((y*info.width+x)*info.channels,(y*info.width+x)*info.channels+3);
+ const top=pixel(160,25),bottom=pixel(160,295);
+ assert.ok(top[2]>top[0]&&bottom[0]>bottom[2],'vertical stripes rotate to the correct horizontal bands');
+});
+
 test('company image policy continues to reject TIFF input',async()=>{
  const sharp=(await import('sharp')).default;
  const {validateImageBuffer}=await import('./validator');
