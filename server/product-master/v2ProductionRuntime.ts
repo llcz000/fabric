@@ -32,6 +32,7 @@ import {CosStorageAdapter,type CosSdkBoundary} from '../image-assets/cosStorage'
 import {createV2InventoryRouter} from './v2Inventory';
 import {createFrontendStaticRouter} from '../frontendStatic';
 import {companyExportImage} from '../order-v2/companyExportImage';
+import type {CompanyImageRole} from '../../src/lib/companyImageRoles';
 import {verifyV2DocumentAuditSchema} from '../order-v2/documentAuditSchema';
 import {createPatternShareRuntime} from '../customer-share/patternShareRuntime';
 import {verifySessionLifecycleSchema} from '../customer-samples/sessionLifecycleSchema';
@@ -110,7 +111,9 @@ export async function startV2ProductionServer(){
     const [publicContact]=miniapp?await db.query(`SELECT m.contact_name AS contactName,m.mobile,m.wechat,n.introduction FROM company_config c
       LEFT JOIN miniapp_company_contact m ON m.id=c.id LEFT JOIN miniapp_company_intro n ON n.id=c.id WHERE c.id=1`):[[]];
     const miniappContact=miniapp&&Array.isArray(publicContact)?publicContact[0]:undefined;
-    res.set('Cache-Control','no-store').json({...values,miniappContact,images:await describeCompanyImages(values,companyRuntime)});
+    const unavailableImageRoles:CompanyImageRole[]=[];
+    const images=await describeCompanyImages(values,companyRuntime,role=>unavailableImageRoles.push(role));
+    res.set('Cache-Control','no-store').json({...values,miniappContact,images,unavailableImageRoles});
    }
    catch{res.status(503).json({error:'Current company settings unavailable'});}
   });

@@ -16,10 +16,11 @@ const company={company_name:'Company',images:{}};
 test('late remote settings images preserve text edits and explicit image removal mutations',async()=>{
  const prior=Object.getOwnPropertyDescriptor(globalThis,'IS_REACT_ACT_ENVIRONMENT');Object.defineProperty(globalThis,'IS_REACT_ACT_ENVIRONMENT',{value:true,configurable:true});let renderer!:ReactTestRenderer;
  let submitted:any,mutations:any;
- const profile={name:'Company',logoText:'Brand',address:'Address',phone:'123',defaultTerms:'',logoType:'image',logoUrl:'blob:old',companyImages:{brand_logo:{role:'brand_logo',source:'asset',assetId:'old',displayUrl:'blob:old'}}} as CompanyProfile;
+ const profile={name:'Company',logoText:'Brand',address:'Address',phone:'123',defaultTerms:'',logoType:'image',logoUrl:'blob:old',companyImages:{brand_logo:{role:'brand_logo',source:'asset',assetId:'old',displayUrl:'blob:old'}},unavailableImageRoles:['alipay_qr']} as CompanyProfile;
  const props={profile,apiFetch:fetch,onSave:async(p:CompanyProfile,m:unknown)=>{submitted=p;mutations=m;}};
  try{
   await act(async()=>{renderer=create(React.createElement(CompanyProfileEditor,props));});
+  assert(renderer.root.findAllByType('span').some(node=>node.children.includes('图片暂时无法读取，可稍后重试或重新上传。')));
   await act(async()=>renderer.root.findAllByType('input').find(node=>node.props.id==='company-name-input')!.props.onChange({target:{value:'Unsaved name'}}));
   const remove=renderer.root.findAllByType('button').find(b=>b.children.some(c=>c==='删除Logo图片'))!;assert(remove);
   await act(async()=>remove.props.onClick());

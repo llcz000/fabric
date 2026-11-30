@@ -93,20 +93,23 @@ async function legacyContent(runtime: CompanyImageRuntime, company: Record<strin
 export async function describeCompanyImages(
   company: Record<string, unknown>,
   runtime: CompanyImageRuntime,
+  onUnavailable?: (role: CompanyImageRole) => void,
 ): Promise<Partial<Record<CompanyImageRole, CompanyImageDescriptor>>> {
   if (!runtime.enabled || !runtime.service) return {};
-  const images: Partial<Record<CompanyImageRole, CompanyImageDescriptor>> = {};
-  for (const role of runtime.miniappContactEnabled?COMPANY_IMAGE_ROLES:PRINT_COMPANY_IMAGE_ROLES) {
-    const assetId = await readyAssociation(runtime, role);
-    if (assetId) {
-      images[role] = { role, source: 'asset', assetId, displayUrl: roleUrl(role) };
-      continue;
+  const roles=runtime.miniappContactEnabled?COMPANY_IMAGE_ROLES:PRINT_COMPANY_IMAGE_ROLES;
+  const descriptions=await Promise.all(roles.map(async (role):Promise<CompanyImageDescriptor|null>=>{
+    try {
+      const assetId=await readyAssociation(runtime,role);
+      if(assetId)return {role,source:'asset',assetId,displayUrl:roleUrl(role)};
+      if(await legacyContent(runtime,company,role))return {role,source:'legacy',displayUrl:roleUrl(role)};
+      return null;
+    }catch(error){
+      if(!onUnavailable)throw error;
+      onUnavailable(role);
+      return null;
     }
-    if (await legacyContent(runtime, company, role)) {
-      images[role] = { role, source: 'legacy', displayUrl: roleUrl(role) };
-    }
-  }
-  return images;
+  }));
+  return Object.fromEntries(descriptions.flatMap(image=>image?[[image.role,image]]:[]));
 }
 
 export async function readCompanyImageForExport(

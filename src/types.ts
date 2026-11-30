@@ -65,6 +65,7 @@ export interface CompanyProfile {
   weChatPayUrl?: string; // 微信收款码 Base64/URL
   aliPayUrl?: string;    // 支付宝收款码 Base64/URL
   companyImages?: Partial<Record<CompanyImageRole, CompanyImageValue>>;
+  unavailableImageRoles?: CompanyImageRole[];
 }
 
 import type {CompanyImageRole} from './lib/companyImageRoles';

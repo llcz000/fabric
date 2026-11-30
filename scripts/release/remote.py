@@ -273,6 +273,8 @@ class Release:
         for n in m['browserFiles']:
             code,raw=self.request(self.p['url'],'/'+n[5:]);must(code==200 and hashlib.sha256(raw).hexdigest()==m['files'][n]['sha256'],'Public resource byte mismatch '+n)
         token=self.login()
+        company=self.obj(self.local,'/api/company',token)
+        must(isinstance(company.get('company_name'),str) and company['company_name'].strip(),'Authenticated company settings unavailable')
         for route in ['/pattern-catalog','/products','/fabrics','/sample-cards','/customer-samples/sessions','/customers']:self.obj(self.local,'/api/v2'+route+'?limit=1&offset=0',token)
         contract=http_contract(json.loads((self.stage/'http-contract.json').read_text()));retired={}
         for route in contract['retiredRoutes']:
@@ -282,7 +284,7 @@ class Release:
         must(self.obj(self.local,'/api/v2/customers/capability',token).get('enabled') is True,'Customer capability disabled');must(self.obj(self.local,'/api/v2/pattern-sharing',token).get('cardsEnabled') is True,'Card sharing disabled')
         for route,method,payload,expected in [('/api/products','GET',None,410),('/api/v2/customers','POST',{'invalid':1},401),('/api/v2/sample-cards/1/share','POST',{},401),('/server.cjs','GET',None,404),('/server.cjs.map','GET',None,404),('/.env','GET',None,404),('/api/public/cards/invalid','GET',None,404)]:must(self.request(self.p['url'],route,method,payload)[0]==expected,'Public access contract failed '+route)
         b=self.verified_backup();must(preserved_columns((self.stage/'old-columns.txt').read_text(),self.columns(b['tables']),m['migrations']),'Existing table columns changed')
-        return {'state':'verified','browserFiles':len(m['browserFiles']),'authenticatedReads':6,'retiredRoutes':retired,'defaultTlsValidation':True,'browserUiAcceptance':'pending','version':{'index':actual['index'],'backend':actual['backend']}}
+        return {'state':'verified','browserFiles':len(m['browserFiles']),'authenticatedReads':7,'retiredRoutes':retired,'defaultTlsValidation':True,'browserUiAcceptance':'pending','version':{'index':actual['index'],'backend':actual['backend']}}
     def deploy(self):
         m=self.load();self.baseline();b=self.verified_backup();must(time.time()-b['createdAt']<21600,'Backup is older than six hours')
         must(self.state['phases'].get('offsite',{}).get('status')=='passed','Verified offsite backup required')

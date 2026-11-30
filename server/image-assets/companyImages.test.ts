@@ -432,3 +432,23 @@ test('unauthorized company image responses expose one safe request ID in header 
     assert.equal((await generated.json()).error.requestId, requestId);
   });
 });
+
+test('company settings can omit unavailable images while retaining working assets and leaving blank options empty',async()=>{
+  const state:MemoryState={
+    company:{brand_logo:RAW_COS_URL},
+    links:{wechat_qr:'ready-payment-code'},
+    descriptors:{'ready-payment-code':descriptor('ready-payment-code','ready')},
+    legacyReads:[],
+  };
+  const store={...runtime(state),miniappContactEnabled:true};
+  const readLegacy=store.readLegacy;
+  store.readLegacy=async value=>{
+    if(value===RAW_COS_URL)throw new ImageAssetError('STORAGE_UNAVAILABLE',503,true,'Storage unavailable');
+    return readLegacy(value);
+  };
+  const unavailable:string[]=[];
+  const images=await describeCompanyImages(state.company,store,role=>unavailable.push(role));
+  assert.deepEqual(unavailable,['brand_logo']);
+  assert.deepEqual(Object.keys(images),['wechat_qr']);
+  await assert.rejects(()=>describeCompanyImages(state.company,store),/Storage unavailable/);
+});

@@ -196,6 +196,7 @@ export default function CompanyProfileEditor({ profile, onSave, apiFetch }: Comp
   const renderImageField=(role:CompanyImageRole)=>{
     const detail = IMAGE_FIELD_DETAILS[role];
     const image = imageState[role];
+    const unavailable=profile.unavailableImageRoles?.includes(role);
     return <div className="space-y-1.5" key={role}>
       <label className="text-xs font-semibold text-slate-600 flex items-center gap-1">{detail.label}</label>
       <div className="flex flex-col items-center justify-center border border-dashed border-slate-200 hover:border-sky-500 rounded-xl p-4 bg-slate-50/50 transition-colors relative min-h-[140px]">
@@ -206,7 +207,7 @@ export default function CompanyProfileEditor({ profile, onSave, apiFetch }: Comp
         </div> : <label className={`cursor-pointer flex flex-col items-center gap-1.5 text-center w-full ${imageAssetsEnabled ? '' : 'cursor-not-allowed opacity-60'}`}>
           <span className={`p-2 bg-white rounded-full shadow-xs ${detail.accent}`}><Upload className="w-5 h-5" /></span>
           <span className="text-xs text-slate-500 font-medium">{detail.uploadLabel}</span>
-          <span className="text-[10px] text-slate-400">{detail.hint}</span>
+          <span className="text-[10px] text-slate-400">{unavailable?'图片暂时无法读取，可稍后重试或重新上传。':detail.hint}</span>
           <input type="file" accept="image/*" onChange={(event) => handleImageUpload(role, event)} className="hidden" disabled={!imageAssetsEnabled || image.uploading} />
         </label>}
         {image.uploading && <p className="mt-2 text-xs text-sky-700">图片上传处理中，完成后可保存。</p>}
