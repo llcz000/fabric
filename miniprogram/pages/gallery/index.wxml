@@ -62,8 +62,8 @@
      <button class="featured-frame {{item.center ? 'featured-frame--main' : ''}}" data-index="{{item.index}}" data-slot="{{item.key}}"
        catchtap="openFeatured" aria-label="查看{{featured[item.index].fabricName || '精选作品'}}"
        hover-class="featured-frame--pressed" hover-start-time="35" hover-stay-time="80">
-      <image wx:if="{{featured[item.index].cover && !errorPhotos[featured[item.index].cover]}}" style="{{item.imageStyle}}"
-        src="{{featured[item.index].cover}}" data-src="{{featured[item.index].cover}}" binderror="imageError" mode="aspectFit"/>
+      <image wx:if="{{featured[item.index].cover && !errorPhotos[featured[item.index].cover]}}"
+        src="{{featured[item.index].cover}}" data-src="{{featured[item.index].cover}}" binderror="imageError" mode="aspectFill"/>
       <text wx:elif="{{item.visible && errorPhotos[featured[item.index].cover]}}" class="photo-alert" data-src="{{featured[item.index].cover}}" catchtap="retryImage">重试图片</text>
      </button>
     </view>

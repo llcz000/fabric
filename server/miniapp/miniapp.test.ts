@@ -695,15 +695,21 @@ test('native carousels keep the same neighboring slots through wrap and preload 
  assert.equal(carousel.nextPosition(1,1,2),1);
  assert.equal(carousel.nextPosition(1,-1,2),0);
  assert.match(first[3].style,/rotateY\(-39\.[0-9]+deg\)/);
- let previous=first.find((card:any)=>card.key==='0');
+ const scale=(frames:any[],slot:string)=>Number(frames.find(card=>card.key===slot).style.match(/scale\(([^)]+)\)/)[1]);
+ let outgoing=scale(first,'0');
+ let incoming=scale(first,'1');
  for(let step=1;step<=100;step++){
   const frames=carousel.layout(items,0,step/100);
   assert.deepEqual(frames.map((card:any)=>card.key),first.map((card:any)=>card.key));
-  const current=frames.find((card:any)=>card.key==='0');
-  const readScale=(card:any)=>Number(card.imageStyle.match(/scale\(([^)]+)\)/)[1]);
-  assert.ok(Math.abs(readScale(current)-readScale(previous))<.004);
-  previous=current;
+  const nextOutgoing=scale(frames,'0');
+  const nextIncoming=scale(frames,'1');
+  assert.ok(nextOutgoing<=outgoing&&outgoing-nextOutgoing<.004);
+  assert.ok(nextIncoming>=incoming&&nextIncoming-incoming<.004);
+  outgoing=nextOutgoing;
+  incoming=nextIncoming;
  }
+ assert.ok(outgoing<.8);
+ assert.equal(incoming,1);
  assert.equal(carousel.swipeDirection(-90,400,390),1);
  assert.equal(carousel.swipeDirection(24,500,390),0);
 });

@@ -1,7 +1,7 @@
 const {request,privateRequest,restore,media}=require('../../lib/transport');
 const {cardIndex,nextPosition,layout,dragPosition,swipeDirection}=require('../../lib/gallery-carousel');
 const {themePaletteStyle}=require('../../lib/theme-palette');
-const turnDuration=380;
+const turnDuration=460;
 const drawerDuration=280;
 const detailOpenDuration=320;
 const detailCloseDuration=260;
