@@ -33,13 +33,13 @@
 .eyebrow,.caption,.work-number,.status{font-size:25rpx;color:var(--muted);line-height:1.45;font-variant-numeric:tabular-nums}
 .theme-toggle{flex:none;font-size:25rpx;color:var(--slate);min-height:70rpx;padding:0 4rpx 0 16rpx;font-variant-numeric:tabular-nums}
 .theme-index-icon{margin-left:8rpx}
-.theme-spread{--theme-cover-width:247rpx;display:block;width:calc(100% + 64rpx);height:398rpx;margin:0 -32rpx}
+.theme-spread{--theme-cover-width:290rpx;--theme-cover-height:380rpx;display:block;width:calc(100% + 64rpx);height:424rpx;margin:0 -32rpx}
 .theme-spread-page{height:100%;box-sizing:border-box;padding:22rpx 0}
-.theme-tile{display:grid;grid-template-columns:minmax(0,var(--theme-cover-width)) minmax(0,1fr);align-items:center;box-sizing:border-box;width:100%;height:100%;padding:14rpx 0 14rpx 32rpx;border:0;background:var(--theme-paper,var(--theme-sheet));text-align:left;overflow:hidden}
-.theme-tile-cover{position:relative;display:block;width:100%;height:0;padding-top:131.04%;overflow:hidden;transition:transform 220ms ease}
+.theme-tile{display:flex;align-items:center;box-sizing:border-box;width:100%;height:var(--theme-cover-height);padding:0 0 0 32rpx;border:0;background:var(--theme-paper,var(--theme-sheet));text-align:left;overflow:hidden}
+.theme-tile-cover{position:relative;display:block;flex:none;width:var(--theme-cover-width);height:var(--theme-cover-height);overflow:hidden;transition:transform 220ms ease}
 .theme-tile--pressed .theme-tile-cover{transform:scale(1.025)}
 .theme-tile-cover image{position:absolute;inset:0;width:100%;height:100%}
-.theme-tile-copy{display:grid;gap:15rpx;align-content:center;box-sizing:border-box;min-width:0;padding:18rpx 24rpx 18rpx 25rpx}
+.theme-tile-copy{display:grid;gap:15rpx;align-content:center;box-sizing:border-box;flex:1;min-width:0;padding:18rpx 24rpx 18rpx 25rpx}
 .theme-tile-title{color:var(--theme-title-ink,var(--theme-ink));font-family:var(--font-display);font-size:40rpx;font-weight:500;line-height:1.16;word-break:break-word}
 .theme-tile-description{font-size:24rpx;line-height:1.55;color:var(--theme-copy-ink);display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
 .theme-directory{height:min(70vh,980rpx);padding-top:18rpx}
@@ -285,7 +285,7 @@
 @media (max-height:620px){
  .stage{--stage-height:clamp(454rpx,40.5vh,566rpx)}
  .home-content{padding-top:16rpx}
- .theme-spread{--theme-cover-width:212rpx;height:354rpx}
+ .theme-spread{--theme-cover-width:259.5rpx;--theme-cover-height:340rpx;height:384rpx}
  .theme-tile-copy{padding:16rpx 18rpx 16rpx 22rpx}
  .theme-tile-title{font-size:36rpx}
 }
