@@ -1,5 +1,5 @@
 const {request,privateRequest,restore,media}=require('../../lib/transport');
-const {cardIndex,nextPosition,layout,dragPosition,swipeDirection}=require('../../lib/gallery-carousel');
+const {cardIndex,nextPosition,featuredLayout,dragPosition,swipeDirection}=require('../../lib/gallery-carousel');
 const {themePaletteStyle}=require('../../lib/theme-palette');
 const turnDuration=460;
 const drawerDuration=280;
@@ -40,9 +40,10 @@ function bagGroups(items){
  return Array.from(cards.values());
 }
 function enrich(work){return {...work,cover:media(work.cover)};}
+function imageSize(url,size){return url?url+(url.includes('?')?'&':'?')+'size='+size:'';}
 function sampleThumbnail(color){
  const path=color.display?.[0]||color.detail?.[0]||color.effect?.[0];
- return path?(path.startsWith('https://')||path.startsWith('http://')?path:media(path))+'?size=thumb':'';
+ return imageSize(path&&(path.startsWith('https://')||path.startsWith('http://')?path:media(path)),'thumb');
 }
 function coverColorIndex(work,summary){
  const index=work.colors.findIndex(color=>color.id===(summary.coverProductId||work.coverProductId)||
@@ -51,7 +52,11 @@ function coverColorIndex(work,summary){
 }
 function colorView(work,index){
  const color=work.colors[index];
- return {color,colorIndex:index,sections:imageKinds.map(kind=>({...kind,images:color[kind.key].map(media)})).filter(kind=>kind.images.length)};
+ const sections=imageKinds.map(kind=>{
+  const images=color[kind.key].map(media);
+  return {...kind,images,previews:images.map(url=>imageSize(url,'view'))};
+ }).filter(kind=>kind.images.length);
+ return {color,colorIndex:index,sections};
 }
 function drawerColorView(work,index,bags,previousKind){
  const {color,colorIndex,sections}=colorView(work,index);
@@ -59,11 +64,12 @@ function drawerColorView(work,index,bags,previousKind){
  const groups=color.effect.length?sections:[...sections,{...effectKind,images:[]}];
  const categories=groups.map(category=>{
   const start=slides.length;
-  category.images.forEach((url,index)=>slides.push({url,category:category.key,index,key:category.key+'-'+index}));
-  return {...category,start};
+  category.images.forEach((url,index)=>slides.push({url,preview:category.previews[index],category:category.key,index,key:category.key+'-'+index}));
+  return {...category,start,thumbs:category.images.map(url=>imageSize(url,'detail-thumb'))};
  });
  const category=categories.find(section=>section.key===previousKind)||categories[0];
- return {color,colorIndex,categories,slides,kind:category?.key||'',images:category?.images||[],imageIndex:0,slideIndex:category?.images.length?category.start:0,
+ return {color,colorIndex,categories,slides,kind:category?.key||'',images:category?.images||[],thumbs:category?.thumbs||[],
+  imageIndex:0,slideIndex:category?.images.length?category.start:0,
   otherColorEffects:!color.effect.length&&work.colors.some(entry=>entry.effect.length),
   inBag:bags.some(item=>item.productId===color.id)};
 }
@@ -127,7 +133,10 @@ Page({
    const themeSlide=Math.max(0,themes.findIndex(theme=>theme.id===chosenTheme));
    this.stopCarousel();
    this.featuredCenter=current;
-   this.setData({featured,themes,themeSlide,spotlight:spotlightView(response.spotlight),current,error:'',featuredCards:layout(featured,current,current)});
+   const covers=new Set(featured.map(item=>item.cover));
+   this.featuredLoaded=new Map([...(this.featuredLoaded||[])].filter(([,cover])=>covers.has(cover)));
+   this.setData({featured,themes,themeSlide,spotlight:spotlightView(response.spotlight),current,error:'',
+    featuredCards:featuredLayout(featured,current,current,this.featuredLoaded)});
    this.autoplay();
   }catch(error){this.setData({error:message(error)});}
  },
@@ -271,7 +280,8 @@ Page({
   },autoplayDelay);
  },
  paintCarousel(anchor,position,moving){
-  this.setData({featuredCards:layout(this.data.featured,anchor,position),featuredMoving:moving});
+  this.featuredLoaded??=new Map();
+  this.setData({featuredCards:featuredLayout(this.data.featured,anchor,position,this.featuredLoaded),featuredMoving:moving});
  },
  finishCarouselTurn(resume=true){
   clearTimeout(this.carouselTimer);
@@ -410,6 +420,7 @@ Page({
   if(category.key!==this.data.drawer.kind){
    changes['drawer.kind']=category.key;
    changes['drawer.images']=category.images;
+   changes['drawer.thumbs']=category.thumbs;
   }
   this.setData(changes);
  },
@@ -490,7 +501,10 @@ Page({
    if(!active())return;
    this.comparisonPage=page;
    const raw=append?result.items:result.items.length?[source,...result.items]:[];
-   const members=raw.map(member=>({...member,photo:media(member.photos[view])}));
+   const members=raw.map(member=>{
+    const photo=media(member.photos[view]);
+    return {...member,photo,preview:imageSize(photo,'view')};
+   });
    this.setData({comparison:{...before,view,members:(append?before.members:[]).concat(members),more:result.more,error:'',loading:false}});
   }catch(error){
    if(active())this.setData({comparison:{...this.data.comparison,error:message(error),loading:false}});

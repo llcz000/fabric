@@ -1311,6 +1311,12 @@ test('descriptor, signed URL, and content reads enforce creator-window or linked
   assert.deepEqual(content.body, Buffer.from('webp'));
   assert.equal(content.etag, `\"${asset.sha256}-display\"`);
 
+  assert.deepEqual((await service.readContent(asset.id,'display','another-reader')).body,content.body);
+  assert.equal(storage.reads.filter(read=>read.key===variant.objectKey).length,1);
+  asset.refCount=0;
+  await assert.rejects(service.readContent(asset.id,'display','another-reader'),{code:'ASSET_ACCESS_DENIED'});
+  asset.refCount=1;
+
   const revised = Buffer.from('normalized');
   const revision = createHash('sha256').update(revised).digest('hex');
   variant.objectKey = `display-oriented-${revision}.webp`;

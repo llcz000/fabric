@@ -17,7 +17,7 @@ for(const library of cases){
  test(library.name+'库顶部和底部均可直接跳页',async({page})=>{
   const errors:string[]=[];
   page.on('pageerror',error=>errors.push(error.message));
-  await page.route('https://fabric-model-preview.invalid/**',route=>route.fulfill({
+  await page.route('**/__fixtures__/model-preview/**',route=>route.fulfill({
    contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="100" height="150"><rect width="100" height="150" fill="#e2ded9"/></svg>'
   }));
   await page.goto(entries+library.entry);

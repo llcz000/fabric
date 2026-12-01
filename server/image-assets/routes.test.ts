@@ -4,6 +4,7 @@ import type { AddressInfo } from 'node:net';
 import test from 'node:test';
 
 import express from 'express';
+import sharp from 'sharp';
 
 import { ImageAssetError } from './errors';
 import type { AssetRepository } from './repository';
@@ -91,6 +92,28 @@ async function withHttpServer<T>(runtime: ImageAssetRouteRuntime, work: (baseUrl
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   }
 }
+
+test('model grid previews are authenticated and preserve the whole portrait',async()=>{
+ const body=await sharp({create:{width:800,height:1200,channels:3,background:'#537777'}}).webp().toBuffer();
+ let reads=0;
+ await withHttpServer(routeRuntime({service:routeService({async readContent(_id,variant){
+  reads++;
+  assert.equal(variant,'display');
+  return {body,mime:'image/webp',byteSize:body.length,etag:'"portrait"'};
+ }})}),async base=>{
+  const path=base+'/api/image-assets/asset-1/content';
+  const headers={Authorization:'Bearer accepted-admin-token'};
+  assert.equal((await fetch(path+'?variant=display&size=preview')).status,401);
+  assert.equal((await fetch(path+'?variant=original&size=preview',{headers})).status,422);
+  assert.equal(reads,0);
+  const response=await fetch(path+'?variant=display&size=preview',{headers});
+  assert.equal(response.status,200);
+  assert.match(response.headers.get('cache-control')??'',/no-store/);
+  assert.equal(response.headers.get('etag'),'"portrait-preview480"');
+  const {width,height}=await sharp(Buffer.from(await response.arrayBuffer())).metadata();
+  assert.deepEqual([width,height],[320,480]);
+ });
+});
 
 test('V2 image adapter uses trusted per-user identity instead of legacy admin or a client actor header',async()=>{
  let seen='';

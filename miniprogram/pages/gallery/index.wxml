@@ -62,7 +62,7 @@
      <button class="featured-frame {{item.center ? 'featured-frame--main' : ''}}" data-index="{{item.index}}" data-slot="{{item.key}}"
        catchtap="openFeatured" aria-label="查看{{featured[item.index].fabricName || '精选作品'}}"
        hover-class="featured-frame--pressed" hover-start-time="35" hover-stay-time="80">
-      <image wx:if="{{featured[item.index].cover && !errorPhotos[featured[item.index].cover]}}"
+      <image wx:if="{{item.ready && featured[item.index].cover && !errorPhotos[featured[item.index].cover]}}"
         src="{{featured[item.index].cover}}" data-src="{{featured[item.index].cover}}" binderror="imageError" mode="aspectFit"/>
       <text wx:elif="{{item.visible && errorPhotos[featured[item.index].cover]}}" class="photo-alert" data-src="{{featured[item.index].cover}}" catchtap="retryImage">重试图片</text>
      </button>
@@ -242,8 +242,8 @@
    <view wx:for="{{sections}}" wx:key="key" wx:for-item="section" class="photo-group">
     <view class="subheading">{{section.title}}</view>
     <block wx:for="{{section.images}}" wx:key="*this">
-     <image wx:if="{{!errorPhotos[item]}}" class="display-image" src="{{item}}" data-src="{{item}}" data-images="{{section.images}}" bindtap="imagePreview" binderror="imageError" mode="widthFix" lazy-load/>
-     <button wx:else class="outline" data-src="{{item}}" bindtap="retryImage">图片加载失败，重试</button>
+     <image wx:if="{{!errorPhotos[section.previews[index]]}}" class="display-image" src="{{section.previews[index]}}" data-src="{{section.previews[index]}}" data-preview="{{item}}" data-images="{{section.images}}" bindtap="imagePreview" binderror="imageError" mode="widthFix" lazy-load/>
+     <button wx:else class="outline" data-src="{{section.previews[index]}}" bindtap="retryImage">图片加载失败，重试</button>
     </block>
    </view>
    <view class="selection">
@@ -271,11 +271,11 @@
      <text class="compare-fabric-name">{{item.fabricName}}</text>
      <text class="compare-reference" wx:if="{{index === 0}}">当前底布</text>
     </view>
-    <button class="compare-photo" data-src="{{item.photo}}" wx:if="{{!errorPhotos[item.photo]}}" bindtap="imagePreview"
+    <button class="compare-photo" data-preview="{{item.photo}}" wx:if="{{!errorPhotos[item.preview]}}" bindtap="imagePreview"
      aria-label="放大{{item.fabricName}}图片">
-     <image mode="aspectFit" lazy-load src="{{item.photo}}" data-src="{{item.photo}}" binderror="imageError"/>
+     <image mode="aspectFit" lazy-load src="{{item.preview}}" data-src="{{item.preview}}" binderror="imageError"/>
     </button>
-    <button wx:else class="compare-photo" data-src="{{item.photo}}" bindtap="retryImage">重试图片</button>
+    <button wx:else class="compare-photo" data-src="{{item.preview}}" bindtap="retryImage">重试图片</button>
     <view class="compare-spec">
      <text wx:if="{{item.composition}}">{{item.composition}}</text>
      <text wx:if="{{item.weight}}">{{item.weight}} {{item.weightUnit}}</text>
@@ -424,13 +424,13 @@
     </view>
     <swiper wx:if="{{drawer.images.length}}" class="drawer-gallery" current="{{drawer.slideIndex}}" data-color="{{drawer.color.id}}" duration="220" skip-hidden-item-layout="{{true}}" bindchange="drawerSlide">
      <swiper-item wx:for="{{drawer.slides}}" wx:key="key">
-      <image wx:if="{{!errorPhotos[item.url] && index >= drawer.slideIndex - 1 && index <= drawer.slideIndex + 1}}" class="drawer-image" src="{{item.url}}" data-src="{{item.url}}" data-images="{{drawer.images}}" bindtap="imagePreview" binderror="imageError" mode="aspectFit"/>
-      <button wx:elif="{{errorPhotos[item.url]}}" class="outline drawer-retry" data-src="{{item.url}}" bindtap="retryImage">图片加载失败，重试</button>
+      <image wx:if="{{!errorPhotos[item.preview] && index >= drawer.slideIndex - 1 && index <= drawer.slideIndex + 1}}" class="drawer-image" src="{{item.preview}}" data-src="{{item.preview}}" data-preview="{{item.url}}" data-images="{{drawer.images}}" bindtap="imagePreview" binderror="imageError" mode="aspectFit"/>
+      <button wx:elif="{{errorPhotos[item.preview]}}" class="outline drawer-retry" data-src="{{item.preview}}" bindtap="retryImage">图片加载失败，重试</button>
      </swiper-item>
     </swiper>
     <text class="status" wx:else>{{drawer.kind === 'effect' ? (drawer.otherColorEffects ? '此配色暂无成衣效果图，切换其他配色可查看。' : '此配色暂无成衣效果图。') : '此配色暂无可展示的图片。'}}</text>
     <scroll-view class="drawer-thumbs" scroll-x scroll-into-view="drawer-thumb-{{drawer.imageIndex}}" wx:if="{{drawer.images.length > 1}}" enhanced="{{true}}" show-scrollbar="{{false}}">
-     <button wx:for="{{drawer.images}}" wx:key="*this" id="drawer-thumb-{{index}}" class="thumb {{drawer.imageIndex === index ? 'chosen' : ''}}" data-index="{{index}}" bindtap="drawerImage" aria-label="查看第 {{index + 1}} 张"><image src="{{item}}" mode="aspectFill" lazy-load/></button>
+     <button wx:for="{{drawer.thumbs}}" wx:key="*this" id="drawer-thumb-{{index}}" class="thumb {{drawer.imageIndex === index ? 'chosen' : ''}}" data-index="{{index}}" bindtap="drawerImage" aria-label="查看第 {{index + 1}} 张"><image src="{{item}}" mode="aspectFill" lazy-load/></button>
     </scroll-view>
    </block>
   </scroll-view>

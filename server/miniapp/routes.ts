@@ -72,23 +72,22 @@ export function createMiniappRouters(options:Options){
   const imageId=kind==='theme'?undefined:validId(req.params.imageId);
   const assetId=await catalog.media(kind,id,req.params.sig,imageId);
   if(!assetId)throw new MiniappError(404,'not_found');
-  const size=kind==='cover'?'cover':req.query.size==='thumb'?'thumb':'detail';
+  const requestedSize=req.query.size;
+  const size=kind!=='work'?kind:
+   requestedSize==='thumb'||requestedSize==='view'||requestedSize==='detail-thumb'?requestedSize:'detail';
   const readPhoto=async()=>{
    const thumbnail=kind==='work'&&size==='thumb';
    const image=await assetService.readContent(assetId,thumbnail?'thumbnail':'display','public-card-display')
     .catch(error=>{if(!thumbnail)throw error;return assetService.readContent(assetId,'display','public-card-display');});
    if(!['image/webp','image/png','image/jpeg'].includes(image.mime)||image.byteSize>5242880)throw new MiniappError(404,'not_found');
-   return image;
+   return image.body;
   };
-  let image;
-  try{
-   image=kind==='theme'?await readPhoto():{
-    mime:'image/webp',body:await workImage(assetId,size,async()=>(await readPhoto()).body)
-   };
-  }
+  let body:Buffer;
+  try{body=await workImage(assetId,size,readPhoto);}
   catch{throw new MiniappError(404,'not_found');}
   if(await catalog.media(kind,id,req.params.sig,imageId)!==assetId)throw new MiniappError(404,'not_found');
-  res.type(image.mime).send(image.body);
+  if(kind!=='work')res.set('Cache-Control','private, no-cache');
+  res.type('image/webp').send(body);
  });
  publicRoutes.use(noStore);
  const contactCodeRoles={wechat:CONTACT_COMPANY_IMAGE_ROLES[0],xiaohongshu:CONTACT_COMPANY_IMAGE_ROLES[1]} as const;

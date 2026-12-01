@@ -4,7 +4,7 @@ import React from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
 import {
  buildCatalogUrl,reduceCatalogFilters,emptyCatalogFilters,parseCatalogPage,
- loadCatalogTags,fetchCatalogPage,createLatestRequestGuard,resolveImageUrls
+ loadCatalogTags,fetchCatalogPage,createLatestRequestGuard,resolveImageUrls,cacheSessionImageUrls
 } from './catalogModel';
 import {CatalogV2Table,ProductCatalogV2,CatalogDeleteConfirmation} from './ProductCatalogV2';
 import type {CatalogProduct} from './catalogModel';
@@ -131,6 +131,25 @@ test('P4-4 image access request uses real asset IDs and short-lived signed URLs 
  assert.equal((await resolveImageUrls(fetcher,[],'original')).size,0);
  await assert.rejects(resolveImageUrls(fetcher,['not-valid'],'original'));
 });
+test('image URL reuse coalesces overlaps within a session and refreshes nearly expired URLs',async()=>{
+ const first='a1111111-1111-4111-8111-111111111111',second='a2222222-2222-4222-8222-222222222222';
+ const batches:string[][]=[];
+ const transport=async(_url:RequestInfo|URL,options?:RequestInit)=>{
+  const {requests}=JSON.parse(String(options?.body)) as {requests:{assetId:string;variant:string}[]};
+  batches.push(requests.map(item=>item.assetId));
+  return Response.json({results:requests.map(item=>({...item,url:'https://signed.invalid/'+item.assetId,
+   expiresAt:new Date(Date.now()+(item.assetId===second?1_000:180_000)).toISOString()}))});
+ };
+ const fetcher=cacheSessionImageUrls((input,init)=>transport(input,init));
+ const [one,two]=await Promise.all([resolveImageUrls(fetcher,[first],'thumbnail'),resolveImageUrls(fetcher,[first,second],'thumbnail')]);
+ assert.equal(one.get(first),two.get(first));
+ assert.deepEqual(batches,[[first],[second]]);
+ await resolveImageUrls(fetcher,[first,second],'thumbnail');
+ assert.deepEqual(batches,[[first],[second],[second]]);
+ await resolveImageUrls(cacheSessionImageUrls((input,init)=>transport(input,init)),[first],'thumbnail');
+ assert.deepEqual(batches.at(-1),[first]);
+});
+
 test('P4-4 product table keeps product-owned remark, name and specs without an order status column',()=>{
  const html=renderToStaticMarkup(React.createElement(CatalogV2Table,{
   page:{items:[fake,{...fake,id:'54',patternImageAssetId:null,remark:'',weightValue:null,

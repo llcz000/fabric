@@ -2,7 +2,7 @@ import {useEffect,useRef,useState} from 'react';
 import {Plus,Trash2,Image as ImageIcon} from 'lucide-react';
 import {uploadImageAsset} from '../../lib/imageAssets';
 import {useToast} from '../ui/Toast';
-import {resolveImageUrls} from './catalogModel';
+import {ModelPreviewImage} from './ModelPreviewImage';
 import {LibraryPagination} from './LibraryPagination';
 import {listModelImages,MODEL_PAGE_SIZE,categories,angles,type ModelImage,type ModelCategory,type ModelAngle} from './modelGalleryClient';
 
@@ -11,7 +11,6 @@ export function ModelGalleryV2({apiFetch,canManage=true}:{apiFetch:typeof fetch;
  const [data,setData]=useState<{items:ModelImage[];total:number;offset:number}>({items:[],total:0,offset:0});
  const [category,setCategory]=useState<ModelCategory|''>('');
  const [offset,setOffset]=useState(0),[retry,setRetry]=useState(0);
- const [urls,setUrls]=useState<Map<string,string>>(new Map());
  const [busy,setBusy]=useState(false),[error,setError]=useState('');
  const [uploadCategory,setUploadCategory]=useState<ModelCategory>('dress'),[angle,setAngle]=useState<ModelAngle>('front');
  const [note,setNote]=useState(''),[reference,setReference]=useState('');
@@ -39,15 +38,13 @@ export function ModelGalleryV2({apiFetch,canManage=true}:{apiFetch:typeof fetch;
  const refresh=()=>setRetry(n=>n+1);
  useEffect(()=>{
   const controller=new AbortController();setError('');
-  void listModelImages(apiFetch,category||undefined,offset).then(async result=>{
+  void listModelImages(apiFetch,category||undefined,offset).then(result=>{
    if(controller.signal.aborted)return;
    if(offset>0&&offset>=result.total){
     setOffset(Math.max(0,Math.ceil(result.total/MODEL_PAGE_SIZE)-1)*MODEL_PAGE_SIZE);
     return;
    }
    setData({...result,offset});
-   const loaded=await resolveImageUrls(apiFetch,result.items.map(x=>x.assetId),'display',controller.signal);
-   if(!controller.signal.aborted)setUrls(loaded);
   }).catch(()=>{if(!controller.signal.aborted)setError('模特图库读取失败，请检查服务端后重试');});
   return ()=>controller.abort();
  },[apiFetch,category,offset,retry]);
@@ -130,8 +127,8 @@ export function ModelGalleryV2({apiFetch,canManage=true}:{apiFetch:typeof fetch;
   <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
   {data.items.map(item=><article key={item.id} className="overflow-hidden rounded-lg border border-[#c3c6d7] bg-white">
     <div className="relative aspect-[3/4] w-full bg-slate-50">
-    {urls.has(item.assetId)?<img src={urls.get(item.assetId)} alt={'模特 '+item.modelNo} loading="lazy" className="absolute inset-0 h-full w-full object-contain"/>:
-    <div className="absolute inset-0 flex items-center justify-center text-slate-400"><ImageIcon size={26}/></div>}
+    <ModelPreviewImage key={item.assetId+':'+retry} apiFetch={apiFetch} assetId={item.assetId} alt={'模特 '+item.modelNo}
+     className="absolute inset-0 flex items-center justify-center text-slate-400" placeholder={<ImageIcon size={26}/>}/>
     </div>
     <div className="space-y-1 p-2 text-xs"><strong>{item.modelNo}</strong><p>{categories[item.category]} · {angles[item.angle]}</p>
     <p className="h-4 truncate" title={item.note}>{item.note}</p>

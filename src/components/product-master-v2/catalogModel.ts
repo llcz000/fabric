@@ -141,25 +141,78 @@ export function createLatestRequestGuard(){
 }
 const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 function validAssetId(id:string):boolean{return UUID.test(id);}
-export async function resolveImageUrls(apiFetch:typeof fetch,ids:string[],
- variant:'thumbnail'|'display'|'original',signal?:AbortSignal):Promise<Map<string,string>>{
- const unique=[...new Set(ids.filter(Boolean))];
- if(unique.some(id=>!validAssetId(id))||unique.length>100)throw Error('非法图片资产编号');
- const urls=new Map<string,string>();
- if(unique.length===0)return urls;
+type ImageVariant='thumbnail'|'display'|'original';
+type ImageGrant={url:string;expires:number};
+const imageSessions=new WeakMap<typeof fetch,{
+ grants:Map<string,ImageGrant>;pending:Map<string,Promise<ImageGrant|undefined>>;
+}>();
+
+// Use only for a transport bound to one immutable authenticated session.
+export function cacheSessionImageUrls(apiFetch:typeof fetch):typeof fetch{
+ imageSessions.set(apiFetch,{grants:new Map(),pending:new Map()});
+ return apiFetch;
+}
+
+async function requestImageGrants(apiFetch:typeof fetch,ids:string[],variant:ImageVariant,signal?:AbortSignal){
+ const grants=new Map<string,ImageGrant>();
  const res=await json(await apiFetch('/api/image-assets/access-urls',{
   method:'POST',headers:{'Content-Type':'application/json'},
-  body:JSON.stringify({requests:unique.map(assetId=>({assetId,variant}))}),signal
+  body:JSON.stringify({requests:ids.map(assetId=>({assetId,variant}))}),signal
  }));
  if(!res||typeof res!=='object'||!Array.isArray((res as {results?:unknown}).results))throw Error('图片地址响应错误');
  for(const r of (res as {results:unknown[]}).results){
   if(!r||typeof r!=='object')throw Error('图片地址响应错误');
-  const item=r as {assetId?:unknown;variant?:unknown;url?:unknown};
-  if(typeof item.assetId!=='string'||!unique.includes(item.assetId)||
+  const item=r as {assetId?:unknown;variant?:unknown;url?:unknown;expiresAt?:unknown};
+  if(typeof item.assetId!=='string'||!ids.includes(item.assetId)||
    item.variant!==variant||typeof item.url!=='string'||
    !/^https:\/\/[^\s]+$/.test(item.url))throw Error('图片签名地址无效');
-  urls.set(item.assetId,item.url);
+  grants.set(item.assetId,{url:item.url,expires:typeof item.expiresAt==='string'?Date.parse(item.expiresAt):0});
  }
+ return grants;
+}
+
+export async function resolveImageUrls(apiFetch:typeof fetch,ids:string[],variant:ImageVariant,signal?:AbortSignal):Promise<Map<string,string>>{
+ const unique=[...new Set(ids.filter(Boolean))];
+ if(unique.some(id=>!validAssetId(id))||unique.length>100)throw Error('非法图片资产编号');
+ const urls=new Map<string,string>();
+ if(!unique.length)return urls;
+ signal?.throwIfAborted();
+ const session=variant==='original'?undefined:imageSessions.get(apiFetch);
+ if(!session){
+  for(const [id,grant] of await requestImageGrants(apiFetch,unique,variant,signal))urls.set(id,grant.url);
+  return urls;
+ }
+ const key=(id:string)=>variant+':'+id;
+ const minimumExpiry=Date.now()+30_000;
+ const missing=unique.filter(id=>{
+  const grant=session.grants.get(key(id));
+  if(grant&&grant.expires>minimumExpiry){
+   urls.set(id,grant.url);
+   return false;
+  }
+  session.grants.delete(key(id));
+  return !session.pending.has(key(id));
+ });
+ if(missing.length){
+  // One consumer's navigation must not cancel a request shared by other views.
+  const batch=requestImageGrants(apiFetch,missing,variant);
+  for(const id of missing){
+   const entry=key(id);
+   session.pending.set(entry,batch.then(grants=>{
+    const grant=grants.get(id);
+    if(grant&&grant.expires>Date.now()+30_000){
+     session.grants.set(entry,grant);
+     if(session.grants.size>512)session.grants.delete(session.grants.keys().next().value!);
+    }
+    return grant;
+   }).finally(()=>session.pending.delete(entry)));
+  }
+ }
+ await Promise.all(unique.map(async id=>{
+  const grant=await session.pending.get(key(id));
+  if(grant)urls.set(id,grant.url);
+ }));
+ signal?.throwIfAborted();
  return urls;
 }
 export interface CatalogProductImages{

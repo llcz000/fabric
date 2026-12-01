@@ -1,13 +1,13 @@
 import {useEffect,useRef,useState} from 'react';
 import {zipSync,strToU8} from 'fflate';
 import type {CatalogProduct} from './catalogModel';
-import {resolveImageUrls} from './catalogModel';
+import {ModelPreviewImage} from './ModelPreviewImage';
 import {uploadImageAsset} from '../../lib/imageAssets';
 import {categories,angles,targetGarments,createTryOnPrompt,listModelImages,readOriginalAsset,originalImageExtension,tryOnImageNames,type ModelImage,type PatternSize,type TargetGarment} from './modelGalleryClient';
 
 export function ProductTryOnDialog({product,apiFetch,onClose,onSaved}:{product:CatalogProduct;apiFetch:typeof fetch;onClose():void;onSaved():void}){
  const [models,setModels]=useState<ModelImage[]>([]),[selected,setSelected]=useState<ModelImage|null>(null);
- const [urls,setUrls]=useState<Map<string,string>>(new Map()),[size,setSize]=useState<PatternSize>({widthCm:null,heightCm:null});
+ const [size,setSize]=useState<PatternSize>({widthCm:null,heightCm:null});
  const [scale,setScale]=useState(100),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
  const [offset,setOffset]=useState(0),[total,setTotal]=useState(0);
  const [targetGarment,setTargetGarment]=useState<TargetGarment|''>(''),[targetDescription,setTargetDescription]=useState('');
@@ -16,11 +16,9 @@ export function ProductTryOnDialog({product,apiFetch,onClose,onSaved}:{product:C
  const currentRef=useRef({busy,onClose});currentRef.current={busy,onClose};
  useEffect(()=>{
   const controller=new AbortController();setError('');
-  void listModelImages(apiFetch,undefined,offset).then(async data=>{
+  void listModelImages(apiFetch,undefined,offset).then(data=>{
    if(controller.signal.aborted)return;
    setModels(data.items);setTotal(data.total);
-   const thumbs=await resolveImageUrls(apiFetch,data.items.map(x=>x.assetId),'display',controller.signal);
-   if(!controller.signal.aborted)setUrls(thumbs);
   }).catch(()=>{if(!controller.signal.aborted)setError('模特图库加载失败');});
   return()=>controller.abort();
  },[apiFetch,offset]);
@@ -119,7 +117,7 @@ export function ProductTryOnDialog({product,apiFetch,onClose,onSaved}:{product:C
      <div className="mt-2 grid grid-cols-3 gap-2 sm:grid-cols-5">
       {models.map(item=><button key={item.id} type="button" disabled={busy} onClick={()=>selectModel(item)}
        aria-pressed={selected?.id===item.id} className={'overflow-hidden rounded-lg border-2 text-left text-xs '+(selected?.id===item.id?'border-[#346ef6]':'border-slate-200')}>
-       {urls.get(item.assetId)?<img src={urls.get(item.assetId)} alt={item.modelNo} loading="lazy" className="h-32 w-full object-contain"/>:<div className="h-32 bg-slate-100"/>}
+       <ModelPreviewImage apiFetch={apiFetch} assetId={item.assetId} alt={item.modelNo} className="block h-32 w-full bg-slate-100"/>
        <span className="block p-2">{item.modelNo} · {categories[item.category]} · {angles[item.angle]}</span>
       </button>)}
      </div>

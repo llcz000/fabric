@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 
 import { ImageAssetError } from './errors';
+import { createImageReadCache } from './readCache';
 import { getAssetPolicy } from './policy';
 import type {
   AssetRepository,
@@ -73,6 +74,7 @@ export class ImageAssetService {
   private readonly uploadGrantTtlSeconds: number;
   private readonly uploadSessionTtlSeconds: number;
   private readonly accessUrlTtlSeconds: number;
+  private readonly readDisplay = createImageReadCache(24 * 1024 * 1024, 5 * 60 * 1000, (body: Buffer) => body.length);
 
   constructor(
     private readonly repository: AssetRepository,
@@ -206,7 +208,10 @@ export class ImageAssetService {
   async readContent(assetId: string, variantName: AssetVariantName, principalId: string): Promise<AssetContent> {
     const asset = await this.requireReadyAsset(assetId, principalId);
     const variant = await this.requireVariant(asset.id, variantName);
-    const body = await this.storage.read(variant.objectKey, variant.byteSize);
+    const read = () => this.storage.read(variant.objectKey, variant.byteSize);
+    const cacheable = variantName !== 'original'
+      || (principalId === 'public-company-contact' && asset.purpose === 'company_qr' && variant.byteSize <= 2 * 1024 * 1024);
+    const body = cacheable ? await this.readDisplay(variant.objectKey + ':' + variant.byteSize, read) : await read();
     const revision = /-oriented-([a-f0-9]{64})\.webp$/.exec(variant.objectKey)?.[1];
     return {
       body,

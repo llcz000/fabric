@@ -6,10 +6,10 @@ const art='artifacts/ui-ux-pilot';
 test.beforeEach(async({page})=>{
  page.on('pageerror',err=>{throw err;});
  await page.route('**/__fixtures__/model-upload',route=>route.fulfill({status:200,body:''}));
- await page.route('https://fabric-model-preview.invalid/**',route=>{
+ await page.route('**/__fixtures__/model-preview/**',route=>{
   const mixed=new URL(page.url()).searchParams.get('layout')==='mixed';
   const shape=mixed?(route.request().url().includes('cccccccc')?'wide':route.request().url().includes('dddddddd')?'square':'tall'):new URL(page.url()).searchParams.get('shape');
-  const [w,h]=route.request().url().includes('/thumbnail.')?[320,320]:shape==='wide'?[420,210]:shape==='square'?[280,280]:[210,420];
+  const [w,h]=route.request().url().includes('eeeeeeee')?[220,420]:shape==='wide'?[420,210]:shape==='square'?[280,280]:[210,420];
   return route.fulfill({contentType:'image/svg+xml',body:
    `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 210 420"><rect width="210" height="420" fill="#f1eeeb"/><path d="M98 30H112L130 60L148 210L162 390H50L62 210L80 60Z" fill="#d8caba" stroke="#8b7b6b" stroke-width="4"/><rect x="2" y="2" width="206" height="416" fill="none" stroke="#346ef6" stroke-width="4"/></svg>`});
  });
@@ -58,7 +58,7 @@ test('gallery uses aligned 3:4 frames for complete tall wide and square images a
   for(const image of await images.all()){
   await expect(image).toBeVisible();
   await expect(image).toHaveJSProperty('complete',true);
-  await expect(image).toHaveAttribute('src',/\/display\.svg$/);
+  await expect(image).toHaveAttribute('src',/^blob:/);
   const size=await image.evaluate(img=>{
    const el=img as HTMLImageElement,box=el.getBoundingClientRect();
    const style=getComputedStyle(el);
@@ -121,13 +121,13 @@ test('gallery replaces only the image of the existing model after saving',async(
   const edit=card.getByRole('button',{name:'编辑'});
   const dialog=page.getByRole('dialog');
   const picker=dialog.getByLabel('替换图片（可选）');
-  await expect(image).toHaveAttribute('src',/bbbbbbbb/);
+  await expect(image).toHaveJSProperty('naturalWidth',210);
   await edit.click();
   await picker.setInputFiles(file);
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
   await expect(edit).toBeFocused();
-  await expect(image).toHaveAttribute('src',/bbbbbbbb/);
+  await expect(image).toHaveJSProperty('naturalWidth',210);
   expect(uploads).toBe(0);
   await edit.click();
   await expect(picker).toHaveValue('');
@@ -136,7 +136,7 @@ test('gallery replaces only the image of the existing model after saving',async(
   await dialog.getByRole('button',{name:'保存',exact:true}).click();
   await expect(dialog).toHaveCount(0);
   await expect(page.getByRole('status')).toContainText('已替换模特图片');
-  await expect(image).toHaveAttribute('src',/eeeeeeee/);
+  await expect(image).toHaveJSProperty('naturalWidth',220);
   expect(uploads).toBe(1);
   await expect(page.locator('article')).toHaveCount(1);
   await edit.click();
@@ -150,13 +150,13 @@ test('gallery replaces only the image of the existing model after saving',async(
 test('gallery keeps the original image and edit dialog on a replacement conflict',async({page})=>{
  await page.goto(entry+'?replace=conflict');
  const image=page.locator('article').getByRole('img');
- await expect(image).toHaveAttribute('src',/bbbbbbbb/);
+ await expect(image).toHaveJSProperty('naturalWidth',210);
  await page.getByRole('button',{name:'编辑'}).click();
  const dialog=page.getByRole('dialog');
  await dialog.getByLabel('替换图片（可选）').setInputFiles({name:'duplicate.png',mimeType:'image/png',buffer:Buffer.from('test image')});
  await dialog.getByRole('button',{name:'保存',exact:true}).click();
  await expect(dialog.getByRole('alert')).toContainText('该图片已关联模特 M00003');
- await expect(image).toHaveAttribute('src',/bbbbbbbb/);
+ await expect(image).toHaveJSProperty('naturalWidth',210);
  await dialog.getByRole('button',{name:'取消'}).click();
  await expect(dialog).toHaveCount(0);
  await expect(page.getByText('M00002')).toBeVisible();
@@ -170,7 +170,7 @@ test('try-on selects model, respects pattern actual dimension, exports originals
  await expect(dialog).toContainText('48 × 32 cm');
  await dialog.getByRole('button',{name:/M00002/}).click();
  await dialog.getByRole('combobox',{name:'目标换装部位'}).selectOption('dress');
- await expect(dialog.getByRole('img',{name:'M00002'})).toHaveAttribute('src',/\/display\.svg$/);
+ await expect(dialog.getByRole('img',{name:'M00002'})).toHaveJSProperty('naturalWidth',210);
  const prompt=dialog.getByRole('textbox',{name:'换装提示词'});
  await expect(prompt).toHaveValue(/48 cm、高 32 cm/);
  await expect(prompt).toHaveValue(/两张原图.*同一次图像编辑/);

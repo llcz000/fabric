@@ -498,8 +498,25 @@ test('public work photos put the mark into detail pixels and preserve clean, bou
   };
   await clean(home.featured[0].cover,640);
   await clean(work+'?size=thumb',320);
+  const theme = home.themes[0].cover;
+  const firstTheme = await fetch(url+theme);
+  const themeImage = await sharp(Buffer.from(await firstTheme.arrayBuffer())).metadata();
+  assert.equal(themeImage.width,800);
+  const beforeThemeRevalidation=reads;
+  const etag=firstTheme.headers.get('etag');
+  assert.ok(etag);
+  assert.equal((await fetch(url+theme,{cache:'force-cache',headers:{'If-None-Match':etag}})).status,304);
+  assert.equal(reads,beforeThemeRevalidation);
+  const detailThumb=await fetch(url+work+'?size=detail-thumb');
+  const detailThumbPixels=await sharp(Buffer.from(await detailThumb.arrayBuffer())).raw().toBuffer({resolveWithObject:true});
+  assert.equal(detailThumbPixels.info.width,240);
+  assert.ok(detailThumbPixels.data.some(channel=>channel>150));
+  const mobileDetail=await fetch(url+work+'?size=view');
+  assert.equal((await sharp(Buffer.from(await mobileDetail.arrayBuffer())).metadata()).width,960);
   f.db.exec("UPDATE v2_product_image_assets SET deleted_at='now' WHERE id=11");
   assert.equal((await fetch(url+work)).status,404);
+  f.db.exec('UPDATE miniapp_themes SET is_active=0 WHERE id=1');
+  assert.equal((await fetch(url+theme,{cache:'force-cache',headers:{'If-None-Match':etag}})).status,404);
  }finally{await new Promise<void>(resolve=>server.close(()=>resolve()));f.db.close();}
 });
 
@@ -725,6 +742,23 @@ test('native carousels keep the same neighboring slots through wrap and preload 
  assert.equal(incoming,1);
  assert.equal(carousel.swipeDirection(-90,400,390),1);
  assert.equal(carousel.swipeDirection(24,500,390),0);
+});
+
+test('native featured keeps loaded images mounted across loops and bounds the large-exhibition window',()=>{
+ const featured=Array.from({length:13},(_,index)=>({id:String(index),cover:'/cover/'+index}));
+ for(const count of [3,4,7,12]){
+  const items=featured.slice(0,count);
+  const loaded=new Map();
+  const initial=carousel.featuredLayout(items,0,0,loaded);
+  assert.equal(initial.filter((frame:any)=>frame.ready).length,5);
+  for(let step=1;step<=2*count+1;step++){
+   const next=carousel.featuredLayout(items,step,step,loaded);
+   assert.deepEqual(next.map((frame:any)=>frame.key),initial.map((frame:any)=>frame.key));
+   assert.equal(next.find((frame:any)=>frame.center).index,step%count);
+  }
+  assert.equal(loaded.size,initial.length);
+ }
+ assert.equal(carousel.featuredLayout(featured,4,4,new Map()).length,5);
 });
 
 test('a single featured tap opens the image sheet, pauses autoplay, and keeps the centered artwork',async()=>{

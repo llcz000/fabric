@@ -36,6 +36,23 @@ function layout(items,anchor,position){
  });
 }
 
+// Keep a small exhibition mounted after first sight. Large exhibitions still use five slots.
+function featuredLayout(items,anchor,position,loaded){
+ const frames=layout(items,anchor,position);
+ if(items.length>12)return frames.map(frame=>({...frame,ready:true}));
+ const count=items.length===3||items.length===4?items.length*2:items.length;
+ const bySlot=new Map(frames.map(frame=>[wrap(Number(frame.key),count),frame]));
+ return Array.from({length:count},(_,slot)=>{
+  const index=slot%items.length;
+  const {id,cover}=items[index];
+  const key=id+':'+slot;
+  const frame=bySlot.get(slot);
+  if(frame&&cover)loaded.set(key,cover);
+  return {...frame,key,index,ready:Boolean(cover&&loaded.get(key)===cover),
+   visible:frame?.visible??false,style:frame?.style??'opacity:0;pointer-events:none'};
+ });
+}
+
 function dragPosition(anchor,delta,width,length){
  const movement=Math.sign(delta)*Math.max(0,Math.abs(delta)-6);
  let progress=clamp(-movement/Math.max(1,width)*1.95,-1,1);
@@ -48,4 +65,4 @@ function swipeDirection(delta,elapsed,width){
  return Math.abs(delta)>=Math.min(62,width*.17)||Math.abs(delta)/Math.max(1,elapsed)>.46?-Math.sign(delta):0;
 }
 
-module.exports={cardIndex,nextPosition,layout,dragPosition,swipeDirection};
+module.exports={cardIndex,nextPosition,layout,featuredLayout,dragPosition,swipeDirection};

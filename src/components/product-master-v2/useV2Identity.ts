@@ -1,6 +1,7 @@
 import {createContext,useCallback,useEffect,useMemo,useRef,useState,type FormEvent} from 'react';
 import {createV2LoginStore,V2_LOGIN_KEY} from './v2LoginStorage';
 import {v2AuthenticatedFetch} from './v2AppModel';
+import {cacheSessionImageUrls} from './catalogModel';
 
 export const V2DocumentLookupContext=createContext(false);
 
@@ -18,9 +19,9 @@ export function useV2Identity(){
  const expire=useCallback(()=>{
   if(store.clear(currentToken.current))reset('');else reset(store.restore(true));
  },[store,reset]);
- const apiFetch=useMemo(()=>v2AuthenticatedFetch(fetch,token,()=>{
+ const apiFetch=useMemo(()=>cacheSessionImageUrls(v2AuthenticatedFetch(fetch,token,()=>{
   if(currentToken.current===token)expire();
- }),[token,expire]);
+ })),[token,expire]);
  useEffect(()=>{
   const sync=(event:StorageEvent)=>{
    if(event.key!==V2_LOGIN_KEY&&event.key!==null)return;

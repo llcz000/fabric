@@ -1,10 +1,12 @@
 import { randomUUID } from 'node:crypto';
 
 import express from 'express';
+import sharp from 'sharp';
 import { z } from 'zod';
 
 import { ImageAssetError, type ImageAssetErrorCode } from './errors';
 import { getAssetPolicy } from './policy';
+import { createImageReadCache } from './readCache';
 import type {
   AccessUrlRequest,
   AccessUrlResult,
@@ -36,7 +38,8 @@ const accessUrlsSchema = z.object({
     variant: variantSchema,
   }).strict()).max(100),
 }).strict();
-const contentQuerySchema = z.object({ variant: variantSchema }).strict();
+const contentQuerySchema = z.object({ variant: variantSchema, size: z.literal('preview').optional() }).strict()
+  .refine(query => !query.size || query.variant === 'display');
 
 export interface ImageAssetRouteService {
   createUploadSession(input: CreateUploadSessionInput): Promise<UploadGrantResponse>;
@@ -58,6 +61,7 @@ type AssetRequest = express.Request & { imageAssetRequestId?: string };
 export function createImageAssetRouter(runtime: ImageAssetRouteRuntime,
   principal:(req:express.Request,res:express.Response)=>string=()=>PRINCIPAL_ID): express.Router {
   const router = express.Router();
+  const preview = createImageReadCache(8 * 1024 * 1024, 5 * 60 * 1000, (body:Buffer) => body.length);
 
   router.use((req: AssetRequest, res, next) => {
     const supplied = req.get('X-Request-Id');
@@ -118,12 +122,16 @@ export function createImageAssetRouter(runtime: ImageAssetRouteRuntime,
     const assetId = parse(assetIdSchema, req.params.id);
     const query = parse(contentQuerySchema, req.query);
     const content = await requireService(runtime).readContent(assetId, query.variant, principal(req,res));
-    res.set('Content-Type', content.mime);
-    res.set('Content-Length', String(content.byteSize));
+    const body = query.size ? await preview(assetId + ':' + content.etag, () =>
+      sharp(content.body, { limitInputPixels: 40_000_000 }).autoOrient()
+        .resize({ width: 480, height: 480, fit: 'inside', withoutEnlargement: true })
+        .webp({ quality: 80 }).toBuffer()) : content.body;
+    res.set('Content-Type', query.size ? 'image/webp' : content.mime);
+    res.set('Content-Length', String(body.length));
     res.set('X-Content-Type-Options', 'nosniff');
     res.set('Cache-Control', 'private, no-store');
-    res.set('ETag', content.etag);
-    res.send(content.body);
+    res.set('ETag', query.size ? content.etag.replace(/"$/, '-preview480"') : content.etag);
+    res.send(body);
   }));
 
   router.get('/:id', asyncRoute(async (req, res) => {

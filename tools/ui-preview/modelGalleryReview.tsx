@@ -35,12 +35,9 @@ const apiFetch=(async(input:RequestInfo|URL,init?:RequestInit)=>{
   const matches=category?models.filter(model=>model.category===category):models;
   return Response.json({items:matches.slice(offset,offset+50),total:matches.length});
  }
- if(url.pathname==='/api/image-assets/access-urls'){
-  const data=JSON.parse(String(init?.body));
-  return Response.json({results:data.requests.map((x:{assetId:string;variant:string})=>({...x,url:'https://fabric-model-preview.invalid/'+x.assetId+'/'+x.variant+'.svg'}))});
- }
  if(url.pathname==='/api/v2/pattern-masters/11/colorway-details')return Response.json({widthCm:48,heightCm:32,items:[]});
  if(url.pathname.match(/^\/api\/image-assets\/[a-f0-9-]+\/content$/)){
+  if(url.searchParams.get('size')==='preview')return fetch('/__fixtures__/model-preview/'+url.pathname.split('/')[3]+'.svg',init);
   if(new URLSearchParams(location.search).get('original')==='fail')return new Response('',{status:503});
   const bytes=new Uint8Array([137,80,78,71,13,10,26,10,0,0,0,0]);
   return new Response(bytes,{headers:{'Content-Type':'image/png'}});

@@ -1,57 +1,28 @@
 import sharp from 'sharp';
+import {createImageReadCache} from '../image-assets/readCache';
 import {workWatermarkMark} from './workWatermarkMark';
 
-export type WorkImageSize='detail'|'cover'|'thumb';
-const maxBytes=32*1024*1024;
-const ttlMs=10*60*1000;
+const widths={detail:1600,view:960,'detail-thumb':240,cover:640,thumb:320,theme:800} as const;
+export type WorkImageSize=keyof typeof widths;
 
 export function createWorkImages(){
- const cache=new Map<string,{body:Buffer;expires:number}>();
- const pending=new Map<string,Promise<Buffer>>();
- let bytes=0;
-
- return async function workImage(assetId:string,size:WorkImageSize,readImage:()=>Promise<Buffer>){
-  const key=assetId+':'+size;
-  const cached=cache.get(key);
-  if(cached){
-   cache.delete(key);
-   if(cached.expires>Date.now()){
-    cache.set(key,cached);
-    return cached.body;
-   }
-   bytes-=cached.body.length;
-  }
-  const existing=pending.get(key);
-  if(existing)return existing;
-
-  const task=(async()=>{
+ const read=createImageReadCache(32*1024*1024,10*60*1000,(body:Buffer)=>body.length);
+ return (assetId:string,size:WorkImageSize,readImage:()=>Promise<Buffer>)=>read(assetId+':'+size,async()=>{
    const source=await readImage();
    const image=sharp(source,{limitInputPixels:40_000_000}).autoOrient();
-   if(size==='detail'){
-    const {width,height}=(await image.metadata()).autoOrient;
+   const watermark=size==='detail'||size==='view'||size==='detail-thumb';
+   const limit=widths[size];
+   image.resize({width:limit,height:size==='theme'?1050:limit,fit:'inside',withoutEnlargement:true});
+   if(watermark){
+    // Measure the resized image so the mark is positioned in its actual output pixels.
+    const {data,info:{width,height,channels}}=await image.raw().toBuffer({resolveWithObject:true});
     const shortEdge=Math.min(width,height);
     const inset=Math.floor(shortEdge*.075);
     const mark=await sharp(workWatermarkMark).resize(Math.max(1,Math.round(shortEdge*.34)))
      .png().toBuffer({resolveWithObject:true});
-    image.composite([{input:mark.data,left:width-mark.info.width-inset,top:height-mark.info.height-inset}]);
-   }else{
-    const limit=size==='cover'?640:320;
-    image.resize({width:limit,height:limit,fit:'inside',withoutEnlargement:true});
+    return sharp(data,{raw:{width,height,channels}}).composite([{input:mark.data,left:width-mark.info.width-inset,top:height-mark.info.height-inset}])
+     .webp({quality:size==='detail'?85:82}).toBuffer();
    }
-   const body=await image.webp({quality:size==='detail'?85:80}).toBuffer();
-   while(bytes+body.length>maxBytes&&cache.size){
-    const oldest=cache.keys().next().value!;
-    bytes-=cache.get(oldest)!.body.length;
-    cache.delete(oldest);
-   }
-   if(body.length<=maxBytes){
-    cache.set(key,{body,expires:Date.now()+ttlMs});
-    bytes+=body.length;
-   }
-   return body;
-  })();
-  pending.set(key,task);
-  try{return await task;}
-  finally{pending.delete(key);}
- };
+   return image.webp({quality:size==='theme'?82:80}).toBuffer();
+ });
 }
