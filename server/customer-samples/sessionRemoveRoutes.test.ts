@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {request} from 'node:http';
 import test from 'node:test';
 import express from 'express';
 import type {AppPrincipal} from '../access/types';
@@ -31,8 +32,14 @@ test('B3 isolated DELETE route requires authentication, admin or sales and stric
   assert.equal((await fetch(url.replace('/81','/0'),{method:'DELETE'})).status,400);assert.equal(state.calls,0);
   assert.equal((await fetch(url,{method:'GET'})).status,404);assert.equal(state.calls,0);
   const absent=await fetch(url,{method:'DELETE'});assert.equal(absent.status,404);assert.equal(absent.headers.get('cache-control'),'no-store');assert.equal(state.calls,1);
-  const zeroLength=await fetch(url,{method:'DELETE',headers:{'content-length':'0'}});
-  assert.equal(zeroLength.status,404,'explicitly empty body must not be rejected as malformed');
+  // Use node:http so the explicit zero-length header reaches Express unchanged.
+  const zeroLengthStatus=await new Promise<number|undefined>((resolve,reject)=>{
+   const req=request(url,{method:'DELETE',headers:{'Content-Length':'0'}},res=>{
+    res.resume();res.once('end',()=>resolve(res.statusCode));res.once('error',reject);
+   });
+   req.once('error',reject);req.end();
+  });
+  assert.equal(zeroLengthStatus,404,'explicitly empty body must reach the transaction');
   assert.equal(state.calls,2);
  });
 });

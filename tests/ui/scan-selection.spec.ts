@@ -31,11 +31,29 @@ test('save failure keeps the desired selection and retry safely handles a lost s
  await expect(page.getByRole('alert')).toContainText('保存未确认');await expect(page.getByRole('button',{name:'完成选样'})).toBeDisabled();
  await page.getByRole('button',{name:'重试保存'}).click();await expect(page.getByRole('status').filter({hasText:'已自动保存'})).toBeVisible();await expect(box).not.toBeChecked();
 });
+test('a rejected colorway removal keeps the pending choice and can be retried without rescanning',async({page})=>{
+ await page.setViewportSize({width:360,height:800});await ready(page);
+ await page.evaluate(()=>{const state=(window as any).scanSelectionFixture.state;state.denyStatus=400;state.deny=true;});
+ const box=page.getByRole('checkbox',{name:'配色 G0886-2',exact:true});await box.click();
+ await expect(page.getByRole('alert')).toContainText('保存未确认');
+ await expect(box).not.toBeChecked();
+ await expect(page.getByRole('button',{name:'完成选样'})).toBeDisabled();
+ await page.evaluate(()=>{(window as any).scanSelectionFixture.state.deny=false;});
+ await page.getByRole('button',{name:'重试保存'}).click();
+ await expect(page.getByRole('status').filter({hasText:'已自动保存'})).toBeVisible();
+ await expect(page.getByText('已选 5/6')).toBeVisible();
+ await expect(box).not.toBeChecked();
+});
 test('new scans appear first, whole-card removal and undo preserve the previous subset',async({page})=>{
  await ready(page);await page.getByRole('checkbox',{name:'配色 G0886-2',exact:true}).click();await expect(page.getByText('已选 5/6')).toBeVisible();
  await enterCode(page,'SCAN_FIXTURE_SECOND_CARD_TOKEN_12345');await expect(page.getByRole('article').first()).toHaveAttribute('aria-label','已加入色卡 G0626-F018');
  await page.getByRole('button',{name:'移除色卡 G0886-F018'}).click();await expect(page.getByRole('article',{name:'已加入色卡 G0886-F018'})).toHaveCount(0);
  await page.getByRole('button',{name:'撤销移除'}).click();await expect(page.getByText('已选 5/6')).toBeVisible();await expect(page.getByRole('checkbox',{name:'配色 G0886-2',exact:true})).not.toBeChecked();
+ await page.getByRole('button',{name:'移除色卡 G0886-F018'}).click();
+ const card=page.getByRole('article',{name:'已加入色卡 G0886-F018'});await expect(card).toHaveCount(0);
+ await enterCode(page,'SCAN_FIXTURE_FIRST_CARD_TOKEN_12345');await expect(card.getByText('已选 0/6')).toBeVisible();
+ await card.getByRole('checkbox',{name:'配色 G0886-2',exact:true}).click();
+ await expect(card.getByText('已选 1/6')).toBeVisible();
 });
 test('camera cancel and Escape keep selection, restore focus and never write',async({page})=>{
  await ready(page);await page.evaluate(()=>{Object.defineProperty(navigator,'mediaDevices',{configurable:true,value:{getUserMedia:async()=>{throw Object.assign(Error('denied'),{name:'NotAllowedError'});}}});});

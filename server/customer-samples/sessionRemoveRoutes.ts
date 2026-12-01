@@ -26,7 +26,7 @@ export function createSampleSessionRemoveRouter(authenticate:RequestHandler,pool
   if(actor.role!=='sales'&&actor.role!=='admin'){res.status(403).json({error:'Forbidden'});return;}
   // Reject DELETE payloads even without an Express body parser in the assembly.
   const length=req.headers['content-length'];
-  const hasBody=(typeof length==='string'&&(!/^\\d+$/.test(length)||Number(length)>0))||
+  const hasBody=(length!==undefined&&!/^0+$/.test(length))||
    req.headers['transfer-encoding']!==undefined;
   if(Object.keys(req.query).length||hasBody||req.body!==undefined&&(
    !req.body||typeof req.body!=='object'||Array.isArray(req.body)||Object.keys(req.body).length)){

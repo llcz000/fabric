@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {createSampleOperationsClient,shipmentInput,followupInput} from './sampleOperationsModel';
+import {createSampleOperationsClient,InvalidSampleCardCodeError,shipmentInput,followupInput} from './sampleOperationsModel';
+import {SelectionHttpError} from './sampleSelectionClient';
 const progress={sessionId:'41',selectedProducts:2,shippedProducts:1,pendingProducts:1,shippedQuantity:7};
 test('operations transport uses private V2 routes, preserves abort and rejects wrong session/unsafe identities',async()=>{
  const calls:{url:string;init:RequestInit|undefined}[]=[];
@@ -9,6 +10,16 @@ test('operations transport uses private V2 routes, preserves abort and rejects w
  const signal=new AbortController().signal;assert.deepEqual(await api.progress('41',signal),progress);assert.equal(calls[0].init?.signal,signal);
  data={...progress,sessionId:'42'};await assert.rejects(api.progress('41'));
  await assert.rejects(api.progress('../42'));assert.equal(calls.length,2);
+});
+test('only an invalid scan request is reported as an invalid card code',async()=>{
+ let status=400,calls=0;
+ const api=createSampleOperationsClient(async()=>{calls++;return Response.json({}, {status});});
+ const token='SCAN_FIXTURE_FIRST_CARD_TOKEN_12345';
+ await assert.rejects(api.scan('41','invalid'),InvalidSampleCardCodeError);assert.equal(calls,0);
+ await assert.rejects(api.scan('41',token),InvalidSampleCardCodeError);
+ await assert.rejects(api.progress('41'),SelectionHttpError);
+ status=403;
+ await assert.rejects(api.scan('41',token),(error:unknown)=>error instanceof SelectionHttpError&&error.status===403);
 });
 test('shipment input only includes checked current products with positive whole quantities and actual local time',()=>{
  const result=shipmentInput('41','2026-10-17T12:30','顺丰','SF1',{'8':'2','9':''},['8','9']);

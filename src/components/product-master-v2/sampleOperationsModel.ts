@@ -4,6 +4,9 @@ import {prepareShipmentBatch} from '../../../server/customer-samples/shipmentBat
 import {prepareSampleFollowup} from '../../../server/customer-samples/followupDraft';
 import {SelectionHttpError} from './sampleSelectionClient';
 export type {SampleSessionSummary,SampleSessionDirectory,SampleShipmentProgress};
+export class InvalidSampleCardCodeError extends Error {
+ constructor(){super('请扫描或输入有效色卡编码');this.name='InvalidSampleCardCodeError';}
+}
 export type OperationKind='shipments'|'followups';
 export interface ShipmentRecord{id:string;actorUserId:string;shippedAt:string;carrier:string|null;trackingNo:string|null;items:{productId:string;quantity:number}[]}
 export interface FollowupRecord{id:string;actorUserId:string;contactedOn:string;customerConfirmed:boolean|null;feedback:string|null;outcome:string;nextAction:string|null;nextFollowupOn:string|null;productIds:string[]}
@@ -64,8 +67,11 @@ export function createSampleOperationsClient(apiFetch:typeof fetch){
    if(!row(data)||!id(data.id)||data.sessionId!==sessionId)throw bad();return data;
   },
   async scan(sessionId:string,cardToken:string,signal?:AbortSignal){
-   requiredId(sessionId);const decoded=readSampleCardScanToken(cardToken);if(!decoded)throw Error('请扫描或输入有效色卡编码');cardToken=decoded;
-   const data=await request('/api/v2/sample-cards/scan',{method:'POST',body:JSON.stringify({sessionId,cardToken}),signal});
+   requiredId(sessionId);const decoded=readSampleCardScanToken(cardToken);if(!decoded)throw new InvalidSampleCardCodeError();
+   const data=await request('/api/v2/sample-cards/scan',{method:'POST',body:JSON.stringify({sessionId,cardToken:decoded}),signal}).catch((error:unknown)=>{
+    if(error instanceof SelectionHttpError&&error.status===400)throw new InvalidSampleCardCodeError();
+    throw error;
+   });
    if(!row(data)||!id(data.cardId)||!Array.isArray(data.addedProductIds)||!data.addedProductIds.every(id))throw bad();return data;
   }
  };

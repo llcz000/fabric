@@ -2,7 +2,7 @@ import {SamplePatternThumbnail} from './SamplePatternThumbnail';
 import React,{useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import {ActionIcon} from './ActionIcon';
 import {CardPhotoInput} from './CardPhotoInput';
-import {createSampleOperationsClient,type SampleSessionSummary} from './sampleOperationsModel';
+import {createSampleOperationsClient,InvalidSampleCardCodeError,type SampleSessionSummary} from './sampleOperationsModel';
 import {createSampleSelectionClient,selectionAccessRevoked} from './sampleSelectionClient';
 import {resolveImageUrls} from './catalogModel';
 import type {CatalogImageResolver} from './ProductImageTabs';
@@ -49,7 +49,7 @@ export function FocusedSampleSelection({session,apiFetch,initialCardToken,onFini
     setData(null);setUrls(new Map());setDraft(new Map());pending.current=null;
     try{const latest=await loadScanSelection(apiFetch,session.id,scope.current.signal);if(!scope.current.signal.aborted){setData(latest);setError('色卡或选样已变更，请核对后重新扫码。');}}
     catch{if(!scope.current.signal.aborted)revoke();}
-   }else if(status===400){pending.current=null;setDraft(new Map());setError('色卡编码无效，请核对后重新扫码。');}
+   }else if(e instanceof InvalidSampleCardCodeError){pending.current=null;setError('色卡编码无效，请核对后重新扫码。');}
    else setError('保存未确认，当前选择已保留，请重试。');
   }return false;}
   finally{locked.current=false;if(!retainForRetry)pending.current=null;if(!scope.current.signal.aborted)setBusy(false);}
