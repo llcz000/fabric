@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
-import {selectBrowserValidation,executeBrowserValidation,deletionGuidanceReviewedFiles,adminDocumentLookupReviewedFiles,releaseBasics} from './browser-validation.mjs';
+import {selectBrowserValidation,executeBrowserValidation,deletionGuidanceReviewedFiles,adminDocumentLookupReviewedFiles,manualSelectionReviewedFiles,releaseBasics} from './browser-validation.mjs';
 
 const gallery='src/components/product-master-v2/ModelGalleryV2.tsx';
 const fabric='src/components/product-master-v2/FabricLibraryV2.tsx';
@@ -287,6 +287,32 @@ test('administrator document lookup takes the reviewed scope only on the current
   ctx=>{ctx.current.files=ctx.current.files.filter(f=>f.path!==smoke[0]);},
   ctx=>{ctx.current.files.push({path:'server/extra.ts',sha256:'new'});},
  ]){const ctx=candidate();mutate(ctx);assert.throws(()=>selectBrowserValidation(ctx),/quick-ui/);}
+});
+
+test('manual selection hotfix limits the exact verified candidate to selection and basic browser checks',()=>{
+ const unitFiles=['src/components/product-master-v2/ManualSelectionPane.test.ts','src/components/product-master-v2/manualSelectionModel.test.ts',
+  'src/components/product-master-v2/manualSelectionPrivateHttp.test.ts','server/customer-samples/sessionCardSearch.test.ts'];
+ const tools=['scripts/release/browser-validation.mjs','scripts/release/browser-validation.test.mjs'];
+ const baseline='20261201t104448337-f789d451';
+ const candidate=(extra=[])=>{
+  const ctx=context([...Object.keys(manualSelectionReviewedFiles),...tools,...extra],{baselineReleaseId:baseline,quickUi:true});
+  for(const file of ctx.current.files)if(manualSelectionReviewedFiles[file.path])file.sha256=manualSelectionReviewedFiles[file.path];
+  for(const p of unitFiles.filter(p=>!ctx.current.files.some(f=>f.path===p)))for(const side of ['current','previous'])
+   ctx[side].files.push({path:p,sha256:'old'});
+  return ctx;
+ };
+ const result=selectBrowserValidation(candidate());
+ assert.equal(result.mode,'scoped');
+ assert.equal(result.reason,'reviewed-manual-selection-fix');
+ assert.deepEqual(result.specs,[...smoke,'tests/ui/card-colorway-flow.spec.ts','tests/ui/sample-directory.spec.ts','tests/ui/scan-selection.spec.ts'].sort());
+ assert.deepEqual(result.unitFiles,unitFiles.sort());
+ assert.deepEqual(result.releaseChecks,['node']);
+ assert.throws(()=>selectBrowserValidation(candidate(['src/components/unrelated.tsx'])),/quick-ui/);
+ assert.throws(()=>selectBrowserValidation({...candidate(),baselineReleaseId:'another-release'}),/quick-ui/);
+ assert.throws(()=>selectBrowserValidation({...candidate(),migrations:['miniapp-schema']}),/quick-ui/);
+ const drift=candidate();
+ drift.current.files.find(file=>file.path.endsWith('/v2Experience.css')).sha256='different-style';
+ assert.throws(()=>selectBrowserValidation(drift),/quick-ui/);
 });
 
 test('image asset backend-only fixes skip browser acceptance while unrelated changes and overrides still force validation',()=>{

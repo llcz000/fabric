@@ -111,10 +111,25 @@ const deletionGuidanceUnits=[
  'src/components/product-master-v2/uiExperience.test.ts','src/components/document-product-selector/documentSearchModel.test.ts',
  'src/components/document-product-selector/V2DocumentBrowser.test.ts',
 ];
-const reviewedDeletionScopes=[
- {baseline:deletionGuidanceBaseline,files:deletionGuidanceReviewedFiles,reason:'reviewed-deletion-guidance-registration',profile:'deletion-guidance',unitFiles:deletionGuidanceUnits},
+const manualSelectionBaseline='20261201t104448337-f789d451';
+export const manualSelectionReviewedFiles=Object.freeze({
+ 'src/components/product-master-v2/ManualSelectionPane.test.ts':'517cc961c3b2198437e8f91bb68a522fbebbfb1c0b85c9527030039a40c05fe2',
+ 'src/components/product-master-v2/ManualSelectionPane.tsx':'fa022f4eec84ffd1d08eeccaae4e2da11b5949a8ba507ed9854439f74beafc0c',
+ 'src/components/product-master-v2/v2Experience.css':'5392adb784bf9d7d8ec9989c96cc24c8f5f90b48061945683db57bd2e56af872',
+ 'tests/ui/card-colorway-flow.spec.ts':'fe24edf3eb44a0e4b847bfefadc2bcef42e981c8db7ded7946980ecba26f74d2',
+ 'tests/ui/sample-directory.spec.ts':'f7afe5f459d94c2cf5ef1a3e517d3443db30d601fd30f20fb28b8bc8536606eb',
+ 'tests/ui/scan-selection.spec.ts':'a8c1bcff8e1726def9fe2656a125eca2fd4e49d0c5317d7dedc03623574a65f7',
+ 'tools/ui-preview/scanSelectionReview.tsx':'a7983656ed0439a99c59275c50feec14d402d93e685ebdf4a7626c1181ad3ecd',
+});
+const reviewedQuickScopes=[
+ {baseline:deletionGuidanceBaseline,files:deletionGuidanceReviewedFiles,reason:'reviewed-deletion-guidance-registration',profile:'deletion-guidance',specs:deletionGuidanceSpecs,unitFiles:deletionGuidanceUnits,allowAddedFiles:true},
  {baseline:adminDocumentLookupBaseline,files:adminDocumentLookupReviewedFiles,reason:'reviewed-admin-document-lookup',profile:'admin-document-lookup',
+  specs:deletionGuidanceSpecs,
   unitFiles:[...deletionGuidanceUnits,'src/components/product-master-v2/productCardAssociation.test.ts']},
+ {baseline:manualSelectionBaseline,files:manualSelectionReviewedFiles,reason:'reviewed-manual-selection-fix',profile:'manual-selection',
+  specs:['tests/ui/card-colorway-flow.spec.ts','tests/ui/sample-directory.spec.ts','tests/ui/scan-selection.spec.ts'],
+  unitFiles:['src/components/product-master-v2/ManualSelectionPane.test.ts','src/components/product-master-v2/manualSelectionModel.test.ts',
+   'src/components/product-master-v2/manualSelectionPrivateHttp.test.ts','server/customer-samples/sessionCardSearch.test.ts']},
 ];
 const imageAssetPaths=[
  'policy.ts','policy.test.ts','processor.ts','routes.ts','routes.test.ts','service.test.ts','validator.ts',
@@ -284,17 +299,17 @@ export function selectBrowserValidation({previous,current,baselineReleaseId,sour
    throw Error('Customer history date hotfix requires its verified baseline and exact file scope');
   return {...base,mode:'none',reason:'customer-history-date-hotfix'};
  }
- const reviewedScope=reviewedDeletionScopes.find(scope=>scope.baseline===baselineReleaseId);
+ const reviewedScope=reviewedQuickScopes.find(scope=>scope.baseline===baselineReleaseId);
  if(quickUi&&reviewedScope&&!migrations.length&&!fullUi){
   const reviewed=Object.entries(reviewedScope.files);
   const expected=[...reviewed.map(([p])=>p),...scopeRegistrationTools];
-  const specs=sortedUnique([...smoke,...deletionGuidanceSpecs]);
+  const specs=sortedUnique([...smoke,...reviewedScope.specs]);
   if(code.length===expected.length&&expected.every(p=>code.includes(p))&&
      scopeRegistrationTools.every(p=>old.has(p)&&next.has(p))&&
-     reviewed.every(([p,digest])=>next.get(p)===digest&&(reviewedScope.baseline!==adminDocumentLookupBaseline||old.has(p)))&&
+     reviewed.every(([p,digest])=>next.get(p)===digest&&(reviewedScope.allowAddedFiles||old.has(p)))&&
      [...specs,...reviewedScope.unitFiles].every(p=>next.has(p))){
    return {...base,mode:'scoped',reason:reviewedScope.reason,profiles:[reviewedScope.profile],
-    specs,unitFiles:sortedUnique(reviewedScope.unitFiles),priorities:priorities(releaseBasics,deletionGuidanceSpecs)};
+    specs,unitFiles:sortedUnique(reviewedScope.unitFiles),priorities:priorities(releaseBasics,reviewedScope.specs)};
   }
  }
  // Let this registration ship with the reviewed print fix on its original verified baseline.
