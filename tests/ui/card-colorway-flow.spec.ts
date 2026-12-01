@@ -71,9 +71,9 @@ test('manual picker directly shows candidates and selected labels; explicit canc
  const dialog=page.getByRole('dialog',{name:'人工补选'});await expect(dialog.getByRole('button',{name:'G0886-F018',exact:true})).toHaveCount(0);
  const selected=dialog.getByRole('checkbox',{name:'配色 G0886-1-F018',exact:true});await expect(selected).toBeVisible();await expect(selected).toBeDisabled();await expect(dialog.getByText('本单已选',{exact:true})).toHaveCount(6);
  const candidate=dialog.getByRole('checkbox',{name:'配色 G0626-1-F018',exact:true});await expect(candidate).not.toBeChecked();await candidate.check();
- await page.evaluate(()=>{(window as any).scanSelectionFixture.state.failNext=true;});await dialog.getByRole('button',{name:'加入色卡 G0626-F018'}).click();await expect(dialog.getByRole('alert')).toBeVisible();await expect(candidate).toBeChecked();
+ await page.evaluate(()=>{(window as any).scanSelectionFixture.state.failNext=true;});await dialog.getByRole('button',{name:'加入本单'}).click();await expect(dialog.getByRole('alert')).toBeVisible();await expect(candidate).toBeChecked();
  await page.screenshot({path:'artifacts/card-colorways/manual-error-360.png',fullPage:true});
- await dialog.getByRole('button',{name:'加入色卡 G0626-F018'}).click();await expect(candidate).toBeDisabled();await expect(dialog.getByRole('status')).toBeVisible();
+ await dialog.getByRole('button',{name:'加入本单'}).click();await expect(candidate).toBeDisabled();await expect(dialog.getByRole('status')).toBeVisible();
  await page.screenshot({path:'artifacts/card-colorways/manual-360.png',fullPage:true});
  await page.keyboard.press('Escape');await expect(page.getByRole('button',{name:'人工补选',exact:true})).toBeFocused();await expect(page.locator('[data-selected-card]')).toHaveCount(2);
 });
@@ -89,17 +89,52 @@ test('ordinary first selection searches by full card number without adding a who
  await page.screenshot({path:'artifacts/card-colorways/search-picker-1440.png',fullPage:true});
  await page.keyboard.press('Escape');await expect(trigger).toBeFocused();
 });
-test('adding one card keeps other drafts and the same pattern on different fabrics remains separate',async({page})=>{
+test('one manual add saves all checked colorways across cards and keeps different fabrics separate',async({page})=>{
  await page.goto(directory);await page.getByRole('button',{name:'选样明细 林女士',exact:true}).click();await page.evaluate(()=>{(window as any).scanSelectionFixture.addOtherFabric();});await page.getByRole('button',{name:'人工补选',exact:true}).click();const dialog=page.getByRole('dialog',{name:'人工补选'});
- const otherDraft=dialog.getByRole('checkbox',{name:'配色 G0626-1-F018',exact:true});
- await otherDraft.check();
- const choice=dialog.getByRole('checkbox',{name:'配色 G0886-1-F025',exact:true});
- await choice.check();await dialog.getByRole('button',{name:'加入色卡 G0886-F025'}).click();
- await expect(choice).toBeDisabled();await expect(otherDraft).toBeChecked();
- expect(await page.evaluate(()=>(window as any).scanSelectionFixture.state.selected.has('200'))).toBe(false);
+ for(const no of ['G0626-1-F018','G0626-2-F018','G0886-1-F025']){
+  await dialog.getByRole('checkbox',{name:'配色 '+no,exact:true}).check();
+ }
+ await dialog.getByText('加入本单',{exact:true}).click();
+ await expect.poll(()=>page.evaluate(()=>
+  ['200','201','300'].filter(id=>(window as any).scanSelectionFixture.state.selected.has(id))
+ )).toEqual(['200','201','300']);
+ await expect(dialog.getByText('本单已选',{exact:true})).toHaveCount(9);
+ await expect(dialog.getByRole('status')).toContainText('已加入 3 款配色');
+ expect(await page.evaluate(()=>(window as any).scanSelectionFixture.state.selected.size)).toBe(9);
+ await page.screenshot({path:'artifacts/manual-add-all/success-1440.png',fullPage:true});
  await page.keyboard.press('Escape');
- await expect(page.locator('[data-selected-card]')).toHaveCount(2);await expect(page.getByRole('article',{name:'已选色卡 G0886-F018',exact:true})).toBeVisible();await expect(page.getByRole('article',{name:'已选色卡 G0886-F025',exact:true})).toBeVisible();
+ await expect(page.locator('[data-selected-card]')).toHaveCount(3);await expect(page.getByRole('article',{name:'已选色卡 G0886-F018',exact:true})).toBeVisible();await expect(page.getByRole('article',{name:'已选色卡 G0886-F025',exact:true})).toBeVisible();
  await page.screenshot({path:'artifacts/card-colorways/different-fabrics-1440.png',fullPage:true});
+});
+
+test('a later card failure keeps only remaining choices for retry in first visual selection',async({page})=>{
+ await page.setViewportSize({width:360,height:800});
+ await page.goto(directory);await page.getByRole('button',{name:'新建选样单',exact:true}).click();
+ await page.getByRole('button',{name:/林女士.*选择/}).click();
+ const trigger=page.getByRole('button',{name:'看图选款',exact:true});
+ await trigger.click();
+ const dialog=page.getByRole('dialog',{name:'人工补选'});
+ const first=dialog.getByRole('checkbox',{name:'配色 G0886-1-F018',exact:true});
+ const second=dialog.getByRole('checkbox',{name:'配色 G0626-1-F018',exact:true});
+ await first.check();await second.check();
+ await page.evaluate(()=>{(window as any).scanSelectionFixture.manualControl.failCardId='13';});
+ const join=dialog.getByRole('button',{name:'加入本单',exact:true});
+ await join.click();
+ await expect(dialog.getByRole('alert')).toContainText('保存未确认');
+ await expect(dialog.getByRole('status')).toContainText('已确认加入 1 款配色，剩余 1 款待确认');
+ await expect(first).toBeDisabled();await expect(first).not.toBeChecked();
+ await expect(second).toBeChecked();await expect(second).toBeEnabled();
+ const cell=dialog.getByRole('list',{name:'可补选配色'}).getByRole('listitem').first();
+ expect(await cell.evaluate(element=>element.firstElementChild!.getBoundingClientRect().width/element.clientWidth)).toBeGreaterThan(0.95);
+ await page.screenshot({path:'artifacts/manual-add-all/partial-failure-360.png',fullPage:true});
+ await join.click();
+ await expect(dialog.getByText('本单已选',{exact:true})).toHaveCount(2);
+ await expect(join).toBeDisabled();
+ expect(await page.evaluate(()=>(window as any).scanSelectionFixture.manualRequests)).toEqual([
+  {cardId:'12',productIds:['100']},{cardId:'13',productIds:['200']},{cardId:'13',productIds:['200']},
+ ]);
+ await page.keyboard.press('Escape');
+ await expect(trigger).toBeFocused();
 });
 
 test('phone card library shows the whole card row and its colorways without horizontal scrolling',async({page})=>{
@@ -110,7 +145,7 @@ test('phone card library shows the whole card row and its colorways without hori
 });
 
 test('first visual selection failure leaves the modal retryable and cancelable without losing the chosen subset',async({page})=>{
- await page.goto(directory);await page.getByRole('button',{name:'新建选样单',exact:true}).click();await page.getByRole('button',{name:/林女士.*选择/}).click();const trigger=page.getByRole('button',{name:'看图选款',exact:true});await trigger.click();const dialog=page.getByRole('dialog',{name:'人工补选'}),choice=dialog.getByRole('checkbox',{name:'配色 G0626-1-F018',exact:true}),join=dialog.getByRole('button',{name:'加入色卡 G0626-F018'});
+ await page.goto(directory);await page.getByRole('button',{name:'新建选样单',exact:true}).click();await page.getByRole('button',{name:/林女士.*选择/}).click();const trigger=page.getByRole('button',{name:'看图选款',exact:true});await trigger.click();const dialog=page.getByRole('dialog',{name:'人工补选'}),choice=dialog.getByRole('checkbox',{name:'配色 G0626-1-F018',exact:true}),join=dialog.getByRole('button',{name:'加入本单'});
  await choice.check();await page.evaluate(()=>{(window as any).scanSelectionFixture.state.failNext=true;});await join.click();await expect(dialog.getByRole('alert')).toContainText('保存未确认');await expect(choice).toBeChecked();await expect(join).toBeEnabled();await expect(dialog.getByRole('button',{name:'关闭人工补选'})).toBeEnabled();
  await join.click();await expect(choice).toBeDisabled();await expect(dialog.getByRole('status')).toContainText('已加入');await page.keyboard.press('Escape');await expect(trigger).toBeFocused();expect(await page.evaluate(()=>(window as any).scanSelectionFixture.state.selected.size)).toBe(1);
 });

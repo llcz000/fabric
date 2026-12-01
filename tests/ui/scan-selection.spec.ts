@@ -84,8 +84,8 @@ test('the same manual card query can be retried after a temporary search failure
  await ready(page);await page.getByRole('button',{name:'看图选款',exact:true}).click();
  const dialog=page.getByRole('dialog',{name:'人工补选'});await dialog.getByPlaceholder('色卡编号、花型编号、面料品号或品名').fill('G0626');
  await page.evaluate(()=>{(window as any).scanSelectionFixture.state.failSearch=true;});await dialog.getByRole('button',{name:'搜索色卡'}).click();await expect(dialog.getByRole('alert')).toContainText('色卡检索失败');
- await dialog.getByRole('button',{name:'重试检索'}).click();await expect(dialog.getByRole('button',{name:'加入色卡 G0626-F018'})).toBeVisible();
- await expect(dialog.getByRole('button',{name:'加入色卡 G0626-F018'})).toBeDisabled();
+ await dialog.getByRole('button',{name:'重试检索'}).click();await expect(dialog.getByRole('button',{name:'加入本单'})).toBeVisible();
+ await expect(dialog.getByRole('button',{name:'加入本单'})).toBeDisabled();
 });
 
 test('manual selection finds a full card number through the only search entry',async({page})=>{
@@ -102,7 +102,7 @@ test('manual selection finds a full card number through the only search entry',a
   const before=await page.evaluate(()=>(window as any).scanSelectionFixture.state.writes.length);
   await search.fill('G0626-F018');await dialog.getByRole('button',{name:'搜索色卡',exact:true}).click();
   await expect(dialog.getByRole('list',{name:'可补选配色'}).getByRole('listitem')).toHaveCount(3);
-  await expect(dialog.getByRole('button',{name:'加入色卡 G0626-F018',exact:true})).toBeDisabled();
+  await expect(dialog.getByRole('button',{name:'加入本单',exact:true})).toBeDisabled();
   expect(await dialog.evaluate(el=>el.scrollWidth)).toBeLessThanOrEqual(await dialog.evaluate(el=>el.clientWidth));
   await page.screenshot({path:`artifacts/ui-ux-pilot/manual-card-search-${width}.png`});
   await page.keyboard.press('Escape');await expect(dialog).toHaveCount(0);await expect(trigger).toBeFocused();
@@ -170,11 +170,11 @@ test('manual add is explicit: closed/reopened modal never restores cancelled col
  await expect(dialog).toBeVisible();
  await expect(dialog.getByRole('checkbox')).toHaveCount(9);
  await dialog.getByRole('combobox',{name:'操作色卡'}).selectOption({label:'G0886-F018'});
- await expect(dialog.getByRole('button',{name:'加入色卡 G0886-F018'})).toBeDisabled();
+ await expect(dialog.getByRole('button',{name:'加入本单'})).toBeDisabled();
  const choices=dialog.getByRole('checkbox',{name:/^配色 G0886-/});
  await expect(choices).toHaveCount(6);
  for(const choice of await choices.all())await expect(choice).not.toBeChecked();
- await expect(dialog.getByRole('button',{name:'加入色卡 G0886-F018'})).toBeDisabled();
+ await expect(dialog.getByRole('button',{name:'加入本单'})).toBeDisabled();
  const close=dialog.getByRole('button',{name:'关闭人工补选'});
  await expect(close).toHaveAttribute('title','关闭');
  await expect(dialog.getByText('关闭补选',{exact:true})).toHaveCount(0);
@@ -185,10 +185,10 @@ test('manual add is explicit: closed/reopened modal never restores cancelled col
  expect(await page.evaluate(()=>(window as any).scanSelectionFixture.state.selected.has('101'))).toBe(false);
  await trigger.click();const reopened=page.getByRole('dialog',{name:'人工补选'});
  await reopened.getByRole('checkbox',{name:'配色 G0886-2-F018',exact:true}).check();
- await expect(reopened.getByRole('button',{name:'加入色卡 G0886-F018'})).toBeEnabled();
- await reopened.getByRole('button',{name:'加入色卡 G0886-F018'}).click();
+ await expect(reopened.getByRole('button',{name:'加入本单'})).toBeEnabled();
+ await reopened.getByRole('button',{name:'加入本单'}).click();
  await expect(reopened.getByText(/恢复 1 款/)).toBeVisible();
- await expect(reopened.getByRole('button',{name:'加入色卡 G0886-F018'})).toBeDisabled();
+ await expect(reopened.getByRole('button',{name:'加入本单'})).toBeDisabled();
  expect(await page.evaluate(()=>(window as any).scanSelectionFixture.state.selected.has('101'))).toBe(true);
 });
 test('manual add supports explicit select-all and clear without creating any write, desktop remains compact',async({page})=>{
@@ -203,9 +203,9 @@ test('manual add supports explicit select-all and clear without creating any wri
  const choices=dialog.getByRole('checkbox',{name:/^配色 G0626-/});
  await expect(choices).toHaveCount(3);
  for(const choice of await choices.all())await expect(choice).toBeChecked();
- await expect(dialog.getByRole('button',{name:'加入色卡 G0626-F018'})).toBeEnabled();
+ await expect(dialog.getByRole('button',{name:'加入本单'})).toBeEnabled();
  await dialog.getByRole('button',{name:'清空本卡 G0626-F018 的选择'}).click();
- await expect(dialog.getByRole('button',{name:'加入色卡 G0626-F018'})).toBeDisabled();
+ await expect(dialog.getByRole('button',{name:'加入本单'})).toBeDisabled();
  expect(await page.evaluate(()=>(window as any).scanSelectionFixture.state.writes.length)).toBe(before);
  await page.screenshot({path:'artifacts/sample-directory/manual-add-1440.png',fullPage:true});
  await dialog.getByRole('button',{name:'关闭人工补选'}).click();
@@ -249,14 +249,14 @@ test('failed manual add retains selected colorway for retry, successful retry cl
  const checked=dialog.getByRole('checkbox',{name:'配色 G0626-1-F018'});
  await checked.check();
  await page.evaluate(()=>(window as any).scanSelectionFixture.state.failNext=true);
- await dialog.getByRole('button',{name:'加入色卡 G0626-F018'}).click();
+ await dialog.getByRole('button',{name:'加入本单'}).click();
  await expect(dialog.getByRole('alert')).toContainText('补选失败');
  await expect(checked).toBeChecked();
  expect(await page.evaluate(()=>(window as any).scanSelectionFixture.state.selected.has('200'))).toBe(false);
- await dialog.getByRole('button',{name:'加入色卡 G0626-F018'}).click();
+ await dialog.getByRole('button',{name:'加入本单'}).click();
  await expect(dialog.getByRole('status')).toContainText('新增 1 款');
  await expect(checked).not.toBeChecked();await expect(checked).toBeDisabled();
- await expect(dialog.getByRole('button',{name:'加入色卡 G0626-F018'})).toBeDisabled();
+ await expect(dialog.getByRole('button',{name:'加入本单'})).toBeDisabled();
  expect(await page.evaluate(()=>(window as any).scanSelectionFixture.state.selected.has('200'))).toBe(true);
 });
 

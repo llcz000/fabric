@@ -26,8 +26,10 @@ if(location.search.includes('directory')){const initial=newGroup(profile.display
 if(location.search.includes('batch')){const next=newGroup('王女士');next.known.add('13');next.selected.add(cards[1].products[0].id);}
 if(location.search.includes('manyCards'))for(let i=0;i<24;i++){const c={...cards[0],id:String(30+i),cardNo:'G'+(9000+i)+'-F018',products:products('G'+(9000+i),1,400+i)};cards.push(c);groups[0].known.add(c.id);c.products.forEach(p=>groups[0].selected.add(p.id));}
 const imageRequests:string[][]=[];let failedImageBatch=false;
+const manualRequests:{cardId:string;productIds:string[]}[]=[];
+const manualControl={failCardId:''};
 Object.assign(window,{sampleImageRequests:imageRequests});
-Object.assign(window,{scanSelectionFixture:{state,groups,initialToken,secondToken,addOtherFabric(){cards.push({...cards[0],id:'14',cardNo:'G0886-F025',fabricName:'真丝',products:products('G0886',2,300).map(p=>({...p,productNo:p.productNo.replace('F018','F025')}))});}}});
+Object.assign(window,{scanSelectionFixture:{state,groups,initialToken,secondToken,manualRequests,manualControl,addOtherFabric(){cards.push({...cards[0],id:'14',cardNo:'G0886-F025',fabricName:'真丝',products:products('G0886',2,300).map(p=>({...p,productNo:p.productNo.replace('F018','F025')}))});}}});
 const reviewedItems=new Set<string>();let reviewSnapshot="a".repeat(64),reviewDrifted=false;
 const cardReview=(sessionId=groups.at(-1)?.session.id??'11')=>({sessionId,snapshot:reviewSnapshot,canUpdate:!location.search.includes('reviewReadOnly'),totalProducts:6,cardCount:1,issues:location.search.includes('reviewIssues')?cards[0].products.slice(0,2).filter(p=>!reviewedItems.has(p.id)).map(p=>({itemId:p.id,productNo:p.productNo,oldCards:[{cardId:'2',cardNo:'G0886-F001',retired:true}],currentCard:location.search.includes('reviewBlocked')?null:{id:'12',cardNo:'G0886-F018',description:'轻薄印花雪纺'},reason:location.search.includes('reviewBlocked')?'当前无有效色卡，请处理产品或色卡资料':'来源色卡与当前产品关联不一致',canUpdate:!location.search.includes('reviewBlocked')&&!location.search.includes('reviewReadOnly')})):[]});
 const response=(body:unknown,status=200)=>Response.json(body,{status});
@@ -64,7 +66,16 @@ const fakeFetch:typeof fetch=async(input,init)=>{
  }
  if(path.endsWith('/resolve')){const c=body.cardToken===initialToken?cards[0]:body.cardToken===secondToken?cards[1]:null;return response(c?{id:c.id,masterId:'41',masterNo:c.cardNo.split('-')[0],fabricId:'23',fabricNo:'F018',cardNo:c.cardNo,description:c.fabricName,composition:c.composition,weightValue:80,weightUnit:'gsm',widthValue:145,qrPayload:body.cardToken,isActive:true}:{},location.search.includes('invalidCard')||!c?404:200);}
  if(path.endsWith('/scan')&&group){const c=body.cardToken===initialToken?cards[0]:body.cardToken===secondToken?cards[1]:null;if(!c)return response({},404);group.known.add(c.id);const added=c.products.filter(p=>!group.selected.has(p.id)&&!group.removed.has(p.id)).map(p=>p.id);added.forEach(id=>group.selected.add(id));return response({cardId:c.id,resolvedProductIds:c.products.map(p=>p.id),addedProductIds:added,alreadySelectedProductIds:c.products.filter(p=>group.selected.has(p.id)&&!added.includes(p.id)).map(p=>p.id),selectedCardCount:group.known.size});}
- if(path.endsWith('/items/manual')&&card&&group){group.known.add(card.id);const ids:string[]=body.productIds??card.products.map(p=>p.id);const items=ids.map(id=>({productId:id,itemId:id,action:group.selected.has(id)?'already_selected':group.removed.has(id)?'restored':'added'}));ids.forEach(id=>{group.selected.add(id);group.removed.delete(id);});return response({sessionId:group.session.id,cardId:card.id,items});}
+ if(path.endsWith('/items/manual')&&card&&group){
+  const ids:string[]=body.productIds??card.products.map(p=>p.id);
+  manualRequests.push({cardId:card.id,productIds:ids});
+  if(manualControl.failCardId===card.id){manualControl.failCardId='';return response({},503);}
+  if(!ids.length||ids.some(id=>!card.products.some(product=>product.id===id)))return response({},400);
+  group.known.add(card.id);
+  const items=ids.map(id=>({productId:id,itemId:id,action:group.selected.has(id)?'already_selected':group.removed.has(id)?'restored':'added'}));
+  ids.forEach(id=>{group.selected.add(id);group.removed.delete(id);});
+  return response({sessionId:group.session.id,cardId:card.id,items});
+ }
  if(path.endsWith('/items/remove')&&group){const ids:string[]=body.itemIds;ids.forEach(id=>{group.selected.delete(id);group.removed.add(id);});return response({sessionId:group.session.id,removedCount:ids.length});}
  if(path.endsWith('/cards/remove')&&group){for(const c of cards.filter(c=>body.cardIds.includes(c.id)))for(const p of c.products){group.selected.delete(p.id);group.removed.add(p.id);}return response({sessionId:group.session.id,removedCount:0});}
  if(init?.method==='DELETE'&&path.includes('/items/')&&group){const id=path.split('/').pop()!;group.selected.delete(id);group.removed.add(id);if(state.loseNextResponse){state.loseNextResponse=false;throw Error('Simulated lost response');}return response({});}
