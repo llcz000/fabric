@@ -101,7 +101,7 @@ test('manual selection finds a full card number through the only search entry',a
   const search=dialog.getByRole('textbox',{name:'色卡搜索',exact:true});await expect(search).toBeFocused();
   const before=await page.evaluate(()=>(window as any).scanSelectionFixture.state.writes.length);
   await search.fill('G0626-F018');await dialog.getByRole('button',{name:'搜索色卡',exact:true}).click();
-  await expect(dialog.getByRole('article')).toHaveCount(1);
+  await expect(dialog.getByRole('list',{name:'可补选配色'}).getByRole('listitem')).toHaveCount(3);
   await expect(dialog.getByRole('button',{name:'加入色卡 G0626-F018',exact:true})).toBeDisabled();
   expect(await dialog.evaluate(el=>el.scrollWidth)).toBeLessThanOrEqual(await dialog.evaluate(el=>el.clientWidth));
   await page.screenshot({path:`artifacts/ui-ux-pilot/manual-card-search-${width}.png`});
@@ -169,6 +169,7 @@ test('manual add is explicit: closed/reopened modal never restores cancelled col
  const dialog=page.getByRole('dialog',{name:'人工补选'});
  await expect(dialog).toBeVisible();
  await expect(dialog.getByRole('checkbox')).toHaveCount(9);
+ await dialog.getByRole('combobox',{name:'操作色卡'}).selectOption({label:'G0886-F018'});
  await expect(dialog.getByRole('button',{name:'加入色卡 G0886-F018'})).toBeDisabled();
  const choices=dialog.getByRole('checkbox',{name:/^配色 G0886-/});
  await expect(choices).toHaveCount(6);
@@ -197,16 +198,46 @@ test('manual add supports explicit select-all and clear without creating any wri
  await page.getByRole('button',{name:'人工补选'}).click();
  const dialog=page.getByRole('dialog',{name:'人工补选'});
  const before=await page.evaluate(()=>(window as any).scanSelectionFixture.state.writes.length);
- const row=dialog.getByRole('article',{name:'可补选色卡 G0626-F018'});
- await row.getByRole('button',{name:'全选本卡 G0626-F018'}).click();
- for(const choice of await row.getByRole('checkbox').all())await expect(choice).toBeChecked();
- await expect(row.getByRole('button',{name:'加入色卡 G0626-F018'})).toBeEnabled();
- await row.getByRole('button',{name:'清空本卡 G0626-F018 的选择'}).click();
- await expect(row.getByRole('button',{name:'加入色卡 G0626-F018'})).toBeDisabled();
+ await dialog.getByRole('combobox',{name:'操作色卡'}).selectOption({label:'G0626-F018'});
+ await dialog.getByRole('button',{name:'全选本卡 G0626-F018'}).click();
+ const choices=dialog.getByRole('checkbox',{name:/^配色 G0626-/});
+ await expect(choices).toHaveCount(3);
+ for(const choice of await choices.all())await expect(choice).toBeChecked();
+ await expect(dialog.getByRole('button',{name:'加入色卡 G0626-F018'})).toBeEnabled();
+ await dialog.getByRole('button',{name:'清空本卡 G0626-F018 的选择'}).click();
+ await expect(dialog.getByRole('button',{name:'加入色卡 G0626-F018'})).toBeDisabled();
  expect(await page.evaluate(()=>(window as any).scanSelectionFixture.state.writes.length)).toBe(before);
  await page.screenshot({path:'artifacts/sample-directory/manual-add-1440.png',fullPage:true});
  await dialog.getByRole('button',{name:'关闭人工补选'}).click();
  await expect(dialog).toHaveCount(0);
+});
+
+test('all candidate colorways share one grid and search stays at the top when scrolling',async({page})=>{
+ await page.setViewportSize({width:360,height:540});await ready(page);
+ await page.getByRole('button',{name:'完成选样'}).click();
+ await page.getByRole('button',{name:'选样明细 林女士'}).click();
+ await page.getByRole('button',{name:'人工补选'}).click();
+ const dialog=page.getByRole('dialog',{name:'人工补选'});
+ const grid=dialog.getByRole('list',{name:'可补选配色'});
+ await expect(grid.getByRole('listitem')).toHaveCount(9);
+ await expect(grid.getByRole('checkbox',{name:'配色 G0626-1-F018',exact:true})).toBeEnabled();
+ await expect(grid.getByRole('checkbox',{name:'配色 G0886-1-F018',exact:true})).toBeDisabled();
+ await expect(grid.locator('input:checked')).toHaveCount(0);
+ const search=dialog.getByRole('textbox',{name:'色卡搜索'});
+ const before=await search.boundingBox();
+ const scrolled=await grid.evaluate(element=>{
+  const scroller=element.parentElement!;
+  scroller.scrollTop=scroller.scrollHeight;
+  return scroller.scrollTop;
+ });
+ expect(scrolled).toBeGreaterThan(0);
+ await expect(search).toBeInViewport({ratio:1});
+ expect((await search.boundingBox())?.y).toBe(before?.y);
+ expect(await grid.evaluate(element=>element.scrollWidth)).toBeLessThanOrEqual(await grid.evaluate(element=>element.clientWidth));
+ await page.screenshot({path:'artifacts/sample-directory/manual-scroll-search-360.png',fullPage:true});
+ await search.fill('G0626-F018');await dialog.getByRole('button',{name:'搜索色卡'}).click();
+ await expect(grid.getByRole('listitem')).toHaveCount(3);
+ await expect(grid.locator('input:checked')).toHaveCount(0);
 });
 
 test('failed manual add retains selected colorway for retry, successful retry clears temporary choice',async({page})=>{

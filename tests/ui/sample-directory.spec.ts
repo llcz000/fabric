@@ -85,6 +85,7 @@ test('customer selection actions share the document-list button hierarchy at des
   const scan=page.getByRole('region',{name:'扫码选样',exact:true}),look=scan.getByRole('button',{name:'看图选款',exact:true}),camera=scan.getByRole('button',{name:'继续扫码',exact:true});
   await expect(look).toHaveClass(/v2-business-button/);await expect(camera).toHaveClass(/v2-business-button-primary/);await expect(scan.getByRole('button',{name:'完成选样',exact:true})).toHaveClass(/v2-business-button/);
   await look.click();const dialog=page.getByRole('dialog',{name:'人工补选'}),selectAll=dialog.getByRole('button',{name:'全选本卡 G0626-F018',exact:true}),add=dialog.getByRole('button',{name:'加入色卡 G0626-F018',exact:true});
+  await dialog.getByRole('combobox',{name:'操作色卡'}).selectOption({label:'G0626-F018'});
   await expect(selectAll).toHaveClass(/v2-business-button/);await expect(add).toHaveClass(/v2-business-button-primary/);
   await page.screenshot({path:'artifacts/sample-directory/button-hierarchy-manual-'+width+'.png',fullPage:true});
   await page.keyboard.press('Escape');await expect(look).toBeFocused();expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);

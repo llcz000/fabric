@@ -83,14 +83,21 @@ test('ordinary first selection searches by full card number without adding a who
  await expect(dialog.getByRole('checkbox',{name:'配色 G0886-1-F018',exact:true})).not.toBeChecked();
  await expect(dialog.getByText('输入色卡编码',{exact:true})).toHaveCount(0);
  await dialog.getByRole('textbox',{name:'色卡搜索',exact:true}).fill('G0626-F018');await dialog.getByRole('button',{name:'搜索色卡',exact:true}).click();
- await expect(dialog.getByRole('article')).toHaveCount(1);await expect(dialog.getByRole('checkbox',{name:'配色 G0626-1-F018',exact:true})).toBeVisible();
+ const results=dialog.getByRole('list',{name:'可补选配色'});await expect(results.getByRole('listitem')).toHaveCount(3);
+ await expect(results.getByRole('checkbox',{name:'配色 G0626-1-F018',exact:true})).toBeVisible();
  expect(await page.evaluate(()=>(window as any).scanSelectionFixture.state.selected.size)).toBe(0);expect(await page.evaluate(()=>(window as any).scanSelectionFixture.state.writes.filter((p:string)=>p.endsWith('/scan')).length)).toBe(0);
  await page.screenshot({path:'artifacts/card-colorways/search-picker-1440.png',fullPage:true});
  await page.keyboard.press('Escape');await expect(trigger).toBeFocused();
 });
-test('same pattern on different fabrics remains separate after manual addition',async({page})=>{
+test('adding one card keeps other drafts and the same pattern on different fabrics remains separate',async({page})=>{
  await page.goto(directory);await page.getByRole('button',{name:'选样明细 林女士',exact:true}).click();await page.evaluate(()=>{(window as any).scanSelectionFixture.addOtherFabric();});await page.getByRole('button',{name:'人工补选',exact:true}).click();const dialog=page.getByRole('dialog',{name:'人工补选'});
- await dialog.getByRole('checkbox',{name:'配色 G0886-1-F025',exact:true}).check();await dialog.getByRole('button',{name:'加入色卡 G0886-F025'}).click();await page.keyboard.press('Escape');
+ const otherDraft=dialog.getByRole('checkbox',{name:'配色 G0626-1-F018',exact:true});
+ await otherDraft.check();
+ const choice=dialog.getByRole('checkbox',{name:'配色 G0886-1-F025',exact:true});
+ await choice.check();await dialog.getByRole('button',{name:'加入色卡 G0886-F025'}).click();
+ await expect(choice).toBeDisabled();await expect(otherDraft).toBeChecked();
+ expect(await page.evaluate(()=>(window as any).scanSelectionFixture.state.selected.has('200'))).toBe(false);
+ await page.keyboard.press('Escape');
  await expect(page.locator('[data-selected-card]')).toHaveCount(2);await expect(page.getByRole('article',{name:'已选色卡 G0886-F018',exact:true})).toBeVisible();await expect(page.getByRole('article',{name:'已选色卡 G0886-F025',exact:true})).toBeVisible();
  await page.screenshot({path:'artifacts/card-colorways/different-fabrics-1440.png',fullPage:true});
 });
