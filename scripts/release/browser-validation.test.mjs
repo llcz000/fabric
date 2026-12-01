@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
-import {selectBrowserValidation,executeBrowserValidation,deletionGuidanceReviewedFiles,adminDocumentLookupReviewedFiles,manualSelectionReviewedFiles,releaseBasics} from './browser-validation.mjs';
+import {selectBrowserValidation,executeBrowserValidation,deletionGuidanceReviewedFiles,adminDocumentLookupReviewedFiles,manualSelectionReviewedFiles,patternSelectionReviewedFiles,releaseBasics} from './browser-validation.mjs';
 
 const gallery='src/components/product-master-v2/ModelGalleryV2.tsx';
 const fabric='src/components/product-master-v2/FabricLibraryV2.tsx';
@@ -313,6 +313,29 @@ test('manual selection hotfix limits the exact verified candidate to selection a
  const drift=candidate();
  drift.current.files.find(file=>file.path.endsWith('/v2Experience.css')).sha256='different-style';
  assert.throws(()=>selectBrowserValidation(drift),/quick-ui/);
+});
+
+test('pattern and sample galleries admit only the reviewed files, including the new sort helpers',()=>{
+ const tools=['scripts/release/browser-validation.mjs','scripts/release/browser-validation.test.mjs'];
+ const units=['PatternLibraryV2','manualSelectionModel','patternCreateProductFlow'].map(name=>'src/components/product-master-v2/'+name+'.test.ts');
+ const baseline='20261201t133402883-e271bf6d';
+ const candidate=()=>{
+  const ctx=context([...Object.keys(patternSelectionReviewedFiles),...tools],{baselineReleaseId:baseline,quickUi:true});
+  for(const file of ctx.current.files)if(patternSelectionReviewedFiles[file.path])file.sha256=patternSelectionReviewedFiles[file.path];
+  ctx.previous.files=ctx.previous.files.filter(f=>!f.path.endsWith('/patternNumberOrder.ts')&&!f.path.endsWith('/PatternNumberSortControl.tsx'));
+  for(const p of units.filter(p=>!ctx.current.files.some(f=>f.path===p)))for(const side of ['current','previous'])
+   ctx[side].files.push({path:p,sha256:'old'});
+  return ctx;
+ };
+ const result=selectBrowserValidation(candidate());
+ assert.equal(result.mode,'scoped');
+ assert.equal(result.reason,'reviewed-pattern-selection-gallery');
+ assert.deepEqual(result.specs,[...smoke,'tests/ui/card-colorway-flow.spec.ts','tests/ui/catalog-number-sort.spec.ts','tests/ui/pattern-grid.spec.ts'].sort());
+ assert.deepEqual(result.releaseChecks,['node']);
+ const drift=candidate();
+ drift.current.files.find(f=>f.path==='server/product-master/patternNumberOrder.ts').sha256='different';
+ assert.throws(()=>selectBrowserValidation(drift),/quick-ui/);
+ assert.throws(()=>selectBrowserValidation({...candidate(),baselineReleaseId:'another-release'}),/quick-ui/);
 });
 
 test('image asset backend-only fixes skip browser acceptance while unrelated changes and overrides still force validation',()=>{
