@@ -1,4 +1,6 @@
 const KEY='__fabricV2BackGuard';
+export const isV2BackGuardBase=(state:unknown)=>typeof state==='object'&&state!==null&&KEY in state&&
+ (state[KEY] as {position?:string}|null)?.position==='base';
 /** Module history and the original exit sentinel use the same modal-first policy. */
 export function dismissV2Modal(host:Window):boolean{
  const selector='dialog[open], [role="dialog"][aria-modal="true"], [role="alertdialog"][aria-modal="true"]';
@@ -16,7 +18,7 @@ export function dismissV2Modal(host:Window):boolean{
  * askExit 存在时使用应用内确认框（异步）；否则回退到浏览器原生 confirm。
  */
 export function installV2BackGuard(host:Window,canLeave:()=>boolean|Promise<boolean>,askExit?:()=>Promise<boolean>):()=>void{
- const old=host.history.state?.[KEY],id=typeof old?.id==='string'?old.id:Date.now().toString(36)+Math.random().toString(36).slice(2),state=(position:string)=>({[KEY]:{id,position}});
+ const old=host.history.state?.[KEY],id=typeof old?.id==='string'?old.id:Date.now().toString(36)+Math.random().toString(36).slice(2),state=(position:string)=>({...host.history.state,[KEY]:{id,position}});
  if(old?.position!=='guard'){
   host.history.replaceState(state('base'),'',host.location.href);host.history.pushState(state('guard'),'',host.location.href);
  }

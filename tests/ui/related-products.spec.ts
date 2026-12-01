@@ -170,7 +170,7 @@ for(const width of [1440,360]){
   await expect(tiles).toHaveCount(5);
   await expect(tiles.nth(4)).toContainText('待上传');
   await expect(tiles.first().getByRole('img')).toHaveCSS('object-fit','contain');
-  const tile=tiles.nth(1).getByRole('button',{name:'查看花型原图 G0075-1-F018'});
+  const tile=tiles.nth(1).getByRole('button',{name:'查看产品花型 G0075-1-F018'});
   await expect(tile.getByRole('img')).toHaveAttribute('src',/000000000075.svg$/);
   const [first,second,third]=await Promise.all([0,1,2].map(index=>tiles.nth(index).boundingBox()));
   expect(first!.y).toBe(second!.y);
@@ -180,9 +180,11 @@ for(const width of [1440,360]){
   expect(originalRequests).toEqual([]);
   await page.screenshot({path:'artifacts/fabric-related-gallery/tiles-'+width+'.png'});
   await tile.click();
-  const viewer=page.getByRole('dialog',{name:'花型原图 G0075-1'});
-  const original=viewer.getByRole('img',{name:'花型原图 G0075-1'});
+  const viewer=page.getByRole('dialog',{name:'花型原图 · G0075-1-F018'});
+  const original=viewer.getByRole('img',{name:'当前配色花型原图'});
   await expect.poll(()=>original.evaluate((el:HTMLImageElement)=>el.complete&&el.naturalWidth>0)).toBe(true);
+  await expect(viewer.getByRole('complementary',{name:'花型详情'})).toContainText('成分');
+  await expect(viewer.getByRole('link',{name:'查看产品'})).toHaveAttribute('href',/productId=.*preview=1/);
   expect(originalRequests).toHaveLength(1);
   expect(originalRequests[0]).toMatch(/original\/.*000000000075.svg$/);
   await page.screenshot({path:'artifacts/fabric-related-gallery/original-'+width+'.png'});
@@ -222,10 +224,10 @@ test('fabric tile and original recover independently from image errors',async({p
  thumbnailBroken=false;
  await tile.getByRole('button',{name:'重试缩略图 G0076-1-F018'}).click();
  await expect.poll(()=>tile.getByRole('img').evaluate((el:HTMLImageElement)=>el.complete&&el.naturalWidth>0)).toBe(true);
- await tile.getByRole('button',{name:'查看花型原图 G0076-1-F018'}).click();
- const viewer=page.getByRole('dialog',{name:'花型原图 G0076-1'});
+ await tile.getByRole('button',{name:'查看产品花型 G0076-1-F018'}).click();
+ const viewer=page.getByRole('dialog',{name:'花型原图 · G0076-1-F018'});
  await expect(viewer.getByRole('alert')).toContainText('原图加载失败');
  originalBroken=false;
  await viewer.getByRole('button',{name:'重试原图'}).click();
- await expect.poll(()=>viewer.getByRole('img',{name:'花型原图 G0076-1'}).evaluate((el:HTMLImageElement)=>el.complete&&el.naturalWidth>0)).toBe(true);
+ await expect.poll(()=>viewer.getByRole('img',{name:'当前配色花型原图'}).evaluate((el:HTMLImageElement)=>el.complete&&el.naturalWidth>0)).toBe(true);
 });

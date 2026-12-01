@@ -50,7 +50,7 @@ export function SampleCardTable({page,selectedIds,onToggle,onPageAll,onPage,onCo
  exhibition?:{themes:ExhibitionTheme[];ready:boolean;onSave(card:SampleCard,change:CardExhibitionChange):void;onOpen(editor:ExhibitionEditor):void};
 }){
  const [qrCard,setQrCard]=useState<SampleCard|null>(null);
- const [pattern,setPattern]=useState<ProductPatternInfo|null>(null);
+ const [pattern,setPattern]=useState<{item:ProductPatternInfo;card:SampleCard;thumbnail?:string}|null>(null);
  const closePattern=useCallback(()=>setPattern(null),[]);
  const [visibility,setVisibility]=useState(()=>readColumnVisibility([...cardColumns,...exhibitionColumns],CARD_COLUMN_KEY));
  const columns=exhibition?[...cardColumns.slice(0,3),...exhibitionColumns,...cardColumns.slice(3)]:cardColumns;
@@ -121,8 +121,15 @@ export function SampleCardTable({page,selectedIds,onToggle,onPageAll,onPage,onCo
  const summary=<span className="card-page-summary">共 {page.total} 张色卡
   {view==='grid'&&selecting&&rows.length>0&&<label>{pageSelection}全选本页</label>}</span>;
  return <section className={'card-library-results v2-card-data '+(exhibition?'v2-card-exhibition':'')} data-selecting={selecting||undefined}>
+  {pattern&&resolveOriginal&&<ProductPatternDialog key={pattern.item.productNo} item={pattern.item} thumbnail={pattern.thumbnail}
+    resolveImages={resolveOriginal} onClose={closePattern}
+    details={<><dt className="text-slate-500">色卡编号</dt><dd>{pattern.card.cardNo}</dd></>}
+    actions={<>
+     <button type="button" className="v2-business-button v2-business-touch" onClick={()=>setQrCard(pattern.card)}>二维码</button>
+     {onShare&&pattern.card.isActive&&<button type="button" disabled={busy} className="v2-business-button v2-business-touch"
+      onClick={()=>onShare(pattern.card)}>分享色卡</button>}
+    </>}/>}
   {qrCard&&<CardQrZoom card={qrCard} QrRenderer={QrRenderer} onClose={()=>setQrCard(null)}/>}
-  {pattern&&resolveOriginal&&<ProductPatternDialog key={pattern.productNo} item={pattern} resolveImages={resolveOriginal} onClose={closePattern}/>}
   {view==='list'&&<div className="v2-library-toolbar card-column-toolbar">
    <ColumnSettingsMenu columns={columns} visibility={visibility}
     onToggle={toggleVisibility} onReset={resetVisibility}/>
@@ -154,8 +161,8 @@ export function SampleCardTable({page,selectedIds,onToggle,onPageAll,onPage,onCo
      <ProductPatternTile productNo={productNo} assetId={assetId}
       thumbnail={assetId?(thumbnailUrls.get(assetId)??(thumbnailsPending?undefined:null)):null}
       placeholder={color?undefined:featuredOnly?'暂无可用精选配色':'暂无关联配色'}
-      onOpen={()=>setPattern({productNo,patternImageAssetId:assetId,fabricName:card.description,composition:card.composition,
-       weightValue:card.weightValue,weightUnit:card.weightUnit,widthCm:card.widthValue})}/>
+      onOpen={image=>setPattern({card,thumbnail:image,item:{productNo,patternImageAssetId:assetId,fabricName:card.description,
+       composition:card.composition,weightValue:card.weightValue,weightUnit:card.weightUnit,widthCm:card.widthValue}})}/>
      {selecting&&index===0&&<label className="card-gallery-selection">{selection(card)}</label>}
     </li>;
    }))}

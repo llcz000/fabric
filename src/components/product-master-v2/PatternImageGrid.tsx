@@ -47,9 +47,9 @@ export function PatternImageGrid({apiFetch, filters, resolveImages, onPreview}: 
  }, [apiFetch, filters]);
 
  useEffect(() => {
-  const timer = window.setTimeout(() => void loadNext(), filters.number ? 180 : 0);
+  const timer = setTimeout(() => void loadNext(), filters.number ? 180 : 0);
   return () => {
-   window.clearTimeout(timer);
+   clearTimeout(timer);
    pageRequest.current?.abort();
    pageRequest.current = null;
   };

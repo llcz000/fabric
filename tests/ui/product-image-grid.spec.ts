@@ -26,7 +26,12 @@ for(const width of [1440,360]){
   const number=bar.getByRole('textbox',{name:'货号'});
   const name=bar.getByRole('textbox',{name:'品名'});
   const association=bar.getByRole('combobox',{name:'色卡关联'});
+  await expect(mode.getByRole('button',{name:'看图'})).toHaveAttribute('aria-pressed','true');
+  await expect(grid.getByRole('listitem').first()).toBeVisible();
+  await mode.getByRole('button',{name:'列表'}).click();
   await expect(table.getByRole('row')).toHaveCount(51);
+  await expect(table.getByRole('columnheader',{name:'图片数量'})).toBeVisible();
+  await expect(table.getByRole('row').nth(1)).toContainText(/大图 \d+ · 细节 \d+ · 效果 \d+/);
   await expect(mode.getByRole('button',{name:'列表'})).toHaveAttribute('aria-pressed','true');
   await page.evaluate(()=>window.scrollTo(0,680));
   await expect.poll(()=>bar.evaluate(element=>element.getBoundingClientRect().top)).toBeCloseTo(0,0);
@@ -59,6 +64,15 @@ for(const width of [1440,360]){
   expect(originals[0]).toMatch(/original\/.*000000000073.svg$/);
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
   await page.screenshot({path:screenshots+'preview-'+width+'.png'});
+  const viewImages=viewer.getByRole('button',{name:'查看产品图'});
+  await viewImages.click();
+  const productImages=page.getByRole('dialog',{name:'产品图片 · G0073-1-F018'});
+  await expect(productImages).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(productImages).toHaveCount(0);
+  await expect(viewImages).toBeFocused();
+  await expect(viewer.getByRole('button',{name:'编辑',exact:true})).toBeVisible();
+
   await page.keyboard.press('Escape');
   await expect(product).toBeFocused();
 
@@ -100,7 +114,9 @@ test('后续批次失败保留已载入图块，重试后跨批浏览并可查�
 
 test('产品图片点击遮罩关闭，编辑保存后短暂提示',async({page})=>{
  await page.goto(catalog+'&productWorkspace=1');
- const trigger=page.getByRole('button',{name:'查看产品图 G0076-1-F018',exact:true});
+ await page.getByRole('button',{name:'查看产品花型 G0076-1-F018',exact:true}).click();
+ const preview=page.getByRole('dialog',{name:'花型原图 · G0076-1-F018'});
+ const trigger=preview.getByRole('button',{name:'查看产品图',exact:true});
  await trigger.click();
  const dialog=page.getByRole('dialog',{name:'产品图片 · G0076-1-F018'});
  await dialog.getByRole('tab',{name:/面料细节图/}).click();
@@ -110,12 +126,26 @@ test('产品图片点击遮罩关闭，编辑保存后短暂提示',async({page}
  await expect(dialog).toHaveCount(0);
  await expect(trigger).toBeFocused();
 
- await page.getByRole('row').filter({hasText:'G0076-1-F018'}).getByRole('button',{name:'编辑',exact:true}).click();
+ await preview.getByRole('button',{name:'编辑',exact:true}).click();
  await page.getByRole('textbox',{name:'产品备注'}).fill('预览环境保存验证');
  await page.getByRole('button',{name:'保存产品',exact:true}).click();
  const toast=page.getByRole('region',{name:'操作提示'}).getByRole('status');
  await expect(toast).toHaveText('产品已保存 G0076-1-F018');
  await page.screenshot({path:screenshots+'product-edit-toast.png'});
- await expect(page.getByRole('table')).not.toContainText('产品已保存');
+ await expect(page.getByRole('list',{name:'产品花型图片'}).getByRole('listitem').first()).toBeVisible();
  await expect(toast).toHaveCount(0,{timeout:6000});
+});
+
+// Related product links open the exact product on arrival.
+test('关联货号直接进入指定产品详情',async({page})=>{
+ await page.goto(catalog+'#/products?productId=1&refNo=G0076-1-F018&status=all&preview=1');
+ const viewer=page.getByRole('dialog',{name:'花型原图 · G0076-1-F018'});
+ await expect(viewer).toBeVisible();
+ await expect(viewer.getByRole('button',{name:'查看产品图'})).toBeVisible();
+ await expect(page).toHaveURL(/preview=1/);
+ await page.reload();
+ await expect(viewer).toBeVisible();
+
+ await page.keyboard.press('Escape');
+ await expect(page.getByRole('button',{name:'查看产品花型 G0076-1-F018'})).toBeFocused();
 });

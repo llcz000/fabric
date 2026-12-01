@@ -1,7 +1,7 @@
 import {expect, test} from '@playwright/test';
 
 const entry = '/tools/ui-preview/entries/ui-ux-internal-patterns.html?dimensions=1&gallery=1&image-variants=1';
-const review = '/tools/ui-preview/entries/ui-ux-internal-patterns.html?dimensions=1&grid-review=1&start-grid=1';
+const review = '/tools/ui-preview/entries/ui-ux-internal-patterns.html?dimensions=1&grid-review=1';
 const evidence = 'artifacts/pattern-image-grid/';
 type GridRequest = {path:string;variant?:string;ids?:string[]};
 
@@ -10,6 +10,7 @@ for(const {width,columns} of [{width:1440,columns:10},{width:1280,columns:10},{w
  test(width+'px 下平铺列数正确，滚动后仍可搜索和筛选',async({page})=>{
   await page.setViewportSize({width,height:720});
   await page.goto(review+'&shell=1&grid-large=1');
+  await expect(page.getByRole('button',{name:'看图',exact:true})).toHaveAttribute('aria-pressed','true');
   const grid=page.getByRole('list',{name:'花型配色图片'});
   const filterbar=page.getByRole('search',{name:'花型筛选'});
   const search=filterbar.getByRole('textbox',{name:'搜索编号'});
@@ -58,14 +59,10 @@ test('看图按配色展示，预览关闭后原位继续，并保留列表查�
  const tile = grid.getByRole('button', {name:'查看花型原图 G0068-1'});
  await tile.click();
  const original = page.getByRole('dialog', {name:'花型原图 G0068-1'});
- await expect(original.getByRole('button', {name:'复制配色号'})).toBeVisible();
- await original.getByRole('button', {name:'关联产品'}).click();
- const linked = page.getByRole('dialog', {name:'配色关联产品 G0068-1'});
- await expect(linked.getByText('暂无关联产品')).toBeVisible();
- await page.keyboard.press('Escape');
- await expect(original.getByRole('button', {name:'关联产品'})).toBeFocused();
+ await expect(original.getByRole('region',{name:'关联产品'})).toContainText('暂无关联产品');
+ await expect(original.getByRole('button',{name:'复制配色号'})).toHaveCount(0);
  await page.keyboard.press('ArrowRight');
- await expect(page.getByRole('dialog', {name:'花型原图 G0068-2'})).toBeVisible();
+ await expect(page.getByRole('dialog', {name:'花型原图 G0068-2'}).getByRole('region',{name:'关联产品'})).toContainText('暂无关联产品');
  await page.keyboard.press('Escape');
  await expect(tile).toBeFocused();
  await page.getByRole('button', {name:'列表', exact:true}).click();
@@ -77,11 +74,6 @@ for (const width of [1440, 360]) {
  // AC-178
  test('看图、配色号、关联产品和窄屏布局 '+width+'px', async ({page}) => {
   await page.setViewportSize({width,height:width===1440?900:800});
-  await page.addInitScript(() => {
-   Object.defineProperty(navigator,'clipboard',{value:{writeText:async(value:string)=>{
-    sessionStorage.setItem('pattern-review-clipboard',value);
-   }}});
-  });
   await page.goto(review);
   const grid=page.getByRole('list',{name:'花型配色图片'});
   const tile=grid.getByRole('button',{name:'查看花型原图 G0076-1'});
@@ -96,20 +88,17 @@ for (const width of [1440, 360]) {
   await tile.click();
   const original=page.getByRole('dialog',{name:'花型原图 G0076-1'});
   await original.getByRole('img',{name:'花型原图 G0076-1'}).evaluate((image:HTMLImageElement)=>image.decode());
-  await original.getByRole('button',{name:'复制配色号'}).click();
-  await expect(original.getByText('配色号已复制')).toBeVisible();
-  expect(await page.evaluate(()=>sessionStorage.getItem('pattern-review-clipboard'))).toBe('G0076-1');
-  await page.screenshot({path:evidence+'original-'+width+'.png'});
-  await original.getByRole('button',{name:'关联产品'}).click();
-  const linked=page.getByRole('dialog',{name:'配色关联产品 G0076-1'});
-  for (const suffix of ['F018','F032']) {
-   const row=linked.getByRole('row').filter({hasText:'G0076-1-'+suffix});
-   await expect(row).toBeVisible();
-   await expect(row.getByRole('link',{name:'查看产品'})).toHaveAttribute('href',/productId=/);
+  const related=original.getByRole('region',{name:'关联产品'});
+  await expect(related.getByRole('heading')).toHaveText('关联产品（2）');
+  for(const suffix of ['F018','F032']){
+   const link=related.getByRole('link',{name:'G0076-1-'+suffix,exact:true});
+   await expect(link).toHaveAttribute('href',/productId=.*preview=1/);
   }
-  await page.screenshot({path:evidence+'products-'+width+'.png'});
-  await page.keyboard.press('Escape');
-  await expect(original.getByRole('button',{name:'关联产品'})).toBeFocused();
+  const imageBox=await original.getByRole('img',{name:'花型原图 G0076-1'}).boundingBox();
+  const relatedBox=await related.boundingBox();
+  if(width===1440)expect(relatedBox!.x).toBeGreaterThan(imageBox!.x+imageBox!.width);
+  else expect(relatedBox!.y).toBeGreaterThan(imageBox!.y+imageBox!.height);
+  await page.screenshot({path:evidence+'original-'+width+'.png'});
   await page.keyboard.press('Escape');
   await expect(tile).toBeFocused();
  });

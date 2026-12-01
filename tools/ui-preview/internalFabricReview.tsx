@@ -79,7 +79,7 @@ function Screen(){
   {productWorkspace?<ToastProvider><ProductCatalogWorkspaceV2 apiFetch={apiFetch} canManage/></ToastProvider>:
   new URLSearchParams(location.search).has('imageUpload')?<ProductEditorV2 mode="edit" productId="1" apiFetch={fetch} canManage
    onCancel={()=>{}} onSaved={()=>setMessage('产品图片已保存')}
-   onUploadImage={async file=>(await uploadImageAsset(file,'product_image',{apiFetch:fetch})).id}/>:location.search.includes('products=1')?<ProductCatalogV2 apiFetch={apiFetch} canManage allowExport={false} onEdit={item=>setMessage('编辑 '+item.productNo)}
+   onUploadImage={async file=>(await uploadImageAsset(file,'product_image',{apiFetch:fetch})).id}/>:location.search.includes('products=1')?<ProductCatalogV2 apiFetch={apiFetch} canManage initialView={location.search.includes('catalogGrid=1')?undefined:'list'} allowExport={false} onEdit={item=>setMessage('编辑 '+item.productNo)}
    onDeleteRequest={location.search.includes('orderStatusReview=1')?async item=>{
     markPreviewProductOrdered(item.id);
     throw Object.assign(Error('该产品仍被已保存单据引用，无法删除。'),{status:409,code:'ORDER_REFERENCE'});

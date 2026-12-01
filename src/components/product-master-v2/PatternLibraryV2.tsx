@@ -10,7 +10,7 @@ import { uploadImageAsset } from '../../lib/imageAssets';
 import { createLatestRequestGuard, loadCatalogTags, resolveImageUrls } from './catalogModel';
 import { initialPatternFilters, reducePatternFilters, fetchPatternPage, fetchMasterColorways, createNextColorway, saveColorwayProperties, saveMasterTopicTags,  deleteUnreferencedColorway, type PatternMasterItem, type PatternVersionItem, type PatternPage, type PatternFilters } from './patternModel';
 import {PatternPagination} from './PatternPagination';
-import {RelatedProductsDialog, type RelatedProductSource} from './RelatedProductsDialog';
+import {PatternRelatedProducts,RelatedProductsDialog,type RelatedProductSource} from './RelatedProductsDialog';
 import {PatternImageGrid} from './PatternImageGrid';
 import {PatternMasterRows} from './PatternMasterRows';
 import {PatternTopicQuickEdit} from './PatternTopicQuickEdit';
@@ -31,19 +31,19 @@ const throttle=100;
 
 
 export interface PatternLibraryV2Props{
- apiFetch:typeof fetch;canManage?:boolean;onCreateMaster?():void;onEditorStateChange?(active:boolean):void;
+ apiFetch:typeof fetch;canManage?:boolean;initialView?:'list'|'grid';onCreateMaster?():void;onEditorStateChange?(active:boolean):void;
  catalogRevision?:number;
  onShareMaster?(master:PatternMasterItem):void;onCreateProduct?(master:PatternMasterItem):void;
  onUploadPatternImage?(file:File):Promise<string>;
  resolvePatternImages?(ids:string[],variant:'thumbnail'|'display'|'original',signal?:AbortSignal):Promise<Map<string,string>>;
 }
 
-export function PatternLibraryV2({apiFetch,canManage=false,onCreateMaster,onEditorStateChange,onUploadPatternImage,resolvePatternImages,onShareMaster,onCreateProduct,catalogRevision}:PatternLibraryV2Props){
+export function PatternLibraryV2({apiFetch,canManage=false,initialView='grid',onCreateMaster,onEditorStateChange,onUploadPatternImage,resolvePatternImages,onShareMaster,onCreateProduct,catalogRevision}:PatternLibraryV2Props){
  const confirm=useConfirm();
  const toast=useToast();
  const imageResolver=useCallback((ids:string[],variant:'thumbnail'|'display'|'original',signal?:AbortSignal)=>resolvePatternImages?resolvePatternImages(ids,variant,signal):resolveImageUrls(apiFetch,ids,variant,signal),[apiFetch,resolvePatternImages]);
  const [filters,setFilters]=useState<PatternFilters>({...initialPatternFilters});
- const [view,setView]=useState<'list'|'grid'>('list');
+ const [view,setView]=useState(initialView);
  const [page,setPage]=useState<PatternPage|null>(null),[loading,setLoading]=useState(false);
  const [error,setError]=useState(''),[retry,setRetry]=useState(0);
  const [topics,setTopics]=useState<CatalogTag[]>([]);
@@ -63,9 +63,7 @@ export function PatternLibraryV2({apiFetch,canManage=false,onCreateMaster,onEdit
  const [gridVersions,setGridVersions]=useState<PatternVersionItem[]|null>(null);
  const [gridVersionsFailed,setGridVersionsFailed]=useState(false);
  const [gridVersionsRetry,retryGridVersions]=useState(0);
- const [original,setOriginal]=useState<string|null>(null),[previewError,setPreviewError]=useState('');
- const [originalRetry,setOriginalRetry]=useState(0);
- const listGuard=useRef(createLatestRequestGuard()),previewGuard=useRef(createLatestRequestGuard());
+ const listGuard=useRef(createLatestRequestGuard());
  const editGuard=useRef(createLatestRequestGuard());
  const searchInput=useRef<HTMLInputElement>(null);
  const dispatch=(action:Parameters<typeof reducePatternFilters>[1])=>setFilters(f=>reducePatternFilters(f,action));
@@ -160,7 +158,7 @@ export function PatternLibraryV2({apiFetch,canManage=false,onCreateMaster,onEdit
   setRetry(x=>x+1);
  };
  const closePreview=useCallback(()=>{
-  previewGuard.current.cancel();setPreview(null);setOriginal(null);setPreviewError('');
+  setPreview(null);
   setGridPreview(null);setGridVersions(null);setGridVersionsFailed(false);
  },[]);
  useEffect(()=>{
@@ -174,20 +172,6 @@ export function PatternLibraryV2({apiFetch,canManage=false,onCreateMaster,onEdit
   });
   return ()=>controller.abort();
  },[apiFetch,gridPreview,gridVersionsRetry]);
- useEffect(()=>{
-  if(!preview)return;
-  const ctrl=new AbortController(),rev=previewGuard.current.next();
-  setOriginal(null);setPreviewError('');
-  (async()=>{try{
-   if(!preview.patternImageAssetId)throw Error('No original');
-   const urls=await imageResolver([preview.patternImageAssetId],'original',ctrl.signal);
-   if(!ctrl.signal.aborted&&previewGuard.current.isCurrent(rev)){
-    const url=urls.get(preview.patternImageAssetId);
-    if(!url)throw Error('No image URL');setOriginal(url);
-   }
-  }catch{if(!ctrl.signal.aborted&&previewGuard.current.isCurrent(rev))setPreviewError('原图暂时无法读取。');}})();
-  return ()=>{ctrl.abort();previewGuard.current.cancel();};
- },[preview,imageResolver,originalRetry]);
  const selectedVersionSave=async(item:PatternVersionItem,draft:{remark:string;isActive:boolean;patternImageAssetId?:string|null})=>{
   await saveColorwayProperties(apiFetch,item,draft);
   try{await refreshEdit(selected!);}catch{setEditorError('配色已保存，但刷新失败。请重新打开花型核对，不要重复保存。');}
@@ -308,17 +292,14 @@ export function PatternLibraryV2({apiFetch,canManage=false,onCreateMaster,onEdit
    onClose={()=>setImportOpen(false)} onImported={count=>{
     toast.success('成功导入 '+count+' 张花型图片。');setRetry(n=>n+1);
    }}/>:null}
-  {preview?<PatternOriginalViewer current={preview}
+  {preview?<PatternOriginalViewer<PatternVersionItem> current={preview}
    versions={gridPreview?gridVersions??gridPreview.master.versions:selected?.id===preview.masterId&&editingItems.some(v=>v.id===preview.id)?editingItems:page?.items.find(m=>m.id===preview.masterId)?.versions??[preview]}
    thumbnail={gridPreview?.versionId===preview.id?gridPreview.thumbnail:undefined}
-   inactive={linkedSource!==null}
-   onRelatedProducts={gridPreview?()=>setLinkedSource({kind:'colorway',id:preview.id,label:preview.patternNo}):undefined}
-   onRetryVersions={gridPreview&&gridVersionsFailed?()=>retryGridVersions(n=>n+1):undefined}
-   original={original} error={previewError} onChange={next=>{setOriginal(null);setPreviewError('');setPreview(next);}} onClose={closePreview}
-   onImageError={()=>{setOriginal(null);setPreviewError('原图无法显示。');}}
-   onRetry={()=>{setOriginal(null);setPreviewError('');setOriginalRetry(n=>n+1);}}/>:null}
+   resolveImages={imageResolver} onChange={setPreview} onClose={closePreview}
+   details={<PatternRelatedProducts key={preview.id} apiFetch={apiFetch} colorwayId={preview.id}/>}
+   onRetryVersions={gridPreview&&gridVersionsFailed?()=>retryGridVersions(n=>n+1):undefined}/>:null}
   {linkedSource?<RelatedProductsDialog key={linkedSource.kind+':'+linkedSource.id} apiFetch={apiFetch}
-   source={linkedSource} showProductLink={linkedSource.kind==='colorway'} onClose={()=>setLinkedSource(null)}/>:null}
+   source={linkedSource} onClose={()=>setLinkedSource(null)}/>:null}
  </section>;
 }
 export {PatternMasterRows,PatternColorwayEditor};

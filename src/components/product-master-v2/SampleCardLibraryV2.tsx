@@ -31,7 +31,7 @@ function download(blob:Blob,filename:string){
 }
 
 /** Standalone page. Assembly must supply the existing authenticated fetch; server still authorizes every call. */
-export function SampleCardLibraryV2({apiFetch,QrRenderer=SampleCardQr,onDownload=download,shareEnabled=false,miniappEnabled=false,resolveThumbnails,resolvePatternImages,initialQuery='',initialView='list'}:SampleCardLibraryV2Props){
+export function SampleCardLibraryV2({apiFetch,QrRenderer=SampleCardQr,onDownload=download,shareEnabled=false,miniappEnabled=false,resolveThumbnails,resolvePatternImages,initialQuery='',initialView='grid'}:SampleCardLibraryV2Props){
  const confirm=useConfirm();
  const resolveOriginal=useCallback<CatalogImageResolver>(
   (ids,variant,signal)=>resolvePatternImages?resolvePatternImages(ids,variant,signal):resolveImageUrls(apiFetch,ids,variant,signal),[apiFetch,resolvePatternImages]);

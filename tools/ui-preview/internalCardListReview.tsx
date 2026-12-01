@@ -118,11 +118,11 @@ function ExhibitionReview(){
  const [view,setView]=React.useState<'cards'|'miniapp-exhibition'>(previewView==='featured'?'miniapp-exhibition':'cards');
  return <V2Shell actor={{id:'1',displayName:'展厅预览',username:'review',role:'admin'}} view={view} miniappEnabled
   onLogout={()=>{}} onNavigate={next=>{if(next==='cards'||next==='miniapp-exhibition')setView(next);}}>
-  {view==='cards'?<SampleCardLibraryV2 apiFetch={fakeFetch} resolveThumbnails={thumbnails} resolvePatternImages={resolvePatternImages} shareEnabled miniappEnabled initialView={previewView==='grid'?'grid':'list'}/>:
+  {view==='cards'?<SampleCardLibraryV2 apiFetch={fakeFetch} resolveThumbnails={thumbnails} resolvePatternImages={resolvePatternImages} shareEnabled miniappEnabled initialView={previewView==='list'?'list':undefined}/>:
    <MiniappExhibition apiFetch={fakeFetch}/>}
  </V2Shell>;
 }
 createRoot(document.getElementById('root')!).render(<React.StrictMode>
  {exhibitionMode?<ConfirmProvider><ExhibitionReview/></ConfirmProvider>:
-  <div className="v2-shell"><ConfirmProvider><SampleCardLibraryV2 apiFetch={fakeFetch} resolveThumbnails={thumbnails} shareEnabled/></ConfirmProvider></div>}
+  <div className="v2-shell"><ConfirmProvider><SampleCardLibraryV2 apiFetch={fakeFetch} resolveThumbnails={thumbnails} shareEnabled initialView="list"/></ConfirmProvider></div>}
  </React.StrictMode>);

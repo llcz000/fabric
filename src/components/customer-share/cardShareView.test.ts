@@ -40,7 +40,7 @@ test('whole card library opens the selected card share dialog and requests its p
  const writes:string[]=[];let renderer!:ReactTestRenderer;
  const api=(async(url,init)=>{if(init?.method==='POST'){writes.push(String(url));return Response.json({url:'https://share.example.test/c/'+token},{status:201});}return Response.json({items:[item],total:1,limit:50,offset:0});}) as typeof fetch;
  try{
-  await act(async()=>{renderer=create(React.createElement(SampleCardLibraryV2,{apiFetch:api,shareEnabled:true}));});
+  await act(async()=>{renderer=create(React.createElement(SampleCardLibraryV2,{apiFetch:api,shareEnabled:true,initialView:'list'}));});
   const button=renderer.root.findAllByType('button').find(x=>x.props['aria-label']==='分享花型产品 '+card.cardNo);assert(button);
   await act(async()=>button.props.onClick());
   assert.equal(renderer.root.findAllByType('dialog').length,1);

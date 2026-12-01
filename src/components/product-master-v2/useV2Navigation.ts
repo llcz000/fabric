@@ -1,6 +1,6 @@
 import {useCallback,useEffect,useRef,useState} from 'react';
 import type {V2AppPrincipal} from './v2AppModel';
-import {installV2BackGuard,dismissV2Modal} from './v2BackGuard';
+import {installV2BackGuard,dismissV2Modal,isV2BackGuardBase} from './v2BackGuard';
 import {readLeaveState,type LeaveRegistry} from './useV2LeaveProtection';
 import {readV2Route,v2Route,V2_ROUTE_INDEX,type V2View} from './v2Navigation';
 import {readSampleCardScanToken} from '../../lib/sampleCardScanLink';
@@ -32,11 +32,12 @@ export function useV2Navigation(actor:V2AppPrincipal|null,identityResetVersion:n
  },[identityResetVersion]);
  useEffect(()=>{
   if(!actor)return;
-  const cleanup=installV2BackGuard(window,()=>!readLeaveState(protectedEditors).busy,
-   async()=>confirm({title:'确定离开 Fabric 页面？',message:'未保存的内容可能丢失。',confirmText:'离开页面',danger:true}));
   const savedIndex=window.history.state?.[V2_ROUTE_INDEX];routeIndex.current=Number.isInteger(savedIndex)?savedIndex:0;
   window.history.replaceState({...window.history.state,[V2_ROUTE_INDEX]:routeIndex.current},'',window.location.href);
-  const back=async()=>{
+  const cleanup=installV2BackGuard(window,()=>!readLeaveState(protectedEditors).busy,
+   async()=>confirm({title:'确定离开 Fabric 页面？',message:'未保存的内容可能丢失。',confirmText:'离开页面',danger:true}));
+  const back=async(event:PopStateEvent)=>{
+   if(isV2BackGuardBase(event.state))return;
    const target=window.history.state?.[V2_ROUTE_INDEX];if(typeof target!=='number')return;
    if(restoringRoute.current){restoringRoute.current=false;return;}
    const delta=routeIndex.current-target,state=readLeaveState(protectedEditors);

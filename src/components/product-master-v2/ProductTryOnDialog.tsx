@@ -2,6 +2,7 @@ import {useEffect,useRef,useState} from 'react';
 import {zipSync,strToU8} from 'fflate';
 import type {CatalogProduct} from './catalogModel';
 import {ModelPreviewImage} from './ModelPreviewImage';
+import {trapDialogTab} from './PatternPreviewDialog';
 import {uploadImageAsset} from '../../lib/imageAssets';
 import {categories,angles,targetGarments,createTryOnPrompt,listModelImages,readOriginalAsset,originalImageExtension,tryOnImageNames,type ModelImage,type PatternSize,type TargetGarment} from './modelGalleryClient';
 
@@ -12,8 +13,7 @@ export function ProductTryOnDialog({product,apiFetch,onClose,onSaved}:{product:C
  const [offset,setOffset]=useState(0),[total,setTotal]=useState(0);
  const [targetGarment,setTargetGarment]=useState<TargetGarment|''>(''),[targetDescription,setTargetDescription]=useState('');
  const [promptDrafts,setPromptDrafts]=useState<Record<string,string>>({});
- const resultRef=useRef<HTMLInputElement>(null),closeRef=useRef<HTMLButtonElement>(null),panelRef=useRef<HTMLDivElement>(null);
- const currentRef=useRef({busy,onClose});currentRef.current={busy,onClose};
+ const resultRef=useRef<HTMLInputElement>(null),closeRef=useRef<HTMLButtonElement>(null),panelRef=useRef<HTMLDialogElement>(null);
  useEffect(()=>{
   const controller=new AbortController();setError('');
   void listModelImages(apiFetch,undefined,offset).then(data=>{
@@ -33,19 +33,10 @@ export function ProductTryOnDialog({product,apiFetch,onClose,onSaved}:{product:C
  },[apiFetch,product.masterId]);
  useEffect(()=>{
   const previous=document.activeElement instanceof HTMLElement?document.activeElement:null;
+  const dialog=panelRef.current;
+  dialog?.showModal();
   closeRef.current?.focus();
-  const key=(e:KeyboardEvent)=>{
-   if(e.key==='Escape'&&!currentRef.current.busy){e.preventDefault();currentRef.current.onClose();}
-   if(e.key==='Tab'){
-    const controls=Array.from(panelRef.current?.querySelectorAll<HTMLElement>('button:not([disabled]),input:not([disabled]),textarea:not([disabled]),select:not([disabled]),a[href]')??[])
-     .filter(el=>el.offsetParent!==null);
-    if(!controls.length)return;
-    if(e.shiftKey&&document.activeElement===controls[0]){e.preventDefault();controls.at(-1)?.focus();}
-    else if(!e.shiftKey&&document.activeElement===controls.at(-1)){e.preventDefault();controls[0].focus();}
-   }
-  };
-  document.addEventListener('keydown',key);
-  return()=>{document.removeEventListener('keydown',key);previous?.focus();};
+  return ()=>{dialog?.close();if(previous?.isConnected)previous.focus({preventScroll:true});};
  },[]);
  const targetReady=!!targetGarment&&(targetGarment!=='other'||!!targetDescription.trim());
  const defaultPrompt=selected&&targetReady?createTryOnPrompt(product,selected,size,scale,
@@ -105,8 +96,9 @@ export function ProductTryOnDialog({product,apiFetch,onClose,onSaved}:{product:C
   finally{setBusy(false);if(resultRef.current)resultRef.current.value='';}
  };
  const copy=async()=>{if(!canExport)return;setError('');setNotice('');try{await navigator.clipboard.writeText(prompt);setNotice('提示词已复制');}catch{setError('复制失败，可在下方手动复制');}};
- return <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-3" role="presentation">
-  <div ref={panelRef} role="dialog" aria-modal="true" aria-label={'生成模特图 '+product.productNo} className="flex max-h-[95vh] w-full max-w-[880px] flex-col overflow-hidden rounded-xl bg-white text-[#191b24] shadow-xl">
+ return <dialog ref={panelRef} role="dialog" aria-modal="true" aria-label={'生成模特图 '+product.productNo}
+  onCancel={event=>{event.preventDefault();if(!busy)onClose();}} onKeyDown={trapDialogTab}
+  className="m-auto max-h-[95dvh] w-[min(94vw,880px)] max-w-none overflow-auto rounded-xl bg-white text-[#191b24] shadow-xl backdrop:bg-black/60">
    <div className="flex items-center justify-between gap-3 border-b px-4 py-3"><div className="min-w-0"><h2 className="break-words font-semibold">生成模特图 · {product.productNo}</h2><p className="text-xs text-slate-500">使用现有 ChatGPT 订阅生成，Fabric 负责素材和回存</p></div>
     <button ref={closeRef} disabled={busy} className="shrink-0 whitespace-nowrap rounded border px-3 py-1.5 text-xs" onClick={onClose}>关闭</button></div>
    <div className="space-y-4 overflow-y-auto p-4">
@@ -155,6 +147,5 @@ export function ProductTryOnDialog({product,apiFetch,onClose,onSaved}:{product:C
       aria-label="上传生成的模特效果图" onChange={e=>{const file=e.target.files?.[0];if(file)void saveGenerated(file);}}/>
     </div>
    </div>
-  </div>
- </div>;
+ </dialog>;
 }

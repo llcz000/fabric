@@ -5,6 +5,7 @@ const preview='/tools/ui-preview/entries/ui-ux-internal-cards.html?exhibition=1'
 // AC-180
 test('色卡库分配主题并换封面，展厅仅设置轮播数量',async({page})=>{
  await page.goto(preview);
+ await page.getByRole('button',{name:'列表',exact:true}).click();
  const table=page.getByRole('table');
  const featured=page.getByRole('combobox',{name:'筛选首页精选'});
  const theme=page.getByRole('combobox',{name:'筛选展出主题'});
@@ -36,6 +37,7 @@ test('色卡库分配主题并换封面，展厅仅设置轮播数量',async({pa
  await expect(page.getByText('首页轮播数量已保存')).toBeVisible();
  await page.screenshot({path:'artifacts/miniapp-exhibition-review/featured-settings-desktop.png'});
  await page.getByRole('button',{name:'色卡库',exact:true}).click();
+ await page.getByRole('button',{name:'列表',exact:true}).click();
  await featured.selectOption('displayed');
  await expect(table.getByRole('row')).toHaveCount(4);
  await expect(table.getByText('G0626-F018',{exact:true})).toBeVisible();
@@ -43,7 +45,7 @@ test('色卡库分配主题并换封面，展厅仅设置轮播数量',async({pa
 
 test('窄屏色卡筛选和封面选择可操作，Esc 返回原入口',async({page})=>{
  await page.setViewportSize({width:360,height:800});
- await page.goto(preview);
+ await page.goto(preview+'&view=list');
  const trigger=page.getByRole('button',{name:'更换首页封面 G0886-F018'});
  await trigger.click();
  await expect(page.getByRole('dialog',{name:'选择首页封面 · G0886-F018'})).toBeVisible();
@@ -58,7 +60,7 @@ test('切换色卡视图保留筛选和导出选择，只有导出模式能勾�
  const bar=page.getByRole('search',{name:'色卡筛选'});
  const query=bar.getByRole('searchbox',{name:'查找色卡'});
  const card=page.getByRole('checkbox',{name:'选择色卡 G0886-F018',exact:true});
- await page.getByRole('button',{name:'看图',exact:true}).click();
+ await expect(page.getByRole('button',{name:'看图',exact:true})).toHaveAttribute('aria-pressed','true');
  const grid=page.getByRole('list',{name:'色卡平铺'});
  await expect(grid.getByRole('listitem')).toHaveCount(48);
  await page.evaluate(()=>scrollTo(0,600));
@@ -123,6 +125,15 @@ test('色卡看图按配色展开完整货号，按需打开对应原图和面�
  await expect(dialog).toContainText('聚酯纤维 100%');
  await expect(dialog).toContainText('80 gsm');
  await expect(dialog).toContainText('145 cm');
+ await expect(dialog.getByRole('complementary',{name:'花型详情'})).toContainText('G0886-F018');
+ const qrButton=dialog.getByRole('button',{name:'二维码',exact:true});
+ await qrButton.click();
+ const qr=page.getByRole('dialog',{name:'色卡二维码 G0886-F018'});
+ await expect(qr).toBeVisible();
+ await page.keyboard.press('Escape');
+ await expect(qr).toHaveCount(0);
+ await expect(qrButton).toBeFocused();
+
  await dialog.getByRole('button',{name:'重试原图'}).click();
  await expect.poll(()=>dialog.getByRole('img',{name:'当前配色花型原图'}).evaluate((img:HTMLImageElement)=>img.complete&&img.naturalWidth>0)).toBe(true);
  expect(originals).toHaveLength(2);

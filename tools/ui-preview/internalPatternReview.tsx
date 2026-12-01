@@ -117,7 +117,16 @@ const apiFetch=(async(input:RequestInfo|URL,init?:RequestInit)=>{
    ...item,url:item.url+'?variant='+item.variant+'&request='+String(++imageRequest)
   }))});
  }
- if(u.pathname==='/api/v2/products')return relatedProductsPreview(u,init);
+ if(u.pathname==='/api/v2/products'){
+  const colorwayId=u.searchParams.get('colorwayId');
+  if(colorwayId){
+   const version=all.flatMap(master=>master.versions).find(item=>item.id===colorwayId);
+   if(version?.colorwayNo!==1)return Response.json({
+    items:[],total:0,limit:Number(u.searchParams.get('limit')??20),offset:Number(u.searchParams.get('offset')??0),
+   });
+  }
+  return relatedProductsPreview(u,init);
+ }
  if(u.pathname==='/api/v2/pattern-catalog'){
   const limit=Number(u.searchParams.get('limit')||20),offset=Number(u.searchParams.get('offset')||0);
   if(failGridPage&&offset>0){failGridPage=false;return Response.json({},{status:503});}
@@ -156,17 +165,9 @@ const resolveGridImages=async(ids:string[],variant:'thumbnail'|'display'|'origin
  }));
 };
 const preview=<V2DocumentLookupContext.Provider value={!new URLSearchParams(location.search).has('sales')}>
- <ToastProvider><ConfirmProvider><Library apiFetch={apiFetch} canManage onUploadPatternImage={uploadPatternImage}
+ <ToastProvider><ConfirmProvider><Library apiFetch={apiFetch} canManage initialView={gridReview?undefined:'list'} onUploadPatternImage={uploadPatternImage}
   resolvePatternImages={gridReview?resolveGridImages:undefined}/></ConfirmProvider></ToastProvider>
 </V2DocumentLookupContext.Provider>;
 createRoot(document.getElementById('root')!).render(location.search.includes('shell=1')?
  <V2Shell actor={{id:'1',username:'admin',displayName:'预览管理员',role:'admin'}} view="pattern"
   onNavigate={()=>{}} onLogout={()=>{}}>{preview}</V2Shell>:preview);
-if(gridReview&&location.search.includes('start-grid')){
- const observer=new MutationObserver(()=>{
-  const button=Array.from(document.querySelectorAll<HTMLButtonElement>('.pattern-view-switch button'))
-   .find(element=>element.textContent==='看图');
-  if(button){observer.disconnect();button.click();}
- });
- observer.observe(document.getElementById('root')!,{childList:true,subtree:true});
-}

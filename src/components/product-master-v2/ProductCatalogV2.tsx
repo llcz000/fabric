@@ -9,7 +9,8 @@ import {Grid2X2,List,Plus,Search,Images,RotateCcw} from 'lucide-react';
 import {LibraryPagination} from './LibraryPagination';
 import {ProductImageTabs,type CatalogImageResolver} from './ProductImageTabs';
 import {ProductCatalogGrid} from './ProductCatalogGrid';
-import {ProductImageDialog,ProductPatternDialog} from './ProductPatternPreview';
+import {ProductPatternDialog} from './ProductPatternPreview';
+import {PatternPreviewDialog} from './PatternPreviewDialog';
 import {ProductTryOnDialog} from './ProductTryOnDialog';
 import {SampleCardPatternsDialog} from './SampleCardPatternsDialog';
 import type {CatalogDeletionImpact,CatalogFilters,CatalogPage,CatalogProduct} from './catalogModel';
@@ -220,9 +221,8 @@ export function CatalogDeleteConfirmation({product,onCancel,onConfirm,busy=false
    </div>
  </dialog>;
 }
-interface ViewerState{type:'pattern'|'product';item:CatalogProduct}
 export interface ProductCatalogV2Props{
- apiFetch:typeof fetch;canManage?:boolean;allowExport?:boolean;
+ apiFetch:typeof fetch;canManage?:boolean;allowExport?:boolean;initialView?:'list'|'grid';
  resolveImages?:CatalogImageResolver;
  onCreate?():void;
  onEdit?(product:CatalogProduct):void;
@@ -231,8 +231,9 @@ export interface ProductCatalogV2Props{
  onTryOn?(product:CatalogProduct):void;
 }
 /** P4 isolated component: deliberately not mounted over legacy ProductLibrary. */
-export function ProductCatalogV2({apiFetch,canManage=false,allowExport=true,onCreate,onEdit,onDeleteRequest,onShare,onTryOn,resolveImages}:ProductCatalogV2Props){
+export function ProductCatalogV2({apiFetch,canManage=false,allowExport=true,initialView='grid',onCreate,onEdit,onDeleteRequest,onShare,onTryOn,resolveImages}:ProductCatalogV2Props){
  const imageResolver=useCallback<CatalogImageResolver>((ids,variant,signal)=>resolveImages?resolveImages(ids,variant,signal):resolveImageUrls(apiFetch,ids,variant,signal),[apiFetch,resolveImages]);
+ const [linkedPreview]=useState(()=>typeof window!=='undefined'&&readV2Route(window.location.hash).params.get('preview')==='1');
  const [referenceNo]=useState(()=>typeof window==='undefined'?'':readV2Route(window.location.hash).params.get('refNo')?.slice(0,160)??'');
  const [filters,setFilters]=useState<CatalogFilters>(()=>{
   const route=readV2Route(typeof window==='undefined'?'':window.location.hash),q=route.params;
@@ -246,10 +247,12 @@ export function ProductCatalogV2({apiFetch,canManage=false,allowExport=true,onCr
  });
  useEffect(()=>{if(typeof window!=='undefined'&&readV2Route(window.location.hash).view==='products'){
   const query=buildCatalogUrl('/api/v2/products',filters).split('?')[1];
-  window.history.replaceState(window.history.state,'',v2Route('products',{...Object.fromEntries(new URLSearchParams(query)),refNo:filters.productId?referenceNo:''}));
- }},[filters,referenceNo]);
+  window.history.replaceState(window.history.state,'',v2Route('products',{...Object.fromEntries(new URLSearchParams(query)),refNo:filters.productId?referenceNo:'',preview:filters.productId&&linkedPreview?'1':''}));
+ }},[filters,referenceNo,linkedPreview]);
+ const loadGridPage=useCallback((offset:number,signal:AbortSignal)=>fetchCatalogPage(apiFetch,{...filters,offset},signal),[apiFetch,filters]);
  const [page,setPage]=useState<CatalogPage|null>(null),[busy,setBusy]=useState(false);
- const [view,setView]=useState<'list'|'grid'>('list');
+ const [view,setView]=useState<'list'|'grid'>(linkedPreview&&filters.productId?'grid':initialView);
+ const [openProductId,setOpenProductId]=useState(linkedPreview?filters.productId:undefined);
  const [failure,setFailure]=useState(''),[retry,setRetry]=useState(0);
  useEffect(()=>{
   if(typeof window==='undefined'||view!=='list')return;
@@ -258,7 +261,14 @@ export function ProductCatalogV2({apiFetch,canManage=false,allowExport=true,onCr
   return()=>window.removeEventListener('focus',reload);
  },[view]);
  const [thumbnailUrls,setThumbnailUrls]=useState<Map<string,string>>(new Map());
- const [viewer,setViewer]=useState<ViewerState|null>(null),[viewerError,setViewerError]=useState('');
+ const [originalPreview,setOriginalPreview]=useState<{item:CatalogProduct;thumbnail?:string}|null>(null);
+ const [productImagesItem,setProductImagesItem]=useState<CatalogProduct|null>(null);
+ const [viewerError,setViewerError]=useState('');
+ const closeOriginal=useCallback(()=>setOriginalPreview(null),[]);
+ const openOriginal=useCallback((item:CatalogProduct,thumbnail?:string)=>{
+  setOpenProductId(undefined);
+  setOriginalPreview({item,thumbnail});
+ },[]);
  const [viewerImages,setViewerImages]=useState<{fabricDisplay:string[];detail:string[];aiEffect:string[]}|null>(null);
  const [remark,setRemark]=useState<CatalogProduct|null>(null);
   const [viewingCard,setViewingCard]=useState<CatalogProduct|null>(null);
@@ -280,7 +290,7 @@ export function ProductCatalogV2({apiFetch,canManage=false,allowExport=true,onCr
  const confirmDelete=async()=>{
   if(!pendingDelete||!onDeleteRequest||!impact||impact.orderBlocked||impact.sampleCount>0||deleting.current)return;
   deleting.current=true;setDeleteBusy(true);setDeleteError('');
-  try{await onDeleteRequest(pendingDelete);setPendingDelete(null);}
+  try{await onDeleteRequest(pendingDelete);setPendingDelete(null);setOriginalPreview(null);setRetry(n=>n+1);}
   catch(e){
    setDeleteError(e instanceof Error?e.message:'产品删除失败，请重试');
    if(e instanceof Error&&'status' in e&&e.status===409){recheck();setRetry(n=>n+1);}
@@ -289,7 +299,7 @@ export function ProductCatalogV2({apiFetch,canManage=false,allowExport=true,onCr
  };
  const listGuard=useRef(createLatestRequestGuard());
  const viewerGuard=useRef(createLatestRequestGuard());
- const closeViewer=useCallback(()=>{viewerGuard.current.cancel();setViewer(null);setViewerImages(null);setViewerError('');},[]);
+ const closeViewer=useCallback(()=>{viewerGuard.current.cancel();setProductImagesItem(null);setViewerImages(null);setViewerError('');},[]);
  const dispatch=(action:Parameters<typeof reduceCatalogFilters>[1])=>setFilters(f=>reduceCatalogFilters(f,action));
  useEffect(()=>{
   if(view!=='list')return;
@@ -316,17 +326,22 @@ export function ProductCatalogV2({apiFetch,canManage=false,allowExport=true,onCr
   return ()=>{clearTimeout(timer);controller.abort();listGuard.current.cancel();};
  },[view,filters,retry,apiFetch,imageResolver]);
  useEffect(()=>{
-  if(viewer?.type!=='product')return;
+  if(!productImagesItem)return;
   const controller=new AbortController(),ticket=viewerGuard.current.next();
   setViewerError('');setViewerImages(null);
-  void getCatalogProductImages(apiFetch,viewer.item.id,controller.signal).then(detail=>{
+  void getCatalogProductImages(apiFetch,productImagesItem.id,controller.signal).then(detail=>{
    if(!controller.signal.aborted&&viewerGuard.current.isCurrent(ticket))setViewerImages(detail.images);
   }).catch(()=>{
    if(!controller.signal.aborted&&viewerGuard.current.isCurrent(ticket))
     setViewerError('图片加载失败，请关闭后重试。');
   });
   return ()=>{controller.abort();viewerGuard.current.cancel();};
- },[viewer,apiFetch]);
+ },[productImagesItem,apiFetch]);
+ const beginDelete=onDeleteRequest?((item:CatalogProduct)=>{
+  setDeleteError('');setImpact(undefined);setCheckFailed(false);setPendingDelete(item);
+ }):undefined;
+ const viewTryOn=onTryOn??setTryOn;
+ const activeProduct=originalPreview?.item;
  return <section className="v2-catalog flex min-h-[520px] flex-col gap-3 bg-[#faf8ff] p-3 text-[#191b24] sm:p-5" aria-label="V2 产品库">
   <div className="v2-catalog-toolbar">
    <div><h1 className="text-xl font-semibold tracking-tight">产品库</h1>
@@ -358,6 +373,13 @@ export function ProductCatalogV2({apiFetch,canManage=false,allowExport=true,onCr
     <button type="button" onClick={()=>dispatch({type:'reset'})} title="清空筛选" aria-label="清空筛选"
      className="inline-flex min-h-10 items-center gap-1 rounded px-2 py-1.5 text-[#0053da] hover:bg-[#eef1fd] max-md:min-h-11 max-sm:min-w-11 max-sm:justify-center">
      <RotateCcw size={15} aria-hidden="true"/><span className="max-sm:sr-only">清空筛选</span></button>
+    {view==='grid'&&<label className="inline-flex items-center gap-1">
+     <span className="sr-only">货号排序</span>
+     <select aria-label="货号排序" value={filters.sort??''} onChange={event=>dispatch({type:'sort',value:(event.target.value||undefined) as CatalogFilters['sort']})}
+      className="h-8 rounded-lg border border-[#c3c6d7] bg-white px-2">
+      <option value="">默认顺序</option><option value="numberAsc">货号升序</option><option value="numberDesc">货号降序</option>
+     </select>
+    </label>}
     <div className="pattern-view-switch max-sm:ml-auto" role="group" aria-label="产品库视图">
      <button type="button" aria-pressed={view==='list'} onClick={()=>setView('list')}><List size={16} aria-hidden="true"/>列表</button>
      <button type="button" aria-pressed={view==='grid'} onClick={()=>setView('grid')}><Grid2X2 size={16} aria-hidden="true"/>看图</button>
@@ -365,34 +387,53 @@ export function ProductCatalogV2({apiFetch,canManage=false,allowExport=true,onCr
    </div>
   </div>
 
-  {view==='grid'?<ProductCatalogGrid key={JSON.stringify(filters)}
-   apiFetch={apiFetch} filters={filters} imageResolver={imageResolver} onPreview={item=>setViewer({type:'pattern',item})}/>:<>
+  {view==='grid'?<ProductCatalogGrid key={JSON.stringify([filters,retry])}
+   loadPage={loadGridPage} batchSize={filters.limit} searchDelay={filters.productNo||filters.fabricName?220:0}
+   imageResolver={imageResolver} onPreview={openOriginal} openProductId={openProductId} paused={!!activeProduct}/>:<>
    {busy&&<div className="v2-catalog-status" role="status">{page?'正在更新产品…':'正在查找产品…'}</div>}
    {failure?<div role="alert" className="rounded-lg border border-rose-200 bg-white p-4 text-sm text-rose-700">
    {failure}<button type="button" onClick={()=>setRetry(n=>n+1)} className="ml-3 underline"><ActionIcon name="refresh"/>重试</button></div>:null}
    <div className="v2-catalog-viewport" aria-busy={busy} data-updating={busy}>
    {page?<CatalogV2Table numberSort={filters.sort} onNumberSort={value=>dispatch({type:'sort',value})} updating={busy||Boolean(failure)} page={page} patternUrls={thumbnailUrls}
-   onPatternPreview={item=>setViewer({type:'pattern',item})}
-   onProductImages={item=>setViewer({type:'product',item})}
+   onPatternPreview={item=>openOriginal(item,item.patternImageAssetId?thumbnailUrls.get(item.patternImageAssetId):undefined)}
+   onProductImages={setProductImagesItem}
    onPage={offset=>dispatch({type:'page',offset})} onRemark={setRemark}
      onCard={item=>setViewingCard(item)}
-    canManage={canManage} onShare={onShare} onTryOn={onTryOn??setTryOn} onEdit={onEdit} onDeleteRequest={onDeleteRequest?item=>{setDeleteError('');setImpact(undefined);setCheckFailed(false);setPendingDelete(item);}:undefined}/>:<div className="v2-catalog-skeleton" aria-hidden="true"/>}
+    canManage={canManage} onShare={onShare} onTryOn={viewTryOn} onEdit={onEdit} onDeleteRequest={beginDelete}/>:<div className="v2-catalog-skeleton" aria-hidden="true"/>}
    </div>
   </>}
-  {tryOn&&<ProductTryOnDialog product={tryOn} apiFetch={apiFetch} onClose={()=>setTryOn(null)} onSaved={()=>setRetry(n=>n+1)}/>}
+  {activeProduct&&<ProductPatternDialog key={activeProduct.id} item={activeProduct} thumbnail={originalPreview?.thumbnail}
+   resolveImages={imageResolver} onClose={closeOriginal}
+   details={activeProduct.sampleCard&&<>
+    <dt className="text-slate-500">色卡编号</dt>
+    <dd><button type="button" className="text-left text-blue-800 underline" onClick={()=>setViewingCard(activeProduct)}>
+     {activeProduct.sampleCard.cardNo}</button>{activeProduct.sampleCard.needsReprint&&<span className="block text-xs text-amber-700">需重新打印</span>}</dd>
+   </>}
+   actions={<>
+    <button type="button" className="v2-business-button v2-business-touch" onClick={()=>setProductImagesItem(activeProduct)}>查看产品图</button>
+    {canManage&&onEdit&&<button type="button" className="v2-business-button v2-business-touch" onClick={()=>{closeOriginal();onEdit(activeProduct);}}>编辑</button>}
+    {canManage&&<details className="basis-full text-sm">
+     <summary className="inline-flex min-h-10 cursor-pointer items-center text-slate-700 max-md:min-h-11">更多</summary>
+     <div className="flex flex-wrap gap-2">
+      <button type="button" className="v2-business-button v2-business-touch" onClick={()=>viewTryOn(activeProduct)}>换装</button>
+      {beginDelete&&<button type="button" className="v2-business-button v2-business-touch text-rose-700"
+       onClick={()=>beginDelete(activeProduct)}>{activeProduct.hasOrderReference?'查看删除限制':'删除产品'}</button>}
+     </div>
+    </details>}
+   </>}/> }
+  {tryOn&&<ProductTryOnDialog product={tryOn} apiFetch={apiFetch} onClose={()=>setTryOn(null)} onSaved={()=>{if(view==='list')setRetry(n=>n+1);}}/>}
   {pendingDelete&&onDeleteRequest?<CatalogDeleteConfirmation product={pendingDelete}
     busy={deleteBusy} error={deleteError} impact={impact} checking={!impact&&!checkFailed} checkFailed={checkFailed} onRecheck={()=>{setDeleteError('');recheck();}} onCancel={()=>{if(!deleting.current)setPendingDelete(null);}}
     onConfirm={()=>void confirmDelete()}/>:null}
-  {remark?<ProductImageDialog title={'产品备注 · '+remark.productNo} onClose={()=>setRemark(null)}>
+  {remark?<PatternPreviewDialog title={'产品备注 · '+remark.productNo} onClose={()=>setRemark(null)}>
    <p className="whitespace-pre-wrap break-words text-sm leading-relaxed">{remark.remark}</p>
-  </ProductImageDialog>:null}
+  </PatternPreviewDialog>:null}
   {viewingCard?.sampleCard&&<SampleCardPatternsDialog card={{id:viewingCard.sampleCard.id,cardNo:viewingCard.sampleCard.cardNo,masterId:viewingCard.masterId,fabricId:viewingCard.fabricId}} apiFetch={apiFetch} onClose={()=>setViewingCard(null)}/>}
-  {viewer?.type==='pattern'&&<ProductPatternDialog key={viewer.item.id} item={viewer.item} resolveImages={imageResolver} onClose={closeViewer}/>}
-  {viewer?.type==='product'&&<ProductImageDialog title={'产品图片 · '+viewer.item.productNo} onClose={closeViewer} closeOnBackdrop>
+  {productImagesItem&&<PatternPreviewDialog title={'产品图片 · '+productImagesItem.productNo} onClose={closeViewer}>
    {viewerError?<p role="alert" className="text-sm text-rose-700">{viewerError}</p>:
-    viewerImages?<ProductImageTabs key={viewer.item.id} images={viewerImages} resolveImages={imageResolver}/>:
+    viewerImages?<ProductImageTabs key={productImagesItem.id} images={viewerImages} resolveImages={imageResolver}/>:
      <p className="text-center text-slate-500">正在加载图片资料…</p>}
-  </ProductImageDialog>}
+  </PatternPreviewDialog>}
  </section>;
 }
 export default ProductCatalogV2;

@@ -82,17 +82,47 @@ test('review: after logout and login a previously visited module remains navigab
 test('review: internal browser back dismisses a modal before leaving its module',async()=>{
  const env=environment();let r!:ReactTestRenderer;
  try{r=await app(env);await act(async()=>button(r,'产品库').props.onClick());await tick(30);
+  await act(async()=>button(r,'列表').props.onClick());await tick(30);
   await act(async()=>button(r,'查看产品图 G017-2-F018').props.onClick());await tick();
-  env.host.document.querySelector=()=>({dispatchEvent:(event:Event)=>env.host.document.dispatchEvent(event)});
+  const dialog=r.root.findByType('dialog');
+  const nativeDialog=Object.assign(new HTMLDialogElement(),{
+   dispatchEvent(event:Event){
+    if(event.type==='cancel')dialog.props.onCancel({preventDefault:()=>event.preventDefault(),stopPropagation(){}});
+    return !event.defaultPrevented;
+   },
+  });
+  env.host.document.querySelector=()=>nativeDialog;
   await act(async()=>env.host.history.back());
   assert.equal(r.root.findAll(n=>n.props['aria-label']==='V2 产品库').length,1,'back must preserve current module while closing modal');
   assert.equal(r.root.findAll(n=>n.props.role==='dialog').length,0);
  }finally{if(r)await act(async()=>r.unmount());env.cleanup();}
 });
+test('direct product link keeps route history after Back dismisses its preview',async()=>{
+ const direct=environment('#/products?productId=53&refNo=G017-2-F018&preview=1');let r!:ReactTestRenderer;
+ try{
+  r=await app(direct);
+  const preview=r.root.findByType('dialog');
+  direct.host.document.querySelector=()=>Object.assign(new HTMLDialogElement(),{
+   dispatchEvent(event:Event){
+    if(event.type==='cancel')preview.props.onCancel({preventDefault:()=>event.preventDefault(),stopPropagation(){}});
+    return !event.defaultPrevented;
+   },
+  });
+  await act(async()=>direct.host.history.back());
+  assert.equal(r.root.findAllByType('dialog').length,0);
+  direct.host.document.querySelector=()=>null;
+  await act(async()=>button(r,'经营大盘').props.onClick());
+  await act(async()=>direct.host.history.back());await tick(30);
+  assert.match(direct.host.location.hash,/^#\/products\?/);
+  assert.equal(r.root.findAll(n=>n.props['aria-label']==='V2 产品库').length,1);
+ }finally{if(r)await act(async()=>r.unmount());direct.cleanup();}
+});
 test('UI-03 product route and filters restore on reload; internal browser back changes module',async()=>{
  const env=environment('#/products?productNo=G017&fabricName=%E9%9B%AA%E7%BA%BA&offset=50');let r!:ReactTestRenderer;
  try{r=await app(env);await tick(260);
   assert.equal(r.root.findAllByType('input').find(n=>n.props['aria-label']==='货号')?.props.value,'G017');
+  assert(env.requests.some(x=>x.url.includes('productNo=G017')&&x.url.includes('fabricName=')&&x.url.includes('offset=0')));
+  await act(async()=>button(r,'列表').props.onClick());await tick(260);
   assert(env.requests.some(x=>x.url.includes('productNo=G017')&&x.url.includes('fabricName=')&&x.url.includes('offset=50')));
   await act(async()=>button(r,'经营大盘').props.onClick());assert.equal(env.host.location.hash,'#/stats');
   await act(async()=>env.host.history.back());await tick(260);
@@ -107,6 +137,7 @@ test('deletion links open product and document views by stable product ID',async
   assert(productScope.host.location.hash.includes('refNo=G017-2-F018'));
   assert(productScope.host.location.hash.includes('productId=53'));
   assert(!r.root.findAllByType('a').some(node=>node.props.href==='#/documents?productId=53&refNo=G017-2-F018'));
+  await act(async()=>button(r!,'列表').props.onClick());await tick(30);
   await act(async()=>button(r!,'删除').props.onClick());
   assert(r.root.findAllByType('a').some(node=>node.props.href==='#/documents?productId=53&refNo=G017-2-F018'));
  }finally{if(r)await act(async()=>r!.unmount());productScope.cleanup();}
@@ -129,7 +160,7 @@ test('deletion links open product and document views by stable product ID',async
 });
 test('UI-06 product search retains table while old rows cannot be acted on',async()=>{
  const env=environment();let r!:ReactTestRenderer;
- try{await act(async()=>{r=create(React.createElement(ProductCatalogV2,{apiFetch:fetch,canManage:true,onEdit(){}}));});await tick(30);
+ try{await act(async()=>{r=create(React.createElement(ProductCatalogV2,{apiFetch:fetch,canManage:true,initialView:'list',onEdit(){}}));});await tick(30);
   assert.equal(r.root.findAllByType('table').length,1);
   await act(async()=>r.root.findAllByType('input').find(n=>n.props['aria-label']==='货号')!.props.onChange({target:{value:'G018'}}));
   assert.equal(r.root.findAllByType('table').length,1,'table geometry must not disappear during debounce');
@@ -138,7 +169,7 @@ test('UI-06 product search retains table while old rows cannot be acted on',asyn
 });
 test('UI-07 one deletion confirmation stays open during request and preserves failure for retry',async()=>{
  const env=environment('#/products');let r!:ReactTestRenderer;
- try{r=await app(env);await act(async()=>button(r,'产品库').props.onClick());await tick(30);await act(async()=>button(r,'删除').props.onClick());
+ try{r=await app(env);await act(async()=>button(r,'产品库').props.onClick());await tick(30);await act(async()=>button(r,'列表').props.onClick());await tick(30);await act(async()=>button(r,'删除').props.onClick());
   await act(async()=>button(r,'确认删除').props.onClick());
   assert.equal(env.questions,0,'no second browser confirmation');
   assert.equal(r.root.findAll(n=>n.props.role==='alertdialog').length,1,'keep confirmation during write');

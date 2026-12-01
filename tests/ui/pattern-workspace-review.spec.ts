@@ -83,7 +83,8 @@ test('mobile shows relevant actions and a failed upload preview can be retried w
  broken=true;
  await original.click();
  const viewer=page.getByRole('dialog',{name:'花型原图 G0076-3'});
- await expect(viewer.getByRole('alert')).toContainText('原图无法显示');
+ await expect(viewer.getByRole('alert')).toContainText('原图加载失败');
+ await expect(viewer.getByRole('region',{name:'关联产品'})).toContainText('暂无关联产品');
  await page.screenshot({path:proof+'mobile-original-error.png'});
  broken=false;
  await viewer.getByRole('button',{name:'重试原图'}).click();
