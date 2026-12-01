@@ -38,9 +38,12 @@ function exhibitionFor(row:SampleCard):NonNullable<SampleCard['exhibition']>{
 }
 if(exhibitionMode)demoRows[0].colorways[5].patternImageAssetId=null;
 const sortingRows=[8,15,100,...Array.from({length:35},(_,i)=>i+1).filter(n=>n!==8&&n!==15)].flatMap((number,index)=>['F999','F001'].map((fabricNo,fabricIndex)=>{
+ const productId=String(1000+index*2+fabricIndex);
+ const colorways=params.has('scrollThumbnails')?[{productId,colorwayNo:1,patternImageAssetId:'dddddddd-4444-4444-8444-'+productId.padStart(12,'0')}]:[];
  const masterNo='G'+number;return {...card,id:String(index*2+fabricIndex+1),masterId:String(number),masterNo,
-  fabricId:String(fabricIndex+1),fabricNo,cardNo:masterNo+'-'+fabricNo,colorways:[]};
+  fabricId:String(fabricIndex+1),fabricNo,cardNo:masterNo+'-'+fabricNo,colorways};
 }));
+let failNextGalleryBatch=params.has('failNextGalleryBatch');
 const fakeFetch=(async(input:RequestInfo|URL,init?:RequestInit)=>{
  const url=new URL(String(input),window.location.href);
  if(exhibitionMode){
@@ -107,6 +110,7 @@ const fakeFetch=(async(input:RequestInfo|URL,init?:RequestInit)=>{
   matched.sort((a,b)=>direction*(Number(a.masterNo.slice(1))-Number(b.masterNo.slice(1))||Number(a.id)-Number(b.id)));
  }else if(location.search.includes('sorting=1'))matched.sort((a,b)=>Number(b.id)-Number(a.id));
  const offset=Number(url.searchParams.get('offset')??0),limit=Number(url.searchParams.get('limit')??50);
+ if(offset>0&&failNextGalleryBatch){failNextGalleryBatch=false;return Response.json({}, {status:503});}
  return new Response(JSON.stringify({items:matched.slice(offset,offset+limit),total:matched.length,limit,offset}),
   {status:200,headers:{'Content-Type':'application/json'}});
 }) as typeof fetch;

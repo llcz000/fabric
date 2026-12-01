@@ -39,7 +39,7 @@ function CardQrZoom({card,QrRenderer,onClose}:{card:SampleCard;QrRenderer:Sample
   return <dialog ref={ref} aria-label={'色卡二维码 '+card.cardNo} onCancel={event=>{event.preventDefault();onClose();}} className="m-auto max-w-[94vw] rounded-xl bg-white p-5 shadow-xl backdrop:bg-black/30"><header className="mb-3 flex items-center justify-between gap-4"><h3 className="font-semibold">{card.cardNo}</h3><DialogDismissButton onClick={onClose} label="关闭二维码"/></header><div className="mx-auto w-[min(76vw,420px)] [&>svg]:h-auto [&>svg]:w-full"><QrRenderer payload={card.scanUrl??card.qrPayload} size={420}/></div><p className="mt-3 text-center text-xs text-slate-500">扫码查看花型或加入选样</p></dialog>;
 }
 
-export function SampleCardTable({page,selectedIds,onToggle,onPageAll,onPage,onConfirmReprinted,onRetire,onShare,thumbnailUrls=new Map(),thumbnailsPending=false,thumbnailsFailed=false,onRetryImages,QrRenderer=SampleCardQr,busy=false,sort='newest',onSort,exhibition,view='list',featuredOnly=false,selecting=false,resolveOriginal}:{
+export function SampleCardTable({page,selectedIds,onToggle,onPageAll,onPage,onConfirmReprinted,onRetire,onShare,thumbnailUrls=new Map(),thumbnailsPending=false,thumbnailsFailed=false,onRetryImages,QrRenderer=SampleCardQr,busy=false,sort='newest',onSort,exhibition,view='list',featuredOnly=false,selecting=false,resolveOriginal,galleryEnd,galleryLoading=false,galleryFailed=false}:{
  page:SampleCardPage;selectedIds:readonly string[];onToggle(id:string,selected:boolean):void;
  onPageAll(selected:boolean):void;onPage(offset:number):void;
  onConfirmReprinted?(card:SampleCard):void;onRetire?(card:SampleCard):void;onViewPatterns?(card:SampleCard):void;
@@ -47,6 +47,7 @@ export function SampleCardTable({page,selectedIds,onToggle,onPageAll,onPage,onCo
  thumbnailUrls?:Map<string,string>;thumbnailsPending?:boolean;thumbnailsFailed?:boolean;onRetryImages?():void;
  QrRenderer?:SampleCardQrRenderer;busy?:boolean;sort?:'newest'|'numberAsc'|'numberDesc';onSort?():void;
  view?:'list'|'grid';featuredOnly?:boolean;selecting?:boolean;resolveOriginal?:CatalogImageResolver;
+ galleryEnd?:React.ReactNode;galleryLoading?:boolean;galleryFailed?:boolean;
  exhibition?:{themes:ExhibitionTheme[];ready:boolean;onSave(card:SampleCard,change:CardExhibitionChange):void;onOpen(editor:ExhibitionEditor):void};
 }){
  const [qrCard,setQrCard]=useState<SampleCard|null>(null);
@@ -116,10 +117,10 @@ export function SampleCardTable({page,selectedIds,onToggle,onPageAll,onPage,onCo
   }
  };
  const all=rows.length>0&&rows.every(c=>selectedIds.includes(c.id));
- const pageSelection=<input type="checkbox" aria-label="选择本页色卡" checked={all} disabled={busy||!rows.length} onChange={event=>onPageAll(event.target.checked)}/>;
- const hasPages=page.total>page.limit;
+ const pageSelection=<input type="checkbox" aria-label={view==='grid'?'选择已加载色卡':'选择本页色卡'} checked={all} disabled={busy||!rows.length} onChange={event=>onPageAll(event.target.checked)}/>;
+ const hasPages=view==='list'&&page.total>page.limit;
  const summary=<span className="card-page-summary">共 {page.total} 张色卡
-  {view==='grid'&&selecting&&rows.length>0&&<label>{pageSelection}全选本页</label>}</span>;
+  {view==='grid'&&selecting&&rows.length>0&&<label>{pageSelection}全选已加载</label>}</span>;
  return <section className={'card-library-results v2-card-data '+(exhibition?'v2-card-exhibition':'')} data-selecting={selecting||undefined}>
   {pattern&&resolveOriginal&&<ProductPatternDialog key={pattern.item.productNo} item={pattern.item} thumbnail={pattern.thumbnail}
     resolveImages={resolveOriginal} onClose={closePattern}
@@ -167,7 +168,8 @@ export function SampleCardTable({page,selectedIds,onToggle,onPageAll,onPage,onCo
     </li>;
    }))}
   </ul>}
-  {!rows.length&&<p className="card-library-empty">{busy?'加载中…':'没有匹配的色卡'}</p>}
+  {!rows.length&&!galleryLoading&&!galleryFailed&&<p className="card-library-empty">{busy?'加载中…':'没有匹配的色卡'}</p>}
+  {galleryEnd}
   {hasPages&&<LibraryPagination label="色卡分页" page={page} onPage={onPage} summary={<>共 {page.total} 张色卡</>} disabled={busy} className="mt-auto border-t border-slate-200 px-3 py-2"/>}
  </section>;
 }

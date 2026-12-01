@@ -1,9 +1,10 @@
 import './patternWorkspace.css';
 import {SamplePatternThumbnail} from './SamplePatternThumbnail';
 import {ActionIcon} from './ActionIcon';
-import React,{useEffect,useMemo,useRef,useState} from 'react';
+import React,{useCallback,useEffect,useMemo,useRef,useState,type ReactNode,type RefObject} from 'react';
 import type {SelectionCard,SelectionCardPage,ManualFilters} from './manualSelectionModel';
 import {selectionAccessRevoked} from './sampleSelectionClient';
+import {GalleryPageEnd,useGalleryPages} from './GalleryPageLoading';
 
 export interface ManualSelectionPaneProps{
  sessionId:string;
@@ -16,30 +17,35 @@ export interface ManualSelectionPaneProps{
 
 type ManualCardChoice={card:SelectionCard;productIds:string[]};
 
-function ManualColorwayGrid({cards,selectedProductIds,resolveThumbnails,disabled,addAll,onAccessLost}:{
+function ManualColorwayGrid({cards,selectedProductIds,resolveThumbnails,disabled,addAll,onAccessLost,scrollRoot,loadMore}:{
  cards:SelectionCard[];
  selectedProductIds:readonly string[];
  resolveThumbnails:ManualSelectionPaneProps['resolveThumbnails'];
  disabled:boolean;
  addAll:(choices:ManualCardChoice[])=>Promise<string[]>;
  onAccessLost:ManualSelectionPaneProps['onAccessLost'];
+ scrollRoot:RefObject<HTMLDivElement|null>;
+ loadMore:ReactNode;
 }){
  const [selected,setSelected]=useState<ReadonlySet<string>>(()=>new Set());
  const [activeCardId,setActiveCardId]=useState('');
  const [thumbnails,setThumbnails]=useState(()=>new Map<string,string>());
  const [pending,setPending]=useState(false);
+ const resolvedAssets=useRef(new Set<string>());
  const accessLost=useRef(onAccessLost);accessLost.current=onAccessLost;
  const tiles=useMemo(()=>cards.flatMap(card=>card.products.map(product=>({card,product}))),[cards]);
  useEffect(()=>{
   if(!resolveThumbnails)return;
   const controller=new AbortController();
-  const ids=[...new Set(tiles.map(({product})=>product.patternImageAssetId).filter((id):id is string=>!!id))];
-  setThumbnails(new Map());
+  const ids=[...new Set(tiles.map(({product})=>product.patternImageAssetId).filter((id):id is string=>!!id))]
+   .filter(id=>!resolvedAssets.current.has(id));
   setPending(ids.length>0);
   void (async()=>{
    for(let i=0;i<ids.length;i+=100){
-    const urls=await resolveThumbnails(ids.slice(i,i+100),controller.signal);
+    const batch=ids.slice(i,i+100);
+    const urls=await resolveThumbnails(batch,controller.signal);
     if(controller.signal.aborted)return;
+    batch.forEach(id=>resolvedAssets.current.add(id));
     setThumbnails(before=>new Map([...before,...urls]));
    }
   })().catch(error=>{
@@ -82,7 +88,7 @@ function ManualColorwayGrid({cards,selectedProductIds,resolveThumbnails,disabled
  }
 
  return <>
-  <div className="min-h-0 overflow-y-auto overscroll-contain px-3 py-3 sm:px-4">
+  <div ref={scrollRoot} className="min-h-0 overflow-y-auto overscroll-contain px-3 py-3 sm:px-4">
    <ul aria-label="可补选配色" className="pattern-image-grid v2-manual-colorway-grid">
     {tiles.map(({card:tileCard,product})=>{
      const already=existing.has(product.id);
@@ -100,6 +106,7 @@ function ManualColorwayGrid({cards,selectedProductIds,resolveThumbnails,disabled
      </li>;
     })}
    </ul>
+   {loadMore}
   </div>
   <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-slate-200 bg-white px-3 py-2 sm:px-4">
    <div className="min-w-0">
@@ -110,7 +117,7 @@ function ManualColorwayGrid({cards,selectedProductIds,resolveThumbnails,disabled
        {choice.card.cardNo}{choice.chosen.length>0?' · 待加入 '+choice.chosen.length+' 款':''}
       </option>)}
      </select>
-     <span aria-live="polite" className="text-xs text-slate-600">本页已勾选 {totalChosen} 款</span>
+     <span aria-live="polite" className="text-xs text-slate-600">已勾选 {totalChosen} 款</span>
     </div>
     {fabricSpecs&&<p className="mt-1 break-words text-xs text-slate-600">{fabricSpecs}</p>}
    </div>
@@ -129,28 +136,21 @@ function ManualColorwayGrid({cards,selectedProductIds,resolveThumbnails,disabled
 /** Manual search never preselects results; explicit colorway choice is required before writing. */
 export function ManualSelectionPane({sessionId,search,add,resolveThumbnails,disabled,onAccessLost,onClose,actionError='',actionNotice='',customerReference='',selectedProductIds=[]}:ManualSelectionPaneProps){
  const [query,setQuery]=useState('');
- const [filters,setFilters]=useState<ManualFilters>({sessionId,query:'',offset:0});
- const [revision,setRevision]=useState(0),[page,setPage]=useState<SelectionCardPage|null>(null);
- const [loading,setLoading]=useState(true),[error,setError]=useState('');
+ const [filter,setFilter]=useState({query:''});
  const [saving,setSaving]=useState(false);
  const [saveResult,setSaveResult]=useState<{confirmed:number;remaining:number;cards:number}|null>(null);
  const submission=useRef<AbortController|null>(null);
  const dialog=useRef<HTMLDialogElement>(null);
+ const scrollRoot=useRef<HTMLDivElement>(null);
  const firstInput=useRef<HTMLInputElement>(null),accessLost=useRef(onAccessLost);accessLost.current=onAccessLost;
  useEffect(()=>{const previous=document.activeElement,element=dialog.current;element?.showModal();firstInput.current?.focus();return()=>{if(element?.open)element.close();if(previous instanceof HTMLElement&&previous.isConnected)previous.focus();};},[]);
  useEffect(()=>()=>submission.current?.abort(),[]);
- useEffect(()=>{
-  const controller=new AbortController();setLoading(true);setError('');setPage(null);
-  void search(filters,controller.signal).then(result=>{if(!controller.signal.aborted)setPage(result);}).catch(error=>{
-   if(controller.signal.aborted)return;
-   if(selectionAccessRevoked(error)){accessLost.current(error);return;}
-   setError('色卡检索失败，请重试，筛选条件已保留');
-  }).finally(()=>{if(!controller.signal.aborted)setLoading(false);});
-  return ()=>controller.abort();
- },[search,filters,revision]);
- const apply=(text:string)=>{setPage(null);setFilters({sessionId,query:text.trim(),offset:0});setRevision(x=>x+1);};
+ const loadPage=useCallback((offset:number,signal:AbortSignal)=>search({sessionId,query:filter.query,offset},signal),[search,sessionId,filter]);
+ const gallery=useGalleryPages(loadPage,true,error=>{if(selectionAccessRevoked(error))accessLost.current(error);});
+ const {page,loading}=gallery;
+ const apply=(text:string)=>{setFilter({query:text.trim()});setSaveResult(null);};
  const submitting=disabled||saving;
- const locked=submitting||loading;
+ const locked=submitting||(!page&&loading);
  const saveError=actionError||(saveResult?.remaining?'加入未确认，请重试。':'');
  const saveNotice=saveResult&&saveResult.cards>1
   ? saveResult.remaining
@@ -184,10 +184,8 @@ export function ManualSelectionPane({sessionId,search,add,resolveThumbnails,disa
   return confirmed;
  }
 
- function goToPage(offset:number){
-  setPage(null);
-  setFilters({...filters,offset});
- }
+ const loadMore=<GalleryPageEnd {...gallery} root={scrollRoot} paused={submitting}
+  errorText="色卡检索失败，请重试，筛选条件已保留。" retryText="重试检索"/>;
  return <dialog ref={dialog} aria-label="人工补选" aria-modal="true" className="m-auto w-[min(96vw,1000px)] overflow-hidden rounded-xl border p-0 shadow-xl backdrop:bg-black/30"
   onCancel={event=>{if(event.target!==event.currentTarget)return;event.preventDefault();if(!submitting)onClose();}}>
   <section aria-label="人工补选色卡" aria-busy={locked} className="flex max-h-[90dvh] min-w-0 flex-col bg-[#f8f9ff]">
@@ -207,23 +205,14 @@ export function ManualSelectionPane({sessionId,search,add,resolveThumbnails,disa
        className="block w-full rounded border border-[#c3c6d7] bg-white px-3 py-2 focus:outline-[#346ef6]"/>
      </label>
      <button type="submit" disabled={locked} className="v2-business-button"><ActionIcon name="search"/>搜索色卡</button>
-     {(query.trim()||filters.query)&&<button type="button" disabled={locked} onClick={()=>{setQuery('');apply('');}} className="v2-business-button-quiet"><ActionIcon name="reset"/>清空筛选</button>}
+     {(query.trim()||filter.query)&&<button type="button" disabled={locked} onClick={()=>{setQuery('');apply('');}} className="v2-business-button-quiet"><ActionIcon name="reset"/>清空筛选</button>}
     </form>
     {!submitting&&saveError&&<p role="alert" className="mb-2 text-sm text-rose-700">{saveError}</p>}
     {!submitting&&saveNotice&&<p role="status" className={`mb-2 text-sm ${saveResult?.remaining?'text-slate-700':'text-emerald-800'}`}>{saveNotice}</p>}
    </div>
-   {loading&&<p role="status" className="px-3 py-4 text-sm">正在加载色卡…</p>}
-   {error&&<div role="alert" className="p-3 text-sm text-red-700">{error} <button type="button" disabled={locked} onClick={()=>setRevision(x=>x+1)} className="v2-business-button-quiet"><ActionIcon name="refresh"/>重试检索</button></div>}
-   {!loading&&page&&!page.items.length&&<p className="px-3 py-6 text-center text-sm text-slate-600">{filters.query?'没有匹配的可选色卡，请调整搜索筛选':'暂无可选色卡，请先在产品库创建对应产品'}</p>}
-   {!loading&&!!page?.items.length&&<ManualColorwayGrid cards={page.items} disabled={locked} selectedProductIds={selectedProductIds}
-    addAll={addAll} resolveThumbnails={resolveThumbnails} onAccessLost={onAccessLost}/>}
-   {page&&!loading&&page.total>page.limit&&<footer className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-slate-200 px-3 py-2 text-sm sm:px-4">
-    <span>共 {page.total} 张色卡 · 第 {Math.floor(page.offset/page.limit)+1} 页</span>
-    <div className="flex gap-2">
-     <button type="button" disabled={locked||page.offset===0} onClick={()=>goToPage(Math.max(0,page.offset-page.limit))} className="v2-business-button"><ActionIcon name="back"/>上一页色卡</button>
-     <button type="button" disabled={locked||page.offset+page.limit>=page.total} onClick={()=>goToPage(page.offset+page.limit)} className="v2-business-button"><ActionIcon name="next"/>下一页色卡</button>
-    </div>
-   </footer>}
+   {!loading&&page&&!page.items.length&&<p className="px-3 py-6 text-center text-sm text-slate-600">{filter.query?'没有匹配的可选色卡，请调整搜索筛选':'暂无可选色卡，请先在产品库创建对应产品'}</p>}
+   {page?.items.length?<ManualColorwayGrid cards={page.items} disabled={submitting} selectedProductIds={selectedProductIds}
+    addAll={addAll} resolveThumbnails={resolveThumbnails} onAccessLost={onAccessLost} scrollRoot={scrollRoot} loadMore={loadMore}/>:loadMore}
   </section>
  </dialog>;
 }

@@ -144,6 +144,79 @@ test('phone card library shows the whole card row and its colorways without hori
  await page.screenshot({path:'artifacts/card-colorways/library-360.png',fullPage:true});
 });
 
+test('card gallery scroll appends the next batch, keeps filters visible and table still offers pages',async({page})=>{
+ await page.setViewportSize({width:1440,height:800});
+ await page.goto('/tools/ui-preview/entries/ui-ux-internal-cards.html?sorting&scrollThumbnails&failNextGalleryBatch');
+ await page.getByRole('button',{name:'看图',exact:true}).click();
+ const filters=page.getByRole('search',{name:'色卡筛选'});
+ const tiles=page.getByRole('list',{name:'色卡平铺'}).getByRole('listitem');
+ await expect(tiles).toHaveCount(50);
+ await expect(page.getByRole('navigation',{name:/色卡.*分页/})).toHaveCount(0);
+ const first=await tiles.first().textContent();
+ const firstImage=tiles.first().locator('img');
+ await expect(firstImage).toBeVisible();
+ const firstSource=await firstImage.getAttribute('src');
+ await page.evaluate(()=>window.scrollTo(0,document.documentElement.scrollHeight));
+ const alert=page.getByRole('alert');
+ await expect(alert).toContainText('色卡加载失败');
+ await expect(tiles).toHaveCount(50);
+ await expect.poll(()=>filters.evaluate(node=>node.parentElement!.getBoundingClientRect().top)).toBeCloseTo(0,0);
+ await alert.getByRole('button',{name:'重试',exact:true}).click();
+ await expect(tiles).toHaveCount(72);
+ await expect(tiles.first()).toHaveText(first!);
+ await expect(firstImage).toHaveAttribute('src',firstSource!);
+ await tiles.last().scrollIntoViewIfNeeded();
+ await expect(tiles.last().locator('img')).toBeVisible();
+ await page.screenshot({path:'artifacts/card-gallery-scroll/library-1440.png'});
+ await page.setViewportSize({width:360,height:720});
+ await tiles.last().scrollIntoViewIfNeeded();
+ await expect(filters.getByRole('searchbox',{name:'查找色卡'})).toBeInViewport({ratio:1});
+ await page.screenshot({path:'artifacts/card-gallery-scroll/library-360.png'});
+ await filters.getByRole('searchbox',{name:'查找色卡'}).fill('G100-');
+ await expect(tiles).toHaveCount(2);
+ await expect(tiles.first()).toContainText('G100-');
+ await filters.getByRole('searchbox',{name:'查找色卡'}).fill('');
+ await page.getByRole('button',{name:'列表',exact:true}).click();
+ await expect(page.locator('tbody tr')).toHaveCount(50);
+ await expect(page.getByRole('navigation',{name:'色卡分页',exact:true})).toBeVisible();
+});
+
+test('manual gallery scroll preserves earlier choices and adds selected colorways from both batches',async({page})=>{
+ await page.setViewportSize({width:360,height:720});
+ await page.goto(directory+'&manyCandidates&failNextCandidateBatch');
+ await page.getByRole('button',{name:'选样明细 林女士',exact:true}).click();
+ await page.getByRole('button',{name:'人工补选',exact:true}).click();
+ const dialog=page.getByRole('dialog',{name:'人工补选'});
+ const gallery=dialog.getByRole('list',{name:'可补选配色'});
+ const tiles=gallery.getByRole('listitem');
+ const first=dialog.getByRole('checkbox',{name:'配色 G0626-1-F018',exact:true});
+ await expect(tiles).toHaveCount(27);
+ await expect(dialog.getByRole('button',{name:/一页色卡/})).toHaveCount(0);
+ await first.check();
+ await gallery.evaluate(grid=>{grid.parentElement!.scrollTop=grid.parentElement!.scrollHeight;});
+ await expect(dialog.getByRole('alert')).toContainText('色卡检索失败');
+ await expect(first).toBeChecked();
+ await expect(tiles).toHaveCount(27);
+ await dialog.getByRole('button',{name:'重试检索',exact:true}).click();
+ await expect(tiles).toHaveCount(33);
+ const last=dialog.getByRole('checkbox',{name:'配色 G9023-1-F018',exact:true});
+ await expect(last).not.toBeChecked();
+ await last.check();
+ await expect(first).toBeChecked();
+ await expect(dialog.getByText('已勾选 2 款',{exact:true})).toBeVisible();
+ await expect(dialog.getByRole('textbox',{name:'色卡搜索'})).toBeInViewport({ratio:1});
+ await page.screenshot({path:'artifacts/card-gallery-scroll/manual-360.png'});
+ await dialog.getByRole('button',{name:'加入本单',exact:true}).click();
+ await expect(dialog.getByRole('status')).toContainText('已加入 2 款配色');
+ await expect(first).toBeDisabled();
+ await expect(last).toBeDisabled();
+ expect(await page.evaluate(()=>(window as any).scanSelectionFixture.manualRequests)).toEqual([
+  {cardId:'13',productIds:['200']},{cardId:'53',productIds:['423']},
+ ]);
+ await page.setViewportSize({width:1440,height:900});
+ await page.screenshot({path:'artifacts/card-gallery-scroll/manual-1440.png'});
+});
+
 test('first visual selection failure leaves the modal retryable and cancelable without losing the chosen subset',async({page})=>{
  await page.goto(directory);await page.getByRole('button',{name:'新建选样单',exact:true}).click();await page.getByRole('button',{name:/林女士.*选择/}).click();const trigger=page.getByRole('button',{name:'看图选款',exact:true});await trigger.click();const dialog=page.getByRole('dialog',{name:'人工补选'}),choice=dialog.getByRole('checkbox',{name:'配色 G0626-1-F018',exact:true}),join=dialog.getByRole('button',{name:'加入本单'});
  await choice.check();await page.evaluate(()=>{(window as any).scanSelectionFixture.state.failNext=true;});await join.click();await expect(dialog.getByRole('alert')).toContainText('保存未确认');await expect(choice).toBeChecked();await expect(join).toBeEnabled();await expect(dialog.getByRole('button',{name:'关闭人工补选'})).toBeEnabled();

@@ -25,6 +25,11 @@ function newGroup(name:string,initial=false){const group:Group={session:{id:Stri
 if(location.search.includes('directory')){const initial=newGroup(profile.displayName,true);initial.known.add('12');cards[0].products.forEach(p=>initial.selected.add(p.id));}
 if(location.search.includes('batch')){const next=newGroup('王女士');next.known.add('13');next.selected.add(cards[1].products[0].id);}
 if(location.search.includes('manyCards'))for(let i=0;i<24;i++){const c={...cards[0],id:String(30+i),cardNo:'G'+(9000+i)+'-F018',products:products('G'+(9000+i),1,400+i)};cards.push(c);groups[0].known.add(c.id);c.products.forEach(p=>groups[0].selected.add(p.id));}
+if(location.search.includes('manyCandidates'))for(let i=0;i<24;i++){
+ const master='G'+(9000+i);
+ cards.push({...cards[0],id:String(30+i),cardNo:master+'-F018',products:products(master,1,400+i)});
+}
+let failNextCandidateBatch=location.search.includes('failNextCandidateBatch');
 const imageRequests:string[][]=[];let failedImageBatch=false;
 const manualRequests:{cardId:string;productIds:string[]}[]=[];
 const manualControl={failCardId:''};
@@ -80,7 +85,15 @@ const fakeFetch:typeof fetch=async(input,init)=>{
  if(path.endsWith('/cards/remove')&&group){for(const c of cards.filter(c=>body.cardIds.includes(c.id)))for(const p of c.products){group.selected.delete(p.id);group.removed.add(p.id);}return response({sessionId:group.session.id,removedCount:0});}
  if(init?.method==='DELETE'&&path.includes('/items/')&&group){const id=path.split('/').pop()!;group.selected.delete(id);group.removed.add(id);if(state.loseNextResponse){state.loseNextResponse=false;throw Error('Simulated lost response');}return response({});}
  if(path.endsWith('/cards/review')){if(init?.method==='POST'){if(location.search.includes('reviewReadOnly'))return response({},403);if(location.search.includes('reviewDrift')&&!reviewDrifted){reviewDrifted=true;reviewSnapshot='b'.repeat(64);}if(body.snapshot!==reviewSnapshot)return response({review:cardReview(group?.session.id)},409);for(const id of body.itemIds)reviewedItems.add(id);}return response(cardReview(group?.session.id));}
- if(path.endsWith('/cards')){if(state.failSearch&&url.searchParams.get('query')){state.failSearch=false;return response({},503);}const list=cards.filter(c=>url.searchParams.get('selected')==='true'?group?.known.has(c.id):c.cardNo.includes(url.searchParams.get('query')??''));return response({items:list,total:list.length,limit:20,offset:0});}
+ if(path.endsWith('/cards')){
+  const query=url.searchParams.get('query')??'';
+  const offset=Number(url.searchParams.get('offset')??0);
+  const selected=url.searchParams.get('selected')==='true';
+  if(state.failSearch&&query){state.failSearch=false;return response({},503);}
+  if(!selected&&offset>0&&failNextCandidateBatch){failNextCandidateBatch=false;return response({},503);}
+  const list=cards.filter(c=>selected?group?.known.has(c.id):c.cardNo.includes(query));
+  return response({items:list.slice(offset,offset+20),total:list.length,limit:20,offset});
+ }
  if(path.endsWith('/sessions/preparation')){
   const control=state as typeof state&{deferSummary?:boolean;releaseSummary?:()=>void};
   if(control.deferSummary)await new Promise<void>(resolve=>{control.releaseSummary=resolve;});
