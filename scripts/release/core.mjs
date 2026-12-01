@@ -9,6 +9,8 @@ export function parseArgs(argv){
  const result={command,id:undefined,migrations:[],rehearse:false};
  const manualFlag=rest.indexOf('--manual-miniapp-ui');
  if(manualFlag>=0){rest.splice(manualFlag,1);result.manualMiniappUi=true;}
+ const galleryReviewFlag=rest.indexOf('--reuse-gallery-review');
+ if(galleryReviewFlag>=0){rest.splice(galleryReviewFlag,1);result.reuseGalleryReview=true;}
  const retryFlag=rest.indexOf('--retry-prepared');
  if(retryFlag>=0){
   const [,id]=rest.splice(retryFlag,2);
@@ -24,6 +26,9 @@ export function parseArgs(argv){
  if(result.manualMiniappUi&&(!['plan','prepare','run'].includes(command)||command==='run'&&result.id||result.fullUi||result.quickUi||
    result.fromRelease||result.reusePrintReview||result.customerHistoryHotfix||result.retryPrepared||result.migrations.join(',')!=='miniapp-schema'))
   throw Error('Manual miniapp review requires a new candidate and only the miniapp-schema migration');
+ if(result.reuseGalleryReview&&(!['plan','prepare','run'].includes(command)||result.id||result.migrations.length||result.rehearse||
+   result.fromRelease||result.fullUi||result.quickUi||result.reusePrintReview||result.customerHistoryHotfix||result.retryPrepared||result.manualMiniappUi))
+  throw Error('Gallery review reuse requires a new build on the reviewed release baseline');
  if(command==='prune'&&(result.id||result.rehearse))throw Error('Prune accepts only --apply');
  if(!['help','test','plan','prepare','run','baseline','progress','prune'].includes(command)&&!result.id)throw Error('Release ID required');
  if((!['plan','prepare','run'].includes(command)||command==='run'&&result.id)&&(result.migrations.length||result.rehearse||result.fromRelease||result.quickUi||result.fullUi&&command!=='plan'))throw Error('Preparation flags require a new prepare/run');if(command==='plan'&&result.id)throw Error('Plan accepts options only');if(result.fullUi&&(result.quickUi||result.fromRelease))throw Error('--full-ui cannot combine with --quick-ui or artifact reuse');return result;

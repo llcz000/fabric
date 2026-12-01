@@ -70,6 +70,26 @@ function migrationRequirements(changed,migrations){
   requirements.push('This candidate requires --migrations miniapp-schema and isolated restore rehearsal');
  return requirements;
 }
+function reuseGalleryBrowserReview(candidate,review,head){
+ const reviewedCommit='718862dbd2c30c29b4494bc2f135b0b0a8c5ac5f';
+ const reviewTools=new Set(['scripts/release/cli.mjs','scripts/release/core.mjs']);
+ const browserEvidence='artifacts/card-gallery-scroll/browser-evidence.json';
+ const browserSha256='dce11ab35843b363d43c096f413a43a70fd4338425a8f3a537086a803a441955';
+ processRun('git',['merge-base','--is-ancestor',reviewedCommit,head]);
+ const subsequentChanges=processRun('git',['diff','--name-only',reviewedCommit,head,'--']).trim().split(/\r?\n/).filter(Boolean);
+ if(candidate.baselineReleaseId!=='20261201t130028580-4701c578'||subsequentChanges.some(file=>!reviewTools.has(file))||
+    review.required===false||review.status!=='pass'||review.sourceManifestSha256!==candidate.sourceSha256||
+    review.changedUiFiles!==4||review.browserChecks!==52)
+  throw Error('Gallery review reuse requires the exact reviewed candidate and production baseline');
+ const report=json(path.join(root,review.report));
+ if(report.uiSourceSha256!=='df0090a5d2a50061bf3ee5682fa52d963e40e23aae379fd2417d98a539a87bb6'||
+    report.interaction.browserEvidence!==browserEvidence||report.interaction.browserSha256!==browserSha256)
+  throw Error('Gallery browser evidence does not match the reviewed candidate');
+ return {version:1,baselineReleaseId:candidate.baselineReleaseId,candidateManifestSha256:candidate.sourceSha256,
+  changedFiles:candidate.changed,mode:'none',reason:'reuse-verified-gallery-review',profiles:['card-and-selection-galleries'],
+  specs:[],unitFiles:[],postBuildScripts:[],reviewedCommit,reviewSha256:review.reportSha256,
+  reusedChecks:review.browserChecks,reusedBrowserEvidence:{path:browserEvidence,sha256:browserSha256}};
+}
 function prepare(){
  const sourceGit=verifyPublishedWorkspace(root);
  if(!fs.existsSync(baselinePath))throw Error('Initialize a verified baseline first: baseline --evidence <release-result.json>');
@@ -77,7 +97,7 @@ function prepare(){
  const candidate=args.fromRelease?null:reviewContext({pointer,baseline});
  const missingMigrations=candidate?migrationRequirements(candidate.changed,args.migrations):[];
  if(missingMigrations.length)throw Error(missingMigrations.join(' | '));
- const plannedBrowser=candidate&&!args.reusePrintReview&&!args.retryPrepared?
+ const plannedBrowser=candidate&&!args.reusePrintReview&&!args.reuseGalleryReview&&!args.retryPrepared?
   (args.manualMiniappUi?miniappManualPlan(candidate):selectBrowserValidation({...candidate,...args})):null;
  if(plannedBrowser?.mode==='full'&&!args.fullUi)
   throw Error('Browser scope requires confirmation before preparation. Register impact or explicitly pass --full-ui: '+JSON.stringify(plannedBrowser));
@@ -131,6 +151,8 @@ function prepare(){
    const subsequentChanges=processRun('git',['-c','core.quotePath=false','diff','--name-only',miniappManualSource,sourceGit.commit,'--']).trim().split(/\r?\n/).filter(Boolean);
    const manual=timed('manualBrowserReview',()=>requireMiniappManualReview({root,plan:plannedBrowser,review:reviewed,subsequentChanges}));
    browserValidation={...plannedBrowser,manual};
+  }else if(args.reuseGalleryReview){
+   browserValidation=timed('reviewedGalleryEvidence',()=>reuseGalleryBrowserReview(candidate,reviewed,sourceGit.commit));
   }else if(args.reusePrintReview){
    const reviewedCommit='d70a4d6abfe88a05b95046557cac014aa6ee52b7';
    const releaseChanges=new Set(['scripts/release/cli.mjs','scripts/release/core.mjs','docs/operations/统一发布工具.md']);
@@ -183,6 +205,10 @@ function prepare(){
  };
  for(const n of [...browserFiles,'dist/server.cjs'])add(n,path.join(appRoot,n),retry?.manifest.files[n]?.sha256);add('remote.py','scripts/release/remote.py');add('source-manifest.json',sourcePath);add('http-contract.json','scripts/release/http-contract.json');
  if(uiReport)add('ui-review.json',path.join(root,uiReport.report),uiReport.reportSha256);
+ if(browserValidation.reusedBrowserEvidence){
+  const {path:evidencePath,sha256}=browserValidation.reusedBrowserEvidence;
+  add('browser-review-evidence.json',path.join(root,evidencePath),sha256);
+ }
  if(retry)add('ui-review.json',path.join(reuse.pkg,'ui-review.json'),retry.manifest.files['ui-review.json'].sha256);
  if(!reuse||retry)for(const name of ['browser-validation-plan.json','browser-validation-result.json'])add(name,path.join(dir,name));
  let migrationPlans={};if(args.migrations.length){timed('migrationBundle',()=>awaitlessBuildMigration(pkg));migrationPlans=JSON.parse(processRun(process.execPath,[path.join(pkg,'operator.cjs'),'plans','-','-','-',args.migrations.join(',')]));add('operator.cjs',path.join(pkg,'operator.cjs'));}
@@ -285,7 +311,8 @@ async function main(){
     context.current={...context.current,files:[...draft.actual].map(([path,sha256])=>({path,sha256}))};
     context.sourceSha256=null; // A draft plan is never release evidence.
    }
-   const plan=args.manualMiniappUi?miniappManualPlan(context):selectBrowserValidation({...context,...args});
+   const plan=args.reuseGalleryReview?reuseGalleryBrowserReview(context,verifyUiWorkflow({root,active:root,pointer:draft.pointer}),head):
+    args.manualMiniappUi?miniappManualPlan(context):selectBrowserValidation({...context,...args});
    browserValidation={...plan,sourceReviewPending:draft.changed,missingMigrations:migrationRequirements(plan.changedFiles,args.migrations),
     explicitFullUiRequired:!args.fullUi&&plan.mode==='full',restoreRehearsalRequired:args.rehearse||args.migrations.length>0};
   }
