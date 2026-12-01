@@ -12,7 +12,7 @@ import {parsePatternDimensionDraft,formatPatternDimensions,type PatternDimension
 import {PatternThumbnail,verifyPatternThumbnail} from './PatternThumbnail';
 import {PatternDimensionFields} from './PatternDimensionFields';
 export interface PatternColorwayEditorProps{
- master:PatternMasterItem;items:PatternVersionItem[];
+ master:PatternMasterItem;items:PatternVersionItem[];initialVersionId?:string;
  topics:CatalogTag[];apiFetch:typeof fetch;nextColorwayNo:number;canManage?:boolean;onTopicCreated?(tag:CatalogTag):void;
  thumbnailUrls?:Map<string,string>;onPreview?(item:PatternVersionItem):void;
  onResolveThumbnail?(assetId:string):Promise<string|undefined>;
@@ -27,13 +27,14 @@ export interface PatternColorwayEditorProps{
 }
 
 export function PatternColorwayEditor({
- master,items,topics,apiFetch,nextColorwayNo,canManage=false,onClose,onSaveVersion,onAdd,onTopicCreated,
+ master,items,initialVersionId,topics,apiFetch,nextColorwayNo,canManage=false,onClose,onSaveVersion,onAdd,onTopicCreated,
  thumbnailUrls=new Map(),onPreview,onResolveThumbnail,
  onSaveMasterTags,onUploadPatternImage,onDeleteVersion,onToggleMaster,onSaveDimensions
 }:PatternColorwayEditorProps){
  const confirm=useConfirm();
- const [editing,setEditing]=useState<string|null>(null);
- const [draft,setDraft]=useState({remark:'',isActive:true,patternImageAssetId:null as string|null});
+ const [initialVersion]=useState(()=>canManage?items.find(item=>item.id===initialVersionId):undefined);
+ const [editing,setEditing]=useState<string|null>(initialVersion?.id??null);
+ const [draft,setDraft]=useState({remark:initialVersion?.remark??'',isActive:initialVersion?.isActive??true,patternImageAssetId:initialVersion?.patternImageAssetId??null});
  const [stagedThumbs,setStagedThumbs]=useState(new Map<string,string>());
  const [imageAttempt,setImageAttempt]=useState<{file:File;assetId?:string;error?:string}|null>(null);
  const [topicDraft,setTopicDraft]=useState(master.topicTags.map(t=>t.id));
@@ -45,9 +46,11 @@ export function PatternColorwayEditor({
  const [confirmRemove,setConfirmRemove]=useState<PatternVersionItem|null>(null);
  const [working,setWorking]=useState(false),[error,setError]=useState('');
  const workRef=useRef(false);
- const closeButton=useRef<HTMLButtonElement>(null),newRow=useRef<HTMLTableRowElement>(null);
+ const closeButton=useRef<HTMLButtonElement>(null),newRow=useRef<HTMLTableRowElement>(null),initialField=useRef<HTMLInputElement>(null);
  useEffect(()=>{if(adding)newRow.current?.scrollIntoView?.({block:'nearest'});},[adding]);
- const unsaved=editing!==null||adding||topicEditing||sizeEditing;
+ const unchangedInitialVersion=initialVersion&&editing===initialVersion.id&&!imageAttempt&&
+  draft.remark===initialVersion.remark&&draft.isActive===initialVersion.isActive&&draft.patternImageAssetId===initialVersion.patternImageAssetId;
+ const unsaved=(editing!==null&&!unchangedInitialVersion)||adding||topicEditing||sizeEditing;
  const close=async()=>{
   if(working)return;
   if(unsaved){
@@ -60,7 +63,7 @@ export function PatternColorwayEditor({
  useEffect(()=>{
   const before=document.activeElement instanceof HTMLElement?document.activeElement:null;
   const beforeLabel=before?.getAttribute('aria-label');
-  closeButton.current?.focus();
+  (initialField.current??closeButton.current)?.focus();
   const key=(e:KeyboardEvent)=>{
    if(e.key==='Escape'){if(e.defaultPrevented||document.querySelector('dialog[open]'))return;e.preventDefault();void latestClose.current();}
    if(e.key==='Tab'){
@@ -187,7 +190,7 @@ export function PatternColorwayEditor({
         className="rounded bg-slate-100 px-2 py-1 font-semibold">{version.colorwayNo}</span></td>
        <td className="px-3 py-3 font-semibold">{version.patternNo}</td>
        <td className="px-3 py-3">
-        {editing===version.id?<input aria-label={'版本备注 '+version.patternNo}
+        {editing===version.id?<input ref={version.id===initialVersion?.id?initialField:undefined} aria-label={'版本备注 '+version.patternNo}
           value={draft.remark} onChange={e=>setDraft({...draft,remark:e.target.value})}
           maxLength={500} className="min-h-10 w-full max-w-44 rounded border border-slate-500 px-2 py-1 focus-visible:outline-2 max-md:max-w-none"/>:
          <span className="block max-w-44 truncate" title={version.remark}>{version.remark||'—'}</span>}

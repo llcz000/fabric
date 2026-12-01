@@ -5,6 +5,8 @@ import React,{useCallback,useEffect,useMemo,useRef,useState,type ReactNode,type 
 import type {SelectionCard,SelectionCardPage,ManualFilters} from './manualSelectionModel';
 import {selectionAccessRevoked} from './sampleSelectionClient';
 import {GalleryPageEnd,useGalleryPages} from './GalleryPageLoading';
+import {defaultPatternNumberSort,type PatternNumberSort} from '../../lib/patternNumberOrder';
+import {PatternNumberSortControl} from './PatternNumberSortControl';
 
 export interface ManualSelectionPaneProps{
  sessionId:string;
@@ -17,9 +19,11 @@ export interface ManualSelectionPaneProps{
 
 type ManualCardChoice={card:SelectionCard;productIds:string[]};
 
-function ManualColorwayGrid({cards,selectedProductIds,resolveThumbnails,disabled,addAll,onAccessLost,scrollRoot,loadMore}:{
+function ManualColorwayGrid({cards,selectedProductIds,draft,setDraft,resolveThumbnails,disabled,addAll,onAccessLost,scrollRoot,loadMore}:{
  cards:SelectionCard[];
  selectedProductIds:readonly string[];
+ draft:ReadonlyMap<string,SelectionCard>;
+ setDraft:React.Dispatch<React.SetStateAction<ReadonlyMap<string,SelectionCard>>>;
  resolveThumbnails:ManualSelectionPaneProps['resolveThumbnails'];
  disabled:boolean;
  addAll:(choices:ManualCardChoice[])=>Promise<string[]>;
@@ -27,7 +31,6 @@ function ManualColorwayGrid({cards,selectedProductIds,resolveThumbnails,disabled
  scrollRoot:RefObject<HTMLDivElement|null>;
  loadMore:ReactNode;
 }){
- const [selected,setSelected]=useState<ReadonlySet<string>>(()=>new Set());
  const [activeCardId,setActiveCardId]=useState('');
  const [thumbnails,setThumbnails]=useState(()=>new Map<string,string>());
  const [pending,setPending]=useState(false);
@@ -59,23 +62,30 @@ function ManualColorwayGrid({cards,selectedProductIds,resolveThumbnails,disabled
  const existing=new Set(selectedProductIds);
  const cardChoices=cards.map(card=>{
   const available=card.products.filter(product=>!existing.has(product.id)).map(product=>product.id);
-  return {card,available,chosen:available.filter(id=>selected.has(id))};
+  return {card,available,chosen:available.filter(id=>draft.has(id))};
  });
  const active=cardChoices.find(choice=>choice.card.id===activeCardId)??cardChoices[0];
  const {card,available,chosen}=active;
- const selectedCards=cardChoices.filter(choice=>choice.chosen.length>0);
- const totalChosen=selectedCards.reduce((total,choice)=>total+choice.chosen.length,0);
+ const choicesByCard=new Map<string,ManualCardChoice>();
+ let totalChosen=0;
+ for(const [id,selectedCard] of draft){
+  if(existing.has(id))continue;
+  const choice=choicesByCard.get(selectedCard.id)??{card:selectedCard,productIds:[]};
+  choice.productIds.push(id);
+  choicesByCard.set(selectedCard.id,choice);
+  totalChosen++;
+ }
  const fabricSpecs=[
   card.composition,
   card.weightValue&&[card.weightValue,card.weightUnit].filter(Boolean).join(' '),
   card.widthCm&&card.widthCm+' cm',
  ].filter(Boolean).join(' · ');
 
- function updateSelection(ids:readonly string[],checked:boolean){
-  setSelected(before=>{
-   const next=new Set(before);
+ function updateSelection(ids:readonly string[],owner?:SelectionCard){
+  setDraft(before=>{
+   const next=new Map(before);
    for(const id of ids){
-    if(checked)next.add(id);
+    if(owner)next.set(id,owner);
     else next.delete(id);
    }
    return next;
@@ -83,8 +93,8 @@ function ManualColorwayGrid({cards,selectedProductIds,resolveThumbnails,disabled
  }
 
  async function addSelected(){
-  const confirmed=await addAll(selectedCards.map(({card,chosen})=>({card,productIds:chosen})));
-  updateSelection(confirmed,false);
+  const confirmed=await addAll([...choicesByCard.values()]);
+  updateSelection(confirmed);
  }
 
  return <>
@@ -92,12 +102,12 @@ function ManualColorwayGrid({cards,selectedProductIds,resolveThumbnails,disabled
    <ul aria-label="可补选配色" className="pattern-image-grid v2-manual-colorway-grid">
     {tiles.map(({card:tileCard,product})=>{
      const already=existing.has(product.id);
-     const checked=!already&&selected.has(product.id);
+     const checked=!already&&draft.has(product.id);
      const assetId=product.patternImageAssetId;
      return <li key={tileCard.id+':'+product.id} className="pattern-image-tile">
       <label className={'v2-sample-tile '+(already?'is-existing':checked?'is-selected cursor-pointer':'cursor-pointer')}>
        <input type="checkbox" aria-label={'配色 '+product.productNo} checked={checked} disabled={disabled||already}
-        onChange={event=>{setActiveCardId(tileCard.id);updateSelection([product.id],event.target.checked);}}/>
+        onChange={event=>{setActiveCardId(tileCard.id);updateSelection([product.id],event.target.checked?tileCard:undefined);}}/>
        <SamplePatternThumbnail label={product.patternNo} assetId={assetId} url={assetId?thumbnails.get(assetId):undefined} pending={pending}/>
        <strong className="v2-manual-product-no">{product.productNo}</strong>
        <span>{tileCard.fabricName}</span>
@@ -123,9 +133,9 @@ function ManualColorwayGrid({cards,selectedProductIds,resolveThumbnails,disabled
    </div>
    <div className="flex flex-wrap items-center gap-2">
     <button type="button" disabled={disabled||chosen.length===available.length} aria-label={'全选本卡 '+card.cardNo}
-     onClick={()=>updateSelection(available,true)} className="v2-business-button">全选本卡</button>
+     onClick={()=>updateSelection(available,card)} className="v2-business-button">全选本卡</button>
     {chosen.length>0&&<button type="button" disabled={disabled} aria-label={'清空本卡 '+card.cardNo+' 的选择'}
-     onClick={()=>updateSelection(chosen,false)} className="v2-business-button-quiet">清空本卡</button>}
+     onClick={()=>updateSelection(chosen)} className="v2-business-button-quiet">清空本卡</button>}
     <button type="button" disabled={disabled||!totalChosen} onClick={()=>void addSelected()}
      className="v2-business-button-primary"><ActionIcon name="add"/>加入本单</button>
    </div>
@@ -137,6 +147,8 @@ function ManualColorwayGrid({cards,selectedProductIds,resolveThumbnails,disabled
 export function ManualSelectionPane({sessionId,search,add,resolveThumbnails,disabled,onAccessLost,onClose,actionError='',actionNotice='',customerReference='',selectedProductIds=[]}:ManualSelectionPaneProps){
  const [query,setQuery]=useState('');
  const [filter,setFilter]=useState({query:''});
+ const [sort,setSort]=useState<PatternNumberSort>(defaultPatternNumberSort);
+ const [draft,setDraft]=useState<ReadonlyMap<string,SelectionCard>>(()=>new Map());
  const [saving,setSaving]=useState(false);
  const [saveResult,setSaveResult]=useState<{confirmed:number;remaining:number;cards:number}|null>(null);
  const submission=useRef<AbortController|null>(null);
@@ -145,10 +157,10 @@ export function ManualSelectionPane({sessionId,search,add,resolveThumbnails,disa
  const firstInput=useRef<HTMLInputElement>(null),accessLost=useRef(onAccessLost);accessLost.current=onAccessLost;
  useEffect(()=>{const previous=document.activeElement,element=dialog.current;element?.showModal();firstInput.current?.focus();return()=>{if(element?.open)element.close();if(previous instanceof HTMLElement&&previous.isConnected)previous.focus();};},[]);
  useEffect(()=>()=>submission.current?.abort(),[]);
- const loadPage=useCallback((offset:number,signal:AbortSignal)=>search({sessionId,query:filter.query,offset},signal),[search,sessionId,filter]);
+ const loadPage=useCallback((offset:number,signal:AbortSignal)=>search({sessionId,query:filter.query,offset,sort},signal),[search,sessionId,filter,sort]);
  const gallery=useGalleryPages(loadPage,true,error=>{if(selectionAccessRevoked(error))accessLost.current(error);});
  const {page,loading}=gallery;
- const apply=(text:string)=>{setFilter({query:text.trim()});setSaveResult(null);};
+ const apply=(text:string)=>{setFilter({query:text.trim()});setDraft(new Map());setSaveResult(null);};
  const submitting=disabled||saving;
  const locked=submitting||(!page&&loading);
  const saveError=actionError||(saveResult?.remaining?'加入未确认，请重试。':'');
@@ -205,13 +217,14 @@ export function ManualSelectionPane({sessionId,search,add,resolveThumbnails,disa
        className="block w-full rounded border border-[#c3c6d7] bg-white px-3 py-2 focus:outline-[#346ef6]"/>
      </label>
      <button type="submit" disabled={locked} className="v2-business-button"><ActionIcon name="search"/>搜索色卡</button>
+     <PatternNumberSortControl sort={sort} onChange={setSort} disabled={submitting}/>
      {(query.trim()||filter.query)&&<button type="button" disabled={locked} onClick={()=>{setQuery('');apply('');}} className="v2-business-button-quiet"><ActionIcon name="reset"/>清空筛选</button>}
     </form>
     {!submitting&&saveError&&<p role="alert" className="mb-2 text-sm text-rose-700">{saveError}</p>}
     {!submitting&&saveNotice&&<p role="status" className={`mb-2 text-sm ${saveResult?.remaining?'text-slate-700':'text-emerald-800'}`}>{saveNotice}</p>}
    </div>
    {!loading&&page&&!page.items.length&&<p className="px-3 py-6 text-center text-sm text-slate-600">{filter.query?'没有匹配的可选色卡，请调整搜索筛选':'暂无可选色卡，请先在产品库创建对应产品'}</p>}
-   {page?.items.length?<ManualColorwayGrid cards={page.items} disabled={submitting} selectedProductIds={selectedProductIds}
+   {page?.items.length?<ManualColorwayGrid cards={page.items} disabled={submitting} selectedProductIds={selectedProductIds} draft={draft} setDraft={setDraft}
     addAll={addAll} resolveThumbnails={resolveThumbnails} onAccessLost={onAccessLost} scrollRoot={scrollRoot} loadMore={loadMore}/>:loadMore}
   </section>
  </dialog>;

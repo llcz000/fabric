@@ -1,3 +1,4 @@
+import {patternNumberDigits} from './patternNumberOrder';
 import {PRODUCT_ORDER_REFERENCE_EXISTS} from '../order-v2/lines';
 
 /** P3-5 V2 catalog searching: all filters in MySQL before paging.
@@ -233,7 +234,7 @@ export async function searchProductCatalog(db:Query,filter:ProductSearchFilters)
  if(total===0||filter.offset>=total)return {items:[],total,limit:filter.limit,offset:filter.offset};
  // Compare the master digits and numeric colorway globally before paging.
  // The fabric suffix never determines number order; IDs retain every tied row.
- const suffix="TRIM(LEADING '0' FROM SUBSTRING(m.master_no,2))";
+ const suffix=patternNumberDigits;
  const direction=filter.sort==='numberDesc'?'DESC':'ASC';
  const order=filter.sort?'LENGTH('+suffix+') '+direction+','+suffix+' '+direction+',c.colorway_no '+direction+',p.id '+direction:'p.product_no ASC,p.id ASC';
  const [raw]=await db.query('SELECT '+FIELDS+JOINS+sql+

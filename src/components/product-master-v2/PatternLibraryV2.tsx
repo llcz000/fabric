@@ -9,6 +9,7 @@ import {ensureTopicTag,resolvePresetTopicForFilter,previewCustomTopicDeletion,de
 import { uploadImageAsset } from '../../lib/imageAssets';
 import { createLatestRequestGuard, loadCatalogTags, resolveImageUrls } from './catalogModel';
 import { initialPatternFilters, reducePatternFilters, fetchPatternPage, fetchMasterColorways, createNextColorway, saveColorwayProperties, saveMasterTopicTags,  deleteUnreferencedColorway, type PatternMasterItem, type PatternVersionItem, type PatternPage, type PatternFilters } from './patternModel';
+import {defaultPatternNumberSort} from '../../lib/patternNumberOrder';
 import {PatternPagination} from './PatternPagination';
 import {PatternRelatedProducts,RelatedProductsDialog,type RelatedProductSource} from './RelatedProductsDialog';
 import {PatternImageGrid} from './PatternImageGrid';
@@ -33,7 +34,7 @@ const throttle=100;
 export interface PatternLibraryV2Props{
  apiFetch:typeof fetch;canManage?:boolean;initialView?:'list'|'grid';onCreateMaster?():void;onEditorStateChange?(active:boolean):void;
  catalogRevision?:number;
- onShareMaster?(master:PatternMasterItem):void;onCreateProduct?(master:PatternMasterItem):void;
+ onShareMaster?(master:PatternMasterItem):void;onCreateProduct?(master:PatternMasterItem,version?:PatternVersionItem):void;
  onUploadPatternImage?(file:File):Promise<string>;
  resolvePatternImages?(ids:string[],variant:'thumbnail'|'display'|'original',signal?:AbortSignal):Promise<Map<string,string>>;
 }
@@ -42,7 +43,7 @@ export function PatternLibraryV2({apiFetch,canManage=false,initialView='grid',on
  const confirm=useConfirm();
  const toast=useToast();
  const imageResolver=useCallback((ids:string[],variant:'thumbnail'|'display'|'original',signal?:AbortSignal)=>resolvePatternImages?resolvePatternImages(ids,variant,signal):resolveImageUrls(apiFetch,ids,variant,signal),[apiFetch,resolvePatternImages]);
- const [filters,setFilters]=useState<PatternFilters>({...initialPatternFilters});
+ const [filters,setFilters]=useState<PatternFilters>({...initialPatternFilters,sort:defaultPatternNumberSort});
  const [view,setView]=useState(initialView);
  const [page,setPage]=useState<PatternPage|null>(null),[loading,setLoading]=useState(false);
  const [error,setError]=useState(''),[retry,setRetry]=useState(0);
@@ -66,7 +67,8 @@ export function PatternLibraryV2({apiFetch,canManage=false,initialView='grid',on
  const listGuard=useRef(createLatestRequestGuard());
  const editGuard=useRef(createLatestRequestGuard());
  const searchInput=useRef<HTMLInputElement>(null);
- const dispatch=(action:Parameters<typeof reducePatternFilters>[1])=>setFilters(f=>reducePatternFilters(f,action));
+ const dispatch=(action:Parameters<typeof reducePatternFilters>[1])=>setFilters(f=>action.type==='reset'
+  ?{...reducePatternFilters(f,action),sort:defaultPatternNumberSort}:reducePatternFilters(f,action));
  const registerFilterTag=(tag:CatalogTag)=>{
   setTopics(items=>[...items.filter(t=>t.id!==tag.id),tag]);
   setFilters(current=>current.topicTagIds.includes(tag.id)?current:{...current,topicTagIds:[...current.topicTagIds,tag.id],offset:0});
@@ -120,7 +122,9 @@ export function PatternLibraryV2({apiFetch,canManage=false,initialView='grid',on
   },filters.number?180:0);
   return ()=>{clearTimeout(timer);ctrl.abort();listGuard.current.cancel();};
  },[apiFetch,filters,retry,imageResolver,catalogRevision,view]);
- const openEdit=async(master:PatternMasterItem)=>{
+ const [initialVersionId,setInitialVersionId]=useState<string>();
+ const openEdit=async(master:PatternMasterItem,versionId?:string)=>{
+  setInitialVersionId(versionId);
   onEditorStateChange?.(true);
   setSelected(master);setEditingItems([]);setEditorThumbs(new Map());setEditorError('');setEditorLoading(true);
   const rev=editGuard.current.next();
@@ -235,7 +239,7 @@ export function PatternLibraryV2({apiFetch,canManage=false,initialView='grid',on
    <TopicFilterDropdown topics={topics} selected={filters.topicTagIds}
     onToggle={id=>dispatch({type:'topic',id})} onResolveMissing={resolveMissingPreset}
     onAddCustom={canManage?addCustomFilter:undefined} onArchiveCustom={canManage?removeCustomFilter:undefined}/>
-   {(filters.number||filters.topicTagIds.length>0||filters.sort!=='newest')&&
+   {(filters.number||filters.topicTagIds.length>0||filters.sort!==defaultPatternNumberSort)&&
     <button type="button" aria-label="清空筛选" onClick={()=>{dispatch({type:'reset'});searchInput.current?.focus();}} className="pattern-text-action pattern-library-reset">
      <X size={16} aria-hidden="true"/><span className="pattern-library-reset-label">清空筛选</span></button>}
    <div className="pattern-view-tools">
@@ -273,9 +277,9 @@ export function PatternLibraryV2({apiFetch,canManage=false,initialView='grid',on
    editorError?<div role="alert" className="fixed inset-0 z-50 flex items-center justify-center bg-black/30">
     <div className="rounded bg-white p-5 text-sm">{editorError}
      <button type="button" onClick={()=>setSelected(null)} className="ml-3 underline"><ActionIcon name="close"/>关闭</button>
-     <button type="button" onClick={()=>openEdit(selected)} className="ml-3 underline"><ActionIcon name="refresh"/>重试</button>
+     <button type="button" onClick={()=>openEdit(selected,initialVersionId)} className="ml-3 underline"><ActionIcon name="refresh"/>重试</button>
     </div></div>:
-   <PatternColorwayEditor key={selected.id} master={selected} items={editingItems}
+   <PatternColorwayEditor key={selected.id} master={selected} items={editingItems} initialVersionId={initialVersionId}
     nextColorwayNo={next} topics={topics} apiFetch={apiFetch} canManage={canManage} onTopicCreated={tag=>setTopics(items=>[...items.filter(item=>item.id!==tag.id),tag])}
     thumbnailUrls={editorThumbs} onPreview={setPreview} onResolveThumbnail={resolveUploadedThumbnail}
     onClose={()=>{editGuard.current.cancel();setSelected(null);onEditorStateChange?.(false);}} onSaveVersion={selectedVersionSave}
@@ -296,7 +300,16 @@ export function PatternLibraryV2({apiFetch,canManage=false,initialView='grid',on
    versions={gridPreview?gridVersions??gridPreview.master.versions:selected?.id===preview.masterId&&editingItems.some(v=>v.id===preview.id)?editingItems:page?.items.find(m=>m.id===preview.masterId)?.versions??[preview]}
    thumbnail={gridPreview?.versionId===preview.id?gridPreview.thumbnail:undefined}
    resolveImages={imageResolver} onChange={setPreview} onClose={closePreview}
-   details={<PatternRelatedProducts key={preview.id} apiFetch={apiFetch} colorwayId={preview.id}/>}
+   details={<>
+    {gridPreview&&canManage&&<div className="mb-3 flex flex-wrap gap-2" role="group" aria-label="当前配色操作">
+     <button type="button" onClick={()=>{closePreview();void openEdit(gridPreview.master,preview.id);}}
+      className="v2-business-button v2-business-touch"><ActionIcon name="edit"/>编辑配色</button>
+     {onCreateProduct&&<button type="button" disabled={!gridPreview.master.isActive||!preview.isActive}
+      onClick={()=>onCreateProduct(gridPreview.master,preview)}
+      className="v2-business-button-primary v2-business-touch"><ActionIcon name="add"/>创建产品</button>}
+    </div>}
+    <PatternRelatedProducts key={preview.id} apiFetch={apiFetch} colorwayId={preview.id}/>
+   </>}
    onRetryVersions={gridPreview&&gridVersionsFailed?()=>retryGridVersions(n=>n+1):undefined}/>:null}
   {linkedSource?<RelatedProductsDialog key={linkedSource.kind+':'+linkedSource.id} apiFetch={apiFetch}
    source={linkedSource} onClose={()=>setLinkedSource(null)}/>:null}

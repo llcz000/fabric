@@ -25,6 +25,14 @@ test('same card shares one row; same pattern on another fabric and a recreated c
  const groups=groupSelectedCards([item(2),item(1),item(3,'13','F025'),{...item(4,'14'),sources:[{...item(4,'14').sources[0],retired:true}]}]);
  assert.deepEqual(groups.map(g=>[g.id,g.items.map(i=>i.id)]),[['12',['1','2']],['13',['3']],['14',['4']]]);assert.equal(groups[2].retired,true);
 });
+test('default detail ordering compares numeric masters before slicing without splitting a card',()=>{
+ const large=item(3,'13','F025'),small=item(4,'14');
+ large.current.patternNo='G100';
+ small.current.patternNo='0008';
+ const rows=[large,item(2),small,item(1)];
+ assert.deepEqual(groupSelectedCards(rows,'numberDesc').map(group=>group.items.map(i=>i.id)),[['1','2'],['3'],['4']]);
+ assert.deepEqual(groupSelectedCards(rows,'numberAsc').map(group=>group.id),['14','13','12']);
+});
 test('multiple historical sources do not duplicate a product removal checkbox',()=>{
  const row=item(1);row.sources.push({cardId:'15',cardNo:'old-card',retired:true,firstScanEventId:'2'});
  const groups=groupSelectedCards([row]);assert.equal(groups.flatMap(g=>g.items).length,1);assert.equal(groups[0].id,'12');assert.equal(groups[0].items[0].sources.length,2);

@@ -1,6 +1,7 @@
 import type {AppPrincipal} from '../access/types';
 import type {SamplePool} from './scanRepository';
 import {lockSelectionAccess,selectionRows,selectionDbId,SampleSessionManualError} from './sessionManual';
+import {patternNumberDigits} from '../product-master/patternNumberOrder';
 
 export interface SelectionCard{
  id:string;cardNo:string;fabricName:string;composition:string|null;
@@ -8,16 +9,19 @@ export interface SelectionCard{
  products:{id:string;productNo:string;colorwayNo:number;patternNo:string;patternImageAssetId:string|null}[];
 }
 export interface SelectionCardPage{items:SelectionCard[];total:number;limit:number;offset:number}
-export interface SelectionCardFilters{query:string;limit:number;offset:number;selected?:boolean}
+export interface SelectionCardFilters{query:string;limit:number;offset:number;selected?:boolean;sort?:'numberAsc'|'numberDesc'}
 export function parseSelectionCardFilters(raw:Record<string,unknown>):SelectionCardFilters{
- if(Object.keys(raw).some(k=>!['query','limit','offset','selected'].includes(k)))throw new SampleSessionManualError(400);
+ if(Object.keys(raw).some(k=>!['query','limit','offset','selected','sort'].includes(k)))throw new SampleSessionManualError(400);
  if(raw.selected!==undefined&&raw.selected!=='true')throw new SampleSessionManualError(400);
+ const sort=raw.sort;
+ if(sort!==undefined&&sort!=='numberAsc'&&sort!=='numberDesc')throw new SampleSessionManualError(400);
  const query=raw.query??'';
  const number=(x:unknown,fallback:number)=>x===undefined?fallback:typeof x==='string'&&/^(0|[1-9]\d*)$/.test(x)?Number(x):NaN;
  const limit=number(raw.limit,20),offset=number(raw.offset,0);
  if(typeof query!=='string'||[...query].length>100||/[\p{Cc}\p{Cf}]/u.test(query)||
   !Number.isSafeInteger(limit)||limit<1||limit>100||!Number.isSafeInteger(offset)||offset<0||offset>1000000)throw new SampleSessionManualError(400);
- return {query:query.trim(),limit,offset,...(raw.selected==='true'?{selected:true}:{})};
+ return {query:query.trim(),limit,offset,...(raw.selected==='true'?{selected:true}:{}),
+  ...(sort==='numberAsc'||sort==='numberDesc'?{sort}:{})};
 }
 /** Session-scoped, QR-free candidates. An uncarded product can never enter this query. */
 export async function searchSelectionCards(pool:SamplePool,actor:AppPrincipal,sessionId:string,filters:SelectionCardFilters):Promise<SelectionCardPage>{
@@ -40,7 +44,10 @@ export async function searchSelectionCards(pool:SamplePool,actor:AppPrincipal,se
   }
   const [countRaw]=await tx.query('SELECT COUNT(*) AS total'+from+where,args);
   const total=Number(selectionRows(countRaw)[0]?.total);if(!Number.isSafeInteger(total)||total<0)throw new SampleSessionManualError(409);
-  const [cardRaw]=await tx.query('SELECT c.id,c.card_no,f.fabric_name,f.composition,f.weight_value,f.weight_unit,f.width_value'+from+where+' ORDER BY c.card_no,c.id LIMIT ? OFFSET ?',[...args,filters.limit,filters.offset]);
+  const suffix=patternNumberDigits;
+  const direction=filters.sort==='numberDesc'?'DESC':'ASC';
+  const order=filters.sort?`LENGTH(${suffix}) ${direction},${suffix} ${direction},c.card_no,c.id`:'c.card_no,c.id';
+  const [cardRaw]=await tx.query('SELECT c.id,c.card_no,f.fabric_name,f.composition,f.weight_value,f.weight_unit,f.width_value'+from+where+' ORDER BY '+order+' LIMIT ? OFFSET ?',[...args,filters.limit,filters.offset]);
   const items:SelectionCard[]=selectionRows(cardRaw).map(row=>{
    if(typeof row.card_no!=='string'||typeof row.fabric_name!=='string'||
     (row.weight_unit!==null&&row.weight_unit!=='gsm'&&row.weight_unit!=='mm'))throw new SampleSessionManualError(409);

@@ -1,5 +1,6 @@
 import React from 'react';
 import {sampleContactChoices} from '../../src/lib/sampleContactChoices';
+import {comparePatternNumbers} from '../../src/lib/patternNumberOrder';
 import {createRoot} from 'react-dom/client';
 import '../../src/index.css';
 import '../../src/components/product-master-v2/v2Experience.css';
@@ -92,6 +93,9 @@ const fakeFetch:typeof fetch=async(input,init)=>{
   if(state.failSearch&&query){state.failSearch=false;return response({},503);}
   if(!selected&&offset>0&&failNextCandidateBatch){failNextCandidateBatch=false;return response({},503);}
   const list=cards.filter(c=>selected?group?.known.has(c.id):c.cardNo.includes(query));
+  const sort=url.searchParams.get('sort');
+  if(sort==='numberAsc'||sort==='numberDesc')list.sort((a,b)=>
+   comparePatternNumbers(a.cardNo.split('-')[0],b.cardNo.split('-')[0],sort)||a.cardNo.localeCompare(b.cardNo));
   return response({items:list.slice(offset,offset+20),total:list.length,limit:20,offset});
  }
  if(path.endsWith('/sessions/preparation')){

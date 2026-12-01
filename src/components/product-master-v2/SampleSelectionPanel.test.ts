@@ -21,17 +21,17 @@ const props:SampleSelectionPanelProps={sessionId:'51',initialPage:page,
 test('each selected product has one independently keyed checkbox and only one removal entry',()=>{
  const rows={...page,total:2,items:[page.items[0],{...page.items[0],id:'62',productId:'82',current:{...page.items[0].current,productNo:'0012-2-F018',colorwayNo:2}}]};
  const html=renderToStaticMarkup(React.createElement(SampleSelectionPanel,{...props,initialPage:rows,removeItems:async()=>({removedCount:1})}));
- assert(html.includes('勾选配色 0012-1，色卡 0012-F018'));assert(html.includes('勾选配色 0012-2，色卡 0012-F018'));assert(html.includes('全选当前页配色'));
+ assert(html.includes('勾选配色 0012-1，色卡 0012-F018'));assert(html.includes('勾选配色 0012-2，色卡 0012-F018'));assert(html.includes('全选已加载配色'));
  assert.equal((html.match(/data-selection-item=/g)??[]).length,2);
  assert(!html.includes('移除该款'));assert(!html.includes('移除所选色卡'));assert(html.includes('移除所选'));assert(!html.includes('>操作<'));
  const view=renderToStaticMarkup(React.createElement(SampleSelectionPanel,{...props,readOnly:true,removeItems:async()=>({removedCount:1})}));assert(!view.includes('移除所选'));assert(!view.includes('type="checkbox"'));
 });
-test('B3 selected items display current master data and card source first without valid badge',()=>{
+test('B3 selected items display the label and associated card without valid badge',()=>{
  const html=renderToStaticMarkup(React.createElement(SampleSelectionPanel,props));
- assert(html.includes('最新丝绸'));assert(html.includes('真丝100%'));
+ assert(html.includes('0012-1'));assert(html.includes('已选配色平铺'));
  assert(html.includes('0012-F018'));assert(html.includes('已失效'));
- assert(html.includes('18 gsm'));assert(html.includes('145'));
- assert(html.indexOf('0012-F018')<html.indexOf('0012-1'));assert(!html.includes('0012-1-F018'));
+ assert(html.includes('看图'));assert(html.includes('列表'));
+ assert(html.includes('0012-F018'));assert(!html.includes('0012-1-F018'));
  assert(!html.includes('>有效<'));
  assert(html.includes('移除'));
 });
@@ -46,10 +46,10 @@ test('B3 empty response does not fabricate selection records or reveal customer 
 });
 test('B3 authenticated workspace composes the real client adapter and current selection data',()=>{
  const html=renderToStaticMarkup(React.createElement(SampleSelectionWorkspaceV2,{sessionId:'51',apiFetch:async()=>new Response('{}'),initialPage:page}));
- assert(html.includes('最新丝绸'));assert(html.includes('色卡编号'));
+ assert(html.includes('已选配色平铺'));assert(html.includes('0012-F018'));
 });
 
-test('selected details display one card row with direct colorway tiles and preserve source history',()=>{const rows={...page,total:2,items:[page.items[0],{...page.items[0],id:'62',productId:'82',current:{...page.items[0].current,productNo:'0012-2-F018',colorwayNo:2}}]};const html=renderToStaticMarkup(React.createElement(SampleSelectionPanel,{...props,initialPage:rows}));assert.equal((html.match(/data-selected-card=/g)??[]).length,1);assert(html.includes('暂无图片'));assert.equal((html.match(/data-selection-item=/g)??[]).length,2);assert(html.includes('0012-F019'));assert(html.includes('已失效'));});
+test('selected details display direct colorway tiles by default and preserve source history',()=>{const rows={...page,total:2,items:[page.items[0],{...page.items[0],id:'62',productId:'82',current:{...page.items[0].current,productNo:'0012-2-F018',colorwayNo:2}}]};const html=renderToStaticMarkup(React.createElement(SampleSelectionPanel,{...props,initialPage:rows}));assert(html.includes('已选配色平铺'));assert(html.includes('暂无图片'));assert.equal((html.match(/data-selection-item=/g)??[]).length,2);assert(html.includes('0012-F019'));assert(html.includes('已失效'));});
 
 test('details show only pattern-colorway numbers and expose a read-only compatible whole-session Excel export',()=>{
  const html=renderToStaticMarkup(React.createElement(SampleSelectionPanel,{...props,onExport:async()=>{}}));

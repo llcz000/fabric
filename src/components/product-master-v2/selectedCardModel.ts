@@ -1,4 +1,5 @@
 import type {SampleSessionPage} from '../../../server/customer-samples/sessionRead';
+import {comparePatternNumbers,type PatternNumberSort} from '../../lib/patternNumberOrder';
 export type SelectedItem=SampleSessionPage['items'][number];
 export interface SelectedCardRow{id:string;cardNo:string;retired:boolean;items:SelectedItem[]}
 /** Small serial batches limit signing/DB fan-out. Asset failures must not blank healthy siblings. */
@@ -19,7 +20,7 @@ export async function resolveSelectionThumbnails(ids:string[],resolve:(ids:strin
  return {urls,failed};
 }
 /** Keep stable card identities, never merge different fabrics or a recreated physical card. */
-export function groupSelectedCards(items:SelectedItem[]):SelectedCardRow[]{
+export function groupSelectedCards(items:SelectedItem[],sort?:PatternNumberSort):SelectedCardRow[]{
  const groups=new Map<string,SelectedCardRow>();
  for(const item of items){
   // One product has one removal identity; retain all source history on the tile.
@@ -28,7 +29,10 @@ export function groupSelectedCards(items:SelectedItem[]):SelectedCardRow[]{
   let group=groups.get(id);if(!group){group={id,cardNo:source?.cardNo??'来源色卡缺失',retired:source?.retired??true,items:[]};groups.set(id,group);}
   group.items.push(item);
  }
- return [...groups.values()].map(group=>({...group,items:group.items.sort((a,b)=>a.current.colorwayNo-b.current.colorwayNo||a.id.localeCompare(b.id))}));
+ const rows=[...groups.values()];
+ if(sort)rows.sort((a,b)=>comparePatternNumbers(a.items[0].current.patternNo,b.items[0].current.patternNo,sort)||
+  a.cardNo.localeCompare(b.cardNo)||a.id.localeCompare(b.id));
+ return rows.map(group=>({...group,items:group.items.sort((a,b)=>a.current.colorwayNo-b.current.colorwayNo||a.id.localeCompare(b.id))}));
 }
 /** Read existing paginated API completely before card-level pagination, detecting partial/drifting results. */
 export async function loadCompleteSelection(load:(id:string,limit:number,offset:number)=>Promise<SampleSessionPage>,sessionId:string):Promise<SampleSessionPage>{

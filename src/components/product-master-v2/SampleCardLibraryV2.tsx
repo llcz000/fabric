@@ -14,6 +14,7 @@ import {loadMiniapp} from './MiniappWorkspace';
 import type {ExhibitionSettings} from './MiniappExhibition';
 import {useV2LeaveProtection} from './useV2LeaveProtection';
 import {GalleryPageEnd,useGalleryPages} from './GalleryPageLoading';
+import {defaultPatternNumberSort,type PatternNumberSort} from '../../lib/patternNumberOrder';
 const button='v2-card-secondary';
 const cardPageSize=50;
 const emptyPage:SampleCardPage={items:[],total:0,limit:cardPageSize,offset:0};
@@ -41,7 +42,7 @@ export function SampleCardLibraryV2({apiFetch,QrRenderer=SampleCardQr,onDownload
  const [sharingCard,setSharingCard]=useState<SampleCard|null>(null);
  const [thumbnailUrls,setThumbnailUrls]=useState(new Map<string,string>()),[imageRetry,setImageRetry]=useState(0),[imagesPending,setImagesPending]=useState(false),[imagesFailed,setImagesFailed]=useState(false);
  const [query,setQuery]=useState(initialQuery),[offset,setOffset]=useState(0),[refresh,setRefresh]=useState(0);
- const [sort,setSort]=useState<'newest'|'numberAsc'|'numberDesc'>('newest');
+ const [sort,setSort]=useState<'newest'|PatternNumberSort>(defaultPatternNumberSort);
  const [needsReprint,setNeedsReprint]=useState(false),[acting,setActing]=useState(false);
  const [listPage,setListPage]=useState<SampleCardPage>(emptyPage);
  const [selectedIds,setSelectedIds]=useState<string[]>([]),[busy,setBusy]=useState(false),[exporting,setExporting]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
@@ -152,7 +153,7 @@ export function SampleCardLibraryV2({apiFetch,QrRenderer=SampleCardQr,onDownload
   try{onDownload(await exportSampleCards(apiFetch,exactIds),'sample-cards.xlsx');setNotice('已导出 '+exactIds.length+' 张所选色卡');setSelectedIds([]);setSelecting(false);}
   catch(e){setError(e instanceof Error?e.message:'导出失败');}finally{setExporting(false);}
  };
- const cycleSort=()=>{setSort(value=>value==='newest'?'numberAsc':value==='numberAsc'?'numberDesc':'newest');setOffset(0);};
+ const cycleSort=()=>{setSort(value=>value==='numberDesc'?'numberAsc':value==='numberAsc'?'newest':'numberDesc');setOffset(0);};
  return <main className="v2-card-library card-library-layout">
   <header className="card-library-heading">
    <h1>实体色卡</h1>

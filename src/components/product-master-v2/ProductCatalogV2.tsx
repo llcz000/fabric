@@ -21,6 +21,7 @@ import {
 import {buildColumnVisibility,nextSortState,readColumnVisibility,sortRows,toggleColumnVisibility,
  visibleColumns,writeColumnVisibility,type LibraryColumn,type SortState} from './libraryTableChromeModel';
 import {ColumnSettingsMenu,SortableHeader} from './LibraryTableChrome';
+import {defaultPatternNumberSort} from '../../lib/patternNumberOrder';
 
 /** 逐列列宽（px）。仅品名自适应；成分与备注固定宽度，避免长成分遮挡克重。 */
 const columnWidths=[72,120,0,210,110,88,140,112,110,176] as const;
@@ -71,7 +72,7 @@ export function CatalogV2Table({
   return width?{width:width+'px'}:undefined;
  };
  const toggleSort=(key:string)=>{
-  if(key==='productNo'){setSort(null);onNumberSort?.(numberSort===undefined?'numberAsc':numberSort==='numberAsc'?'numberDesc':undefined);}
+  if(key==='productNo'){setSort(null);onNumberSort?.(numberSort==='numberDesc'?'numberAsc':numberSort==='numberAsc'?undefined:defaultPatternNumberSort);}
   else setSort(current=>nextSortState(current,key));
  };
  const toggleVisibility=(key:string)=>setVisibility(current=>{
@@ -237,17 +238,17 @@ export function ProductCatalogV2({apiFetch,canManage=false,allowExport=true,init
  const [referenceNo]=useState(()=>typeof window==='undefined'?'':readV2Route(window.location.hash).params.get('refNo')?.slice(0,160)??'');
  const [filters,setFilters]=useState<CatalogFilters>(()=>{
   const route=readV2Route(typeof window==='undefined'?'':window.location.hash),q=route.params;
-  if(route.view!=='products')return {...emptyCatalogFilters};
+  if(route.view!=='products')return {...emptyCatalogFilters,sort:defaultPatternNumberSort};
   const offset=Number(q.get('offset')??0),limit=Number(q.get('limit')??50);
    const association=q.get('cardAssociation');
    const sort=q.get('sort');
    const id=q.get('productId')??'';
    const productId=/^[1-9]\d{0,19}$/.test(id)&&BigInt(id)<=18446744073709551615n?id:undefined;
-   return {...emptyCatalogFilters,productId,sort:sort==='numberAsc'||sort==='numberDesc'?sort:undefined,productNo:q.get('productNo')??'',fabricName:q.get('fabricName')??'',cardAssociation:association==='linked'||association==='unlinked'?association:'all',status:q.get('status')==='all'?'all':'active',offset:Number.isSafeInteger(offset)&&offset>=0?offset:0,limit:Number.isInteger(limit)&&limit>0&&limit<=100?limit:50};
+   return {...emptyCatalogFilters,productId,sort:sort==='default'?undefined:sort==='numberAsc'?'numberAsc':defaultPatternNumberSort,productNo:q.get('productNo')??'',fabricName:q.get('fabricName')??'',cardAssociation:association==='linked'||association==='unlinked'?association:'all',status:q.get('status')==='all'?'all':'active',offset:Number.isSafeInteger(offset)&&offset>=0?offset:0,limit:Number.isInteger(limit)&&limit>0&&limit<=100?limit:50};
  });
  useEffect(()=>{if(typeof window!=='undefined'&&readV2Route(window.location.hash).view==='products'){
   const query=buildCatalogUrl('/api/v2/products',filters).split('?')[1];
-  window.history.replaceState(window.history.state,'',v2Route('products',{...Object.fromEntries(new URLSearchParams(query)),refNo:filters.productId?referenceNo:'',preview:filters.productId&&linkedPreview?'1':''}));
+  window.history.replaceState(window.history.state,'',v2Route('products',{...Object.fromEntries(new URLSearchParams(query)),sort:filters.sort??'default',refNo:filters.productId?referenceNo:'',preview:filters.productId&&linkedPreview?'1':''}));
  }},[filters,referenceNo,linkedPreview]);
  const loadGridPage=useCallback((offset:number,signal:AbortSignal)=>fetchCatalogPage(apiFetch,{...filters,offset},signal),[apiFetch,filters]);
  const [page,setPage]=useState<CatalogPage|null>(null),[busy,setBusy]=useState(false);
@@ -300,7 +301,8 @@ export function ProductCatalogV2({apiFetch,canManage=false,allowExport=true,init
  const listGuard=useRef(createLatestRequestGuard());
  const viewerGuard=useRef(createLatestRequestGuard());
  const closeViewer=useCallback(()=>{viewerGuard.current.cancel();setProductImagesItem(null);setViewerImages(null);setViewerError('');},[]);
- const dispatch=(action:Parameters<typeof reduceCatalogFilters>[1])=>setFilters(f=>reduceCatalogFilters(f,action));
+ const dispatch=(action:Parameters<typeof reduceCatalogFilters>[1])=>setFilters(f=>action.type==='reset'
+  ?{...reduceCatalogFilters(f,action),sort:defaultPatternNumberSort}:reduceCatalogFilters(f,action));
  useEffect(()=>{
   if(view!=='list')return;
   const controller=new AbortController(),ticket=listGuard.current.next();
@@ -377,7 +379,7 @@ export function ProductCatalogV2({apiFetch,canManage=false,allowExport=true,init
      <span className="sr-only">货号排序</span>
      <select aria-label="货号排序" value={filters.sort??''} onChange={event=>dispatch({type:'sort',value:(event.target.value||undefined) as CatalogFilters['sort']})}
       className="h-8 rounded-lg border border-[#c3c6d7] bg-white px-2">
-      <option value="">默认顺序</option><option value="numberAsc">货号升序</option><option value="numberDesc">货号降序</option>
+      <option value="">原顺序</option><option value="numberAsc">花型号升序</option><option value="numberDesc">花型号降序</option>
      </select>
     </label>}
     <div className="pattern-view-switch max-sm:ml-auto" role="group" aria-label="产品库视图">

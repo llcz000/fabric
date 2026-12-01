@@ -70,7 +70,9 @@ export default function V2App(){
     initialFilters={referenceProductId?{productId:referenceProductId}:productName?{productName}:undefined} referenceNo={referenceNo}/>)}
   {view==='create'&&<V2DocumentWorkspace apiFetch={apiFetch} role={actor.role} companyProfile={company} onSaved={doc=>navigate('preview',{id:doc.id})} onCancel={()=>navigate('documents')}/>}
   {view==='preview'&&<V2DocumentPrintView apiFetch={apiFetch} documentId={previewId} backLabel="返回单据列表" onBack={()=>requestLeave(()=>navigate('documents'))}/>}
-  {view==='pattern'&&<PatternWorkspaceV2 apiFetch={apiFetch} canManage resolvePatternImages={resolveImages} onCreateProduct={master=>requestLeave(()=>navigate('products',{batchMasterId:master.id}))}/>}
+  {view==='pattern'&&<PatternWorkspaceV2 apiFetch={apiFetch} canManage resolvePatternImages={resolveImages}
+   onCreateProduct={(master,version)=>requestLeave(()=>navigate('products',version
+    ?{patternId:version.id,createPattern:version.patternNo}:{batchMasterId:master.id}))}/>}
   {view==='fabric'&&<FabricWorkspaceV2 apiFetch={apiFetch} canManage/>}
   {view==='products'&&<ProductCatalogWorkspaceV2 key={routeRevision} apiFetch={apiFetch} canManage resolveImages={resolveImages} initialPatternId={readV2Route(window.location.hash).params.get('patternId')??undefined} initialPatternNo={readV2Route(window.location.hash).params.get('createPattern')??undefined} initialBatchMasterId={readV2Route(window.location.hash).params.get('batchMasterId')??undefined} onExitPrefill={()=>navigate('products')} onUploadImage={async file=>(await uploadImageAsset(file,'product_image',{apiFetch})).id} onDeleteProduct={async product=>{
    const response=await apiFetch('/api/v2/products/'+product.id,{method:'DELETE'});

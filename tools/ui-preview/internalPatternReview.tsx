@@ -166,6 +166,7 @@ const resolveGridImages=async(ids:string[],variant:'thumbnail'|'display'|'origin
 };
 const preview=<V2DocumentLookupContext.Provider value={!new URLSearchParams(location.search).has('sales')}>
  <ToastProvider><ConfirmProvider><Library apiFetch={apiFetch} canManage initialView={gridReview?undefined:'list'} onUploadPatternImage={uploadPatternImage}
+  onCreateProduct={gridReview?(_master,version)=>Object.assign(window,{previewProductPattern:version?.patternNo}):undefined}
   resolvePatternImages={gridReview?resolveGridImages:undefined}/></ConfirmProvider></ToastProvider>
 </V2DocumentLookupContext.Provider>;
 createRoot(document.getElementById('root')!).render(location.search.includes('shell=1')?

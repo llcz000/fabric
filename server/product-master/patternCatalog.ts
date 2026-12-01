@@ -1,3 +1,4 @@
+import {patternNumberDigits} from './patternNumberOrder';
 import {PRODUCT_ORDER_REFERENCE_EXISTS} from '../order-v2/lines';
 
 /** P4-2 read-only server-side grouped pattern matrix for ~2000 colorways.
@@ -160,7 +161,7 @@ export async function searchPatternCatalog(db:Query,input:PatternCatalogQuery):P
  if(input.offset>=total)return {items:[],total,totalColorways,limit:input.limit,offset:input.offset};
  // Sort globally in MySQL BEFORE LIMIT/OFFSET, comparing digits instead of lexicographic numbers.
  // Avoid numeric overflow for pattern numbers with >19 digits.
- const suffix="TRIM(LEADING '0' FROM SUBSTRING(m.master_no,2))";
+ const suffix=patternNumberDigits;
  const direction=input.sort==='numberDesc'?'DESC':'ASC';
  const order=input.sort==='newest'?'m.created_at DESC,m.id DESC':
   'LENGTH('+suffix+') '+direction+','+suffix+' '+direction+',m.master_no '+direction+',m.id '+direction;

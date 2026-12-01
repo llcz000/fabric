@@ -1,13 +1,15 @@
 import type {SelectionCard,SelectionCardPage} from '../../../server/customer-samples/sessionCardSearch';
 import {SelectionHttpError,selectionAccessRevoked,type SelectionApi} from './sampleSelectionClient';
+import type {PatternNumberSort} from '../../lib/patternNumberOrder';
 export type {SelectionCard,SelectionCardPage};
-export interface ManualFilters{sessionId:string;query:string;offset:number;selected?:boolean}
+export interface ManualFilters{sessionId:string;query:string;offset:number;selected?:boolean;sort?:PatternNumberSort}
 const validId=(x:unknown):x is string=>typeof x==='string'&&/^[1-9]\d{0,19}$/.test(x)&&BigInt(x)<=18446744073709551615n;
 /** Search only private session-scoped cards. No product-catalog fallback. */
 export async function searchManualCards(apiFetch:typeof fetch,filters:ManualFilters,signal?:AbortSignal):Promise<SelectionCardPage>{
  if(!validId(filters.sessionId)||!Number.isSafeInteger(filters.offset)||filters.offset<0)throw Error('Invalid card search');
  const query=new URLSearchParams({query:filters.query.trim(),limit:'20',offset:String(filters.offset)});
  if(filters.selected)query.set('selected','true');
+ if(filters.sort)query.set('sort',filters.sort);
  const response=await apiFetch('/api/v2/customer-samples/sessions/'+filters.sessionId+'/cards?'+query,{signal,cache:'no-store',headers:{Accept:'application/json'}});
  if(!response.ok)throw new SelectionHttpError(response.status);
  const raw=await response.json() as SelectionCardPage;

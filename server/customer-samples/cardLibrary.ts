@@ -1,3 +1,4 @@
+import {patternNumberDigits} from '../product-master/patternNumberOrder';
 import {recordDeletion} from '../audit/deletionAudit';
 import {createHash,randomBytes} from 'node:crypto';
 import type {AppPrincipal} from '../access/types';
@@ -296,7 +297,7 @@ export async function listSampleCards(db:SampleCardDb,input:SampleCardListQuery=
  const total=Number(rows(countRows)[0]?.total);
  if(!Number.isSafeInteger(total)||total<0)throw Error('Invalid sample card count');
  // Keep separate fabric rows, ordering only by the master digits and stable card identity.
- const suffix="TRIM(LEADING '0' FROM SUBSTRING(m.master_no,2))";
+ const suffix=patternNumberDigits;
  const direction=sort==='numberDesc'?'DESC':'ASC';
  const order=sort==='newest'?'c.created_at DESC,c.id DESC':'LENGTH('+suffix+') '+direction+','+suffix+' '+direction+',c.id '+direction;
  const pageSelect=includeExhibition?select.replace(from,',e.theme_id,et.title AS theme_title,et.is_active AS theme_active,e.featured,ef.product_id AS chosen_product_id'+from):select;

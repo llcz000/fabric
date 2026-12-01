@@ -1,18 +1,19 @@
 // V2-08, V2-09, V2-10 / AC-84, AC-163, AC-164
 import {test,expect} from '@playwright/test';
 const directory='/tools/ui-preview/entries/ui-ux-scan-selection.html?directory';
+const detailGrid='ul[aria-label="已选配色平铺"]';
 test.beforeEach(async({page})=>{await page.route('https://fabric-scan-fixture.invalid/**',route=>route.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80"><rect width="80" height="80" fill="pink"/></svg>'}));});
 
 test('details survive reload and browser back/forward without retaining customer data in storage',async({page})=>{
  await page.goto(directory);await page.getByRole('button',{name:'选样明细 林女士'}).click();
  await expect(page).toHaveURL(/sessionId=11/);await page.reload();
  await expect(page.getByRole('region',{name:'客户选样明细',exact:true})).toBeVisible();
- await expect(page.locator('[data-selected-card]')).toHaveCount(1);
- for(const width of [1440,360]){await page.setViewportSize({width,height:900});await expect(page.locator('[data-selected-card] img')).toHaveCount(6);expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);await page.screenshot({path:'artifacts/sample-detail-fixes/details-'+width+'.png',fullPage:true});}
+ await expect(page.locator(detailGrid+' li')).toHaveCount(6);
+ for(const width of [1440,360]){await page.setViewportSize({width,height:900});await expect(page.locator(detailGrid+' img')).toHaveCount(6);expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);await page.screenshot({path:'artifacts/sample-detail-fixes/details-'+width+'.png',fullPage:true});}
  expect(await page.evaluate(()=>JSON.stringify({...localStorage,...sessionStorage}).includes('林女士'))).toBe(false);
  await page.getByRole('button',{name:'返回客户选样',exact:true}).click();
  await expect(page.getByRole('button',{name:'新建选样单',exact:true})).toBeVisible();await expect(page).not.toHaveURL(/sessionId=/);
- await page.goBack();await expect(page.locator('[data-selected-card]')).toHaveCount(1);
+ await page.goBack();await expect(page.locator(detailGrid+' li')).toHaveCount(6);
  await page.goForward();await expect(page.getByRole('button',{name:'新建选样单',exact:true})).toBeVisible();
 });
 
@@ -27,7 +28,7 @@ test('a missing or unauthorized routed session remains an explicit error with a 
 test('one missing asset does not blank the other colorways and failed thumbnails can retry',async({page})=>{
  await page.route('https://fabric-scan-fixture.invalid/**',route=>route.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80"><rect width="80" height="80" fill="pink"/></svg>'}));
  await page.goto(directory+'&networkImages&badAsset');await page.getByRole('button',{name:'选样明细 林女士'}).click();
- await expect(page.locator('[data-selected-card] img')).toHaveCount(5);
+ await expect(page.locator(detailGrid+' img')).toHaveCount(5);
  await expect(page.getByRole('button',{name:'重试花型 G0886-1 缩略图'})).toBeVisible();
  await expect(page.getByRole('checkbox',{name:'勾选配色 G0886-1，色卡 G0886-F018',exact:true})).not.toBeChecked();
  await page.getByRole('button',{name:'重试花型 G0886-1 缩略图'}).click();
@@ -37,19 +38,21 @@ test('one missing asset does not blank the other colorways and failed thumbnails
 test('transient image batch failure recovers automatically and an expired image gets a fresh signature once',async({page})=>{
  let first=true;await page.route('https://fabric-scan-fixture.invalid/**',route=>{if(first){first=false;return route.fulfill({status:403,body:'Expired signature'});}return route.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80"><rect width="80" height="80" fill="pink"/></svg>'});});
  await page.goto(directory+'&networkImages&failImagesOnce');await page.getByRole('button',{name:'选样明细 林女士'}).click();
- await expect(page.locator('[data-selected-card] img')).toHaveCount(6);
- await expect.poll(()=>page.locator('[data-selected-card] img').evaluateAll(images=>images.every(image=>(image as HTMLImageElement).complete&&(image as HTMLImageElement).naturalWidth>0))).toBe(true);
+ await expect(page.locator(detailGrid+' img')).toHaveCount(6);
+ await expect.poll(()=>page.locator(detailGrid+' img').evaluateAll(images=>images.every(image=>(image as HTMLImageElement).complete&&(image as HTMLImageElement).naturalWidth>0))).toBe(true);
  expect((await page.evaluate(()=>(window as any).sampleImageRequests)).length).toBeLessThanOrEqual(4);
 });
 
 test('only the current twenty cards request image signatures, including after delayed pagination',async({page})=>{
+ await page.setViewportSize({width:360,height:720});
  await page.goto(directory+'&networkImages&manyCards');await page.getByRole('button',{name:'选样明细 林女士'}).click();
+ await page.getByRole('group',{name:'选样明细视图'}).getByRole('button',{name:'列表',exact:true}).click();
  await expect(page.locator('[data-selected-card]')).toHaveCount(20);
- await expect.poll(()=>page.evaluate(()=>(window as any).sampleImageRequests.flat().length)).toBe(25);
+ await expect.poll(()=>page.evaluate(()=>(window as any).sampleImageRequests.flat().length)).toBe(20);
  const firstPageIds=await page.evaluate(()=>(window as any).sampleImageRequests.flat());
  await page.getByRole('button',{name:'下一页',exact:true}).click();await expect(page.locator('[data-selected-card]')).toHaveCount(5);
  await expect.poll(()=>page.evaluate(()=>(window as any).sampleImageRequests.flat().length)).toBe(30);
- const allIds=await page.evaluate(()=>(window as any).sampleImageRequests.flat());expect(allIds.slice(25).some((id:string)=>firstPageIds.includes(id))).toBe(false);
+ const allIds=await page.evaluate(()=>(window as any).sampleImageRequests.flat());expect(allIds.slice(20).some((id:string)=>firstPageIds.includes(id))).toBe(false);
 });
 test.beforeEach(async({page})=>{page.on('pageerror',error=>{throw error;});await page.route('https://fabric-card-fixture.invalid/**',route=>{const id=Number(route.request().url().match(/(\d+)\.svg/)?.[1]??1);return route.fulfill({contentType:'image/svg+xml',body:`<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120"><rect width="120" height="120" fill="${['#ede5df','#d9e7ec','#e9dce8','#e3e8d8'][id%4]}"/><path d="M0 100Q70 30 120 40" fill="none" stroke="#607369" stroke-width="2"/><circle cx="55" cy="45" r="20" fill="#ae7286"/></svg>`});});});
 test('card library directly displays every colorway, keeps different fabrics separate and never opens originals',async({page})=>{
@@ -59,12 +62,39 @@ test('card library directly displays every colorway, keeps different fabrics sep
  await row.getByRole('img').first().click();await expect(page.getByRole('dialog')).toHaveCount(0);
  await page.screenshot({path:'artifacts/card-colorways/library-1440.png',fullPage:true});
 });
-test('details group six colorways into one card row and show only pattern-colorway numbers at both sizes',async({page})=>{
+test('details default to image tiles and retain selection when switching to the card list on both screens',async({page})=>{
  for(const width of [1440,360]){await page.setViewportSize({width,height:900});await page.goto(directory);await page.getByRole('button',{name:'选样明细 林女士',exact:true}).click();
-  await expect(page.locator('[data-selected-card]')).toHaveCount(1);await expect(page.locator('[data-selection-item]')).toHaveCount(6);await expect(page.getByText('G0886-6',{exact:true})).toBeVisible();await expect(page.getByText('G0886-6-F018',{exact:true})).toHaveCount(0);
+  const views=page.getByRole('group',{name:'选样明细视图'});
+  const choice=page.getByRole('checkbox',{name:'勾选配色 G0886-1，色卡 G0886-F018',exact:true});
+  await expect(views.getByRole('button',{name:'看图',exact:true})).toHaveAttribute('aria-pressed','true');
+  await expect(page.locator(detailGrid+' li')).toHaveCount(6);
+  await expect(page.getByText('G0886-6',{exact:true})).toBeVisible();
+  await expect(page.getByText('G0886-6-F018',{exact:true})).toHaveCount(0);
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
   await page.screenshot({path:'artifacts/card-colorways/details-'+width+'.png',fullPage:true});
+  await choice.check();
+  await views.getByRole('button',{name:'列表',exact:true}).click();
+  await expect(page.getByRole('article',{name:'已选色卡 G0886-F018'})).toContainText('聚酯纤维 100%');
+  await expect(choice).toBeChecked();
  }
+});
+
+test('selected samples sort by pattern number before subsequent image and list batches',async({page})=>{
+ await page.setViewportSize({width:360,height:720});
+ await page.goto(directory+'&manyCards');
+ await page.getByRole('button',{name:'选样明细 林女士',exact:true}).click();
+ const tiles=page.getByRole('list',{name:'已选配色平铺'}).getByRole('listitem');
+ const sort=page.getByRole('combobox',{name:'花型号排序'});
+ await expect(sort).toHaveValue('numberDesc');
+ await expect(tiles.first()).toContainText('G9023-1');
+ await expect(tiles).toHaveCount(20);
+ await page.evaluate(()=>window.scrollTo(0,document.documentElement.scrollHeight));
+ await expect(tiles).toHaveCount(30);
+ await expect(tiles.last()).toContainText('G0886-6');
+ await sort.selectOption('numberAsc');
+ await expect(tiles.first()).toContainText('G0886-1');
+ await page.getByRole('group',{name:'选样明细视图'}).getByRole('button',{name:'列表',exact:true}).click();
+ await expect(page.locator('[data-selected-card]').first()).toContainText('G0886-F018');
 });
 test('manual picker directly shows candidates and selected labels; explicit canceled-color restoration survives failed add',async({page})=>{
  await page.setViewportSize({width:360,height:900});await page.goto(directory);await page.getByRole('button',{name:'选样明细 林女士',exact:true}).click();await page.getByRole('button',{name:'人工补选',exact:true}).click();
@@ -75,7 +105,7 @@ test('manual picker directly shows candidates and selected labels; explicit canc
  await page.screenshot({path:'artifacts/card-colorways/manual-error-360.png',fullPage:true});
  await dialog.getByRole('button',{name:'加入本单'}).click();await expect(candidate).toBeDisabled();await expect(dialog.getByRole('status')).toBeVisible();
  await page.screenshot({path:'artifacts/card-colorways/manual-360.png',fullPage:true});
- await page.keyboard.press('Escape');await expect(page.getByRole('button',{name:'人工补选',exact:true})).toBeFocused();await expect(page.locator('[data-selected-card]')).toHaveCount(2);
+ await page.keyboard.press('Escape');await expect(page.getByRole('button',{name:'人工补选',exact:true})).toBeFocused();await expect(page.locator(detailGrid+' li')).toHaveCount(7);
 });
 test('ordinary first selection searches by full card number without adding a whole card',async({page})=>{
  await page.goto(directory);await page.getByRole('button',{name:'新建选样单',exact:true}).click();await page.getByRole('button',{name:/林女士.*选择/}).click();
@@ -103,6 +133,7 @@ test('one manual add saves all checked colorways across cards and keeps differen
  expect(await page.evaluate(()=>(window as any).scanSelectionFixture.state.selected.size)).toBe(9);
  await page.screenshot({path:'artifacts/manual-add-all/success-1440.png',fullPage:true});
  await page.keyboard.press('Escape');
+ await page.getByRole('group',{name:'选样明细视图'}).getByRole('button',{name:'列表',exact:true}).click();
  await expect(page.locator('[data-selected-card]')).toHaveCount(3);await expect(page.getByRole('article',{name:'已选色卡 G0886-F018',exact:true})).toBeVisible();await expect(page.getByRole('article',{name:'已选色卡 G0886-F025',exact:true})).toBeVisible();
  await page.screenshot({path:'artifacts/card-colorways/different-fabrics-1440.png',fullPage:true});
 });
@@ -189,6 +220,10 @@ test('manual gallery scroll preserves earlier choices and adds selected colorway
  const dialog=page.getByRole('dialog',{name:'人工补选'});
  const gallery=dialog.getByRole('list',{name:'可补选配色'});
  const tiles=gallery.getByRole('listitem');
+ const order=dialog.getByRole('combobox',{name:'花型号排序'});
+ await expect(order).toHaveValue('numberDesc');
+ await expect(tiles.first()).toContainText('G9023');
+ await order.selectOption('numberAsc');
  const first=dialog.getByRole('checkbox',{name:'配色 G0626-1-F018',exact:true});
  await expect(tiles).toHaveCount(27);
  await expect(dialog.getByRole('button',{name:/一页色卡/})).toHaveCount(0);
@@ -203,11 +238,15 @@ test('manual gallery scroll preserves earlier choices and adds selected colorway
  await expect(last).not.toBeChecked();
  await last.check();
  await expect(first).toBeChecked();
+ await order.selectOption('numberDesc');
+ await expect(last).toBeChecked();
+ await expect(first).toHaveCount(0);
  await expect(dialog.getByText('已勾选 2 款',{exact:true})).toBeVisible();
  await expect(dialog.getByRole('textbox',{name:'色卡搜索'})).toBeInViewport({ratio:1});
  await page.screenshot({path:'artifacts/card-gallery-scroll/manual-360.png'});
  await dialog.getByRole('button',{name:'加入本单',exact:true}).click();
  await expect(dialog.getByRole('status')).toContainText('已加入 2 款配色');
+ await gallery.evaluate(grid=>{grid.parentElement!.scrollTop=grid.parentElement!.scrollHeight;});
  await expect(first).toBeDisabled();
  await expect(last).toBeDisabled();
  expect(await page.evaluate(()=>(window as any).scanSelectionFixture.manualRequests)).toEqual([

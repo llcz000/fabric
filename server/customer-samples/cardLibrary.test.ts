@@ -220,7 +220,7 @@ test('card number sorting is global before paging and ignores fabric with stable
    calls.push({sql,args});return [sql.includes('COUNT(*)')?[{total:70}]:[],[]];
   }},{sort,limit:2,offset:50});
   const order=calls[1].sql.split(' ORDER BY ')[1],direction=sort==='numberAsc'?'ASC':'DESC';
-  assert(order.startsWith("LENGTH(TRIM(LEADING '0' FROM SUBSTRING(m.master_no,2))) "+direction));
+  assert(order.startsWith("LENGTH(TRIM(LEADING '0' FROM REGEXP_REPLACE(m.master_no,'^[A-Za-z]+',''))) "+direction));
   assert(order.endsWith(',c.id '+direction+' LIMIT ? OFFSET ?'));
   assert(!/fabric_no|card_no|GROUP BY|DISTINCT/.test(order));
   assert.deepEqual(calls[1].args.slice(-2),[2,50]);

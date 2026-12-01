@@ -276,7 +276,7 @@ test('product number sorting is global before paging, compares master then color
    calls.push({sql,params});return [sql.includes('COUNT(*)')?[{total:100}]:[],[]];
   }},parseProductSearchQuery({sort,limit:'2',offset:'50'}));
   const order=calls[1].sql.split(' ORDER BY ')[1],direction=sort==='numberAsc'?'ASC':'DESC';
-  assert(order.startsWith("LENGTH(TRIM(LEADING '0' FROM SUBSTRING(m.master_no,2))) "+direction));
+  assert(order.startsWith("LENGTH(TRIM(LEADING '0' FROM REGEXP_REPLACE(m.master_no,'^[A-Za-z]+',''))) "+direction));
   assert(order.includes(',c.colorway_no '+direction+',p.id '+direction+' LIMIT ? OFFSET ?'));
   assert(!/fabric_no|product_no/.test(order));
   assert.deepEqual(calls[1].params.slice(-2),[2,50]);

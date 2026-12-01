@@ -89,6 +89,9 @@ for (const width of [1440, 360]) {
   const original=page.getByRole('dialog',{name:'花型原图 G0076-1'});
   await original.getByRole('img',{name:'花型原图 G0076-1'}).evaluate((image:HTMLImageElement)=>image.decode());
   const related=original.getByRole('region',{name:'关联产品'});
+  const actions=original.getByRole('group',{name:'当前配色操作'});
+  await expect(actions.getByRole('button',{name:'编辑配色',exact:true})).toBeEnabled();
+  await expect(actions.getByRole('button',{name:'创建产品',exact:true})).toBeEnabled();
   await expect(related.getByRole('heading')).toHaveText('关联产品（2）');
   for(const suffix of ['F018','F032']){
    const link=related.getByRole('link',{name:'G0076-1-'+suffix,exact:true});
@@ -103,6 +106,20 @@ for (const width of [1440, 360]) {
   await expect(tile).toBeFocused();
  });
 }
+
+test('original viewer actions open the colorway currently displayed',async({page})=>{
+ await page.goto(review);
+ await page.getByRole('button',{name:'查看花型原图 G0068-1',exact:true}).click();
+ await page.keyboard.press('ArrowRight');
+ const viewer=page.getByRole('dialog',{name:'花型原图 G0068-2'});
+ await viewer.getByRole('button',{name:'创建产品',exact:true}).click();
+ expect(await page.evaluate(()=>(window as Window&{previewProductPattern?:string}).previewProductPattern)).toBe('G0068-2');
+ await viewer.getByRole('button',{name:'编辑配色',exact:true}).click();
+ await expect(page.getByRole('textbox',{name:'版本备注 G0068-2',exact:true})).toBeFocused();
+ await expect(page.getByRole('textbox',{name:'版本备注 G0068-1',exact:true})).toHaveCount(0);
+ await page.keyboard.press('Escape');
+ await expect(page.getByRole('textbox',{name:'版本备注 G0068-2',exact:true})).toHaveCount(0);
+});
 
 // AC-178
 test('后续批次失败保留已浏览图片，修改题材和排序后继续读取新条件',async({page})=>{

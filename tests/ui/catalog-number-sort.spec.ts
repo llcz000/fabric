@@ -80,9 +80,9 @@ test('product number sorts globally by master and numeric colorway, skips fabric
  await page.goto(products);
  const rows=page.locator('tbody tr'),numbers=rows.locator('td:nth-child(2)');
  await expect(rows).toHaveCount(50);
- await expect(numbers.first()).toHaveText('G8-2-F999');
+ await expect(numbers.first()).toHaveText('G100-10-F001');
  await page.getByRole('navigation',{name:'产品分页',exact:true}).getByRole('button',{name:'下一页',exact:true}).click();
- await expect(numbers.first()).toHaveText('G11-10-F999');
+ await expect(numbers.first()).not.toContainText('G100-');
  const header=page.getByRole('columnheader',{name:'货号',exact:true});
  await header.getByRole('button').click();
  await expect(header).toHaveAttribute('aria-sort','ascending');
@@ -98,11 +98,15 @@ test('product number sorts globally by master and numeric colorway, skips fabric
  expect(seen.indexOf('G8-2-F999')).toBeLessThan(seen.indexOf('G15-2-F999'));
  expect(seen.indexOf('G15-2-F999')).toBeLessThan(seen.indexOf('G100-2-F999'));
  await header.getByRole('button').click();
+ await expect(header).toHaveAttribute('aria-sort','none');
+ await header.getByRole('button').click();
  await expect(header).toHaveAttribute('aria-sort','descending');
  await expect(numbers.first()).toHaveText('G100-10-F001');
  await page.getByRole('textbox',{name:'货号',exact:true}).fill('G8-');
  await expect(rows).toHaveCount(4);
  await expect(numbers.first()).toHaveText('G8-10-F001');
+ await header.getByRole('button').click();
+ await expect(header).toHaveAttribute('aria-sort','ascending');
  await header.getByRole('button').click();
  await expect(header).toHaveAttribute('aria-sort','none');
  await expect(numbers.first()).toHaveText('G8-2-F999');
@@ -113,6 +117,7 @@ test('card number sorts all pages by master while preserving separate complete f
  await page.goto(cards);
  const rows=page.locator('tbody tr'),numbers=rows.locator('[data-card-field="cardNo"] > div:first-child');
  await expect(rows).toHaveCount(50);
+ await expect(numbers.first()).toHaveText('G100-F001');
  await page.getByRole('navigation',{name:'色卡分页',exact:true}).getByRole('button',{name:'下一页',exact:true}).click();
  await expect(rows).toHaveCount(22);
  const header=page.getByRole('columnheader',{name:'色卡编号',exact:true});
@@ -128,11 +133,11 @@ test('card number sorts all pages by master while preserving separate complete f
  expect(seen.indexOf('G8-F999')).toBeLessThan(seen.indexOf('G15-F999'));
  expect(seen.indexOf('G15-F999')).toBeLessThan(seen.indexOf('G100-F999'));
  await header.getByRole('button').click();
- await expect(header).toHaveAttribute('aria-sort','descending');
- await expect(numbers.first()).toHaveText('G100-F001');
- await header.getByRole('button').click();
  await expect(header).toHaveAttribute('aria-sort','none');
  await expect(numbers.first()).toHaveText('G35-F001');
+ await header.getByRole('button').click();
+ await expect(header).toHaveAttribute('aria-sort','descending');
+ await expect(numbers.first()).toHaveText('G100-F001');
  await page.screenshot({path:'artifacts/ui-ux-pilot/card-number-sort.png',fullPage:true});
 });
 
@@ -161,6 +166,6 @@ test('360px number sorting remains reachable when color-card table headers are h
  await page.setViewportSize({width:360,height:900});await page.goto(cards);
  const sort=page.getByRole('button',{name:/^色卡编号排序/});await expect(sort).toBeVisible();expect((await sort.boundingBox())!.height).toBeGreaterThanOrEqual(44);
  await sort.click();await expect(page.locator('tbody tr').first().locator('[data-card-field="cardNo"]')).toContainText('G1-F999');await expect(sort).toHaveAttribute('aria-label','色卡编号排序：升序');
- expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);await page.screenshot({path:'artifacts/catalog-customer-update/card-sort-360.png'});await sort.click();await expect(sort).toHaveAttribute('aria-label','色卡编号排序：降序');await sort.click();await expect(sort).toHaveAttribute('aria-label','色卡编号排序：默认');
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);await page.screenshot({path:'artifacts/catalog-customer-update/card-sort-360.png'});await sort.click();await expect(sort).toHaveAttribute('aria-label','色卡编号排序：默认');await sort.click();await expect(sort).toHaveAttribute('aria-label','色卡编号排序：降序');
  await page.goto(products);const header=page.getByRole('columnheader',{name:'货号',exact:true});await header.getByRole('button').click();await expect(page.locator('tbody tr td:nth-child(2)').first()).toHaveText('G1-2-F999');expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);await page.screenshot({path:'artifacts/catalog-customer-update/product-sort-360.png'});
 });

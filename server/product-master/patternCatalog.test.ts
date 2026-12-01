@@ -60,7 +60,7 @@ class Fake {
   if(sql.startsWith('SELECT COUNT(*) AS total'))return [[{total:masters.length}],[]];
   if(sql.includes('FROM pattern_masters m')){
    assert(sql.includes('LIMIT ? OFFSET ?'));
-   const numeric=sql.includes("TRIM(LEADING '0' FROM SUBSTRING(m.master_no,2))");
+   const numeric=sql.includes("TRIM(LEADING '0' FROM REGEXP_REPLACE(m.master_no,'^[A-Za-z]+',''))");
    const desc=numeric&&sql.includes(') DESC');
    const digits=s=>(s.match(/^G0*(\d+)$/)?.[1]??'0').replace(/^0+(?=\d)/,'');
    const compare=(a,b)=>{
@@ -68,7 +68,7 @@ class Fake {
     return aa.length-bb.length||aa.localeCompare(bb)||a.master_no.localeCompare(b.master_no);
    };
    if(numeric)masters.sort((a,b)=>desc?-compare(a,b):compare(a,b));
-   const page=sql.includes("TRIM(LEADING '0' FROM SUBSTRING(m.master_no,2))")?masters:masters.sort((a,b)=>(b.created_at??'').localeCompare(a.created_at??'')||(BigInt(a.id)>BigInt(b.id)?-1:1));
+   const page=sql.includes("TRIM(LEADING '0' FROM REGEXP_REPLACE(m.master_no,'^[A-Za-z]+',''))")?masters:masters.sort((a,b)=>(b.created_at??'').localeCompare(a.created_at??'')||(BigInt(a.id)>BigInt(b.id)?-1:1));
    return [page.slice(Number(params.at(-1)),Number(params.at(-1))+Number(params.at(-2))).map(m=>({
     id:m.id,master_no:m.master_no,is_active:m.is_active,next_colorway_no:m.next_colorway_no
    })),[]];
