@@ -1,5 +1,5 @@
 import {CustomerWorkspaceReview} from './customerWorkspaceReview';
-import {DocumentBrowserReview,DocumentStatsReview} from './documentBrowserReview';
+import {DocumentBrowserReview,DocumentPickerReview,DocumentStatsReview} from './documentBrowserReview';
 import React,{useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import '../../src/index.css';
@@ -35,4 +35,4 @@ function App(){
   </table>
  </main>;
 }
-createRoot(document.getElementById('root')!).render(<React.StrictMode>{location.search.includes('documents')?<DocumentBrowserReview/>:location.search.includes('stats')?<DocumentStatsReview/>:location.search.includes('customers')?<CustomerWorkspaceReview/>:<App/>}</React.StrictMode>);
+createRoot(document.getElementById('root')!).render(<React.StrictMode>{location.search.includes('documentPicker')?<DocumentPickerReview/>:location.search.includes('documents')?<DocumentBrowserReview/>:location.search.includes('stats')?<DocumentStatsReview/>:location.search.includes('customers')?<CustomerWorkspaceReview/>:<App/>}</React.StrictMode>);

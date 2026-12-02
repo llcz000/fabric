@@ -280,7 +280,9 @@
       "source": [
         "server/order-v2",
         "src/components/document-product-selector",
-        "src/components/DocumentPreview.tsx"
+        "src/components/DocumentPreview.tsx",
+        "tests/ui/document-product-picker.spec.ts",
+        "tools/ui-preview/documentBrowserReview.tsx"
       ],
       "docs": [
         "docs/project/数据与API.md",

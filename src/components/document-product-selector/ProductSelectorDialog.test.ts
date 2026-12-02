@@ -22,6 +22,8 @@ test('P6-1 modal exposes filters, accessible dialog and admin-only manual escape
  assert(admin.includes('aria-modal="true"'));
  assert(admin.includes('更换产品'));
  assert(admin.includes('货号'));assert(admin.includes('品名'));
+ assert(admin.includes('aria-label="产品筛选"'));
+ assert.match(admin,/<button[^>]+aria-pressed="true"[^>]*>.*?看图<\/button>/);
  assert(admin.includes('改为手工录入'));
  assert(!sales.includes('改为手工录入'));
  assert.equal(renderToStaticMarkup(React.createElement(ProductSelectorDialog,{...common,role:'admin',open:false})),'');

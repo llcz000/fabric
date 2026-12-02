@@ -1,5 +1,7 @@
 import React from 'react';
 import {V2DocumentBrowser} from '../../src/components/document-product-selector/V2DocumentBrowser';
+import V2DocumentWorkspace from '../../src/components/document-product-selector/V2DocumentWorkspace';
+import {ConfirmProvider} from '../../src/components/ui/ConfirmDialog';
 import {V2DocumentStats} from '../../src/components/document-product-selector/V2DocumentStats';
 import type {DocumentStatsData} from '../../src/components/document-product-selector/documentStatsModel';
 import type {CompanyProfile} from '../../src/types';
@@ -37,3 +39,9 @@ const apiFetch=(async(input,init)=>{
 }) as typeof fetch;
 export function DocumentStatsReview(){return <V2DocumentStats apiFetch={apiFetch} onProduct={()=>{}} onDocument={()=>{}}/>;}
 export function DocumentBrowserReview(){return <V2DocumentBrowser apiFetch={apiFetch} role="admin" companyProfile={{} as CompanyProfile}/>;}
+const previewFetch:typeof fetch=(input,init)=>fetch(String(input),init);
+export function DocumentPickerReview(){
+ return <ConfirmProvider><V2DocumentWorkspace apiFetch={previewFetch} role="admin"
+  companyProfile={{name:'示例面料公司',address:'示例地址',phone:'',defaultTerms:''} as CompanyProfile}
+  onSaved={()=>{}} onCancel={()=>{}}/></ConfirmProvider>;
+}
