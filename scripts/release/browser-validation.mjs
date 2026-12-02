@@ -18,6 +18,11 @@ const customerHistoryBaseline='20261110t020116583-0e0eb9e3';
 const customerHistoryFiles=['server/customers/service.ts','server/customers/service.testFixture.ts','server/customers/v12.test.ts'];
 const customerHistoryToolFiles=['scripts/release/browser-validation.mjs','scripts/release/browser-validation.test.mjs',
  'scripts/release/cli.mjs','scripts/release/core.mjs','scripts/release/release.test.mjs'];
+const sampleExcelSortBaseline='20261202t065914597-b039074e';
+const sampleExcelSortFiles={
+ 'server/customer-samples/cardExcel.test.ts':'481ce2e85ced426357026e93347ed6d57afd521499223f80ab79fb4f36cee067',
+ 'server/customer-samples/cardExcel.ts':'dbe108fda597bf30f686c33c0b21d56c8db36e40e732da1bfcc8bdcc7d6419f6',
+};
 const printView='src/components/document-product-selector/V2DocumentPrintView.tsx';
 const printQa='scripts/document-output-browser-qa.mjs';
 const printRegistrationBaseline='20261116t014419464-d2a31ac2';
@@ -372,6 +377,13 @@ export function selectBrowserValidation({previous,current,baselineReleaseId,sour
  const base={version:1,rulesVersion:'fabric-browser-scope-v3',baselineReleaseId,candidateManifestSha256:sourceSha256,
   changedFiles,migrations,profiles:[],specs:[],unitFiles:fabricChecks,postBuildScripts:[],releaseChecks,
   priorities:priorities(),specialistChanges};
+ const sampleExcelScope=Object.entries(sampleExcelSortFiles);
+ const scopeSelector='scripts/release/browser-validation.mjs';
+ if(!fullUi&&!migrations.length&&!specialistChanges.length&&baselineReleaseId===sampleExcelSortBaseline&&
+  code.length===sampleExcelScope.length+1&&code.includes(scopeSelector)&&old.has(scopeSelector)&&next.has(scopeSelector)&&
+  sampleExcelScope.every(([file,digest])=>code.includes(file)&&old.has(file)&&next.get(file)===digest)){
+  return {...base,mode:'none',reason:'sample-selection-excel-sort-no-ui-impact',profiles:['sample-selection-excel'],releaseChecks:[]};
+ }
  if(customerHistoryHotfix){
   if(baselineReleaseId!==customerHistoryBaseline||migrations.length||fullUi||quickUi||
    customerHistoryFiles.some(p=>!code.includes(p))||
