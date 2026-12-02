@@ -75,6 +75,7 @@ export default function ProductSelectorDialog({
  const [error,setError]=useState('');
  const [imageError,setImageError]=useState(false);
  const [preview,setPreview]=useState<{item:PickerProduct;thumbnail?:string}|null>(null);
+ const [addedCount,setAddedCount]=useState(0);
  const firstInput=useRef<HTMLInputElement>(null);
  const dialog=useRef<HTMLDialogElement>(null);
  const results=useRef<HTMLDivElement>(null);
@@ -138,8 +139,13 @@ export default function ProductSelectorDialog({
   setPage(null);setOffset(nextOffset);setBusy(true);setError('');setImageError(false);
   if(results.current)results.current.scrollTop=0;
  };
- const close=()=>{setPreview(null);resetResults();onCancel();};
+ const close=()=>{setPreview(null);setAddedCount(0);resetResults();onCancel();};
  const choose=(item:PickerProduct)=>{onSelect(item);close();};
+ const addFromPreview=(item:PickerProduct)=>{
+  onSelect(item);
+  setAddedCount(count=>count+1);
+  setPreview(null);
+ };
  const applySearch=()=>{
   resetResults();
   setFilters({productNo:inputNo.trim(),fabricName:inputName.trim()});
@@ -195,7 +201,10 @@ export default function ProductSelectorDialog({
     {error}<button type="button" onClick={()=>setReload(n=>n+1)} className="min-h-10 shrink-0 px-2 underline max-md:min-h-11">重试</button>
    </p>}
    <footer className="flex min-h-12 shrink-0 flex-wrap items-center justify-between gap-x-3 border-t border-slate-100 px-4 py-1 text-xs text-slate-600 sm:px-6">
-    <span>{page&&`共 ${page.total} 条`}{view==='list'&&` · 第 ${Math.floor(offset/PAGE_SIZE)+1} 页`}</span>
+    <div className="flex flex-wrap items-center gap-x-3">
+     <span>{page&&`共 ${page.total} 条`}{view==='list'&&` · 第 ${Math.floor(offset/PAGE_SIZE)+1} 页`}</span>
+     <span role="status" className="font-semibold text-sky-800">{addedCount>0&&`已添加 ${addedCount} 项`}</span>
+    </div>
     {view==='list'&&<nav aria-label="选品分页" className="flex items-center gap-2">
      <button type="button" disabled={busy||offset===0} onClick={()=>resetResults(Math.max(0,offset-PAGE_SIZE))}
       className="min-h-10 rounded border border-slate-200 px-3 hover:bg-slate-50 disabled:opacity-40 max-md:min-h-11"><ActionIcon name="back"/>上一页</button>
@@ -209,6 +218,6 @@ export default function ProductSelectorDialog({
   </div>
   {preview&&<ProductPatternDialog item={{...preview.item,weightValue:preview.item.weight}}
    thumbnail={preview.thumbnail} resolveImages={resolveImages} onClose={()=>setPreview(null)}
-   actions={<ChooseProductButton item={preview.item} onChoose={choose}/>}/>}
+   actions={<ChooseProductButton item={preview.item} onChoose={mode==='add'?addFromPreview:choose}/>}/>}
  </dialog>;
 }

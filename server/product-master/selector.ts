@@ -1,3 +1,5 @@
+import {patternNumberDigits} from './patternNumberOrder';
+
 /**
  * P6-1 V2 document product-picker query. No legacy products fallback.
  * All filters are server-owned, strictly bounded and parameterized.
@@ -59,7 +61,8 @@ export async function searchSelectableProducts(db:SelectorDb,filters:SelectorFil
   p.id,p.product_no,f.fabric_name,m.master_no,c.colorway_no,
   f.composition,f.weight_value,f.weight_unit,f.width_value,c.pattern_image_asset_id
   ${clause}
-  ORDER BY p.product_no ASC, p.id ASC LIMIT ? OFFSET ?`,
+  ORDER BY LENGTH(${patternNumberDigits}) DESC, ${patternNumberDigits} DESC,
+   c.colorway_no DESC, p.id DESC LIMIT ? OFFSET ?`,
   [...params,filters.limit,filters.offset]
  );
  const items:SelectableProduct[]=strings(raw).map(row=>({

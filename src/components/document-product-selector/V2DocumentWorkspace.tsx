@@ -120,7 +120,6 @@ export default function V2DocumentWorkspace({apiFetch,role,companyProfile,docume
   setDraft(before=>({...before,items:picker.mode==='add'
    ? [...before.items,applySelectedProductToDraft(before.type,newItem(),product)]
    : before.items.map(item=>item.id===picker.rowId?applySelectedProductToDraft(before.type,item,product):item)}));
-  setPicker(null);
  };
  const manual=()=>{
   if(role!=='admin'||!picker)return;

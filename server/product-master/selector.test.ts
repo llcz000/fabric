@@ -30,7 +30,9 @@ test('P6-1 enforces all four active joins AND two independently escaped LIKE ter
  assert.match(q.q,/c.is_active=1/);assert.match(q.q,/m.is_active=1/);
  assert.match(q.q,/p.product_no LIKE \? ESCAPE/);assert.match(q.q,/f.fabric_name LIKE \? ESCAPE/);
  assert.deepEqual(q.params,['%A\\%\\_%','%棉\\\\A%']);
- assert.match(db.sql[1].q,/ORDER BY p\.product_no ASC, p\.id ASC LIMIT \? OFFSET \?/);
+ const digits="TRIM(LEADING '0' FROM REGEXP_REPLACE(m.master_no,'^[A-Za-z]+',''))";
+ const order=db.sql[1].q.split('ORDER BY ')[1].replace(/\s+/g,' ');
+ assert.equal(order,`LENGTH(${digits}) DESC, ${digits} DESC, c.colorway_no DESC, p.id DESC LIMIT ? OFFSET ?`);
  assert.deepEqual(db.sql[1].params,['%A\\%\\_%','%棉\\\\A%',10,20]);
 });
 test('P6-1 selector returns only necessary DTO fields, never raw COS keys',async()=>{
