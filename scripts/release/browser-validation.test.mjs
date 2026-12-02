@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
-import {selectBrowserValidation,executeBrowserValidation,deletionGuidanceReviewedFiles,adminDocumentLookupReviewedFiles,manualSelectionReviewedFiles,patternSelectionReviewedFiles,releaseBasics} from './browser-validation.mjs';
+import {selectBrowserValidation,executeBrowserValidation,deletionGuidanceReviewedFiles,adminDocumentLookupReviewedFiles,manualSelectionReviewedFiles,patternSelectionReviewedFiles,documentProductPickerReviewedFiles,releaseBasics} from './browser-validation.mjs';
 
 const gallery='src/components/product-master-v2/ModelGalleryV2.tsx';
 const fabric='src/components/product-master-v2/FabricLibraryV2.tsx';
@@ -336,6 +336,45 @@ test('pattern and sample galleries admit only the reviewed files, including the 
  drift.current.files.find(f=>f.path==='server/product-master/patternNumberOrder.ts').sha256='different';
  assert.throws(()=>selectBrowserValidation(drift),/quick-ui/);
  assert.throws(()=>selectBrowserValidation({...candidate(),baselineReleaseId:'another-release'}),/quick-ui/);
+});
+
+test('document product picker release accepts only its reviewed candidate and requires the picker check',()=>{
+ const pickerSpec='tests/ui/document-product-picker.spec.ts';
+ const picker='src/components/document-product-selector/ProductSelectorDialog.tsx';
+ const paths=Object.keys(documentProductPickerReviewedFiles);
+ const tools=['scripts/release/browser-validation.mjs','scripts/release/browser-validation.test.mjs'];
+ const specs=['tests/ui/acceptance-layout.spec.ts','tests/ui/document-delete.spec.ts',pickerSpec,'tests/ui/product-image-grid.spec.ts'];
+ const units=['DocumentItemsTable','ProductSelectorDialog','V2DocumentBrowser','V2DocumentWorkspace','selection']
+  .map(name=>'src/components/document-product-selector/'+name+'.test.ts');
+ units.push('server/product-master/v2CatalogAssembly.test.ts');
+ const candidate=()=>{
+  const ctx=context([...paths,...tools],{baselineReleaseId:'20261201t141747257-2a2edf51',quickUi:true});
+  for(const entry of ctx.current.files){
+   if(documentProductPickerReviewedFiles[entry.path])entry.sha256=documentProductPickerReviewedFiles[entry.path];
+  }
+  ctx.previous.files=ctx.previous.files.filter(entry=>entry.path!==pickerSpec);
+  for(const file of [...specs,...units]){
+   for(const side of ['current','previous']){
+    if(file===pickerSpec&&side==='previous')continue;
+    if(!ctx[side].files.some(entry=>entry.path===file))ctx[side].files.push({path:file,sha256:'old'});
+   }
+  }
+  return ctx;
+ };
+ const result=selectBrowserValidation(candidate());
+ assert.equal(result.mode,'scoped');
+ assert.deepEqual(result.profiles,['document-product-picker']);
+ assert.deepEqual(result.specs,[...smoke,...specs].sort());
+ assert.deepEqual(result.releaseChecks,['node']);
+ for(const change of [
+  ctx=>{ctx.baselineReleaseId='other-release';},
+  ctx=>{ctx.current.files.find(entry=>entry.path===picker).sha256='unreviewed';},
+  ctx=>{ctx.current.files=ctx.current.files.filter(entry=>entry.path!==pickerSpec);},
+  ctx=>{ctx.current.files.push({path:'src/components/other.tsx',sha256:'added'});},
+ ]){
+  const ctx=candidate();change(ctx);
+  assert.throws(()=>selectBrowserValidation(ctx),/quick-ui/);
+ }
 });
 
 test('image asset backend-only fixes skip browser acceptance while unrelated changes and overrides still force validation',()=>{

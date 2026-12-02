@@ -151,7 +151,26 @@ export const patternSelectionReviewedFiles=Object.freeze({
  'tools/ui-preview/internalPatternReview.tsx':'60a85f016b754afad2c0db7aac22bd0761c1ff4114988f2a7472c1b79235448b',
  'tools/ui-preview/scanSelectionReview.tsx':'c4982027da698c5afe8337de2e87f6688c77a52e91df6d948dfe9c4853e76d7a',
 });
+const documentProductPickerBaseline='20261201t141747257-2a2edf51';
+export const documentProductPickerReviewedFiles=Object.freeze({
+ 'scripts/fabric-knowledge-registry.json':'e1c9ca435665953861512ddd8d2a25c8ff660f129a524d94327d6e40338667e9',
+ 'src/components/document-product-selector/ProductSelectorDialog.test.ts':'75bee151a4611006beffede312553a4a8e310466cfec9802c774bf0fde3c326b',
+ 'src/components/document-product-selector/ProductSelectorDialog.tsx':'ca4b2b1240f900d5792aaf535273adca96c8176e46ef78785f107630f1ea18d1',
+ 'tests/ui/document-product-picker.spec.ts':'c6d13173eb00d6cc394c42a3e6d7262e0036e49f33d29fd4cc17efda10e07c94',
+ 'tools/ui-preview/documentBrowserReview.tsx':'39f224ab59611ea2631610811089d7c81a3ad83061e51562db7557e1aab492de',
+ 'tools/ui-preview/internalChromeReview.tsx':'ad8f72f7d0e62473cf2b32ebce1c1aef8f542eaa23e9a3ae69e3d1842f4b818e',
+});
 const reviewedQuickScopes=[
+ {baseline:documentProductPickerBaseline,files:documentProductPickerReviewedFiles,
+  reason:'reviewed-document-product-picker',profile:'document-product-picker',
+  specs:['tests/ui/acceptance-layout.spec.ts','tests/ui/document-delete.spec.ts',
+   'tests/ui/document-product-picker.spec.ts','tests/ui/product-image-grid.spec.ts'],
+  unitFiles:['src/components/document-product-selector/DocumentItemsTable.test.ts',
+   'src/components/document-product-selector/ProductSelectorDialog.test.ts',
+   'src/components/document-product-selector/V2DocumentBrowser.test.ts',
+   'src/components/document-product-selector/V2DocumentWorkspace.test.ts',
+   'src/components/document-product-selector/selection.test.ts','server/product-master/v2CatalogAssembly.test.ts'],
+  allowAddedFiles:true},
  {baseline:patternSelectionBaseline,files:patternSelectionReviewedFiles,reason:'reviewed-pattern-selection-gallery',profile:'pattern-selection-gallery',
   specs:['tests/ui/card-colorway-flow.spec.ts','tests/ui/catalog-number-sort.spec.ts','tests/ui/pattern-grid.spec.ts'],
   unitFiles:['server/customer-samples/cardLibrary.test.ts',
