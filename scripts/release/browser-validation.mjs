@@ -160,16 +160,32 @@ export const documentProductPickerReviewedFiles=Object.freeze({
  'tools/ui-preview/documentBrowserReview.tsx':'39f224ab59611ea2631610811089d7c81a3ad83061e51562db7557e1aab492de',
  'tools/ui-preview/internalChromeReview.tsx':'ad8f72f7d0e62473cf2b32ebce1c1aef8f542eaa23e9a3ae69e3d1842f4b818e',
 });
+const documentPickerContinuationBaseline='20261202t030406082-6ddb1d4d';
+export const documentPickerContinuationReviewedFiles=Object.freeze({
+ 'server/product-master/selector.test.ts':'3e1680e3d922240a20f723c2ee842994889cd75d25858b6de4f9519c5c8a1bbc',
+ 'server/product-master/selector.ts':'c5a00136a3b2970390a2f13b60e9e7b9855d404a73cac8bee82b80e0ae04cee8',
+ 'src/components/document-product-selector/ProductSelectorDialog.tsx':'b5f4e5c3373287d4fb340818a023c9f3a4611bdb0dcfcef4183ac6d8d326a138',
+ 'src/components/document-product-selector/V2DocumentWorkspace.tsx':'8f7ad5df0333cdc42a38971739c8389e9427abe8018c0d3bd7ea7a47cb90abc8',
+ 'tests/ui/document-product-picker.spec.ts':'5d44a9353cea0a3360ab7a378dae73c7e0e45823a0d00d2c62f225d412e7ad55',
+});
+const documentProductPickerSpecs=['tests/ui/acceptance-layout.spec.ts','tests/ui/document-delete.spec.ts',
+ 'tests/ui/document-product-picker.spec.ts','tests/ui/product-image-grid.spec.ts'];
+// The document workspace also hosts quick customer creation.
+const documentProductPickerWorkspaceSpecs=[...documentProductPickerSpecs,'tests/ui/customer-delete-address.spec.ts'];
+const documentProductPickerUnits=['src/components/document-product-selector/DocumentItemsTable.test.ts',
+ 'src/components/document-product-selector/ProductSelectorDialog.test.ts',
+ 'src/components/document-product-selector/V2DocumentBrowser.test.ts',
+ 'src/components/document-product-selector/V2DocumentWorkspace.test.ts',
+ 'src/components/document-product-selector/selection.test.ts','server/product-master/v2CatalogAssembly.test.ts'];
+const documentProductPickerContractUnits=[...documentProductPickerUnits,'src/components/customers/CompactCustomerChoice.test.tsx','server/product-master/selector.test.ts',
+ 'server/product-master/selectorRoutes.test.ts','server/product-master/productSearch.test.ts'];
 const reviewedQuickScopes=[
+ {baseline:documentPickerContinuationBaseline,files:documentPickerContinuationReviewedFiles,
+  reason:'reviewed-document-picker-continuation',profile:'document-product-picker',
+  specs:documentProductPickerWorkspaceSpecs,unitFiles:documentProductPickerContractUnits},
  {baseline:documentProductPickerBaseline,files:documentProductPickerReviewedFiles,
   reason:'reviewed-document-product-picker',profile:'document-product-picker',
-  specs:['tests/ui/acceptance-layout.spec.ts','tests/ui/document-delete.spec.ts',
-   'tests/ui/document-product-picker.spec.ts','tests/ui/product-image-grid.spec.ts'],
-  unitFiles:['src/components/document-product-selector/DocumentItemsTable.test.ts',
-   'src/components/document-product-selector/ProductSelectorDialog.test.ts',
-   'src/components/document-product-selector/V2DocumentBrowser.test.ts',
-   'src/components/document-product-selector/V2DocumentWorkspace.test.ts',
-   'src/components/document-product-selector/selection.test.ts','server/product-master/v2CatalogAssembly.test.ts'],
+  specs:documentProductPickerSpecs,unitFiles:documentProductPickerUnits,
   allowAddedFiles:true},
  {baseline:patternSelectionBaseline,files:patternSelectionReviewedFiles,reason:'reviewed-pattern-selection-gallery',profile:'pattern-selection-gallery',
   specs:['tests/ui/card-colorway-flow.spec.ts','tests/ui/catalog-number-sort.spec.ts','tests/ui/pattern-grid.spec.ts'],
@@ -281,6 +297,10 @@ const profiles=[{
  specs:['tests/ui/internal-fabric-design.spec.ts','tests/ui/internal-fabric-weight-unit.spec.ts','tests/ui/related-products.spec.ts'],
  unitFiles:['src/components/product-master-v2/FabricLibraryV2.test.ts'],
  postBuildScripts:['scripts/release/targeted-fabric-ui.mjs'],
+},{
+ id:'document-product-picker',
+ paths:Object.keys(documentPickerContinuationReviewedFiles),
+ specs:documentProductPickerWorkspaceSpecs,unitFiles:documentProductPickerContractUnits,postBuildScripts:[],
 },{
  id:'document-print',
  paths:[printView,printQa],

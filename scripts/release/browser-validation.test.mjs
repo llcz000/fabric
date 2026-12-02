@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
-import {selectBrowserValidation,executeBrowserValidation,deletionGuidanceReviewedFiles,adminDocumentLookupReviewedFiles,manualSelectionReviewedFiles,patternSelectionReviewedFiles,documentProductPickerReviewedFiles,releaseBasics} from './browser-validation.mjs';
+import {selectBrowserValidation,executeBrowserValidation,deletionGuidanceReviewedFiles,adminDocumentLookupReviewedFiles,manualSelectionReviewedFiles,patternSelectionReviewedFiles,documentProductPickerReviewedFiles,documentPickerContinuationReviewedFiles,releaseBasics} from './browser-validation.mjs';
 
 const gallery='src/components/product-master-v2/ModelGalleryV2.tsx';
 const fabric='src/components/product-master-v2/FabricLibraryV2.tsx';
@@ -136,7 +136,7 @@ test('a customer form and customer-selection change keeps the required checks of
  assert.deepEqual(result.unitFiles,[...new Set([...customerUnits,...customerFormUnits])].sort());
 });
 test('missing quick-create coverage or an unrelated unregistered file cannot use the customer form scope',()=>{
- const unknown='src/components/document-product-selector/V2DocumentWorkspace.tsx';
+ const unknown='src/components/document-product-selector/V2DocumentBrowser.tsx';
  const mixed=selectBrowserValidation(context([...customerFormPaths,unknown]));
  assert.equal(mixed.mode,'full');assert.deepEqual(mixed.unmappedFiles,[unknown]);
  const ctx=context(customerFormPaths);
@@ -375,6 +375,45 @@ test('document product picker release accepts only its reviewed candidate and re
   const ctx=candidate();change(ctx);
   assert.throws(()=>selectBrowserValidation(ctx),/quick-ui/);
  }
+});
+
+test('document picker continuation selects its exact UI and selector contract checks on later releases',()=>{
+ const picker='src/components/document-product-selector/ProductSelectorDialog.tsx';
+ const workspace='src/components/document-product-selector/V2DocumentWorkspace.tsx';
+ const selector='server/product-master/selector.ts';
+ const spec='tests/ui/document-product-picker.spec.ts';
+ const specs=['tests/ui/acceptance-layout.spec.ts',customerFormSpec,'tests/ui/document-delete.spec.ts',spec,'tests/ui/product-image-grid.spec.ts'];
+ const units=['DocumentItemsTable','ProductSelectorDialog','V2DocumentBrowser','V2DocumentWorkspace','selection']
+  .map(name=>'src/components/document-product-selector/'+name+'.test.ts');
+ units.push('src/components/customers/CompactCustomerChoice.test.tsx','server/product-master/v2CatalogAssembly.test.ts','server/product-master/selector.test.ts',
+  'server/product-master/selectorRoutes.test.ts','server/product-master/productSearch.test.ts');
+ const candidate=(changes=[picker,workspace,selector],options={})=>{
+  const ctx=context(changes,options);
+  for(const file of [...specs,...units]){
+   for(const side of ['current','previous']){
+    if(!ctx[side].files.some(entry=>entry.path===file))ctx[side].files.push({path:file,sha256:'old'});
+   }
+  }
+  return ctx;
+ };
+ const result=selectBrowserValidation(candidate());
+ assert.equal(result.mode,'scoped');
+ assert.deepEqual(result.profiles,['document-product-picker']);
+ assert.deepEqual(result.specs,[...smoke,...specs].sort());
+ assert.deepEqual(result.unitFiles,units.sort());
+ assert.equal(selectBrowserValidation(candidate([picker,workspace,selector,'server/unknown.ts'])).mode,'full');
+ const noContract=candidate();
+ noContract.current.files=noContract.current.files.filter(entry=>entry.path!=='server/product-master/selectorRoutes.test.ts');
+ assert.equal(selectBrowserValidation(noContract).mode,'full');
+ const tools=['scripts/release/browser-validation.mjs','scripts/release/browser-validation.test.mjs'];
+ const registration=candidate([...Object.keys(documentPickerContinuationReviewedFiles),...tools],
+  {baselineReleaseId:'20261202t030406082-6ddb1d4d',quickUi:true});
+ for(const entry of registration.current.files){
+  if(documentPickerContinuationReviewedFiles[entry.path])entry.sha256=documentPickerContinuationReviewedFiles[entry.path];
+ }
+ assert.equal(selectBrowserValidation(registration).reason,'reviewed-document-picker-continuation');
+ registration.current.files.find(entry=>entry.path===picker).sha256='unreviewed';
+ assert.throws(()=>selectBrowserValidation(registration),/quick-ui/);
 });
 
 test('image asset backend-only fixes skip browser acceptance while unrelated changes and overrides still force validation',()=>{
