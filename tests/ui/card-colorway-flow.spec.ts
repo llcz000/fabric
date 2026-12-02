@@ -68,8 +68,9 @@ test('details default to image tiles and retain selection when switching to the 
   const choice=page.getByRole('checkbox',{name:'勾选配色 G0886-1，色卡 G0886-F018',exact:true});
   await expect(views.getByRole('button',{name:'看图',exact:true})).toHaveAttribute('aria-pressed','true');
   await expect(page.locator(detailGrid+' li')).toHaveCount(6);
-  await expect(page.getByText('G0886-6',{exact:true})).toBeVisible();
-  await expect(page.getByText('G0886-6-F018',{exact:true})).toHaveCount(0);
+  const item=page.locator(detailGrid+' li').filter({hasText:'G0886-6-F018'});
+  await expect(item.getByText('G0886-6-F018',{exact:true})).toBeVisible();
+  await expect(item.getByText('轻薄印花雪纺',{exact:true})).toBeVisible();
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
   await page.screenshot({path:'artifacts/card-colorways/details-'+width+'.png',fullPage:true});
   await choice.check();

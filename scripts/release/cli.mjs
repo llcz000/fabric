@@ -71,6 +71,25 @@ function migrationRequirements(changed,migrations){
  return requirements;
 }
 function reuseGalleryBrowserReview(candidate,review,head){
+ if(candidate.baselineReleaseId==='20261202t033834595-b8dfdc86'){
+  const component='src/components/product-master-v2/SampleSelectionPanel.tsx';
+  const changed=[component,'docs/project/项目需求总览.md','docs/product-master/product-master-v2-requirements.md',
+   'scripts/release/cli.mjs','src/components/product-master-v2/SampleSelectionPanel.test.ts',
+   'tests/ui/card-colorway-flow.spec.ts','tests/ui/sample-directory.spec.ts','tests/ui/scan-selection.spec.ts'].sort();
+  if(JSON.stringify([...candidate.changed].sort())!==JSON.stringify(changed)||
+     review.required===false||review.status!=='pass'||review.sourceManifestSha256!==candidate.sourceSha256||
+     review.changedUiFiles!==1||review.browserChecks!==2)
+   throw Error('Sample detail label release requires the exact reviewed change and production baseline');
+  const report=json(path.join(root,review.report));
+  const browserEvidence='artifacts/sample-detail-product-label/browser-evidence.json';
+  if(report.changedUiFiles[0]!==component||report.interaction.browserEvidence!==browserEvidence||
+     json(path.join(root,browserEvidence)).componentSha256!==hash(fs.readFileSync(path.join(root,component))))
+   throw Error('Sample detail preview evidence does not match the reviewed component');
+  return {version:1,baselineReleaseId:candidate.baselineReleaseId,candidateManifestSha256:candidate.sourceSha256,
+   changedFiles:candidate.changed,mode:'none',reason:'reuse-sample-detail-label-preview',profiles:['sample-selection-detail'],
+   specs:[],unitFiles:[],postBuildScripts:[],reviewedCommit:head,reviewSha256:review.reportSha256,
+   reusedChecks:review.browserChecks,reusedBrowserEvidence:{path:browserEvidence,sha256:report.interaction.browserSha256}};
+ }
  const reviewedCommit='718862dbd2c30c29b4494bc2f135b0b0a8c5ac5f';
  const reviewTools=new Set(['scripts/release/cli.mjs','scripts/release/core.mjs']);
  const browserEvidence='artifacts/card-gallery-scroll/browser-evidence.json';

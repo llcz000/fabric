@@ -139,7 +139,7 @@ test('mobile saved selection details have one scan entry, no customer reassignme
  await page.getByRole('button',{name:'完成选样'}).click();
  await page.getByRole('button',{name:'选样明细 林女士'}).click();
  await expect(page.getByRole('region',{name:'客户选样明细'})).toBeVisible();
- const productNo=page.getByText('G0886-1',{exact:true});await expect(productNo).toBeVisible();await expect(page.getByText('G0886-1-F018',{exact:true})).toHaveCount(0);
+ const productNo=page.getByText('G0886-1-F018',{exact:true});await expect(productNo).toBeVisible();
  const bounds=await productNo.boundingBox();expect(bounds).not.toBeNull();expect(bounds!.x+bounds!.width).toBeLessThanOrEqual(360);
  await expect(page.getByRole('button',{name:'继续扫码',exact:true})).toHaveCount(1);
  await expect(page.getByRole('form',{name:'扫码加入选样'})).toHaveCount(0);

@@ -158,7 +158,7 @@ export function SampleSelectionPanel({sessionId,load,removeItems,readOnly=false,
  };
  const max=Math.max(0,Math.ceil(groups.length/LIMIT)-1)*LIMIT;
  const tile=(group:SelectedCardRow,item:SelectedItem)=>{
-  const {patternNo,colorwayNo,patternImageAssetId:assetId}=item.current;
+  const {patternNo,colorwayNo,productNo,fabricName,patternImageAssetId:assetId}=item.current;
   const no=patternNo+'-'+colorwayNo;
   return <label key={item.id} className={'v2-sample-tile '+(selectedItems.includes(item.id)?'is-selected':'')}>
    {!closed&&removeItems&&<input type="checkbox" data-selection-item={item.id} aria-label={'勾选配色 '+no+'，色卡 '+group.cardNo}
@@ -166,7 +166,8 @@ export function SampleSelectionPanel({sessionId,load,removeItems,readOnly=false,
    <SamplePatternThumbnail key={sessionId+':'+item.id+':'+assetId} assetId={assetId} url={assetId?thumbnails?.urls.get(assetId):undefined}
     label={no} pending={!!(resolveThumbnails&&assetId&&!thumbnails?.urls.has(assetId)&&!thumbnails?.failed.has(assetId))} failed={!!assetId&&thumbnails?.failed.has(assetId)}
     reload={resolveThumbnails&&assetId?async signal=>(await resolveThumbnails([assetId],signal)).get(assetId):undefined}/>
-   <span className={view==='grid'?'v2-manual-product-no':undefined}>{no}</span>
+   <span className={view==='grid'?'v2-manual-product-no':undefined}>{view==='grid'?productNo:no}</span>
+   {view==='grid'&&<span>{fabricName}</span>}
    {view==='grid'&&<span className="text-xs text-slate-600"><span className="sr-only">色卡编号 </span>{group.cardNo}{group.retired?' · 已失效':''}</span>}
    {item.sources.filter(source=>source.cardId!==group.id).map(source=><span key={source.cardId} className="text-[10px] text-slate-500">历史来源 {source.cardNo}{source.retired?' · 已失效':''}</span>)}
   </label>;

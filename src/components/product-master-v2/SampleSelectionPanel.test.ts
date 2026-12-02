@@ -31,7 +31,7 @@ test('B3 selected items display the label and associated card without valid badg
  assert(html.includes('0012-1'));assert(html.includes('已选配色平铺'));
  assert(html.includes('0012-F018'));assert(html.includes('已失效'));
  assert(html.includes('看图'));assert(html.includes('列表'));
- assert(html.includes('0012-F018'));assert(!html.includes('0012-1-F018'));
+ assert(html.includes('0012-1-F018'));assert(html.includes('最新丝绸'));
  assert(!html.includes('>有效<'));
  assert(html.includes('移除'));
 });
@@ -51,9 +51,9 @@ test('B3 authenticated workspace composes the real client adapter and current se
 
 test('selected details display direct colorway tiles by default and preserve source history',()=>{const rows={...page,total:2,items:[page.items[0],{...page.items[0],id:'62',productId:'82',current:{...page.items[0].current,productNo:'0012-2-F018',colorwayNo:2}}]};const html=renderToStaticMarkup(React.createElement(SampleSelectionPanel,{...props,initialPage:rows}));assert(html.includes('已选配色平铺'));assert(html.includes('暂无图片'));assert.equal((html.match(/data-selection-item=/g)??[]).length,2);assert(html.includes('0012-F019'));assert(html.includes('已失效'));});
 
-test('details show only pattern-colorway numbers and expose a read-only compatible whole-session Excel export',()=>{
+test('details expose a read-only compatible whole-session Excel export',()=>{
  const html=renderToStaticMarkup(React.createElement(SampleSelectionPanel,{...props,onExport:async()=>{}}));
- assert(!html.includes('0012-1-F018'));assert(html.includes('0012-1'));assert(html.includes('导出 Excel'));
+ assert(html.includes('导出 Excel'));
  const read=renderToStaticMarkup(React.createElement(SampleSelectionPanel,{...props,readOnly:true,onExport:async()=>{}}));assert(read.includes('导出 Excel'));assert(!read.includes('移除所选'));
  const empty=renderToStaticMarkup(React.createElement(SampleSelectionPanel,{...props,onExport:async()=>{},initialPage:{...page,total:0,selectedCardCount:0,items:[]}}));assert.match(empty,/<button[^>]*aria-label="导出 Excel"[^>]*disabled/);
 });
