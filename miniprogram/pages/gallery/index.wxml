@@ -410,11 +410,22 @@
     <button class="outline" bindtap="retryDrawer">重新加载</button>
    </view>
    <block wx:else>
+     <view class="drawer-color-row" wx:if="{{drawer.fabrics.length > 1}}">
+      <text class="drawer-label">底布</text>
+      <scroll-view class="drawer-colors" scroll-x enhanced="{{true}}" show-scrollbar="{{false}}" aria-label="查看底布">
+       <view class="drawer-color-strip">
+        <button wx:for="{{drawer.fabrics}}" wx:key="id" class="chip {{item.id === drawer.work.id ? 'chosen' : ''}}"
+          data-id="{{item.id}}" bindtap="drawerFabric" disabled="{{drawer.loadingFabric}}"
+          aria-pressed="{{item.id === drawer.work.id}}">{{item.fabricName}} · {{item.fabricNo}}</button>
+       </view>
+      </scroll-view>
+     </view>
+     <text wx:if="{{drawer.loadingFabric || drawer.fabricError}}" class="status">{{drawer.loadingFabric ? '正在切换底布…' : drawer.fabricError}}</text>
     <view class="drawer-color-row">
      <text class="drawer-label">配色</text>
      <scroll-view class="drawer-colors" scroll-x enhanced="{{true}}" show-scrollbar="{{false}}">
       <view class="drawer-color-strip">
-      <button wx:for="{{drawer.work.colors}}" wx:key="id" class="chip {{index === drawer.colorIndex ? 'chosen' : ''}}" data-index="{{index}}" bindtap="drawerColor" aria-label="{{item.productNo}}{{item.available ? '' : '，暂不可选样'}}">{{item.productNo}}</button>
+       <button wx:for="{{drawer.work.colors}}" wx:key="id" class="chip {{index === drawer.colorIndex ? 'chosen' : ''}}" data-index="{{index}}" bindtap="drawerColor" disabled="{{drawer.loadingFabric}}" aria-label="{{item.productNo}}{{item.available ? '' : '，暂不可选样'}}">{{item.productNo}}</button>
       </view>
      </scroll-view>
     </view>
@@ -437,7 +448,7 @@
   </scroll-view>
   <view class="drawer-footer">
    <view class="drawer-action-placeholder" wx:if="{{!drawer.color}}" aria-hidden="true"></view>
-   <button wx:else class="primary" disabled="{{!drawer.color.available || drawer.inBag}}" bindtap="drawerSample">{{drawer.inBag ? '已加入选样册' : drawer.color.available ? '选这款配色' : '此配色暂不可选样'}}</button>
+    <button wx:else class="primary" disabled="{{drawer.loadingFabric || !drawer.color.available || drawer.inBag}}" bindtap="drawerSample">{{drawer.inBag ? '已加入选样册' : drawer.color.available ? '选这款配色' : '此配色暂不可选样'}}</button>
   </view>
  </block>
 </view>

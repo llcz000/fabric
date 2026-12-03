@@ -1,5 +1,6 @@
 import {patternNumberDigits} from './patternNumberOrder';
 import {PRODUCT_ORDER_REFERENCE_EXISTS} from '../order-v2/lines';
+import {featuredProductForMaster} from '../miniapp/catalog';
 
 /** P4-2 read-only server-side grouped pattern matrix for ~2000 colorways.
  * No image reassignment or colorway identity mutation. Unmounted until app integration.
@@ -114,9 +115,7 @@ export function parsePatternCatalogQuery(raw:unknown,includeExhibition=false):Pa
   offset:parseIntParam(item.offset,'offset',0,0,1000000),...(includeExhibition?{exhibition:{themeId,featured,...(featuredScope?{featuredScope}:{})}}:{})};
 }
 const like=(text:string)=>'%'+text.toLowerCase().replace(/[!%_]/g,x=>'!'+x)+'%';
-const featuredProducts=`FROM pattern_colorways ec
- JOIN v2_products ep ON ep.pattern_colorway_id=ec.id
- JOIN miniapp_featured_products ef ON ef.product_id=ep.id WHERE ec.master_id=m.id`;
+const featuredProduct=featuredProductForMaster('m.id');
 function where(input:PatternCatalogQuery):{sql:string;params:unknown[];variant:string;variantParams:unknown[]}{
  const cond:string[]=['m.deleted_at IS NULL'],params:unknown[]=[],vCond:string[]=[],vParams:unknown[]=[];
  if(!input.includeInactive){cond.push('m.is_active=1');vCond.push('c.is_active=1');}
@@ -143,7 +142,7 @@ function where(input:PatternCatalogQuery):{sql:string;params:unknown[];variant:s
   params.push(...input.colorTagIds);
  }
  const {themeId,featured,featuredScope}=input.exhibition??{};
- if(featuredScope==='colorway')vCond.push(`EXISTS (SELECT 1 ${featuredProducts} AND ec.id=c.id)`);
+ if(featuredScope==='colorway')vCond.push(`EXISTS (SELECT 1 FROM v2_products ep WHERE ep.pattern_colorway_id=c.id AND ep.id=${featuredProduct})`);
  const variant=vCond.length?' AND '+vCond.join(' AND '):'';
  if(featuredScope==='colorway'||input.number.includes('-')||input.colorwayNo!==null){
   cond.push('EXISTS (SELECT 1 FROM pattern_colorways c WHERE c.master_id=m.id'+variant+')');
@@ -154,7 +153,7 @@ function where(input:PatternCatalogQuery):{sql:string;params:unknown[];variant:s
   cond.push('EXISTS (SELECT 1 FROM miniapp_pattern_themes et WHERE et.master_id=m.id AND et.theme_id=?)');
   params.push(themeId);
  }
- if(featured&&!featuredScope)cond.push((featured==='unselected'?'NOT ':'')+`EXISTS (SELECT 1 ${featuredProducts})`);
+ if(featured&&!featuredScope)cond.push(featuredProduct+(featured==='unselected'?' IS NULL':' IS NOT NULL'));
  return {sql:' WHERE '+(cond.length?cond.join(' AND '):'1=1'),params,variant,variantParams:vParams};
 }
 async function batchTags(db:Query,dimension:'topic'|'color',values:string[]):Promise<Map<string,PatternTag[]>>{
@@ -196,7 +195,7 @@ export async function searchPatternCatalog(db:Query,input:PatternCatalogQuery):P
  const order=input.sort==='newest'?'m.created_at DESC,m.id DESC':
   'LENGTH('+suffix+') '+direction+','+suffix+' '+direction+',m.master_no '+direction+',m.id '+direction;
  const exhibitionColumns=input.exhibition?`,t.id AS theme_id,t.title AS theme_title,t.is_active AS theme_active,
-  (SELECT COUNT(*) ${featuredProducts}) AS featured_count`:'';
+  CASE WHEN ${featuredProduct} IS NULL THEN 0 ELSE 1 END AS featured_count`:'';
  const exhibitionJoins=input.exhibition?' LEFT JOIN miniapp_pattern_themes pt ON pt.master_id=m.id LEFT JOIN miniapp_themes t ON t.id=pt.theme_id':'';
  const [masterRaw]=await db.query(
   'SELECT m.id,m.master_no,m.is_active,m.next_colorway_no,m.width_cm,m.height_cm,'+

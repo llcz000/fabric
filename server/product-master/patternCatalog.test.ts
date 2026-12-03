@@ -113,7 +113,7 @@ test('exhibition filters intersect before counting and paging and preserve other
    CREATE TABLE pattern_masters(id INTEGER,master_no TEXT,is_active INTEGER,next_colorway_no INTEGER,width_cm REAL,height_cm REAL,deleted_at TEXT,created_at INTEGER);
    CREATE TABLE pattern_colorways(id INTEGER,master_id INTEGER,colorway_no INTEGER,pattern_image_asset_id TEXT,remark TEXT,is_active INTEGER);
    CREATE TABLE v2_products(id INTEGER,pattern_colorway_id INTEGER);
-   CREATE TABLE miniapp_featured_products(product_id INTEGER);
+   CREATE TABLE miniapp_featured_products(product_id INTEGER,featured_order INTEGER);
    CREATE TABLE miniapp_pattern_themes(master_id INTEGER PRIMARY KEY,theme_id INTEGER);
    CREATE TABLE miniapp_themes(id INTEGER PRIMARY KEY,title TEXT,is_active INTEGER);
    CREATE TABLE pattern_master_tag_links(master_id INTEGER,tag_id INTEGER);
@@ -121,8 +121,8 @@ test('exhibition filters intersect before counting and paging and preserve other
    INSERT INTO pattern_masters VALUES (1,'G0001',1,3,NULL,NULL,NULL,3),(2,'G0002',1,2,NULL,NULL,NULL,2),
     (3,'G0003',1,2,NULL,NULL,NULL,1),(4,'G0004',1,2,NULL,NULL,NULL,4);
    INSERT INTO pattern_colorways VALUES (11,1,1,NULL,'',1),(12,1,2,NULL,'',1),(21,2,1,NULL,'',1),(31,3,1,NULL,'',1),(41,4,1,NULL,'',1);
-   INSERT INTO v2_products VALUES (100,11),(101,11),(300,31),(400,41);
-   INSERT INTO miniapp_featured_products VALUES (100),(101),(300),(400);
+   INSERT INTO v2_products VALUES (100,11),(101,12),(300,31),(400,41);
+   INSERT INTO miniapp_featured_products VALUES (100,1),(101,2),(300,3),(400,4);
    INSERT INTO miniapp_themes VALUES (7,'花园',1),(8,'山野',0);
    INSERT INTO miniapp_pattern_themes VALUES (1,7),(2,7),(3,8);
   `);
@@ -133,12 +133,12 @@ test('exhibition filters intersect before counting and paging and preserve other
   const result=await read({themeId:'7',featured:'selected',limit:'1'});
   assert.equal(result.total,1);
   assert.equal(result.totalColorways,2);
-  assert.deepEqual(result.items.map(item=>[item.id,item.exhibition]),[['1',{theme:{id:'7',title:'花园',active:true},featuredCount:2}]]);
+  assert.deepEqual(result.items.map(item=>[item.id,item.exhibition]),[['1',{theme:{id:'7',title:'花园',active:true},featuredCount:1}]]);
   const colorways=await read({themeId:'7',featured:'selected',featuredScope:'colorway',limit:'1'});
   assert.equal(colorways.total,1);
   assert.equal(colorways.totalColorways,1);
   assert.deepEqual(colorways.items[0].versions.map(version=>version.patternNo),['G0001-1']);
-  assert.equal(colorways.items[0].exhibition?.featuredCount,2);
+  assert.equal(colorways.items[0].exhibition?.featuredCount,1);
   assert.deepEqual((await read({featured:'selected',featuredScope:'colorway',colorwayNo:'2'})).items,[]);
   assert.equal((await read({featured:'selected',featuredScope:'colorway',number:'G0001-2'})).total,0);
   assert.equal((await read({featured:'selected',featuredScope:'colorway',limit:'1',offset:'1'})).totalColorways,3);

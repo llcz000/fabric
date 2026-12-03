@@ -1,11 +1,11 @@
-import {useEffect,useRef,useState} from 'react';
+import {useEffect,useId,useRef,useState} from 'react';
 import {ExhibitionAsset,type ExhibitionSettings} from './MiniappExhibition';
 import {loadMiniapp,WorkspaceDialog} from './MiniappWorkspace';
 import {useV2DiscardGuard,useV2LeaveProtection} from './useV2LeaveProtection';
 import type {PatternExhibitionSection,PatternMasterItem} from './patternModel';
 
-type FeaturedProduct={id:string;productNo:string;fabricName:string;featured:boolean;coverAssetId:string|null};
-type PatternExhibition={themeId:string|null;products:FeaturedProduct[]};
+type FeaturedProduct={id:string;productNo:string;fabricName:string;coverAssetId:string|null};
+type PatternExhibition={themeId:string|null;featuredProductId:string|null;products:FeaturedProduct[]};
 const primary='v2-business-button-primary v2-business-touch';
 
 export function PatternExhibitionDialog({apiFetch,master,section,onClose}:{
@@ -20,6 +20,7 @@ export function PatternExhibitionDialog({apiFetch,master,section,onClose}:{
  const [changed,setChanged]=useState(false);
  const themeRef=useRef<HTMLSelectElement>(null);
  const featuredRef=useRef<HTMLFieldSetElement>(null);
+ const featuredGroup=useId();
  const loaded=data!==null;
  const dirty=data!==null&&theme!==(data.themeId??'');
  const canClose=useV2DiscardGuard(dirty,busy);
@@ -40,7 +41,7 @@ export function PatternExhibitionDialog({apiFetch,master,section,onClose}:{
   if(section==='theme')themeRef.current?.focus();
   if(section==='featured'){
    const fieldset=featuredRef.current;
-   (fieldset?.querySelector<HTMLInputElement>('input[type="checkbox"]')??fieldset)?.focus();
+   (fieldset?.querySelector<HTMLInputElement>('input:checked')??fieldset?.querySelector('input')??fieldset)?.focus();
   }
  },[loaded,section]);
  async function saveTheme(){
@@ -54,14 +55,15 @@ export function PatternExhibitionDialog({apiFetch,master,section,onClose}:{
   }catch(failure){setError((failure as Error).message);}
   finally{setBusy(false);}
  }
- async function setFeatured(product:FeaturedProduct,featured:boolean){
-  if(busy)return;
+ async function setFeatured(product:FeaturedProduct|null){
+  const id=product?.id??data?.featuredProductId;
+  if(busy||!id)return;
   setBusy(true);setError('');setNotice('');
   try{
-   await loadMiniapp(apiFetch,'/featured/'+product.id,{featured});
-   setData(current=>current&&({...current,products:current.products.map(item=>item.id===product.id?{...item,featured}:item)}));
+   await loadMiniapp(apiFetch,'/featured/'+id,{featured:product!==null});
+   setData(current=>current&&({...current,featuredProductId:product?.id??null}));
    setChanged(true);
-   setNotice(product.productNo+(featured?' 已加入首页精选':' 已移出首页精选'));
+   setNotice(product?product.productNo+' 已设为首页精选':'已取消该花型的首页精选');
   }catch(failure){setError((failure as Error).message);}
   finally{setBusy(false);}
  }
@@ -87,9 +89,14 @@ export function PatternExhibitionDialog({apiFetch,master,section,onClose}:{
     <legend className="pr-2 text-sm font-semibold">首页精选</legend>
     {!data.products.length&&<p className="py-2 text-sm text-slate-600">暂无可选产品</p>}
     <div className="divide-y divide-slate-200">
+     {(data.products.length>0||data.featuredProductId)&&<label className="flex min-h-11 cursor-pointer items-center gap-3 px-1 text-sm">
+      <input type="radio" name={featuredGroup} className="size-4 shrink-0" checked={!data.featuredProductId}
+       aria-disabled={busy} onChange={()=>void setFeatured(null)}/>
+      不设精选
+     </label>}
      {data.products.map(product=><label key={product.id} className="flex min-h-11 cursor-pointer items-center gap-3 px-1 py-2">
-      <input type="checkbox" className="size-4 shrink-0" aria-label={'首页精选 '+product.productNo} checked={product.featured}
-       disabled={busy} onChange={event=>void setFeatured(product,event.target.checked)}/>
+      <input type="radio" name={featuredGroup} className="size-4 shrink-0" aria-label={'首页精选 '+product.productNo} checked={data.featuredProductId===product.id}
+       aria-disabled={busy} onChange={()=>void setFeatured(product)}/>
       <span className="grid size-12 shrink-0 place-items-center overflow-hidden rounded bg-slate-100">
        <ExhibitionAsset apiFetch={apiFetch} id={product.coverAssetId??''} alt=""/>
       </span>

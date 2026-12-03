@@ -30,15 +30,30 @@ test('列表直接编辑主题和精选，保留筛选并回到可用的焦点',
  const featured=list.getByRole('button',{name:/修改 G0886 精选作品/});
  await featured.click();
  const featuredDialog=page.getByRole('dialog',{name:'修改精选作品 · G0886'});
- await expect(featuredDialog.getByRole('checkbox').first()).toBeFocused();
+ const original=featuredDialog.getByRole('radio',{name:'首页精选 G0886-1-F018'});
+ await expect(original).toBeFocused();
  expect(await featuredDialog.evaluate(dialog=>dialog.scrollWidth<=dialog.clientWidth)).toBe(true);
- const product=featuredDialog.getByRole('checkbox',{name:'首页精选 G0886-2-F018'});
+ const alternative=featuredDialog.getByRole('radio',{name:'首页精选 G0886-1-F025'});
+ await alternative.click();
+ await expect(alternative).toBeChecked();
+ await expect(original).not.toBeChecked();
+ const product=featuredDialog.getByRole('radio',{name:'首页精选 G0886-2-F018'});
  await product.click();
  await expect(product).toBeChecked();
+ await expect(alternative).not.toBeChecked();
  await page.screenshot({path:'artifacts/pattern-exhibition-edit/narrow.png'});
  await featuredDialog.getByRole('button',{name:'关闭',exact:true}).click();
- await expect(featured).toContainText('已选 2 款');
+ await expect(featured).toContainText('已选 1 款');
  await expect(featured).toBeFocused();
+ await page.getByRole('button',{name:'看图',exact:true}).click();
+ await page.getByRole('combobox',{name:'筛选精选作品'}).selectOption('selected');
+ await expect(page.getByRole('list',{name:'花型配色图片'}).getByRole('listitem')).toHaveText(['G0886-2']);
+ await page.getByRole('button',{name:'列表',exact:true}).click();
+ await featured.click();
+ await featuredDialog.getByRole('radio',{name:'不设精选'}).click();
+ await expect(featuredDialog.getByRole('radio',{name:'不设精选'})).toBeChecked();
+ await featuredDialog.getByRole('button',{name:'关闭',exact:true}).click();
+ await expect(list.getByText('没有匹配的花型',{exact:false})).toBeVisible();
 });
 
 test('花型主题和精选组合筛选跨视图保留，列表显示状态及款数',async({page})=>{
@@ -87,7 +102,7 @@ test('花型主题和精选组合筛选跨视图保留，列表显示状态及�
 
 // AC-180
 test('花型库保存主题和具体货号，展厅调整精选顺序与数量',async({page})=>{
- await page.goto(preview+'&view=pattern');
+ await page.goto(preview+'&view=pattern&otherFeatured=1');
  await page.getByRole('button',{name:'G0886-1',exact:false}).first().click();
  await page.getByRole('button',{name:'小程序展出',exact:true}).click();
  const dialog=page.getByRole('dialog',{name:'小程序展出 · G0886'});
@@ -95,25 +110,25 @@ test('花型库保存主题和具体货号，展厅调整精选顺序与数量',
  await dialog.getByRole('combobox',{name:'展出主题'}).selectOption('');
  await dialog.getByRole('button',{name:'保存主题'}).click();
  await expect(dialog.getByText('展出主题已保存')).toBeVisible();
- await dialog.getByRole('checkbox',{name:'首页精选 G0886-2-F018'}).click();
- await expect(dialog.getByRole('checkbox',{name:'首页精选 G0886-2-F018'})).toBeChecked();
+ await dialog.getByRole('radio',{name:'首页精选 G0886-2-F018'}).click();
+ await expect(dialog.getByRole('radio',{name:'首页精选 G0886-2-F018'})).toBeChecked();
  await page.screenshot({path:'artifacts/miniapp-exhibition-review/pattern-exhibition-desktop.png'});
  await dialog.getByRole('button',{name:'关闭',exact:true}).click();
  await page.keyboard.press('Escape');
  const pattern=page.getByRole('table',{name:'花型母版列表'}).getByRole('row').filter({hasText:'G0886'});
  await expect(pattern).toContainText('未分配');
- await expect(pattern).toContainText('已选 2 款');
+ await expect(pattern).toContainText('已选 1 款');
  await page.getByRole('button',{name:'小程序展厅',exact:true}).click();
  await page.getByRole('button',{name:'首页精选',exact:true}).click();
  const list=page.getByRole('list',{name:'首页精选顺序'});
- await expect(list.getByRole('listitem').first()).toContainText('G0886-1-F018');
- await list.getByRole('button',{name:'上移 G0886-2-F018'}).click();
  await expect(list.getByRole('listitem').first()).toContainText('G0886-2-F018');
+ await list.getByRole('button',{name:'上移 G0626-1-F018'}).click();
+ await expect(list.getByRole('listitem').first()).toContainText('G0626-1-F018');
  const limit=page.getByRole('spinbutton',{name:'轮播数量'});
  await limit.fill('3');
  await page.getByRole('button',{name:'保存数量'}).click();
  await expect(page.getByText('首页轮播数量已保存')).toBeVisible();
- await list.getByRole('button',{name:'移出精选 G0886-1-F018'}).click();
+ await list.getByRole('button',{name:'移出精选 G0886-2-F018'}).click();
  await expect(list.getByRole('listitem')).toHaveCount(1);
  await page.screenshot({path:'artifacts/miniapp-exhibition-review/featured-settings-desktop.png'});
 });
@@ -126,7 +141,7 @@ test('窄屏花型展出保存失败保留选择，Esc 返回原入口',async({p
  await trigger.click();
  const dialog=page.getByRole('dialog',{name:'小程序展出 · G0886'});
  await expect(dialog).toBeVisible();
- const product=dialog.getByRole('checkbox',{name:'首页精选 G0886-2-F018'});
+ const product=dialog.getByRole('radio',{name:'首页精选 G0886-2-F018'});
  await product.click();
  await expect(dialog.getByRole('alert')).toBeVisible();
  await expect(product).not.toBeChecked();

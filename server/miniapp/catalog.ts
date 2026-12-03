@@ -55,12 +55,19 @@ const firstEffect=(column:'id'|'asset_id')=>`(SELECT i.${column} FROM v2_product
  ORDER BY i.sort_order,i.id LIMIT 1)`;
 const pageSize=16;
 
+// Older data can contain several picks per master. The first saved position is the effective pick.
+export const featuredProductForMaster=(masterIdSql:string)=>`(SELECT pick.product_id FROM miniapp_featured_products pick
+ JOIN v2_products picked_product ON picked_product.id=pick.product_id
+ JOIN pattern_colorways picked_colorway ON picked_colorway.id=picked_product.pattern_colorway_id
+ WHERE picked_colorway.master_id=${masterIdSql} ORDER BY pick.featured_order,pick.product_id LIMIT 1)`;
+
 export async function featuredRows(db:Db,limit:number){
  return fetchRows(db,`${selectWork(firstEffect('id'))},CAST(p.id AS CHAR) AS cover_product_id,p.product_no
   ${publicExhibits}
   JOIN pattern_colorways cw ON cw.master_id=m.id AND cw.is_active=1
   JOIN v2_products p ON p.pattern_colorway_id=cw.id AND p.fabric_id=f.id AND p.is_active=1
   JOIN miniapp_featured_products fp ON fp.product_id=p.id
+  WHERE fp.product_id=${featuredProductForMaster('m.id')}
   ORDER BY fp.featured_order,p.id LIMIT ?`,[limit]);
 }
 
@@ -75,15 +82,13 @@ export const featuredCandidateJoins=`FROM v2_products p
  JOIN v2_fabrics f ON f.id=p.fabric_id AND f.is_active=1
  JOIN sample_cards sc ON sc.master_id=m.id AND sc.fabric_id=f.id AND sc.is_active=1 AND sc.deleted_at IS NULL`;
 
-export async function featuredCandidates(db:Db,masterId:string){
+export async function featuredCandidates(db:Db,masterId:string,featuredProductId:string|null){
  const rows=await fetchRows(db,`SELECT CAST(p.id AS CHAR) AS id,p.product_no,f.fabric_name,
-  CAST(fp.product_id AS CHAR) AS selected,
   ${firstEffect('asset_id')} AS cover_asset_id
   ${featuredCandidateJoins}
-  LEFT JOIN miniapp_featured_products fp ON fp.product_id=p.id
   WHERE m.id=? AND p.is_active=1 ORDER BY cw.colorway_no,f.fabric_no,p.id`,[masterId]);
  return rows.map(row=>({id:String(row.id),productNo:String(row.product_no),fabricName:String(row.fabric_name),
-  featured:row.selected!=null,coverAssetId:row.cover_asset_id==null?null:String(row.cover_asset_id)}));
+  featured:String(row.id)===featuredProductId,coverAssetId:row.cover_asset_id==null?null:String(row.cover_asset_id)}));
 }
 
 export type MiniappMediaKind='theme'|'work'|'cover';
@@ -169,8 +174,8 @@ export function createMiniappCatalog(db:Db, key:Buffer) {
     ORDER BY ${input.q?'CASE WHEN sc.card_no=? THEN 0 ELSE 1 END,':''} CHAR_LENGTH(m.master_no),m.master_no,m.id,sc.id LIMIT ? OFFSET ?`,[...params,pageSize+1,(input.page-1)*pageSize]);
    return {items:summaries(values.slice(0,pageSize)),more:values.length>pageSize};
   },
-  async detail(cardId:string){
-   const [card]=await fetchRows(db,`${select},f.composition,f.width_value,f.weight_value,f.weight_unit
+  async detail(cardId:string,includeFabrics=false){
+   const [card]=await fetchRows(db,`${select},CAST(m.id AS CHAR) AS master_id,f.composition,f.width_value,f.weight_value,f.weight_unit
     ${publicExhibits} WHERE sc.id=? AND EXISTS (SELECT 1 ${eligibleProduct})`,[cardId]);
    if(!card)return null;
    const values=await fetchRows(db,`SELECT CAST(p.id AS CHAR) AS id,p.product_no,cw.colorway_no,p.is_available_for_sampling,
@@ -192,7 +197,11 @@ export function createMiniappCatalog(db:Db, key:Buffer) {
     colors.set(id,color);
    }
    const coverProductId=values.find(value=>value.image_id!=null&&String(value.image_id)===String(card.cover_id))?.id;
+   const fabrics=includeFabrics?await fetchRows(db,`SELECT CAST(sc.id AS CHAR) AS id,f.fabric_no,f.fabric_name
+    ${publicExhibits} WHERE m.id=? AND EXISTS (SELECT 1 ${eligibleProduct})
+    ORDER BY f.fabric_no,f.id,sc.id`,[card.master_id]):null;
    return {...summaries([card])[0],coverProductId:coverProductId==null?null:String(coverProductId),
+    ...(fabrics?{fabrics:fabrics.map(fabric=>({id:String(fabric.id),fabricNo:String(fabric.fabric_no),fabricName:String(fabric.fabric_name)}))}:{}),
     composition:card.composition,width:card.width_value,weight:card.weight_value,weightUnit:card.weight_unit,
     colors:[...colors.values()].map(color=>{
      const comparisonViews=color.comparisonViews.filter(view=>color[view].length);

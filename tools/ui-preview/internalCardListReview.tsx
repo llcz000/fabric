@@ -28,12 +28,17 @@ const themes=[{id:'1',title:'春日花园',description:'以色彩描绘花园的
 const themeByPattern=new Map<string,string>([['2','1'],['5','2']]);
 const patternVersions=card.colorways.slice(0,2).map(color=>({id:color.productId,masterId:card.masterId,masterNo:card.masterNo,
  patternNo:card.masterNo+'-'+color.colorwayNo,colorwayNo:color.colorwayNo,patternImageAssetId:color.patternImageAssetId,remark:'',isActive:true,colorTags:[]}));
-const master={id:card.masterId,masterNo:card.masterNo,widthCm:null,heightCm:null,isActive:true,topicTags:[],nextColorwayNo:3,productCount:2,versions:patternVersions};
+const master={id:card.masterId,masterNo:card.masterNo,widthCm:null,heightCm:null,isActive:true,topicTags:[],nextColorwayNo:3,productCount:3,versions:patternVersions};
 const patternRows=[master,...demoRows.slice(1).map(row=>({...master,id:row.masterId,masterNo:row.masterNo,
  versions:[{...patternVersions[0],id:row.id+'01',masterId:row.masterId,masterNo:row.masterNo,patternNo:row.masterNo+'-1'}]}))];
 const products=patternVersions.map((version,index)=>({id:version.id,productNo:version.patternNo+'-F018',fabricName:card.description,
- coverAssetId:index===0?version.patternImageAssetId:null}));
+ masterId:master.id,colorwayId:version.id,coverAssetId:index===0?version.patternImageAssetId:null}));
+products.push({...products[0],id:'120',productNo:'G0886-1-F025',fabricName:'棉麻'});
+const otherMaster=patternRows[2];
+products.push({id:'201',productNo:'G0626-1-F018',fabricName:'丝绒印花',masterId:otherMaster.id,colorwayId:otherMaster.versions[0].id,coverAssetId:null});
 let featuredLimit=1,order=['100'];
+if(params.has('otherFeatured'))order.push('201');
+const featuredFor=(id:string)=>products.find(product=>product.masterId===id&&order.includes(product.id));
 let failFeatured=params.has('failFeatured');
 if(exhibitionMode)demoRows[0].colorways[5].patternImageAssetId=null;
 const sortingRows=[8,15,100,...Array.from({length:35},(_,i)=>i+1).filter(n=>n!==8&&n!==15)].flatMap((number,index)=>['F999','F001'].map((fabricNo,fabricIndex)=>{
@@ -73,7 +78,7 @@ const fakeFetch=(async(input:RequestInfo|URL,init?:RequestInit)=>{
   }
   if(url.pathname==='/api/v2/miniapp/spotlights')return Response.json({activeId:null,groups:[]});
   if(url.pathname==='/api/v2/miniapp/pattern/2')return Response.json({themeId:themeByPattern.get('2')??null,
-   products:products.map(product=>({...product,featured:order.includes(product.id)}))});
+   featuredProductId:featuredFor('2')?.id??null,products:products.filter(product=>product.masterId==='2')});
   if(url.pathname==='/api/v2/miniapp/pattern/2/theme'){
    const {themeId}=JSON.parse(String(init?.body));
    if(themeId)themeByPattern.set('2',themeId);else themeByPattern.delete('2');
@@ -88,7 +93,12 @@ const fakeFetch=(async(input:RequestInfo|URL,init?:RequestInit)=>{
   if(featuredId){
    if(failFeatured){failFeatured=false;return Response.json({}, {status:503});}
    const {featured}=JSON.parse(String(init?.body));
-   if(featured&&!order.includes(featuredId))order=[...order,featuredId];
+   if(featured){
+    const product=products.find(item=>item.id===featuredId);
+    if(!product)return Response.json({}, {status:409});
+    const existing=featuredFor(product.masterId);
+    order=existing?order.map(id=>id===existing.id?featuredId:id):[...order,featuredId];
+   }
    if(!featured)order=order.filter(id=>id!==featuredId);
    return Response.json({saved:true});
   }
@@ -98,12 +108,12 @@ const fakeFetch=(async(input:RequestInfo|URL,init?:RequestInit)=>{
    const number=url.searchParams.get('number')??'';
    const rows=patternRows.map(item=>({
     ...item,exhibition:{theme:themes.find(theme=>theme.id===themeByPattern.get(item.id))??null,
-     featuredCount:item.id===master.id?order.length:0}
+     featuredCount:featuredFor(item.id)?1:0}
    }));
    const items=rows.filter(item=>item.masterNo.includes(number.toUpperCase())&&
     (!theme||(theme==='unassigned'?item.exhibition.theme===null:item.exhibition.theme?.id===theme))&&
     (!featured||Boolean(item.exhibition.featuredCount)===(featured==='selected')))
-    .map(item=>onlyFeaturedColorways?{...item,versions:item.versions.filter(version=>order.includes(version.id))}:item);
+    .map(item=>onlyFeaturedColorways?{...item,versions:item.versions.filter(version=>version.id===featuredFor(item.id)?.colorwayId)}:item);
    return Response.json({items,total:items.length,offset:0,limit:20});
   }
   if(url.pathname.startsWith('/api/v2/pattern-masters/2/'))return Response.json({items:patternVersions,total:2,offset:0,limit:20,nextColorwayNo:3});

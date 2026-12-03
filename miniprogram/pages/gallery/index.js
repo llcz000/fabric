@@ -386,11 +386,11 @@ Page({
   if(!this.data.drawer.loading)this.setData({drawer:{work:summary,loading:true}});
   let updatedDrawer;
   try{
-   const work=await request('/works/'+summary.id);
+   const work=await request('/works/'+summary.id+'?fabrics=1');
    if(!work.colors.length)throw new Error('not_found');
    const index=summary.coverProductId?work.colors.findIndex(color=>color.id===summary.coverProductId):coverColorIndex(work,summary);
    if(index<0)throw new Error('not_found');
-   updatedDrawer={work,...drawerColorView(work,index,this.data.bags)};
+   updatedDrawer={work,fabrics:work.fabrics??[],...drawerColorView(work,index,this.data.bags)};
   }catch(error){
    updatedDrawer={work:summary,error:message(error)};
   }
@@ -400,10 +400,30 @@ Page({
   else this.setData({drawer:updatedDrawer});
  },
  retryDrawer(){void this.loadDrawer(this.data.drawer.work);},
+ async drawerFabric(event){
+  const drawer=this.data.drawer;
+  const id=event.currentTarget.dataset.id;
+  if(!drawer?.color||drawer.loadingFabric||id===drawer.work.id||!drawer.fabrics.some(fabric=>fabric.id===id))return;
+  const version=++this.drawerVersion;
+  const active=()=>this.drawerVersion===version&&this.data.drawerVisible&&this.data.drawer?.work.id===drawer.work.id;
+  this.setData({'drawer.loadingFabric':true,'drawer.fabricError':''});
+  try{
+   const work=await request('/works/'+id);
+   if(!active())return;
+   if(!work.colors.length)throw new Error('not_found');
+   const sameColor=work.colors.findIndex(color=>color.no===drawer.color.no);
+   const index=sameColor>=0?sameColor:coverColorIndex(work,work);
+   this.setData({drawer:{work,fabrics:drawer.fabrics,...drawerColorView(work,index,this.data.bags,drawer.kind)}});
+  }catch(error){
+   if(active())this.setData({'drawer.loadingFabric':false,'drawer.fabricError':message(error)});
+  }
+ },
  drawerColor(event){
-  const {work,kind}=this.data.drawer;
+  const drawer=this.data.drawer;
+  if(drawer.loadingFabric)return;
+  const {work,kind}=drawer;
   const index=Number(event.currentTarget.dataset.index);
-  this.setData({drawer:{work,...drawerColorView(work,index,this.data.bags,kind)}});
+  this.setData({drawer:{...drawer,...drawerColorView(work,index,this.data.bags,kind)}});
  },
  drawerKind(event){
   const drawer=this.data.drawer;
@@ -456,8 +476,8 @@ Page({
   });
  },
  drawerSample(){
-  const {work,color,inBag}=this.data.drawer;
-  if(inBag||!color.available)return;
+  const {work,color,inBag,loadingFabric}=this.data.drawer;
+  if(loadingFabric||inBag||!color.available)return;
   this.addColors(work,[color]);
   this.setData({'drawer.inBag':true});
  },
@@ -477,7 +497,7 @@ Page({
   this.addColors({id:member.cardId,cardNo:member.cardNo,patternNo:member.patternNo,fabricName:member.fabricName},
    [{id:member.productId,productNo:member.productNo,no:member.colorNo,display:[member.photos.display||member.photos.detail]}]);
  },
- drawerCompare(){const {work,color}=this.data.drawer;this.startComparison(work,color);},
+ drawerCompare(){const {work,color,loadingFabric}=this.data.drawer;if(!loadingFabric)this.startComparison(work,color);},
  compareWork(){this.startComparison(this.data.work,this.data.color);},
  startComparison(work,color){
   const views=imageKinds.filter(item=>color.comparisonViews?.includes(item.key));

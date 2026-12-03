@@ -170,6 +170,12 @@ test('staff manages pattern themes and product picks through independent routes'
   INSERT INTO miniapp_settings VALUES(1,1);
   INSERT INTO miniapp_themes VALUES(2,'已停用','a1',2,0),(3,'新主题','a1',3,1);
   INSERT INTO v2_product_image_assets VALUES(13,103,'a2','ai_effect',NULL,1);
+  INSERT INTO pattern_masters(id,master_no,is_active) VALUES(2,'G0009',1);
+  INSERT INTO miniapp_pattern_themes VALUES(2,3);
+  INSERT INTO sample_cards VALUES(12,2,1,'G0009-F001',NULL,1);
+  INSERT INTO pattern_colorways(id,master_id,colorway_no,is_active) VALUES(3,2,1,1);
+  INSERT INTO v2_products VALUES(201,1,3,1,1,'G0009-1-F001');
+  INSERT INTO miniapp_featured_products VALUES(201,2),(102,3);
  `);
  const {publicRoutes,staffRoutes}=createMiniappRouters({db:f,pool:f.pool,assetService:{readContent:async()=>{throw Error('Unexpected');}},
   authenticate:(_req,res,next)=>{res.locals.principal=staff;next();},key,appId:'test',appSecret:'test',assignee:'3'});
@@ -179,33 +185,50 @@ test('staff manages pattern themes and product picks through independent routes'
  const request=(path:string,method='GET',body?:unknown)=>fetch(url+path,{method,
   ...(body?{headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{})});
  try{
-  const list=async()=>await (await request('/staff/featured')).json();
+  const list=async()=>(await (await request('/staff/featured')).json()).items.map((item:{id:string})=>item.id);
   const home=async()=>await (await request('/public/home')).json();
   const initial=await (await request('/staff/pattern/1')).json();
   assert.equal(initial.themeId,'1');
+  assert.equal(initial.featuredProductId,'101');
   assert.deepEqual(initial.products.map((item:{id:string;coverAssetId:string|null})=>[item.id,item.coverAssetId]),
    [['101',null],['103','a2'],['102',null]]);
-  assert.equal((await request('/staff/featured/103','PUT',{featured:true})).status,200);
-  assert.equal((await request('/staff/featured/103','PUT',{featured:true})).status,200);
+  assert.deepEqual(await list(),['101','201']);
+  assert.equal((await request('/staff/featured/order','PUT',{expectedOrder:['201','101'],productIds:['101','201']})).status,409);
+  assert.equal((await request('/staff/featured/order','PUT',{expectedOrder:['101','201'],productIds:['201','101']})).status,200);
+  assert.deepEqual(await list(),['201','101']);
+  const pick=(id:string,featured=true)=>request('/staff/featured/'+id,'PUT',{featured});
+  assert.equal((await pick('103')).status,200);
+  assert.deepEqual(await list(),['201','103']);
+  assert.equal((await pick('102')).status,200);
+  assert.deepEqual(await list(),['201','102']);
+  assert.equal((await pick('103')).status,200);
+  assert.equal((await pick('102',false)).status,200);
   assert.equal((await request('/staff/featured/999','PUT',{featured:true})).status,409);
-  assert.deepEqual((await list()).items.map((item:{id:string})=>item.id),['101','103']);
+  assert.deepEqual(await list(),['201','103']);
   const found=await (await request('/staff/pattern-catalog?themeId=1&featured=selected')).json();
   assert.equal(found.total,1);
-  assert.deepEqual(found.items[0].exhibition,{theme:{id:'1',title:'蓝白',active:true},featuredCount:2});
+  assert.deepEqual(found.items[0].exhibition,{theme:{id:'1',title:'蓝白',active:true},featuredCount:1});
   assert.equal((await request('/staff/pattern-catalog?featured=invalid')).status,400);
   assert.equal((await request('/public/pattern-catalog?featured=selected')).status,404);
-  assert.equal((await request('/staff/featured/order','PUT',{expectedOrder:['103','101'],productIds:['103','101']})).status,409);
-  assert.equal((await request('/staff/featured/order','PUT',{expectedOrder:['101','103'],productIds:['103','101']})).status,200);
+  assert.equal((await request('/staff/featured/order','PUT',{expectedOrder:['201','103'],productIds:['103','201']})).status,200);
   assert.equal((await home()).featured[0].coverProductId,'103');
+  const drawer=await (await request('/public/works/11?fabrics=1')).json();
+  assert.deepEqual(drawer.fabrics.map((item:{id:string})=>item.id),['10','11']);
+  assert.deepEqual(drawer.colors.map((item:{id:string})=>item.id),['103']);
+  const otherBottom=await (await request('/public/works/10')).json();
+  assert.deepEqual(otherBottom.colors.map((item:{id:string})=>item.id),['101','102']);
+  assert.equal(otherBottom.fabrics,undefined);
   assert.equal((await request('/staff/theme/1','DELETE')).status,409);
   assert.equal((await request('/staff/theme/2','DELETE')).status,200);
   assert.equal((await request('/staff/pattern/1/theme','PUT',{themeId:null})).status,200);
-  assert.equal((await home()).featured.length,0);
-  assert.deepEqual((await list()).items.map((item:{id:string})=>item.id),['103','101']);
+  assert.equal((await home()).featured[0].coverProductId,'201');
+  assert.deepEqual(await list(),['103','201']);
   assert.equal((await request('/staff/pattern/1/theme','PUT',{themeId:'3'})).status,200);
   assert.equal((await home()).featured[0].themeId,'3');
-  assert.equal((await request('/staff/featured/103','PUT',{featured:false})).status,200);
-  assert.equal((await home()).featured[0].coverProductId,'101');
+  f.db.exec('INSERT INTO miniapp_featured_products VALUES(101,9)');
+  assert.equal((await pick('103',false)).status,200);
+  assert.deepEqual(await list(),['201']);
+  assert.equal((await home()).featured[0].coverProductId,'201');
  }finally{
   await new Promise<void>((resolve,reject)=>server.close(error=>error?reject(error):resolve()));
   f.db.close();
@@ -234,7 +257,8 @@ test('showcases group by card, preserve the library image order and revoke downg
   assert.deepEqual((await catalog.list({q:'',tag:'8',page:1})).items,[]);
   f.db.exec('UPDATE sample_cards SET is_active=0 WHERE id=11');
   assert.deepEqual((await catalog.list({q:'',tag:'7',page:1})).items.map(item=>item.id),['10']);
-  const detail=await catalog.detail('10');
+  const detail=await catalog.detail('10',true);
+  assert.deepEqual(detail?.fabrics?.map(fabric=>fabric.id),['10']);
   assert.deepEqual(detail?.colors.map(item=>item.id),['101','102']);
   assert.deepEqual(detail?.colors.map(item=>item.productNo),['G0008-1-F001','G0008-2-F001']);
   assert.deepEqual(detail?.colors[0].display.map(src=>src.split('/')[4]),['11','10']);
@@ -280,7 +304,7 @@ test('featured takes the first effect of each exact product and keeps collection
   const home=await catalog.home();
   const cover=home.featured[0].cover!;
   assert.equal(cover.split('/')[4],'14');
-  assert.deepEqual(home.featured.map(item=>[item.id,item.coverProductId]),[['10','101'],['10','102']]);
+  assert.deepEqual(home.featured.map(item=>[item.id,item.coverProductId]),[['10','101']]);
   assert.equal(await catalog.media('cover','10',cover.split('/').at(-1)!,'14'),'a1');
   f.db.exec('UPDATE v2_product_image_assets SET sort_order=0 WHERE id=13');
   assert.equal((await catalog.home()).featured[0].cover?.split('/')[4],'13');
@@ -821,16 +845,25 @@ test('native featured keeps loaded images mounted across loops and bounds the la
 
 test('a single featured tap opens the image sheet, pauses autoplay, and keeps the centered artwork',async()=>{
  let registration:any;
+ let failFabric=true;
  let nextTimer=0;
  const timers=new Map<number,()=>void>();
  runInNewContext(readFileSync('miniprogram/pages/gallery/index.js','utf8'),{
   wx:{setStorageSync(){},removeStorageSync(){},showToast(){}},Page(page:unknown){registration=page;},
   require:(id:string)=>id.endsWith('gallery-carousel')?carousel:{
-   media:(path:string)=>path,request:async()=>({id:'1',colors:[
+   media:(path:string)=>path,request:async(path:string)=>{
+    if(path==='/works/2'){
+     if(failFabric){failFabric=false;throw new Error('network');}
+     return {id:'2',cardNo:'G0008-F002',fabricName:'棉麻',colors:[
+      {id:'203',no:3,available:true,display:['bottom-2-color-3'],detail:[],effect:[]},
+      {id:'204',no:4,available:true,display:['bottom-2-color-4'],detail:[],effect:[]}
+     ]};
+    }
+    return {id:'1',coverProductId:'102',fabrics:[{id:'1'},{id:'2'}],colors:[
     {id:'101',no:1,available:false,display:['cover'],detail:[],effect:[]},
     {id:'102',no:2,available:true,display:['fabric-1','fabric-2'],detail:['detail-1','detail-2'],effect:['effect','effect-2']},
     {id:'103',no:3,available:true,display:['fabric-3'],detail:[],effect:['effect-3']}
-   ]})
+   ]};}
   },
   setTimeout(fn:()=>void){const id=++nextTimer;timers.set(id,fn);return id;},
   clearTimeout(id:number){timers.delete(id);}
@@ -903,6 +936,19 @@ test('a single featured tap opens the image sheet, pauses autoplay, and keeps th
   assert.equal(page.data.drawer.kind,'display');
   slide(1,'103');
   assert.equal(page.data.drawer.kind,'effect');
+  await page.drawerFabric({currentTarget:{dataset:{id:'2'}}});
+  assert.equal(page.data.drawer.work.id,'1');
+  assert.equal(page.data.drawer.fabricError,'网络连接失败，请重试');
+  await page.drawerFabric({currentTarget:{dataset:{id:'2'}}});
+  assert.equal(page.data.drawer.work.id,'2');
+  assert.equal(page.data.drawer.color.id,'203');
+  assert.equal(page.data.drawer.fabrics.length,2);
+  page.drawerColor({currentTarget:{dataset:{index:1}}});
+  page.drawerSample();
+  assert.equal(page.data.bags[1].productId,'204');
+  assert.equal(page.data.bags[1].cardId,'2');
+  await page.drawerFabric({currentTarget:{dataset:{id:'1'}}});
+  assert.equal(page.data.drawer.color.id,'102');
  page.closeDrawer();
  assert.equal(page.data.current,0);
  assert.equal(page.data.drawerVisible,false);

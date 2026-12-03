@@ -9,7 +9,7 @@ import type {SamplePool,SampleTx} from '../customer-samples/scanRepository';
 import type {ImageAssetService} from '../image-assets/service';
 import {lockSelectionIdentity} from '../customer-samples/sessionManual';
 import {customerScope} from '../customers/access';
-import {createMiniappCatalog,featuredCandidates,featuredCandidateJoins,featuredLimit,fetchRows,listInput,stableId,type MiniappMediaKind} from './catalog';
+import {createMiniappCatalog,featuredCandidates,featuredCandidateJoins,featuredLimit,featuredProductForMaster,fetchRows,listInput,stableId,type MiniappMediaKind} from './catalog';
 import {createMiniappOrders,editInput,matchInput,miniappError,MiniappError,profileInput,startInput,submitInput} from './orders';
 import {createMiniappSpotlights,spotlightInput} from './spotlights';
 import {createWorkImages} from './workImages';
@@ -133,7 +133,8 @@ export function createMiniappRouters(options:Options){
   res.json(payload);
  }));
  publicRoutes.get('/works/:id',endpoint(async(req,res)=>{
-  const payload=await catalog.detail(validId(req.params.id));
+  const includeFabrics=parse(z.literal('1').optional(),req.query.fabrics)==='1';
+  const payload=await catalog.detail(validId(req.params.id),includeFabrics);
   if(!payload)throw new MiniappError(404,'not_found');
   res.json(payload);
  }));
@@ -170,14 +171,24 @@ export function createMiniappRouters(options:Options){
   const {productIds,expectedOrder,featuredLimit:nextLimit,expectedLimit}=parse(featuredOrderInput,req.body);
   await staffWrite(res,async tx=>{
    await lockExhibition(tx);
-   const current=(await fetchRows(tx,'SELECT CAST(product_id AS CHAR) AS id FROM miniapp_featured_products ORDER BY featured_order,product_id')).map(row=>String(row.id));
+   const picks=await fetchRows(tx,`SELECT CAST(fp.product_id AS CHAR) AS id,CAST(cw.master_id AS CHAR) AS master_id
+    FROM miniapp_featured_products fp JOIN v2_products p ON p.id=fp.product_id JOIN pattern_colorways cw ON cw.id=p.pattern_colorway_id
+    ORDER BY fp.featured_order,fp.product_id`);
+   const seen=new Set<string>(),current:string[]=[],hidden:string[]=[];
+   for(const pick of picks){
+    const masterId=String(pick.master_id);
+    (seen.has(masterId)?hidden:current).push(String(pick.id));
+    seen.add(masterId);
+   }
    const currentSet=new Set(current);
    if(current.length!==expectedOrder.length||current.some((id,index)=>id!==expectedOrder[index])||
      productIds.length!==current.length||productIds.some(id=>!currentSet.has(id)))throw new MiniappError(409,'featured_order_conflict');
    if(expectedLimit!==undefined&&await featuredLimit(tx)!==expectedLimit)throw new MiniappError(409,'featured_order_conflict');
    if(productIds.some((id,index)=>id!==current[index])){
-    for(let start=0;start<productIds.length;start+=250){
-     const ids=productIds.slice(start,start+250);
+    // Keep older duplicate rows behind the effective picks after reordering.
+    const ordered=[...productIds,...hidden];
+    for(let start=0;start<ordered.length;start+=250){
+     const ids=ordered.slice(start,start+250);
      await tx.query('UPDATE miniapp_featured_products SET featured_order=CASE product_id '+ids.map(()=>'WHEN ? THEN ?').join(' ')+
       ' END WHERE product_id IN ('+ids.map(()=>'?').join(',')+')',
       [...ids.flatMap((id,index)=>[id,start+index+1]),...ids]);
@@ -229,6 +240,8 @@ export function createMiniappRouters(options:Options){
  staffRoutes.get('/featured',endpoint(async(_req,res)=>{
   const rows=await fetchRows(db,`SELECT CAST(fp.product_id AS CHAR) AS id,p.product_no,f.fabric_name
    FROM miniapp_featured_products fp JOIN v2_products p ON p.id=fp.product_id JOIN v2_fabrics f ON f.id=p.fabric_id
+   JOIN pattern_colorways cw ON cw.id=p.pattern_colorway_id
+   WHERE fp.product_id=${featuredProductForMaster('cw.master_id')}
    ORDER BY fp.featured_order,fp.product_id`);
   res.json({items:rows.map(row=>({id:String(row.id),productNo:String(row.product_no),fabricName:String(row.fabric_name)}))});
  }));
@@ -236,16 +249,30 @@ export function createMiniappRouters(options:Options){
   const id=validId(req.params.id),{featured}=parse(featuredProductInput,req.body);
   await staffWrite(res,async tx=>{
    await lockExhibition(tx);
-   if(!featured){
-    await tx.query('DELETE FROM miniapp_featured_products WHERE product_id=?',[id]);
+   const [product]=await fetchRows(tx,featured?
+    `SELECT CAST(cw.master_id AS CHAR) AS master_id ${featuredCandidateJoins} WHERE p.id=? AND p.is_active=1 FOR SHARE`:
+    `SELECT CAST(cw.master_id AS CHAR) AS master_id FROM v2_products p JOIN pattern_colorways cw ON cw.id=p.pattern_colorway_id
+     WHERE p.id=? FOR SHARE`,[id]);
+   if(!product){
+    if(featured)throw new MiniappError(409,'featured_product_unavailable');
     return;
    }
-   const [product]=await fetchRows(tx,`SELECT p.id ${featuredCandidateJoins} WHERE p.id=? AND p.is_active=1 FOR SHARE`,[id]);
-   if(!product)throw new MiniappError(409,'featured_product_unavailable');
-   const [current]=await fetchRows(tx,'SELECT product_id FROM miniapp_featured_products WHERE product_id=?',[id]);
-   if(current)return;
-   const [tail]=await fetchRows(tx,'SELECT COALESCE(MAX(featured_order),0) AS last_order FROM miniapp_featured_products');
-   await tx.query('INSERT INTO miniapp_featured_products (product_id,featured_order) VALUES (?,?)',[id,Number(tail?.last_order??0)+1]);
+   const masterId=String(product.master_id);
+   const [current]=await fetchRows(tx,`SELECT CAST(fp.product_id AS CHAR) AS id,fp.featured_order
+    FROM pattern_masters m JOIN miniapp_featured_products fp ON fp.product_id=${featuredProductForMaster('m.id')}
+    WHERE m.id=?`,[masterId]);
+   const alreadySelected=current?.id===id;
+   if(featured===alreadySelected)return;
+   await tx.query(`DELETE FROM miniapp_featured_products WHERE product_id IN (
+    SELECT p.id FROM v2_products p JOIN pattern_colorways cw ON cw.id=p.pattern_colorway_id WHERE cw.master_id=?)`,[masterId]);
+   if(featured){
+    let order=Number(current?.featured_order);
+    if(!current){
+     const [tail]=await fetchRows(tx,'SELECT COALESCE(MAX(featured_order),0) AS last_order FROM miniapp_featured_products');
+     order=Number(tail?.last_order??0)+1;
+    }
+    await tx.query('INSERT INTO miniapp_featured_products (product_id,featured_order) VALUES (?,?)',[id,order]);
+   }
   });
   res.json({saved:true});
  }));
@@ -323,10 +350,12 @@ export function createMiniappRouters(options:Options){
  }));
  staffRoutes.get('/pattern/:id',endpoint(async(req,res)=>{
   const id=validId(req.params.id);
-  const [pattern]=await fetchRows(db,`SELECT CAST(pt.theme_id AS CHAR) AS themeId FROM pattern_masters m
+  const [pattern]=await fetchRows(db,`SELECT CAST(pt.theme_id AS CHAR) AS themeId,
+   CAST(${featuredProductForMaster('m.id')} AS CHAR) AS featuredProductId FROM pattern_masters m
    LEFT JOIN miniapp_pattern_themes pt ON pt.master_id=m.id WHERE m.id=? AND m.is_active=1`,[id]);
   if(!pattern)throw new MiniappError(404,'not_found');
-  res.json({themeId:pattern.themeId??null,products:await featuredCandidates(db,id)});
+  const featuredProductId=pattern.featuredProductId==null?null:String(pattern.featuredProductId);
+  res.json({themeId:pattern.themeId??null,featuredProductId,products:await featuredCandidates(db,id,featuredProductId)});
  }));
  staffRoutes.put('/pattern/:id/theme',endpoint(async(req,res)=>{
   const id=validId(req.params.id),{themeId}=parse(patternThemeInput,req.body);
