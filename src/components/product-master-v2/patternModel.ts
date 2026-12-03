@@ -1,6 +1,12 @@
 /** P4-2 V2 grouped mother-pattern/colorway UI contract; no legacy product migration. */
 import type {CatalogTag} from './catalogModel';
 import {validatePatternDimensions,type PatternDimensions} from '../../lib/patternDimensions';
+
+export type PatternExhibitionSection='theme'|'featured';
+export function patternExhibitionTriggerId(masterId:string,section:PatternExhibitionSection){
+ return 'pattern-exhibition-'+masterId+'-'+section;
+}
+
 export type PatternFilterAction=
  |{type:'number'|'colorwayNo';value:string}
  |{type:'topic'|'color';id:string}

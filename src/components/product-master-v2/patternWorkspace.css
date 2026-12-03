@@ -173,6 +173,11 @@
 .pattern-master-featured strong{font-weight:620;font-variant-numeric:tabular-nums}
 .pattern-master-muted,.pattern-master-compact-label{color:var(--pattern-muted)}
 .pattern-master-theme .pattern-master-muted{white-space:nowrap}
+.pattern-exhibition-edit{
+ display:inline-flex;align-items:center;gap:4px;max-width:100%;min-height:40px;padding-inline:4px;
+ border-radius:4px;color:var(--pattern-accent);text-align:left;
+}
+.pattern-exhibition-edit:hover,.pattern-exhibition-edit:focus-visible{background:var(--pattern-highlight)}
 .pattern-master-compact-label{display:none}
 @container (max-width:850px){
  .pattern-master-table-exhibition :is(.pattern-master-head,.pattern-master-row){grid-template-columns:minmax(0,1.15fr) minmax(0,1fr) auto;gap:4px 8px}
@@ -189,6 +194,7 @@
  .pattern-master-compact-label{display:block;font-size:11px}
 }
 @media(max-width:767px){
+ .pattern-exhibition-edit{min-height:44px}
  .pattern-exhibition-filters{flex:1 1 168px;flex-wrap:nowrap}
  .pattern-exhibition-filters select{flex:1 1 0;max-width:none;min-width:0}
  .pattern-workspace:has(.pattern-exhibition-filters) :where(.pattern-image-grid,.pattern-master-table) button{scroll-margin-block-start:164px}

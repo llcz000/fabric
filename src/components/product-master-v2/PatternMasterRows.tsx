@@ -3,9 +3,9 @@ import {ArrowDown,ArrowUp,ArrowUpDown,Edit3,MoreHorizontal,Pencil,Trash2} from '
 import {formatPatternDimensions} from '../../lib/patternDimensions';
 import {formatPatternTags} from './patternPresentation';
 import {PatternThumbnail} from './PatternThumbnail';
-import type {PatternMasterItem,PatternVersionItem} from './patternModel';
+import {patternExhibitionTriggerId,type PatternExhibitionSection,type PatternMasterItem,type PatternVersionItem} from './patternModel';
 
-export function PatternMasterRows({items,thumbnailUrls,onPreview,onEdit,onDelete,onCreateProduct,onQuickTopicEdit,onViewProducts,onRetryThumbnail,imagesPending,canManage=false,sort='newest',onSort,showExhibition=false}:{
+export function PatternMasterRows({items,thumbnailUrls,onPreview,onEdit,onDelete,onCreateProduct,onQuickTopicEdit,onViewProducts,onRetryThumbnail,imagesPending,canManage=false,sort='newest',onSort,showExhibition=false,onEditExhibition}:{
  items:PatternMasterItem[];thumbnailUrls:Map<string,string>;
  onPreview(version:PatternVersionItem):void;onEdit(master:PatternMasterItem):void;onDelete?(master:PatternMasterItem):void;canManage?:boolean;
  onShare?(master:PatternMasterItem):void;onCreateProduct?(master:PatternMasterItem):void;
@@ -13,6 +13,7 @@ export function PatternMasterRows({items,thumbnailUrls,onPreview,onEdit,onDelete
  onRetryThumbnail?(assetId:string):Promise<string|undefined>;imagesPending?:boolean;
  sort?:'newest'|'numberAsc'|'numberDesc';onSort?():void;
  showExhibition?:boolean;
+ onEditExhibition?(master:PatternMasterItem,section:PatternExhibitionSection):void;
 }){
  const [menu,setMenu]=useState<string|null>(null);
  const menuRef=useRef<HTMLDivElement>(null);
@@ -60,18 +61,24 @@ export function PatternMasterRows({items,thumbnailUrls,onPreview,onEdit,onDelete
      </div>;
     }):<span className="text-xs text-slate-600">尚无配色版本</span>}
    </div>
-   {showExhibition&&<>
-    <div role="cell" className="pattern-master-theme">
-     <span className="pattern-master-compact-label" aria-hidden="true">展出主题</span>
-     {master.exhibition?.theme?<>{master.exhibition.theme.title}
-      {!master.exhibition.theme.active&&<span className="pattern-master-muted">（已下架）</span>}</>:
-      <span className="pattern-master-muted">未分配</span>}
-    </div>
-    <div role="cell" className="pattern-master-featured">
-     <span className="pattern-master-compact-label" aria-hidden="true">精选作品</span>
-     {master.exhibition?.featuredCount?<strong>已选 {master.exhibition.featuredCount} 款</strong>:<span className="pattern-master-muted">未选入</span>}
-    </div>
-   </>}
+   {showExhibition&&(['theme','featured'] as const).map(section=>{
+    const theme=master.exhibition?.theme;
+    const count=master.exhibition?.featuredCount??0;
+    const isTheme=section==='theme';
+    const label=isTheme?'展出主题':'精选作品';
+    const value=isTheme?(theme?theme.title+(theme.active?'':'（已下架）'):'未分配'):(count?'已选 '+count+' 款':'未选入');
+    let content=<span className="pattern-master-muted">{value}</span>;
+    if(isTheme&&theme)content=<span>{theme.title}{!theme.active&&<span className="pattern-master-muted">（已下架）</span>}</span>;
+    if(!isTheme&&count)content=<strong>{value}</strong>;
+    return <div key={section} role="cell" className={'pattern-master-'+section}>
+     <span className="pattern-master-compact-label" aria-hidden="true">{label}</span>
+     {canManage&&master.isActive&&onEditExhibition?<button type="button" className="pattern-exhibition-edit"
+      id={patternExhibitionTriggerId(master.id,section)} aria-haspopup="dialog"
+      aria-label={'修改 '+master.masterNo+' '+label+'，'+value} onClick={()=>onEditExhibition(master,section)}>
+      <span className="min-w-0">{content}</span><Pencil size={12} aria-hidden="true" className="shrink-0"/>
+     </button>:content}
+    </div>;
+   })}
    <div role="cell" className="pattern-master-linked">
     {master.productCount===undefined?<span title="尚未读取关联产品统计">待统计</span>:onViewProducts?
      <button type="button" aria-label={'查看 '+master.masterNo+' 关联产品 '+master.productCount+' 个'} onClick={()=>onViewProducts(master)}

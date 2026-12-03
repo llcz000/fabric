@@ -2,6 +2,45 @@ import {expect,test} from '@playwright/test';
 
 const preview='/tools/ui-preview/entries/ui-ux-internal-cards.html?exhibition=1';
 
+test('列表直接编辑主题和精选，保留筛选并回到可用的焦点',async({page})=>{
+ await page.goto(preview+'&view=pattern');
+ const list=page.getByRole('table',{name:'花型母版列表'});
+ const themeFilter=page.getByRole('combobox',{name:'筛选展出主题'});
+ await themeFilter.selectOption('1');
+ const theme=list.getByRole('button',{name:/修改 G0886 展出主题/});
+ await theme.click();
+ const themeDialog=page.getByRole('dialog',{name:'修改展出主题 · G0886'});
+ const select=themeDialog.getByRole('combobox',{name:'展出主题'});
+ await expect(select).toBeFocused();
+ await page.screenshot({path:'artifacts/pattern-exhibition-edit/theme.png'});
+ await page.keyboard.press('Escape');
+ await expect(theme).toBeFocused();
+ await theme.click();
+ await select.selectOption('');
+ await themeDialog.getByRole('button',{name:'保存主题'}).click();
+ await expect(themeDialog.getByText('展出主题已保存')).toBeVisible();
+ await themeDialog.getByRole('button',{name:'关闭',exact:true}).click();
+ await expect(list.getByText('没有匹配的花型',{exact:false})).toBeVisible();
+ await expect(themeFilter).toHaveValue('1');
+ await expect(page.getByRole('textbox',{name:'搜索编号'})).toBeFocused();
+ await themeFilter.selectOption('unassigned');
+ await expect(theme).toContainText('未分配');
+ await page.screenshot({path:'artifacts/pattern-exhibition-edit/desktop.png'});
+ await page.setViewportSize({width:360,height:800});
+ const featured=list.getByRole('button',{name:/修改 G0886 精选作品/});
+ await featured.click();
+ const featuredDialog=page.getByRole('dialog',{name:'修改精选作品 · G0886'});
+ await expect(featuredDialog.getByRole('checkbox').first()).toBeFocused();
+ expect(await featuredDialog.evaluate(dialog=>dialog.scrollWidth<=dialog.clientWidth)).toBe(true);
+ const product=featuredDialog.getByRole('checkbox',{name:'首页精选 G0886-2-F018'});
+ await product.click();
+ await expect(product).toBeChecked();
+ await page.screenshot({path:'artifacts/pattern-exhibition-edit/narrow.png'});
+ await featuredDialog.getByRole('button',{name:'关闭',exact:true}).click();
+ await expect(featured).toContainText('已选 2 款');
+ await expect(featured).toBeFocused();
+});
+
 test('花型主题和精选组合筛选跨视图保留，列表显示状态及款数',async({page})=>{
  await page.goto(preview+'&view=pattern');
  const list=page.getByRole('table',{name:'花型母版列表'});

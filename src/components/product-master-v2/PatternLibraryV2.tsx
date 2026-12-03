@@ -1,5 +1,5 @@
 import './patternWorkspace.css';
-import {saveMasterDimensions} from './patternModel';
+import {patternExhibitionTriggerId,saveMasterDimensions,type PatternExhibitionSection} from './patternModel';
 import { ActionIcon } from './ActionIcon';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { FolderOpen, Grid2X2, List, Plus, Search, X } from 'lucide-react';
@@ -58,7 +58,7 @@ export function PatternLibraryV2({apiFetch,canManage=false,initialView='grid',on
  const [thumbs,setThumbs]=useState<Map<string,string>>(new Map());
  const [selected,setSelected]=useState<PatternMasterItem|null>(null);
  const [quickTopicMaster,setQuickTopicMaster]=useState<PatternMasterItem|null>(null);
- const [exhibitionMaster,setExhibitionMaster]=useState<PatternMasterItem|null>(null);
+ const [exhibitionEditor,setExhibitionEditor]=useState<{master:PatternMasterItem;section?:PatternExhibitionSection}|null>(null);
  const [linkedSource,setLinkedSource]=useState<RelatedProductSource|null>(null);
  const [editingItems,setEditingItems]=useState<PatternVersionItem[]>([]);
  const [editorThumbs,setEditorThumbs]=useState<Map<string,string>>(new Map());
@@ -75,6 +75,15 @@ export function PatternLibraryV2({apiFetch,canManage=false,initialView='grid',on
  const listGuard=useRef(createLatestRequestGuard());
  const editGuard=useRef(createLatestRequestGuard());
  const searchInput=useRef<HTMLInputElement>(null);
+ const exhibitionReturnFocus=useRef<{triggerId:string;previousPage:PatternPage|null}|null>(null);
+ useEffect(()=>{
+  const pending=exhibitionReturnFocus.current;
+  if(!pending||loading||(page===pending.previousPage&&!error))return;
+  exhibitionReturnFocus.current=null;
+  if(document.activeElement===document.body){
+   (document.getElementById(pending.triggerId)??searchInput.current)?.focus({preventScroll:true});
+  }
+ },[loading,page,error]);
  const dispatch=(action:Parameters<typeof reducePatternFilters>[1])=>setFilters(f=>action.type==='reset'
   ?{...reducePatternFilters(f,action),sort:defaultPatternNumberSort}:reducePatternFilters(f,action));
  const registerFilterTag=(tag:CatalogTag)=>{
@@ -301,6 +310,7 @@ export function PatternLibraryV2({apiFetch,canManage=false,initialView='grid',on
    sort={filters.sort} onSort={()=>dispatch({type:'sort',value:filters.sort==='numberAsc'?'numberDesc':'numberAsc'})}
    onCreateProduct={canManage?onCreateProduct:undefined} canManage={canManage}
    showExhibition={miniappEnabled}
+   onEditExhibition={canCurate?(master,section)=>setExhibitionEditor({master,section}):undefined}
    imagesPending={imagesPending} onRetryThumbnail={resolveUploadedThumbnail}/>
    <PatternPagination page={page} onPage={offset=>dispatch({type:'page',offset})}/></>:null}</>}
   {masterToDelete&&<PatternDeleteDialog key={masterToDelete.id} apiFetch={apiFetch} kind="pattern"
@@ -344,14 +354,21 @@ export function PatternLibraryV2({apiFetch,canManage=false,initialView='grid',on
       className="v2-business-button-primary v2-business-touch"><ActionIcon name="add"/>创建产品</button>}
     </div>}
     {canCurate&&previewMaster?.isActive&&<button type="button" className="v2-business-button v2-business-touch mb-3"
-     onClick={()=>setExhibitionMaster(previewMaster)}>小程序展出</button>}
+     onClick={()=>setExhibitionEditor({master:previewMaster})}>小程序展出</button>}
     <PatternRelatedProducts key={preview.id} apiFetch={apiFetch} colorwayId={preview.id}/>
    </>}
    onRetryVersions={gridPreview&&gridVersionsFailed?()=>retryGridVersions(n=>n+1):undefined}/>:null}
   {linkedSource?<RelatedProductsDialog key={linkedSource.kind+':'+linkedSource.id} apiFetch={apiFetch}
    source={linkedSource} onClose={()=>setLinkedSource(null)}/>:null}
-  {exhibitionMaster&&<PatternExhibitionDialog key={exhibitionMaster.id} apiFetch={apiFetch} master={exhibitionMaster}
-   onClose={changed=>{setExhibitionMaster(null);if(changed)setRetry(value=>value+1);}}/>}
+  {exhibitionEditor&&<PatternExhibitionDialog key={exhibitionEditor.master.id} apiFetch={apiFetch}
+   master={exhibitionEditor.master} section={exhibitionEditor.section} onClose={changed=>{
+    setExhibitionEditor(null);
+    if(!changed)return;
+    if(exhibitionEditor.section){
+     exhibitionReturnFocus.current={triggerId:patternExhibitionTriggerId(exhibitionEditor.master.id,exhibitionEditor.section),previousPage:page};
+    }
+    setRetry(value=>value+1);
+   }}/>}
  </section>;
 }
 export {PatternMasterRows,PatternColorwayEditor};
