@@ -17,8 +17,13 @@ test('real internal card list search supports clear button and Escape without lo
  await expect(search).toBeFocused();
  await expect(page.locator('table tbody tr')).toHaveCount(3);
  await expect(page.getByRole('button',{name:'清空色卡搜索'})).toHaveCount(0);
- await expect(page.locator('table thead button[title*="排序"]')).toHaveCount(1);
- await expect(page.getByRole('columnheader',{name:'色卡编号',exact:true}).getByRole('button')).toBeVisible();
+ const sortHeader=page.locator('table thead th[aria-sort]');
+ await expect(sortHeader).toHaveCount(1);
+ const sortButton=sortHeader.getByRole('button',{name:'色卡编号',exact:true});
+ await expect(sortButton).toBeVisible();
+ await expect(sortHeader).toHaveAttribute('aria-sort','descending');
+ await sortButton.click();
+ await expect(sortHeader).toHaveAttribute('aria-sort','ascending');
  await expect(page.getByRole('button',{name:'列设置'})).toBeVisible();
  await expect(page.getByRole('button',{name:'分享花型产品 G0886-F018'})).toBeVisible();
 });
