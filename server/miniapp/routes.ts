@@ -3,6 +3,8 @@ import {Router,json,type Request,type Response,type RequestHandler} from 'expres
 import rateLimit from 'express-rate-limit';
 import {z} from 'zod';
 import type {AppPrincipal} from '../access/types';
+import {requireV2Action} from '../access/middleware';
+import {parsePatternCatalogQuery,PatternCatalogError,searchPatternCatalog} from '../product-master/patternCatalog';
 import type {SamplePool,SampleTx} from '../customer-samples/scanRepository';
 import type {ImageAssetService} from '../image-assets/service';
 import {lockSelectionIdentity} from '../customer-samples/sessionManual';
@@ -205,6 +207,13 @@ export function createMiniappRouters(options:Options){
    fetchRows(db,'SELECT featured_limit FROM miniapp_settings WHERE id=1')
   ]);
   res.json({themes:themes.map(theme=>({...theme,active:Number(theme.active)===1,sortOrder:Number(theme.sortOrder)})),featuredLimit:Number(settings[0]?.featured_limit??20)});
+ }));
+ staffRoutes.get('/pattern-catalog',requireV2Action('products.read'),endpoint(async(req,res)=>{
+  try{res.json(await searchPatternCatalog(db,parsePatternCatalogQuery(req.query,true)));}
+  catch(error){
+   if(error instanceof PatternCatalogError)throw new MiniappError(400,'invalid_input');
+   throw error;
+  }
  }));
  async function staffWrite(res:Response,work:(tx:SampleTx)=>Promise<void>){
   const tx=await pool.getConnection();

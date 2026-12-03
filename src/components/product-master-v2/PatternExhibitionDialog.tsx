@@ -9,7 +9,7 @@ type PatternExhibition={themeId:string|null;products:FeaturedProduct[]};
 const primary='v2-business-button-primary v2-business-touch';
 
 export function PatternExhibitionDialog({apiFetch,master,onClose}:{
- apiFetch:typeof fetch;master:PatternMasterItem;onClose():void;
+ apiFetch:typeof fetch;master:PatternMasterItem;onClose(changed:boolean):void;
 }){
  const route='/pattern/'+master.id;
  const [data,setData]=useState<PatternExhibition|null>(null);
@@ -17,6 +17,7 @@ export function PatternExhibitionDialog({apiFetch,master,onClose}:{
  const [theme,setTheme]=useState('');
  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
  const [revision,retry]=useState(0);
+ const [changed,setChanged]=useState(false);
  const dirty=data!==null&&theme!==(data.themeId??'');
  const canClose=useV2DiscardGuard(dirty,busy);
  useV2LeaveProtection(dirty,busy);
@@ -37,6 +38,7 @@ export function PatternExhibitionDialog({apiFetch,master,onClose}:{
   try{
    const saved=await loadMiniapp<{themeId:string|null}>(apiFetch,route+'/theme',{themeId:theme||null});
    setData(current=>current&&({...current,themeId:saved.themeId}));
+   setChanged(true);
    setNotice('展出主题已保存');
   }catch(failure){setError((failure as Error).message);}
   finally{setBusy(false);}
@@ -47,11 +49,12 @@ export function PatternExhibitionDialog({apiFetch,master,onClose}:{
   try{
    await loadMiniapp(apiFetch,'/featured/'+product.id,{featured});
    setData(current=>current&&({...current,products:current.products.map(item=>item.id===product.id?{...item,featured}:item)}));
+   setChanged(true);
    setNotice(product.productNo+(featured?' 已加入首页精选':' 已移出首页精选'));
   }catch(failure){setError((failure as Error).message);}
   finally{setBusy(false);}
  }
- return <WorkspaceDialog title={'小程序展出 · '+master.masterNo} busy={busy} onClose={()=>void canClose().then(ok=>{if(ok)onClose();})}>
+ return <WorkspaceDialog title={'小程序展出 · '+master.masterNo} busy={busy} onClose={()=>void canClose().then(ok=>{if(ok)onClose(changed);})}>
   {error&&<div role="alert" className="text-sm text-rose-700">{error} {!data&&
    <button type="button" className="v2-business-button" onClick={()=>{setError('');retry(value=>value+1);}}>重试</button>}</div>}
   {notice&&<p role="status" className="text-sm text-emerald-700">{notice}</p>}

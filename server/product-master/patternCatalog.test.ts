@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import {DatabaseSync, type SQLInputValue} from 'node:sqlite';
 import {searchPatternCatalog,parsePatternCatalogQuery,loadPatternEditor,PatternCatalogError} from './patternCatalog';
 import express from 'express';
 import type {Server} from 'node:http';
@@ -105,6 +106,42 @@ class Fake {
  }
 }
 const parse=(v:Record<string,unknown>)=>parsePatternCatalogQuery(v);
+test('exhibition filters intersect before counting and paging and preserve other colorways',async()=>{
+ const database=new DatabaseSync(':memory:');
+ try{
+  database.exec(`
+   CREATE TABLE pattern_masters(id INTEGER,master_no TEXT,is_active INTEGER,next_colorway_no INTEGER,width_cm REAL,height_cm REAL,deleted_at TEXT,created_at INTEGER);
+   CREATE TABLE pattern_colorways(id INTEGER,master_id INTEGER,colorway_no INTEGER,pattern_image_asset_id TEXT,remark TEXT,is_active INTEGER);
+   CREATE TABLE v2_products(id INTEGER,pattern_colorway_id INTEGER);
+   CREATE TABLE miniapp_featured_products(product_id INTEGER);
+   CREATE TABLE miniapp_pattern_themes(master_id INTEGER PRIMARY KEY,theme_id INTEGER);
+   CREATE TABLE miniapp_themes(id INTEGER PRIMARY KEY,title TEXT,is_active INTEGER);
+   CREATE TABLE pattern_master_tag_links(master_id INTEGER,tag_id INTEGER);
+   CREATE TABLE shared_tags(id INTEGER,name TEXT,is_archived INTEGER,dimension TEXT);
+   INSERT INTO pattern_masters VALUES (1,'G0001',1,3,NULL,NULL,NULL,3),(2,'G0002',1,2,NULL,NULL,NULL,2),
+    (3,'G0003',1,2,NULL,NULL,NULL,1),(4,'G0004',1,2,NULL,NULL,NULL,4);
+   INSERT INTO pattern_colorways VALUES (11,1,1,NULL,'',1),(12,1,2,NULL,'',1),(21,2,1,NULL,'',1),(31,3,1,NULL,'',1),(41,4,1,NULL,'',1);
+   INSERT INTO v2_products VALUES (100,11),(101,11),(300,31),(400,41);
+   INSERT INTO miniapp_featured_products VALUES (100),(101),(300),(400);
+   INSERT INTO miniapp_themes VALUES (7,'花园',1),(8,'山野',0);
+   INSERT INTO miniapp_pattern_themes VALUES (1,7),(2,7),(3,8);
+  `);
+  const db={async query(sql:string,params:unknown[]=[]):Promise<[unknown,unknown]>{
+   return [database.prepare(sql).all(...params as SQLInputValue[]),[]];
+  }};
+  const read=(query:Record<string,string>)=>searchPatternCatalog(db,parsePatternCatalogQuery(query,true));
+  const result=await read({themeId:'7',featured:'selected',limit:'1'});
+  assert.equal(result.total,1);
+  assert.equal(result.totalColorways,2);
+  assert.deepEqual(result.items.map(item=>[item.id,item.exhibition]),[['1',{theme:{id:'7',title:'花园',active:true},featuredCount:2}]]);
+  assert.deepEqual((await read({themeId:'7',featured:'unselected'})).items.map(item=>item.id),['2']);
+  assert.deepEqual((await read({themeId:'unassigned',featured:'selected'})).items.map(item=>item.id),['4']);
+  assert.equal((await read({themeId:'8',featured:'selected'})).items[0].exhibition?.theme?.active,false);
+  assert.deepEqual((await read({themeId:'7',featured:'selected',number:'G0002'})).items,[]);
+  assert.throws(()=>parsePatternCatalogQuery({themeId:'7'}),PatternCatalogError);
+  assert.throws(()=>parsePatternCatalogQuery({featured:['selected']},true),PatternCatalogError);
+ }finally{database.close();}
+});
 test('P4-2 parser normalizes and blocks unknown/unsupported filters, bad limits and extra dimensions',()=>{
  assert.deepEqual(parse({}),{number:'',colorwayNo:null,topicTagIds:[],colorTagIds:[],includeInactive:false,sort:'newest',limit:20,offset:0});
  assert.deepEqual(parse({number:' m002-3 ',colorwayNo:'3',topicTagIds:'1,2',colorTagIds:'11,12',includeInactive:'true',limit:'5',offset:'20'}),{

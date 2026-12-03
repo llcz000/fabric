@@ -160,6 +160,13 @@ test('curation upgrade rolls back interrupted cleanup and never clears new picks
 test('staff manages pattern themes and product picks through independent routes',async()=>{
  const f=fixture();
  f.db.exec(`
+  ALTER TABLE pattern_masters ADD COLUMN deleted_at TEXT;
+  ALTER TABLE pattern_masters ADD COLUMN created_at TEXT;
+  ALTER TABLE pattern_masters ADD COLUMN width_cm REAL;
+  ALTER TABLE pattern_masters ADD COLUMN height_cm REAL;
+  ALTER TABLE pattern_masters ADD COLUMN next_colorway_no INTEGER DEFAULT 3;
+  ALTER TABLE pattern_colorways ADD COLUMN pattern_image_asset_id TEXT;
+  ALTER TABLE pattern_colorways ADD COLUMN remark TEXT;
   INSERT INTO miniapp_settings VALUES(1,1);
   INSERT INTO miniapp_themes VALUES(2,'已停用','a1',2,0),(3,'新主题','a1',3,1);
   INSERT INTO v2_product_image_assets VALUES(13,103,'a2','ai_effect',NULL,1);
@@ -182,6 +189,11 @@ test('staff manages pattern themes and product picks through independent routes'
   assert.equal((await request('/staff/featured/103','PUT',{featured:true})).status,200);
   assert.equal((await request('/staff/featured/999','PUT',{featured:true})).status,409);
   assert.deepEqual((await list()).items.map((item:{id:string})=>item.id),['101','103']);
+  const found=await (await request('/staff/pattern-catalog?themeId=1&featured=selected')).json();
+  assert.equal(found.total,1);
+  assert.deepEqual(found.items[0].exhibition,{theme:{id:'1',title:'蓝白',active:true},featuredCount:2});
+  assert.equal((await request('/staff/pattern-catalog?featured=invalid')).status,400);
+  assert.equal((await request('/public/pattern-catalog?featured=selected')).status,404);
   assert.equal((await request('/staff/featured/order','PUT',{expectedOrder:['103','101'],productIds:['103','101']})).status,409);
   assert.equal((await request('/staff/featured/order','PUT',{expectedOrder:['101','103'],productIds:['103','101']})).status,200);
   assert.equal((await home()).featured[0].coverProductId,'103');

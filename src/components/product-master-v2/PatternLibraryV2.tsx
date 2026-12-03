@@ -17,6 +17,8 @@ import {PatternMasterRows} from './PatternMasterRows';
 import {PatternTopicQuickEdit} from './PatternTopicQuickEdit';
 import {PatternOriginalViewer} from './PatternOriginalViewer';
 import {PatternExhibitionDialog} from './PatternExhibitionDialog';
+import type {ExhibitionSettings} from './MiniappExhibition';
+import {loadMiniapp} from './MiniappWorkspace';
 import {PatternColorwayEditor} from './PatternColorwayEditor';
 import {PatternDeleteDialog} from './PatternDeleteDialog';
 import {PatternBulkImportDialog} from './PatternBulkImportDialog';
@@ -49,6 +51,8 @@ export function PatternLibraryV2({apiFetch,canManage=false,initialView='grid',on
  const [page,setPage]=useState<PatternPage|null>(null),[loading,setLoading]=useState(false);
  const [error,setError]=useState(''),[retry,setRetry]=useState(0);
  const [topics,setTopics]=useState<CatalogTag[]>([]);
+ const [themes,setThemes]=useState<ExhibitionSettings['themes']|null>(null);
+ const [themeError,setThemeError]=useState(false),[themeRetry,retryThemes]=useState(0);
  const [tagsError,setTagsError]=useState('');
  const [imagesPending,setImagesPending]=useState(false);
  const [thumbs,setThumbs]=useState<Map<string,string>>(new Map());
@@ -99,12 +103,21 @@ export function PatternLibraryV2({apiFetch,canManage=false,initialView='grid',on
   return ()=>ctrl.abort();
  },[apiFetch]);
  useEffect(()=>{
+  if(!miniappEnabled)return;
+  const controller=new AbortController();
+  setThemeError(false);
+  void loadMiniapp<ExhibitionSettings>(apiFetch,'/settings',undefined,controller.signal).then(result=>{
+   if(!controller.signal.aborted)setThemes(result.themes);
+  }).catch(()=>{if(!controller.signal.aborted)setThemeError(true);});
+  return ()=>controller.abort();
+ },[apiFetch,miniappEnabled,themeRetry]);
+ useEffect(()=>{
   if(view!=='list')return;
   const ctrl=new AbortController(),rev=listGuard.current.next();
   setLoading(true);setError('');setImagesPending(true);setThumbs(new Map());
   const timer=setTimeout(async()=>{
    try{
-    const data=await fetchPatternPage(apiFetch,filters,ctrl.signal);
+    const data=await fetchPatternPage(apiFetch,filters,ctrl.signal,miniappEnabled);
     if(ctrl.signal.aborted||!listGuard.current.isCurrent(rev))return;
     const lastOffset=data.total?Math.floor((data.total-1)/data.limit)*data.limit:0;
     if(data.offset>lastOffset){dispatch({type:'page',offset:lastOffset});return;}
@@ -125,7 +138,7 @@ export function PatternLibraryV2({apiFetch,canManage=false,initialView='grid',on
    }
   },filters.number?180:0);
   return ()=>{clearTimeout(timer);ctrl.abort();listGuard.current.cancel();};
- },[apiFetch,filters,retry,imageResolver,catalogRevision,view]);
+ },[apiFetch,filters,retry,imageResolver,catalogRevision,view,miniappEnabled]);
  const [initialVersionId,setInitialVersionId]=useState<string>();
  const openEdit=async(master:PatternMasterItem,versionId?:string)=>{
   setInitialVersionId(versionId);
@@ -243,7 +256,21 @@ export function PatternLibraryV2({apiFetch,canManage=false,initialView='grid',on
    <TopicFilterDropdown topics={topics} selected={filters.topicTagIds}
     onToggle={id=>dispatch({type:'topic',id})} onResolveMissing={resolveMissingPreset}
     onAddCustom={canManage?addCustomFilter:undefined} onArchiveCustom={canManage?removeCustomFilter:undefined}/>
-   {(filters.number||filters.topicTagIds.length>0||filters.sort!==defaultPatternNumberSort)&&
+   {miniappEnabled&&<div className="pattern-exhibition-filters">
+    <select className="pattern-grid-sort" aria-label="筛选展出主题" value={filters.themeId??''} disabled={!themes}
+     onChange={event=>dispatch({type:'theme',value:event.target.value})}>
+     <option value="">全部主题</option>
+     <option value="unassigned">未分配主题</option>
+     {themes?.map(theme=><option key={theme.id} value={theme.id}>{theme.title}{theme.active?'':'（已下架）'}</option>)}
+    </select>
+    <select className="pattern-grid-sort" aria-label="筛选精选作品" value={filters.featured??''}
+     onChange={event=>dispatch({type:'featured',value:event.target.value as NonNullable<PatternFilters['featured']>})}>
+     <option value="">全部精选</option>
+     <option value="selected">已选入精选</option>
+     <option value="unselected">未选入精选</option>
+    </select>
+   </div>}
+   {(filters.number||filters.topicTagIds.length>0||filters.themeId||filters.featured||filters.sort!==defaultPatternNumberSort)&&
     <button type="button" aria-label="清空筛选" onClick={()=>{dispatch({type:'reset'});searchInput.current?.focus();}} className="pattern-text-action pattern-library-reset">
      <X size={16} aria-hidden="true"/><span className="pattern-library-reset-label">清空筛选</span></button>}
    <div className="pattern-view-tools">
@@ -258,7 +285,10 @@ export function PatternLibraryV2({apiFetch,canManage=false,initialView='grid',on
    </div>
   </div>
   {tagsError?<p role="status" className="text-xs text-amber-700">{tagsError}</p>:null}
+  {miniappEnabled&&themeError&&<p role="alert" className="text-xs text-rose-700">主题读取失败。
+   <button type="button" className="pattern-text-action ml-2" onClick={()=>retryThemes(value=>value+1)}>重试读取主题</button></p>}
   {view==='grid'?<PatternImageGrid key={JSON.stringify([filters,retry,catalogRevision])} apiFetch={apiFetch} filters={filters} resolveImages={imageResolver}
+   exhibitionEnabled={miniappEnabled&&Boolean(filters.themeId||filters.featured)}
    onPreview={(master,version,thumbnail)=>{setGridPreview({master,versionId:version.id,thumbnail});setPreview(version);}}/>:<>
   {loading?<p role="status" className="p-3 text-sm text-slate-500">正在加载花型…</p>:null}
   {error?<p role="alert" className="p-3 text-sm text-rose-700">{error}
@@ -270,6 +300,7 @@ export function PatternLibraryV2({apiFetch,canManage=false,initialView='grid',on
    onQuickTopicEdit={canManage?setQuickTopicMaster:undefined} onViewProducts={master=>setLinkedSource({kind:'pattern',id:master.id,label:master.masterNo})}
    sort={filters.sort} onSort={()=>dispatch({type:'sort',value:filters.sort==='numberAsc'?'numberDesc':'numberAsc'})}
    onCreateProduct={canManage?onCreateProduct:undefined} canManage={canManage}
+   showExhibition={miniappEnabled}
    imagesPending={imagesPending} onRetryThumbnail={resolveUploadedThumbnail}/>
    <PatternPagination page={page} onPage={offset=>dispatch({type:'page',offset})}/></>:null}</>}
   {masterToDelete&&<PatternDeleteDialog key={masterToDelete.id} apiFetch={apiFetch} kind="pattern"
@@ -319,7 +350,8 @@ export function PatternLibraryV2({apiFetch,canManage=false,initialView='grid',on
    onRetryVersions={gridPreview&&gridVersionsFailed?()=>retryGridVersions(n=>n+1):undefined}/>:null}
   {linkedSource?<RelatedProductsDialog key={linkedSource.kind+':'+linkedSource.id} apiFetch={apiFetch}
    source={linkedSource} onClose={()=>setLinkedSource(null)}/>:null}
-  {exhibitionMaster&&<PatternExhibitionDialog key={exhibitionMaster.id} apiFetch={apiFetch} master={exhibitionMaster} onClose={()=>setExhibitionMaster(null)}/>}
+  {exhibitionMaster&&<PatternExhibitionDialog key={exhibitionMaster.id} apiFetch={apiFetch} master={exhibitionMaster}
+   onClose={changed=>{setExhibitionMaster(null);if(changed)setRetry(value=>value+1);}}/>}
  </section>;
 }
 export {PatternMasterRows,PatternColorwayEditor};

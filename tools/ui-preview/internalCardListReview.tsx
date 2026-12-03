@@ -25,10 +25,12 @@ const demoImages=[
 ];
 const themes=[{id:'1',title:'春日花园',description:'以色彩描绘花园的变化。',coverAssetId:card.colorways[0].patternImageAssetId,sortOrder:1,active:true},
  {id:'2',title:'几何回声',description:'',coverAssetId:card.colorways[1].patternImageAssetId,sortOrder:2,active:false}];
-const themeByPattern=new Map<string,string>([['2','1']]);
+const themeByPattern=new Map<string,string>([['2','1'],['5','2']]);
 const patternVersions=card.colorways.slice(0,2).map(color=>({id:color.productId,masterId:card.masterId,masterNo:card.masterNo,
  patternNo:card.masterNo+'-'+color.colorwayNo,colorwayNo:color.colorwayNo,patternImageAssetId:color.patternImageAssetId,remark:'',isActive:true,colorTags:[]}));
 const master={id:card.masterId,masterNo:card.masterNo,widthCm:null,heightCm:null,isActive:true,topicTags:[],nextColorwayNo:3,productCount:2,versions:patternVersions};
+const patternRows=[master,...demoRows.slice(1).map(row=>({...master,id:row.masterId,masterNo:row.masterNo,
+ versions:[{...patternVersions[0],id:row.id+'01',masterId:row.masterId,masterNo:row.masterNo,patternNo:row.masterNo+'-1'}]}))];
 const products=patternVersions.map((version,index)=>({id:version.id,productNo:version.patternNo+'-F018',fabricName:card.description,
  coverAssetId:index===0?version.patternImageAssetId:null}));
 let featuredLimit=1,order=['100'];
@@ -90,7 +92,18 @@ const fakeFetch=(async(input:RequestInfo|URL,init?:RequestInit)=>{
    if(!featured)order=order.filter(id=>id!==featuredId);
    return Response.json({saved:true});
   }
-  if(url.pathname==='/api/v2/pattern-catalog')return Response.json({items:[master],total:1,offset:0,limit:20});
+  if(url.pathname==='/api/v2/pattern-catalog'||url.pathname==='/api/v2/miniapp/pattern-catalog'){
+   const theme= url.searchParams.get('themeId'),featured=url.searchParams.get('featured');
+   const number=url.searchParams.get('number')??'';
+   const rows=patternRows.map(item=>({
+    ...item,exhibition:{theme:themes.find(theme=>theme.id===themeByPattern.get(item.id))??null,
+     featuredCount:item.id===master.id?order.length:0}
+   }));
+   const items=rows.filter(item=>item.masterNo.includes(number.toUpperCase())&&
+    (!theme||(theme==='unassigned'?item.exhibition.theme===null:item.exhibition.theme?.id===theme))&&
+    (!featured||Boolean(item.exhibition.featuredCount)===(featured==='selected')));
+   return Response.json({items,total:items.length,offset:0,limit:20});
+  }
   if(url.pathname.startsWith('/api/v2/pattern-masters/2/'))return Response.json({items:patternVersions,total:2,offset:0,limit:20,nextColorwayNo:3});
   if(url.pathname==='/api/v2/pattern-gallery')return Response.json({items:patternVersions.map(version=>({master,version})),total:2,offset:0,limit:20});
   if(url.pathname.includes('tags'))return Response.json({items:[]});

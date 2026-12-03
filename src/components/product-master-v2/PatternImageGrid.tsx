@@ -5,11 +5,12 @@ import {fetchPatternPage, type PatternFilters, type PatternMasterItem, type Patt
 type Props = {
  apiFetch: typeof fetch;
  filters: PatternFilters;
+ exhibitionEnabled?: boolean;
  resolveImages(ids: string[], variant: 'thumbnail', signal?: AbortSignal): Promise<Map<string, string>>;
  onPreview(master: PatternMasterItem, version: PatternVersionItem, thumbnail?: string): void;
 };
 
-export function PatternImageGrid({apiFetch, filters, resolveImages, onPreview}: Props) {
+export function PatternImageGrid({apiFetch, filters, exhibitionEnabled=false, resolveImages, onPreview}: Props) {
  const [masters, setMasters] = useState<PatternMasterItem[]>([]);
  const [thumbnails, setThumbnails] = useState(new Map<string, string | null>());
  const [hasMore, setHasMore] = useState(true);
@@ -27,7 +28,7 @@ export function PatternImageGrid({apiFetch, filters, resolveImages, onPreview}: 
   setLoading(true);
   setError(false);
   try {
-   const page = await fetchPatternPage(apiFetch, {...filters, offset: offset.current}, controller.signal);
+   const page = await fetchPatternPage(apiFetch, {...filters, offset: offset.current}, controller.signal, exhibitionEnabled);
    if (controller.signal.aborted) return;
    if (page.offset !== offset.current) throw Error('花型批次位置错误');
    setMasters(current => {
@@ -44,7 +45,7 @@ export function PatternImageGrid({apiFetch, filters, resolveImages, onPreview}: 
     setLoading(false);
    }
   }
- }, [apiFetch, filters]);
+ }, [apiFetch, filters, exhibitionEnabled]);
 
  useEffect(() => {
   const timer = setTimeout(() => void loadNext(), filters.number ? 180 : 0);

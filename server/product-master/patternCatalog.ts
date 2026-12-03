@@ -10,6 +10,7 @@ export class PatternCatalogError extends Error{
 export interface PatternCatalogQuery{
  number:string;colorwayNo:number|null;topicTagIds:string[];colorTagIds:string[];
  includeInactive:boolean;sort:'newest'|'numberAsc'|'numberDesc';limit:number;offset:number;
+ exhibition?:{themeId?:string;featured?:'selected'|'unselected'};
 }
 export interface PatternTag{id:string;name:string;isArchived:boolean}
 export interface PatternVersion{
@@ -20,6 +21,7 @@ export interface PatternMasterPageItem{
  widthCm?:number|null;heightCm?:number|null;
  id:string;masterNo:string;isActive:boolean;nextColorwayNo:number;productCount:number;
  topicTags:PatternTag[];colorTags:PatternTag[];versions:PatternVersion[];
+ exhibition?:{theme:{id:string;title:string;active:boolean}|null;featuredCount:number};
 }
 export interface PatternCatalogPage{items:PatternMasterPageItem[];total:number;totalColorways:number;limit:number;offset:number}
 type Query={query(sql:string,params?:unknown[]):Promise<[unknown,unknown]>};
@@ -76,11 +78,23 @@ const ids=(raw:unknown):string[]=>{
   throw new PatternCatalogError('Invalid tag IDs');
  return [...new Set(values)];
 };
-export function parsePatternCatalogQuery(raw:unknown):PatternCatalogQuery{
+export function parsePatternCatalogQuery(raw:unknown,includeExhibition=false):PatternCatalogQuery{
  if(!raw||typeof raw!=='object'||Array.isArray(raw))throw new PatternCatalogError('Invalid filters');
  const item=raw as Record<string,unknown>;
- if(Object.keys(item).some(x=>!['number','colorwayNo','topicTagIds','colorTagIds',
-  'includeInactive','sort','limit','offset'].includes(x)))throw new PatternCatalogError('Unexpected filter');
+ const fields=['number','colorwayNo','topicTagIds','colorTagIds','includeInactive','sort','limit','offset'];
+ if(includeExhibition)fields.push('themeId','featured');
+ if(Object.keys(item).some(x=>!fields.includes(x)))throw new PatternCatalogError('Unexpected filter');
+ let themeId:string|undefined;
+ if(item.themeId!==undefined){
+  if(typeof item.themeId!=='string'||item.themeId!=='unassigned'&&(!/^[1-9]\d{0,19}$/.test(item.themeId)||BigInt(item.themeId)>MAX))
+   throw new PatternCatalogError('Invalid exhibition theme');
+  themeId=item.themeId;
+ }
+ let featured:NonNullable<PatternCatalogQuery['exhibition']>['featured'];
+ if(item.featured!==undefined){
+  if(item.featured!=='selected'&&item.featured!=='unselected')throw new PatternCatalogError('Invalid featured filter');
+  featured=item.featured;
+ }
  const q=item.number===undefined?'':item.number;
  if(typeof q!=='string'||q.length>160||/[\p{Cc}\p{Cf}]/u.test(q))
   throw new PatternCatalogError('Invalid search text');
@@ -92,9 +106,12 @@ export function parsePatternCatalogQuery(raw:unknown):PatternCatalogQuery{
   parseIntParam(item.colorwayNo,'colorwayNo',0,1,4294967295),
   topicTagIds:ids(item.topicTagIds),colorTagIds:ids(item.colorTagIds),
   includeInactive:item.includeInactive==='true',sort:item.sort===undefined?'newest':item.sort as PatternCatalogQuery['sort'],limit:parseIntParam(item.limit,'limit',20,1,50),
-  offset:parseIntParam(item.offset,'offset',0,0,1000000)};
+  offset:parseIntParam(item.offset,'offset',0,0,1000000),...(includeExhibition?{exhibition:{themeId,featured}}:{})};
 }
 const like=(text:string)=>'%'+text.toLowerCase().replace(/[!%_]/g,x=>'!'+x)+'%';
+const featuredProducts=`FROM pattern_colorways ec
+ JOIN v2_products ep ON ep.pattern_colorway_id=ec.id
+ JOIN miniapp_featured_products ef ON ef.product_id=ep.id WHERE ec.master_id=m.id`;
 function where(input:PatternCatalogQuery):{sql:string;params:unknown[];variant:string;variantParams:unknown[]}{
  const cond:string[]=['m.deleted_at IS NULL'],params:unknown[]=[],vCond:string[]=[],vParams:unknown[]=[];
  if(!input.includeInactive){cond.push('m.is_active=1');vCond.push('c.is_active=1');}
@@ -125,6 +142,13 @@ function where(input:PatternCatalogQuery):{sql:string;params:unknown[];variant:s
   cond.push('EXISTS (SELECT 1 FROM pattern_colorways c WHERE c.master_id=m.id'+variant+')');
   params.push(...vParams);
  }
+ const {themeId,featured}=input.exhibition??{};
+ if(themeId==='unassigned')cond.push('NOT EXISTS (SELECT 1 FROM miniapp_pattern_themes et WHERE et.master_id=m.id)');
+ else if(themeId){
+  cond.push('EXISTS (SELECT 1 FROM miniapp_pattern_themes et WHERE et.master_id=m.id AND et.theme_id=?)');
+  params.push(themeId);
+ }
+ if(featured)cond.push((featured==='unselected'?'NOT ':'')+`EXISTS (SELECT 1 ${featuredProducts})`);
  return {sql:' WHERE '+(cond.length?cond.join(' AND '):'1=1'),params,variant,variantParams:vParams};
 }
 async function batchTags(db:Query,dimension:'topic'|'color',values:string[]):Promise<Map<string,PatternTag[]>>{
@@ -165,9 +189,13 @@ export async function searchPatternCatalog(db:Query,input:PatternCatalogQuery):P
  const direction=input.sort==='numberDesc'?'DESC':'ASC';
  const order=input.sort==='newest'?'m.created_at DESC,m.id DESC':
   'LENGTH('+suffix+') '+direction+','+suffix+' '+direction+',m.master_no '+direction+',m.id '+direction;
+ const exhibitionColumns=input.exhibition?`,t.id AS theme_id,t.title AS theme_title,t.is_active AS theme_active,
+  (SELECT COUNT(*) ${featuredProducts}) AS featured_count`:'';
+ const exhibitionJoins=input.exhibition?' LEFT JOIN miniapp_pattern_themes pt ON pt.master_id=m.id LEFT JOIN miniapp_themes t ON t.id=pt.theme_id':'';
  const [masterRaw]=await db.query(
   'SELECT m.id,m.master_no,m.is_active,m.next_colorway_no,m.width_cm,m.height_cm,'+
-  '(SELECT COUNT(*) FROM v2_products p JOIN pattern_colorways pc ON pc.id=p.pattern_colorway_id WHERE pc.master_id=m.id) AS product_count FROM pattern_masters m'+filtered.sql+
+  '(SELECT COUNT(*) FROM v2_products p JOIN pattern_colorways pc ON pc.id=p.pattern_colorway_id WHERE pc.master_id=m.id) AS product_count'+
+  exhibitionColumns+' FROM pattern_masters m'+exhibitionJoins+filtered.sql+
   ' ORDER BY '+order+' LIMIT ? OFFSET ?',
   [...filtered.params,input.limit,input.offset]);
  const data=rows(masterRaw);
@@ -197,6 +225,9 @@ export async function searchPatternCatalog(db:Query,input:PatternCatalogQuery):P
    widthCm:row.width_cm==null?null:Number(row.width_cm),heightCm:row.height_cm==null?null:Number(row.height_cm),
    nextColorwayNo:integer(row.next_colorway_no,'next sequence'),
    productCount:integer(row.product_count??0,'product count'),
+   ...(input.exhibition?{exhibition:{theme:row.theme_id==null?null:{
+    id:id(row.theme_id),title:String(row.theme_title),active:Number(row.theme_active)===1
+   },featuredCount:integer(row.featured_count,'featured count')}}:{}),
    topicTags:topicTags.get(parent)??[],colorTags:colorTags.get(parent)??[],
    versions:(versionRows.get(parent)??[]).map(v=>{
     const colorwayNo=integer(v.colorway_no,'colorwayNo');

@@ -2,6 +2,44 @@ import {expect,test} from '@playwright/test';
 
 const preview='/tools/ui-preview/entries/ui-ux-internal-cards.html?exhibition=1';
 
+test('花型主题和精选组合筛选跨视图保留，列表显示状态及款数',async({page})=>{
+ await page.goto(preview+'&view=pattern');
+ const list=page.getByRole('table',{name:'花型母版列表'});
+ const theme=page.getByRole('combobox',{name:'筛选展出主题'});
+ const featured=page.getByRole('combobox',{name:'筛选精选作品'});
+ await expect(list.getByRole('row')).toHaveCount(4);
+ await expect(list.getByRole('columnheader',{name:'展出主题'})).toBeVisible();
+ const row=list.getByRole('row').filter({hasText:'G0886'});
+ await expect(row).toContainText('春日花园');
+ await expect(row).toContainText('已选 1 款');
+ await expect(list).toContainText('几何回声（已下架）');
+ await page.screenshot({path:'artifacts/pattern-exhibition-list/desktop.png'});
+ await theme.selectOption('1');
+ await featured.selectOption('unselected');
+ await expect(list.getByText('没有匹配的花型',{exact:false})).toBeVisible();
+ await page.getByRole('button',{name:'看图',exact:true}).click();
+ await expect(theme).toHaveValue('1');
+ await expect(featured).toHaveValue('unselected');
+ await featured.selectOption('selected');
+ const gallery=page.getByRole('list',{name:'花型配色图片'});
+ await expect(gallery.getByRole('listitem')).toHaveCount(2);
+ await page.getByRole('button',{name:'列表',exact:true}).click();
+ await expect(list.getByRole('row')).toHaveCount(2);
+ await page.getByRole('button',{name:'清空筛选'}).click();
+ await expect(theme).toHaveValue('');
+ await expect(featured).toHaveValue('');
+ await expect(page.getByRole('textbox',{name:'搜索编号'})).toBeFocused();
+ await expect(list.getByRole('row')).toHaveCount(4);
+ await page.setViewportSize({width:360,height:800});
+ await expect(row).toContainText('精选作品');
+ await expect(row).toContainText('已选 1 款');
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+ await page.screenshot({path:'artifacts/pattern-exhibition-list/narrow.png'});
+ await theme.selectOption('unassigned');
+ await expect(list.getByRole('row')).toHaveCount(2);
+ await expect(list).toContainText('G0626');
+});
+
 // AC-180
 test('花型库保存主题和具体货号，展厅调整精选顺序与数量',async({page})=>{
  await page.goto(preview+'&view=pattern');
@@ -17,6 +55,9 @@ test('花型库保存主题和具体货号，展厅调整精选顺序与数量',
  await page.screenshot({path:'artifacts/miniapp-exhibition-review/pattern-exhibition-desktop.png'});
  await dialog.getByRole('button',{name:'关闭',exact:true}).click();
  await page.keyboard.press('Escape');
+ const pattern=page.getByRole('table',{name:'花型母版列表'}).getByRole('row').filter({hasText:'G0886'});
+ await expect(pattern).toContainText('未分配');
+ await expect(pattern).toContainText('已选 2 款');
  await page.getByRole('button',{name:'小程序展厅',exact:true}).click();
  await page.getByRole('button',{name:'首页精选',exact:true}).click();
  const list=page.getByRole('list',{name:'首页精选顺序'});

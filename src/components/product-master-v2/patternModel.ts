@@ -5,12 +5,15 @@ export type PatternFilterAction=
  |{type:'number'|'colorwayNo';value:string}
  |{type:'topic'|'color';id:string}
  |{type:'includeInactive';value:boolean}
+ |{type:'theme';value:string}
+ |{type:'featured';value:NonNullable<PatternFilters['featured']>}
  |{type:'sort';value:PatternFilters['sort']}
  |{type:'page';offset:number}
  |{type:'reset'};
 export interface PatternFilters{
  number:string;colorwayNo:string;topicTagIds:string[];colorTagIds:string[];
  includeInactive:boolean;sort:'newest'|'numberAsc'|'numberDesc';limit:number;offset:number;
+ themeId?:string;featured?:''|'selected'|'unselected';
 }
 export interface PatternVersionItem{
  id:string;masterId:string;colorwayNo:number;patternNo:string;
@@ -20,6 +23,7 @@ export interface PatternMasterItem{
  widthCm?:number|null;heightCm?:number|null;
  id:string;masterNo:string;isActive:boolean;nextColorwayNo:number;productCount?:number;
  topicTags:CatalogTag[];colorTags?:CatalogTag[];versions:PatternVersionItem[];
+ exhibition?:{theme:{id:string;title:string;active:boolean}|null;featuredCount:number};
 }
 export interface PatternPage{items:PatternMasterItem[];total:number;totalColorways?:number;limit:number;offset:number}
 export const initialPatternFilters:PatternFilters={
@@ -30,6 +34,8 @@ export function reducePatternFilters(state:PatternFilters,action:PatternFilterAc
  if(action.type==='page')return {...state,offset:action.offset};
  if(action.type==='number'||action.type==='colorwayNo')return {...state,[action.type]:action.value,offset:0};
  if(action.type==='includeInactive')return {...state,includeInactive:action.value,offset:0};
+ if(action.type==='theme')return {...state,themeId:action.value,offset:0};
+ if(action.type==='featured')return {...state,featured:action.value,offset:0};
  if(action.type==='sort')return {...state,sort:action.value,offset:0};
  if(action.type==='topic'||action.type==='color'){
   const key=action.type==='topic'?'topicTagIds':'colorTagIds',items=state[key];
@@ -45,6 +51,8 @@ export function buildPatternUrl(base:string,filters:PatternFilters):string{
  if(filters.topicTagIds.length)q.set('topicTagIds',filters.topicTagIds.join(','));
  if(filters.colorTagIds.length)q.set('colorTagIds',filters.colorTagIds.join(','));
  if(filters.includeInactive)q.set('includeInactive','true');
+ if(filters.themeId)q.set('themeId',filters.themeId);
+ if(filters.featured)q.set('featured',filters.featured);
  if(filters.sort!=='newest')q.set('sort',filters.sort);
  q.set('limit',String(filters.limit));q.set('offset',String(filters.offset));
  return base+'?'+q.toString();
@@ -83,6 +91,14 @@ export function parsePatternPage(input:unknown):PatternPage{
    typeof m.isActive!=='boolean'||!Number.isSafeInteger(m.nextColorwayNo)||
    Number(m.nextColorwayNo)<1||!tags(m.topicTags)||(m.colorTags!==undefined&&!tags(m.colorTags))||!Array.isArray(m.versions))
    throw Error('无效的花型母版');
+  if(m.exhibition!==undefined){
+   const exhibition=obj(m.exhibition);
+   if(!Number.isSafeInteger(exhibition.featuredCount)||Number(exhibition.featuredCount)<0)throw Error('无效的精选作品统计');
+   if(exhibition.theme!==null){
+    const theme=obj(exhibition.theme);
+    if(!goodId(theme.id)||typeof theme.title!=='string'||typeof theme.active!=='boolean')throw Error('无效的展出主题');
+   }
+  }
   const ids=new Set<string>(),numbers=new Set<number>();
   for(const entry of m.versions){
    const v=version(entry,m.id as string,m.masterNo as string);
@@ -96,8 +112,11 @@ async function responseJson(res:Response):Promise<unknown>{
  if(!res.ok)throw Error('花型接口请求失败 (HTTP '+res.status+')');
  return res.json();
 }
-export async function fetchPatternPage(fetcher:typeof fetch,filters:PatternFilters,signal?:AbortSignal):Promise<PatternPage>{
- return parsePatternPage(await responseJson(await fetcher(buildPatternUrl('/api/v2/pattern-catalog',filters),{signal})));
+export async function fetchPatternPage(fetcher:typeof fetch,filters:PatternFilters,signal?:AbortSignal,includeExhibition=false):Promise<PatternPage>{
+ const path=includeExhibition?'/api/v2/miniapp/pattern-catalog':'/api/v2/pattern-catalog';
+ const page=parsePatternPage(await responseJson(await fetcher(buildPatternUrl(path,filters),{signal})));
+ if(includeExhibition&&page.items.some(item=>!item.exhibition))throw Error('缺少花型展出资料');
+ return page;
 }
 export interface PatternEditorLoad{items:PatternVersionItem[];nextColorwayNo:number;widthCm?:number|null;heightCm?:number|null}
 export async function fetchMasterColorways(apiFetch:typeof fetch,master:PatternMasterItem,signal?:AbortSignal):Promise<PatternEditorLoad>{

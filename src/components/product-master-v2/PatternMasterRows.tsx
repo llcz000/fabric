@@ -5,13 +5,14 @@ import {formatPatternTags} from './patternPresentation';
 import {PatternThumbnail} from './PatternThumbnail';
 import type {PatternMasterItem,PatternVersionItem} from './patternModel';
 
-export function PatternMasterRows({items,thumbnailUrls,onPreview,onEdit,onDelete,onCreateProduct,onQuickTopicEdit,onViewProducts,onRetryThumbnail,imagesPending,canManage=false,sort='newest',onSort}:{
+export function PatternMasterRows({items,thumbnailUrls,onPreview,onEdit,onDelete,onCreateProduct,onQuickTopicEdit,onViewProducts,onRetryThumbnail,imagesPending,canManage=false,sort='newest',onSort,showExhibition=false}:{
  items:PatternMasterItem[];thumbnailUrls:Map<string,string>;
  onPreview(version:PatternVersionItem):void;onEdit(master:PatternMasterItem):void;onDelete?(master:PatternMasterItem):void;canManage?:boolean;
  onShare?(master:PatternMasterItem):void;onCreateProduct?(master:PatternMasterItem):void;
  onQuickTopicEdit?(master:PatternMasterItem):void;onViewProducts?(master:PatternMasterItem):void;
  onRetryThumbnail?(assetId:string):Promise<string|undefined>;imagesPending?:boolean;
  sort?:'newest'|'numberAsc'|'numberDesc';onSort?():void;
+ showExhibition?:boolean;
 }){
  const [menu,setMenu]=useState<string|null>(null);
  const menuRef=useRef<HTMLDivElement>(null);
@@ -30,12 +31,14 @@ export function PatternMasterRows({items,thumbnailUrls,onPreview,onEdit,onDelete
   return()=>{document.removeEventListener('pointerdown',outside);document.removeEventListener('keydown',escape);};
  },[menu]);
  const SortIcon=sort==='numberAsc'?ArrowUp:sort==='numberDesc'?ArrowDown:ArrowUpDown;
- return <div role="table" aria-label="花型母版列表" className={'pattern-master-table'}>
+ return <div role="table" aria-label="花型母版列表" className={'pattern-master-table'+(showExhibition?' pattern-master-table-exhibition':'')}>
   <div role="row" className="pattern-master-head">
    <span role="columnheader" aria-sort={sort==='newest'?'none':sort==='numberAsc'?'ascending':'descending'}>
     {onSort?<button type="button" aria-label={'按花型号排序 '+(sort==='numberAsc'?'降序':'升序')} onClick={onSort}
      className="inline-flex min-h-10 items-center gap-1 rounded text-blue-800 focus-visible:outline-2 max-md:min-h-11">花型号 <SortIcon size={13}/></button>:'花型号'}
-   </span><span role="columnheader">题材标签</span><span role="columnheader">配色版本</span><span role="columnheader">关联产品</span><span role="columnheader">操作</span>
+   </span><span role="columnheader">题材标签</span><span role="columnheader">配色版本</span>
+   {showExhibition&&<><span role="columnheader">展出主题</span><span role="columnheader">精选作品</span></>}
+   <span role="columnheader">关联产品</span><span role="columnheader">操作</span>
   </div>
   {items.map(master=><div key={master.id} role="row" className="pattern-master-row">
    <div role="cell" className="pattern-master-identity min-w-0 break-words"><strong className="block text-sm">{master.masterNo}</strong>
@@ -57,6 +60,18 @@ export function PatternMasterRows({items,thumbnailUrls,onPreview,onEdit,onDelete
      </div>;
     }):<span className="text-xs text-slate-600">尚无配色版本</span>}
    </div>
+   {showExhibition&&<>
+    <div role="cell" className="pattern-master-theme">
+     <span className="pattern-master-compact-label" aria-hidden="true">展出主题</span>
+     {master.exhibition?.theme?<>{master.exhibition.theme.title}
+      {!master.exhibition.theme.active&&<span className="pattern-master-muted">（已下架）</span>}</>:
+      <span className="pattern-master-muted">未分配</span>}
+    </div>
+    <div role="cell" className="pattern-master-featured">
+     <span className="pattern-master-compact-label" aria-hidden="true">精选作品</span>
+     {master.exhibition?.featuredCount?<strong>已选 {master.exhibition.featuredCount} 款</strong>:<span className="pattern-master-muted">未选入</span>}
+    </div>
+   </>}
    <div role="cell" className="pattern-master-linked">
     {master.productCount===undefined?<span title="尚未读取关联产品统计">待统计</span>:onViewProducts?
      <button type="button" aria-label={'查看 '+master.masterNo+' 关联产品 '+master.productCount+' 个'} onClick={()=>onViewProducts(master)}
