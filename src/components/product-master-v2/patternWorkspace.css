@@ -115,6 +115,7 @@
  background:var(--pattern-highlight);color:var(--pattern-accent);
 }
 .pattern-view-switch button[aria-pressed=true]{font-weight:650}
+.pattern-view-switch button:disabled{opacity:.52;cursor:not-allowed;background:transparent}
 .pattern-grid-sort{
  min-height:40px;max-width:100%;padding:0 8px;border:1px solid var(--pattern-control);border-radius:8px;
  background:var(--pattern-surface);color:var(--pattern-ink);font-size:13px;
@@ -123,6 +124,16 @@
 .pattern-exhibition-filters{display:flex;flex-wrap:wrap;gap:8px;min-width:0}
 .pattern-exhibition-filters select{max-width:12rem;text-overflow:ellipsis}
 .pattern-exhibition-filters select:disabled{color:var(--pattern-muted)}
+.pattern-theme-tools{position:relative;display:flex;flex:1 0 100%;align-items:center;justify-content:flex-end;gap:8px;min-width:0}
+.pattern-theme-tools .pattern-action{white-space:nowrap}
+@media(min-width:1360px){
+ .pattern-theme-tools{flex:0 0 228px}
+}
+.pattern-theme-save-error{
+ position:absolute;inset-block-start:calc(100% + 6px);inset-inline-end:0;max-width:100%;
+ padding:8px 12px;border:1px solid #efb4b8;border-radius:8px;background:var(--pattern-danger-bg);color:var(--pattern-danger);font-size:13px;
+}
+.pattern-workspace:has(.pattern-theme-tools) .pattern-master-table :where(button,select){scroll-margin-block-start:108px}
 .pattern-image-grid{
  display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,116px),1fr));
  gap:8px;margin:0;padding:0;list-style:none;
@@ -178,6 +189,8 @@
  border-radius:4px;color:var(--pattern-accent);text-align:left;
 }
 .pattern-exhibition-edit:hover,.pattern-exhibition-edit:focus-visible{background:var(--pattern-highlight)}
+.pattern-theme-select{width:100%;min-width:0;padding-inline:4px;font-size:12px;text-overflow:ellipsis}
+.pattern-theme-select[data-changed=true]{border-color:var(--pattern-accent);background:var(--pattern-highlight)}
 .pattern-master-compact-label{display:none}
 @container (max-width:850px){
  .pattern-master-table-exhibition :is(.pattern-master-head,.pattern-master-row){grid-template-columns:minmax(0,1.15fr) minmax(0,1fr) auto;gap:4px 8px}
@@ -198,6 +211,8 @@
  .pattern-exhibition-filters{flex:1 1 168px;flex-wrap:nowrap}
  .pattern-exhibition-filters select{flex:1 1 0;max-width:none;min-width:0}
  .pattern-workspace:has(.pattern-exhibition-filters) :where(.pattern-image-grid,.pattern-master-table) button{scroll-margin-block-start:164px}
+ .pattern-theme-tools .pattern-action{min-height:44px}
+ .pattern-workspace:has(.pattern-theme-tools) .pattern-master-table :where(button,select){scroll-margin-block-start:216px}
 }
 
 .pattern-create-dialog{

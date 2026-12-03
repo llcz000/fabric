@@ -11,6 +11,7 @@ const errors:Record<string,string>={
  featured_order_conflict:'精选清单有变更，请重新读取后再排序。',
  theme_has_patterns:'这个主题还有花型归属。可先停用，调整花型归属后再删除。',
  theme_unavailable:'主题已下架，请重新选择。',
+ pattern_theme_conflict:'有花型或主题归属已变更，请取消后重新编辑。',
  featured_product_unavailable:'这个产品已不可用于精选，请刷新后重新选择。',
  customer_name_taken:'已有同名客户，请搜索并关联原客户档案。',
  selection_conflict:'选样单已更新，重新读取后请核对最新清单。',

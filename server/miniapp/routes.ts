@@ -19,6 +19,8 @@ import {CONTACT_COMPANY_IMAGE_ROLES} from '../../src/lib/companyImageRoles';
 const pageInput=z.coerce.number().int().min(1).max(500).default(1);
 const coverInput=z.object({id:stableId.optional(),title:z.string().trim().min(1).max(80),description:z.string().trim().max(160).default(''),coverAssetId:z.string().uuid(),sortOrder:z.number().int().min(0).max(10000),active:z.boolean()}).strict();
 const patternThemeInput=z.object({themeId:stableId.nullable()}).strict();
+const patternThemeChanges=z.array(patternThemeInput.extend({masterId:stableId,expectedThemeId:stableId.nullable()}))
+ .min(1).max(200).refine(changes=>new Set(changes.map(change=>change.masterId)).size===changes.length);
 const featuredProductInput=z.object({featured:z.boolean()}).strict();
 const orderIds=z.array(stableId).max(5000).refine(ids=>new Set(ids).size===ids.length);
 const limitValue=z.number().int().min(0).max(100);
@@ -363,17 +365,42 @@ export function createMiniappRouters(options:Options){
    await lockExhibition(tx);
    const [master]=await fetchRows(tx,'SELECT id FROM pattern_masters WHERE id=? AND is_active=1 FOR SHARE',[id]);
    if(!master)throw new MiniappError(404,'not_found');
-   if(themeId===null){
-    await tx.query('DELETE FROM miniapp_pattern_themes WHERE master_id=?',[id]);
-    return;
+   if(themeId!==null){
+    const [theme]=await fetchRows(tx,'SELECT id FROM miniapp_themes WHERE id=? AND is_active=1 FOR SHARE',[themeId]);
+    if(!theme)throw new MiniappError(409,'theme_unavailable');
    }
-   const [theme]=await fetchRows(tx,'SELECT id FROM miniapp_themes WHERE id=? AND is_active=1 FOR SHARE',[themeId]);
-   if(!theme)throw new MiniappError(409,'theme_unavailable');
-   await tx.query('INSERT INTO miniapp_pattern_themes (master_id,theme_id) VALUES (?,?) ON DUPLICATE KEY UPDATE theme_id=?',[id,themeId,themeId]);
+   await writePatternTheme(tx,id,themeId);
   });
   res.json({themeId});
  }));
+ staffRoutes.put('/pattern-themes',endpoint(async(req,res)=>{
+  const {changes}=parse(z.object({changes:patternThemeChanges}).strict(),req.body);
+  await staffWrite(res,async tx=>{
+   await lockExhibition(tx);
+   const ids=changes.map(change=>change.masterId);
+   const masters=await fetchRows(tx,`SELECT CAST(m.id AS CHAR) AS id,CAST(pt.theme_id AS CHAR) AS themeId
+    FROM pattern_masters m LEFT JOIN miniapp_pattern_themes pt ON pt.master_id=m.id
+    WHERE m.is_active=1 AND m.id IN (${ids.map(()=>'?').join(',')}) FOR SHARE`,ids);
+   const current=new Map(masters.map(master=>[String(master.id),master.themeId==null?null:String(master.themeId)]));
+   if(current.size!==changes.length)throw new MiniappError(409,'pattern_theme_conflict');
+   const pending=changes.filter(change=>current.get(change.masterId)!==change.themeId);
+   if(pending.some(change=>current.get(change.masterId)!==change.expectedThemeId))throw new MiniappError(409,'pattern_theme_conflict');
+   const themeIds=[...new Set(pending.flatMap(change=>change.themeId===null?[]:[change.themeId]))];
+   if(themeIds.length){
+    const themes=await fetchRows(tx,`SELECT id FROM miniapp_themes WHERE is_active=1
+     AND id IN (${themeIds.map(()=>'?').join(',')}) FOR SHARE`,themeIds);
+    if(themes.length!==themeIds.length)throw new MiniappError(409,'theme_unavailable');
+   }
+   for(const change of pending)await writePatternTheme(tx,change.masterId,change.themeId);
+  });
+  res.json({saved:true});
+ }));
  return {publicRoutes,staffRoutes};
+}
+
+async function writePatternTheme(tx:SampleTx,masterId:string,themeId:string|null){
+ if(themeId===null)await tx.query('DELETE FROM miniapp_pattern_themes WHERE master_id=?',[masterId]);
+ else await tx.query('INSERT INTO miniapp_pattern_themes (master_id,theme_id) VALUES (?,?) ON DUPLICATE KEY UPDATE theme_id=?',[masterId,themeId,themeId]);
 }
 
 export function miniappConfig(env:NodeJS.ProcessEnv){

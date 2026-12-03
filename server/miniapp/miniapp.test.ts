@@ -225,6 +225,17 @@ test('staff manages pattern themes and product picks through independent routes'
   assert.deepEqual(await list(),['103','201']);
   assert.equal((await request('/staff/pattern/1/theme','PUT',{themeId:'3'})).status,200);
   assert.equal((await home()).featured[0].themeId,'3');
+  const assign=(changes:unknown[])=>request('/staff/pattern-themes','PUT',{changes});
+  const changes=[{masterId:'1',expectedThemeId:'3',themeId:null},{masterId:'2',expectedThemeId:'3',themeId:'1'}];
+  const assignments=()=>f.db.prepare('SELECT master_id,theme_id FROM miniapp_pattern_themes ORDER BY master_id').all()
+   .map(row=>[row.master_id,row.theme_id]);
+  assert.equal((await assign([changes[0],changes[0]])).status,400);
+  assert.equal((await assign([changes[0],{...changes[1],expectedThemeId:'1'}])).status,409);
+  assert.equal((await assign([changes[0],{...changes[1],themeId:'99'}])).status,409);
+  assert.deepEqual(assignments(),[[1,3],[2,3]]);
+  assert.equal((await assign(changes)).status,200);
+  assert.equal((await assign(changes)).status,200);
+  assert.deepEqual(assignments(),[[2,1]]);
   f.db.exec('INSERT INTO miniapp_featured_products VALUES(101,9)');
   assert.equal((await pick('103',false)).status,200);
   assert.deepEqual(await list(),['201']);

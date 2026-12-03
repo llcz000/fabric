@@ -31,6 +31,12 @@ const patternVersions=card.colorways.slice(0,2).map(color=>({id:color.productId,
 const master={id:card.masterId,masterNo:card.masterNo,widthCm:null,heightCm:null,isActive:true,topicTags:[],nextColorwayNo:3,productCount:3,versions:patternVersions};
 const patternRows=[master,...demoRows.slice(1).map(row=>({...master,id:row.masterId,masterNo:row.masterNo,
  versions:[{...patternVersions[0],id:row.id+'01',masterId:row.masterId,masterNo:row.masterNo,patternNo:row.masterNo+'-1'}]}))];
+if(params.has('manyPatterns')){
+ for(let number=36;number>=1;number--){
+  const id=String(number+1000),masterNo='G'+String(number).padStart(4,'0');
+  patternRows.push({...master,id,masterNo,productCount:0,versions:[{...patternVersions[0],id,masterId:id,masterNo,patternNo:masterNo+'-1'}]});
+ }
+}
 const products=patternVersions.map((version,index)=>({id:version.id,productNo:version.patternNo+'-F018',fabricName:card.description,
  masterId:master.id,colorwayId:version.id,coverAssetId:index===0?version.patternImageAssetId:null}));
 products.push({...products[0],id:'120',productNo:'G0886-1-F025',fabricName:'棉麻'});
@@ -40,6 +46,7 @@ let featuredLimit=1,order=['100'];
 if(params.has('otherFeatured'))order.push('201');
 const featuredFor=(id:string)=>products.find(product=>product.masterId===id&&order.includes(product.id));
 let failFeatured=params.has('failFeatured');
+let failThemeBatch=params.has('failThemeBatch');
 if(exhibitionMode)demoRows[0].colorways[5].patternImageAssetId=null;
 const sortingRows=[8,15,100,...Array.from({length:35},(_,i)=>i+1).filter(n=>n!==8&&n!==15)].flatMap((number,index)=>['F999','F001'].map((fabricNo,fabricIndex)=>{
  const productId=String(1000+index*2+fabricIndex);
@@ -84,6 +91,14 @@ const fakeFetch=(async(input:RequestInfo|URL,init?:RequestInit)=>{
    if(themeId)themeByPattern.set('2',themeId);else themeByPattern.delete('2');
    return Response.json({themeId});
   }
+  if(url.pathname==='/api/v2/miniapp/pattern-themes'&&init?.method==='PUT'){
+   if(failThemeBatch){failThemeBatch=false;return Response.json({}, {status:503});}
+   const {changes}=JSON.parse(String(init.body)) as {changes:{masterId:string;themeId:string|null}[]};
+   for(const {masterId,themeId} of changes){
+    if(themeId)themeByPattern.set(masterId,themeId);else themeByPattern.delete(masterId);
+   }
+   return Response.json({saved:true});
+  }
   if(url.pathname==='/api/v2/miniapp/featured/order'){
    order=JSON.parse(String(init?.body)).productIds;
    return Response.json({saved:true});
@@ -114,7 +129,8 @@ const fakeFetch=(async(input:RequestInfo|URL,init?:RequestInit)=>{
     (!theme||(theme==='unassigned'?item.exhibition.theme===null:item.exhibition.theme?.id===theme))&&
     (!featured||Boolean(item.exhibition.featuredCount)===(featured==='selected')))
     .map(item=>onlyFeaturedColorways?{...item,versions:item.versions.filter(version=>version.id===featuredFor(item.id)?.colorwayId)}:item);
-   return Response.json({items,total:items.length,offset:0,limit:20});
+   const offset=Number(url.searchParams.get('offset')??0),limit=Number(url.searchParams.get('limit')??20);
+   return Response.json({items:items.slice(offset,offset+limit),total:items.length,offset,limit});
   }
   if(url.pathname.startsWith('/api/v2/pattern-masters/2/'))return Response.json({items:patternVersions,total:2,offset:0,limit:20,nextColorwayNo:3});
   if(url.pathname==='/api/v2/pattern-gallery')return Response.json({items:patternVersions.map(version=>({master,version})),total:2,offset:0,limit:20});

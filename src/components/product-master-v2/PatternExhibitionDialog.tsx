@@ -2,14 +2,14 @@ import {useEffect,useId,useRef,useState} from 'react';
 import {ExhibitionAsset,type ExhibitionSettings} from './MiniappExhibition';
 import {loadMiniapp,WorkspaceDialog} from './MiniappWorkspace';
 import {useV2DiscardGuard,useV2LeaveProtection} from './useV2LeaveProtection';
-import type {PatternExhibitionSection,PatternMasterItem} from './patternModel';
+import type {PatternMasterItem} from './patternModel';
 
 type FeaturedProduct={id:string;productNo:string;fabricName:string;coverAssetId:string|null};
 type PatternExhibition={themeId:string|null;featuredProductId:string|null;products:FeaturedProduct[]};
 const primary='v2-business-button-primary v2-business-touch';
 
 export function PatternExhibitionDialog({apiFetch,master,section,onClose}:{
- apiFetch:typeof fetch;master:PatternMasterItem;section?:PatternExhibitionSection;onClose(changed:boolean):void;
+ apiFetch:typeof fetch;master:PatternMasterItem;section?:'featured';onClose(changed:boolean):void;
 }){
  const route='/pattern/'+master.id;
  const [data,setData]=useState<PatternExhibition|null>(null);
@@ -18,7 +18,6 @@ export function PatternExhibitionDialog({apiFetch,master,section,onClose}:{
  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
  const [revision,retry]=useState(0);
  const [changed,setChanged]=useState(false);
- const themeRef=useRef<HTMLSelectElement>(null);
  const featuredRef=useRef<HTMLFieldSetElement>(null);
  const featuredGroup=useId();
  const loaded=data!==null;
@@ -38,7 +37,6 @@ export function PatternExhibitionDialog({apiFetch,master,section,onClose}:{
  },[apiFetch,route,revision]);
  useEffect(()=>{
   if(!loaded)return;
-  if(section==='theme')themeRef.current?.focus();
   if(section==='featured'){
    const fieldset=featuredRef.current;
    (fieldset?.querySelector<HTMLInputElement>('input:checked')??fieldset?.querySelector('input')??fieldset)?.focus();
@@ -67,7 +65,7 @@ export function PatternExhibitionDialog({apiFetch,master,section,onClose}:{
   }catch(failure){setError((failure as Error).message);}
   finally{setBusy(false);}
  }
- const title=section==='theme'?'修改展出主题':section==='featured'?'修改精选作品':'小程序展出';
+ const title=section==='featured'?'修改精选作品':'小程序展出';
  return <WorkspaceDialog title={title+' · '+master.masterNo} busy={busy} onClose={()=>void canClose().then(ok=>{if(ok)onClose(changed);})}>
   {error&&<div role="alert" className="text-sm text-rose-700">{error} {!data&&
    <button type="button" className="v2-business-button" onClick={()=>{setError('');retry(value=>value+1);}}>重试</button>}</div>}
@@ -76,7 +74,7 @@ export function PatternExhibitionDialog({apiFetch,master,section,onClose}:{
   {data&&<>
    {section!=='featured'&&<form className="flex flex-wrap items-end gap-2" onSubmit={event=>{event.preventDefault();void saveTheme();}}>
     <label className="min-w-0 flex-1 text-sm font-medium">展出主题
-     <select ref={themeRef} className="card-filter-select mt-1 block w-full" value={theme} disabled={busy} onChange={event=>setTheme(event.target.value)}>
+     <select className="card-filter-select mt-1 block w-full" value={theme} disabled={busy} onChange={event=>setTheme(event.target.value)}>
       <option value="">未分配主题</option>
       {themes.filter(item=>item.active||item.id===data.themeId).map(item=><option key={item.id} value={item.id} disabled={!item.active}>
        {item.title}{item.active?'':'（已下架）'}
@@ -85,7 +83,7 @@ export function PatternExhibitionDialog({apiFetch,master,section,onClose}:{
     </label>
     <button className={primary} disabled={!dirty||busy}>保存主题</button>
    </form>}
-   {section!=='theme'&&<fieldset ref={featuredRef} tabIndex={-1} className="min-w-0 border-t border-slate-200 pt-2">
+   <fieldset ref={featuredRef} tabIndex={-1} className="min-w-0 border-t border-slate-200 pt-2">
     <legend className="pr-2 text-sm font-semibold">首页精选</legend>
     {!data.products.length&&<p className="py-2 text-sm text-slate-600">暂无可选产品</p>}
     <div className="divide-y divide-slate-200">
@@ -104,7 +102,7 @@ export function PatternExhibitionDialog({apiFetch,master,section,onClose}:{
        <span className="text-slate-600">{product.fabricName}</span></span>
      </label>)}
     </div>
-   </fieldset>}
+   </fieldset>
   </>}
  </WorkspaceDialog>;
 }

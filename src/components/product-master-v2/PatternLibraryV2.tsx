@@ -1,8 +1,8 @@
 import './patternWorkspace.css';
-import {patternExhibitionTriggerId,saveMasterDimensions,type PatternExhibitionSection} from './patternModel';
+import {patternExhibitionTriggerId,saveMasterDimensions} from './patternModel';
 import { ActionIcon } from './ActionIcon';
-import { useState, useEffect, useRef, useCallback } from 'react';
-import { FolderOpen, Grid2X2, List, Plus, Search, X } from 'lucide-react';
+import { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
+import { FolderOpen, Grid2X2, List, Pencil, Plus, Search, X } from 'lucide-react';
 import type { CatalogTag } from './catalogModel';
 import { TopicFilterDropdown } from './TopicFilterDropdown';
 import {ensureTopicTag,resolvePresetTopicForFilter,previewCustomTopicDeletion,deleteCustomTopic} from './topicCatalog';
@@ -25,6 +25,7 @@ import {PatternBulkImportDialog} from './PatternBulkImportDialog';
 import {deleteWholePatternMaster} from './patternBulkImportModel';
 import {useConfirm} from '../ui/ConfirmDialog';
 import {useToast} from '../ui/Toast';
+import {useV2LeaveProtection} from './useV2LeaveProtection';
 // image signing request max 100 IDs
 function chunks<T>(items:T[],size:number):T[][]{
  const result:T[][]=[];for(let i=0;i<items.length;i+=size)result.push(items.slice(i,i+size));
@@ -32,6 +33,7 @@ function chunks<T>(items:T[],size:number):T[][]{
 }
 
 const throttle=100;
+type ThemeChange={masterId:string;expectedThemeId:string|null;themeId:string|null};
 
 
 export interface PatternLibraryV2Props{
@@ -53,12 +55,26 @@ export function PatternLibraryV2({apiFetch,canManage=false,initialView='grid',on
  const [topics,setTopics]=useState<CatalogTag[]>([]);
  const [themes,setThemes]=useState<ExhibitionSettings['themes']|null>(null);
  const [themeError,setThemeError]=useState(false),[themeRetry,retryThemes]=useState(0);
+ const [themeDrafts,setThemeDrafts]=useState<Map<string,ThemeChange>|null>(null);
+ const [savingThemes,setSavingThemes]=useState(false),[themeSaveError,setThemeSaveError]=useState('');
+ const [themeListRefreshFailed,setThemeListRefreshFailed]=useState(false);
+ const themeRefreshInPlace=useRef(false);
+ const themeEditButton=useRef<HTMLButtonElement>(null),themeCancelButton=useRef<HTMLButtonElement>(null);
+ const themeFocus=useRef<string|null>(null);
+ const editingThemes=themeDrafts!==null;
+ useV2LeaveProtection(Boolean(themeDrafts?.size),savingThemes);
+ useLayoutEffect(()=>{
+  if(themeFocus.current===null)return;
+  const row=themeFocus.current&&document.getElementById(themeFocus.current);
+  themeFocus.current=null;
+  (row||(editingThemes?themeCancelButton.current:themeEditButton.current))?.focus({preventScroll:true});
+ },[editingThemes]);
  const [tagsError,setTagsError]=useState('');
  const [imagesPending,setImagesPending]=useState(false);
  const [thumbs,setThumbs]=useState<Map<string,string>>(new Map());
  const [selected,setSelected]=useState<PatternMasterItem|null>(null);
  const [quickTopicMaster,setQuickTopicMaster]=useState<PatternMasterItem|null>(null);
- const [exhibitionEditor,setExhibitionEditor]=useState<{master:PatternMasterItem;section?:PatternExhibitionSection}|null>(null);
+ const [exhibitionEditor,setExhibitionEditor]=useState<{master:PatternMasterItem;section?:'featured'}|null>(null);
  const [linkedSource,setLinkedSource]=useState<RelatedProductSource|null>(null);
  const [editingItems,setEditingItems]=useState<PatternVersionItem[]>([]);
  const [editorThumbs,setEditorThumbs]=useState<Map<string,string>>(new Map());
@@ -123,17 +139,24 @@ export function PatternLibraryV2({apiFetch,canManage=false,initialView='grid',on
  useEffect(()=>{
   if(view!=='list')return;
   const ctrl=new AbortController(),rev=listGuard.current.next();
-  setLoading(true);setError('');setImagesPending(true);setThumbs(new Map());
+  const inPlace=themeRefreshInPlace.current;
+  themeRefreshInPlace.current=false;
+  setThemeListRefreshFailed(false);
+  if(!inPlace){setLoading(true);setError('');setThumbs(new Map());}
+  setImagesPending(true);
   const timer=setTimeout(async()=>{
    try{
     const data=await fetchPatternPage(apiFetch,filters,ctrl.signal,miniappEnabled);
     if(ctrl.signal.aborted||!listGuard.current.isCurrent(rev))return;
     const lastOffset=data.total?Math.floor((data.total-1)/data.limit)*data.limit:0;
-    if(data.offset>lastOffset){dispatch({type:'page',offset:lastOffset});return;}
-    setPage(data);setLoading(false);
+    if(data.offset>lastOffset){themeRefreshInPlace.current=inPlace;dispatch({type:'page',offset:lastOffset});return;}
+    if(inPlace&&!data.items.some(master=>master.isActive)&&document.activeElement===themeEditButton.current){
+     searchInput.current?.focus({preventScroll:true});
+    }
+    setPage(data);setLoading(false);setError('');
     const ids=[...new Set(data.items.flatMap(m=>m.versions.map(v=>v.patternImageAssetId).filter((s):s is string=>!!s)))];
-    const map=new Map<string,string>();
-    for(const batch of chunks(ids,throttle)){
+    const map=inPlace?new Map(thumbs):new Map<string,string>();
+    for(const batch of chunks(ids.filter(id=>!map.has(id)),throttle)){
      try{
       const value=await imageResolver(batch,'thumbnail',ctrl.signal);
       if(ctrl.signal.aborted||!listGuard.current.isCurrent(rev))return;
@@ -143,11 +166,61 @@ export function PatternLibraryV2({apiFetch,canManage=false,initialView='grid',on
     }
     if(!ctrl.signal.aborted&&listGuard.current.isCurrent(rev))setImagesPending(false);
    }catch{
-    if(!ctrl.signal.aborted&&listGuard.current.isCurrent(rev)){setLoading(false);setImagesPending(false);setError('花型数据加载失败，请重试。');}
+    if(!ctrl.signal.aborted&&listGuard.current.isCurrent(rev)){
+     setLoading(false);setImagesPending(false);
+     if(inPlace)setThemeListRefreshFailed(true);
+     else setError('花型数据加载失败，请重试。');
+    }
    }
   },filters.number?180:0);
   return ()=>{clearTimeout(timer);ctrl.abort();listGuard.current.cancel();};
  },[apiFetch,filters,retry,imageResolver,catalogRevision,view,miniappEnabled]);
+ const refreshThemeList=()=>{
+  themeRefreshInPlace.current=true;
+  setRetry(value=>value+1);
+ };
+ const startThemeEdit=(master?:PatternMasterItem)=>{
+  themeFocus.current=master?patternExhibitionTriggerId(master.id,'theme'):'';
+  setThemeDrafts(new Map());
+ };
+ const closeThemeEdit=()=>{
+  themeFocus.current='';
+  setThemeDrafts(null);
+  setThemeSaveError('');
+ };
+ const cancelThemeEdit=()=>{
+  if(savingThemes)return;
+  closeThemeEdit();
+  if(themeSaveError){refreshThemeList();retryThemes(value=>value+1);}
+ };
+ const changeTheme=(master:PatternMasterItem,value:string)=>{
+  if(!themeDrafts||savingThemes)return;
+  const draft=themeDrafts.get(master.id);
+  const expectedThemeId=draft?draft.expectedThemeId:master.exhibition?.theme?.id??null;
+  const themeId=value||null;
+  if(themeDrafts.size>=200&&!themeDrafts.has(master.id)&&themeId!==expectedThemeId){
+   setThemeSaveError('一次最多修改 200 条花型，请先保存本批。');
+   return;
+  }
+  const next=new Map(themeDrafts);
+  if(themeId===expectedThemeId)next.delete(master.id);
+  else next.set(master.id,{masterId:master.id,expectedThemeId,themeId});
+  setThemeDrafts(next);
+  setThemeSaveError('');
+ };
+ const saveThemes=async()=>{
+  if(savingThemes||!themeDrafts?.size||loading)return;
+  setSavingThemes(true);
+  setThemeSaveError('');
+  try{
+   await loadMiniapp(apiFetch,'/pattern-themes',{changes:[...themeDrafts.values()]});
+   closeThemeEdit();
+   refreshThemeList();
+   toast.success('已保存 '+themeDrafts.size+' 条花型的展出主题。');
+  }catch(failure){
+   setThemeSaveError(failure instanceof Error?failure.message:'操作未完成，请重试。');
+  }finally{setSavingThemes(false);}
+ };
  const [initialVersionId,setInitialVersionId]=useState<string>();
  const openEdit=async(master:PatternMasterItem,versionId?:string)=>{
   setInitialVersionId(versionId);
@@ -289,9 +362,27 @@ export function PatternLibraryV2({apiFetch,canManage=false,initialView='grid',on
     </select>}
     <div className="pattern-view-switch" role="group" aria-label="花型库视图">
      <button type="button" aria-pressed={view==='list'} onClick={()=>setView('list')}><List size={16} aria-hidden="true"/>列表</button>
-     <button type="button" aria-pressed={view==='grid'} onClick={()=>setView('grid')}><Grid2X2 size={16} aria-hidden="true"/>看图</button>
+     <button type="button" aria-pressed={view==='grid'} disabled={editingThemes} onClick={()=>setView('grid')}><Grid2X2 size={16} aria-hidden="true"/>看图</button>
     </div>
    </div>
+   {canCurate&&view==='list'&&<div className="pattern-theme-tools" role="group" aria-label="展出主题批量编辑" onKeyDown={event=>{
+    if(event.key==='Escape'&&editingThemes&&!savingThemes){event.preventDefault();cancelThemeEdit();}
+   }}>
+    {themeListRefreshFailed&&!themeSaveError&&<span role="alert" className="pattern-theme-save-error">主题列表刷新失败。
+     <button type="button" onClick={refreshThemeList} className="pattern-text-action">重试刷新</button>
+    </span>}
+    {editingThemes?<>
+     <span role="status" className="mr-auto text-xs text-slate-600">已改 {themeDrafts.size} 条</span>
+     <button ref={themeCancelButton} type="button" className="pattern-action pattern-action-secondary" disabled={savingThemes} onClick={cancelThemeEdit}>取消</button>
+     <button type="button" className="pattern-action pattern-action-primary" disabled={savingThemes||loading||!themeDrafts.size} onClick={()=>void saveThemes()}>
+      {savingThemes?'保存中…':'保存主题'}
+     </button>
+     {themeSaveError&&<span role="alert" className="pattern-theme-save-error">{themeSaveError}</span>}
+    </>:<button ref={themeEditButton} type="button" className="pattern-action pattern-action-secondary"
+     disabled={loading||Boolean(error)||!themes||!page?.items.some(master=>master.isActive)} onClick={()=>startThemeEdit()}>
+     <Pencil size={14} aria-hidden="true"/>编辑展出主题
+    </button>}
+   </div>}
   </div>
   {tagsError?<p role="status" className="text-xs text-amber-700">{tagsError}</p>:null}
   {miniappEnabled&&themeError&&<p role="alert" className="text-xs text-rose-700">主题读取失败。
@@ -310,7 +401,12 @@ export function PatternLibraryV2({apiFetch,canManage=false,initialView='grid',on
    sort={filters.sort} onSort={()=>dispatch({type:'sort',value:filters.sort==='numberAsc'?'numberDesc':'numberAsc'})}
    onCreateProduct={canManage?onCreateProduct:undefined} canManage={canManage}
    showExhibition={miniappEnabled}
-   onEditExhibition={canCurate?(master,section)=>setExhibitionEditor({master,section}):undefined}
+   onEditExhibition={canCurate?(master,section)=>{
+    if(section==='theme')startThemeEdit(master);
+    else setExhibitionEditor({master,section});
+   }:undefined}
+   themeOptions={themes??undefined}
+   themeEditor={themeDrafts&&themes?{drafts:themeDrafts,onChange:changeTheme,saving:savingThemes}:undefined}
    imagesPending={imagesPending} onRetryThumbnail={resolveUploadedThumbnail}/>
    <PatternPagination page={page} onPage={offset=>dispatch({type:'page',offset})}/></>:null}</>}
   {masterToDelete&&<PatternDeleteDialog key={masterToDelete.id} apiFetch={apiFetch} kind="pattern"

@@ -3,9 +3,10 @@ import {ArrowDown,ArrowUp,ArrowUpDown,Edit3,MoreHorizontal,Pencil,Trash2} from '
 import {formatPatternDimensions} from '../../lib/patternDimensions';
 import {formatPatternTags} from './patternPresentation';
 import {PatternThumbnail} from './PatternThumbnail';
+import type {ExhibitionSettings} from './MiniappExhibition';
 import {patternExhibitionTriggerId,type PatternExhibitionSection,type PatternMasterItem,type PatternVersionItem} from './patternModel';
 
-export function PatternMasterRows({items,thumbnailUrls,onPreview,onEdit,onDelete,onCreateProduct,onQuickTopicEdit,onViewProducts,onRetryThumbnail,imagesPending,canManage=false,sort='newest',onSort,showExhibition=false,onEditExhibition}:{
+export function PatternMasterRows({items,thumbnailUrls,onPreview,onEdit,onDelete,onCreateProduct,onQuickTopicEdit,onViewProducts,onRetryThumbnail,imagesPending,canManage=false,sort='newest',onSort,showExhibition=false,onEditExhibition,themeOptions,themeEditor}:{
  items:PatternMasterItem[];thumbnailUrls:Map<string,string>;
  onPreview(version:PatternVersionItem):void;onEdit(master:PatternMasterItem):void;onDelete?(master:PatternMasterItem):void;canManage?:boolean;
  onShare?(master:PatternMasterItem):void;onCreateProduct?(master:PatternMasterItem):void;
@@ -14,6 +15,8 @@ export function PatternMasterRows({items,thumbnailUrls,onPreview,onEdit,onDelete
  sort?:'newest'|'numberAsc'|'numberDesc';onSort?():void;
  showExhibition?:boolean;
  onEditExhibition?(master:PatternMasterItem,section:PatternExhibitionSection):void;
+ themeOptions?:ExhibitionSettings['themes'];
+ themeEditor?:{drafts:ReadonlyMap<string,{themeId:string|null}>;onChange(master:PatternMasterItem,value:string):void;saving:boolean};
 }){
  const [menu,setMenu]=useState<string|null>(null);
  const menuRef=useRef<HTMLDivElement>(null);
@@ -70,12 +73,23 @@ export function PatternMasterRows({items,thumbnailUrls,onPreview,onEdit,onDelete
     let content=<span className="pattern-master-muted">{value}</span>;
     if(isTheme&&theme)content=<span>{theme.title}{!theme.active&&<span className="pattern-master-muted">（已下架）</span>}</span>;
     if(!isTheme&&count)content=<strong>{value}</strong>;
+    const editable=canManage&&master.isActive;
+    const triggerId=patternExhibitionTriggerId(master.id,section);
+    const draft=themeEditor?.drafts.get(master.id);
+    const valueId=(draft?draft.themeId:theme?.id)??'';
     return <div key={section} role="cell" className={'pattern-master-'+section}>
      <span className="pattern-master-compact-label" aria-hidden="true">{label}</span>
-     {canManage&&master.isActive&&onEditExhibition?<button type="button" className="pattern-exhibition-edit"
-      id={patternExhibitionTriggerId(master.id,section)} aria-haspopup="dialog"
+     {editable&&isTheme&&themeEditor?<select className="pattern-grid-sort pattern-theme-select" id={triggerId}
+      aria-label={master.masterNo+' 展出主题'} value={valueId} disabled={themeEditor.saving}
+      data-changed={Boolean(draft)} onChange={event=>themeEditor.onChange(master,event.target.value)}>
+      <option value="">未分配</option>
+      {themeOptions?.map(option=>(option.active||option.id===theme?.id||option.id===valueId)&&
+       <option key={option.id} value={option.id} disabled={!option.active&&option.id!==theme?.id}>{option.title}{option.active?'':'（已下架）'}</option>)}
+      {valueId&&!themeOptions?.some(option=>option.id===valueId)&&<option value={valueId} disabled>{valueId===theme?.id?theme.title:'主题已不可用'}</option>}
+     </select>:editable&&onEditExhibition&&(!isTheme||themeOptions)?<button type="button" className="pattern-exhibition-edit"
+      id={triggerId} aria-haspopup={isTheme?undefined:'dialog'}
       aria-label={'修改 '+master.masterNo+' '+label+'，'+value} onClick={()=>onEditExhibition(master,section)}>
-      <span className="min-w-0">{content}</span><Pencil size={12} aria-hidden="true" className="shrink-0"/>
+      <span className={isTheme?'min-w-0 truncate':'min-w-0'} title={isTheme?value:undefined}>{content}</span><Pencil size={12} aria-hidden="true" className="shrink-0"/>
      </button>:content}
     </div>;
    })}

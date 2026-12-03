@@ -2,24 +2,67 @@ import {expect,test} from '@playwright/test';
 
 const preview='/tools/ui-preview/entries/ui-ux-internal-cards.html?exhibition=1';
 
-test('列表直接编辑主题和精选，保留筛选并回到可用的焦点',async({page})=>{
+// AC-178
+test('列表批量编辑展出主题，跨页保留草稿，保存后停留在当前滚动位置',async({page})=>{
+ await page.goto(preview+'&view=pattern&manyPatterns=1&failThemeBatch=1');
+ const list=page.getByRole('table',{name:'花型母版列表'});
+ const edit=page.getByRole('button',{name:'编辑展出主题',exact:true});
+ const save=page.getByRole('button',{name:'保存主题',exact:true});
+ const cancel=page.getByRole('button',{name:'取消',exact:true});
+ const theme=(number:string)=>list.getByRole('combobox',{name:number+' 展出主题'});
+ const topPagination=page.getByRole('navigation',{name:'花型列表顶部分页'});
+ const bottomPagination=page.getByRole('navigation',{name:'花型分页'});
+ await edit.click();
+ await expect(save).toBeDisabled();
+ await theme('G0379').selectOption('1');
+ await theme('G0379').selectOption('2');
+ await expect(save).toBeDisabled();
+ await theme('G0886').selectOption('');
+ await cancel.press('Escape');
+ await expect(edit).toBeFocused();
+ await expect(list.getByRole('button',{name:/修改 G0886 展出主题/})).toContainText('春日花园');
+ await list.getByRole('button',{name:/修改 G0886 展出主题/}).click();
+ await expect(theme('G0886')).toBeFocused();
+ await theme('G0886').selectOption('');
+ await bottomPagination.getByRole('button',{name:'下一页'}).click();
+ await theme('G0019').selectOption('1');
+ await topPagination.getByRole('button',{name:'上一页'}).click();
+ await expect(theme('G0886')).toHaveValue('');
+ await bottomPagination.getByRole('button',{name:'下一页'}).click();
+ await expect(theme('G0019')).toHaveValue('1');
+ await page.screenshot({path:'artifacts/pattern-exhibition-edit/batch-desktop.png'});
+ await page.setViewportSize({width:360,height:800});
+ await theme('G0019').scrollIntoViewIfNeeded();
+ await page.screenshot({path:'artifacts/pattern-exhibition-edit/batch-narrow.png'});
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+ await save.click();
+ await expect(page.getByRole('alert')).toContainText('操作未完成');
+ await expect(theme('G0019')).toHaveValue('1');
+ await page.screenshot({path:'artifacts/pattern-exhibition-edit/batch-error-narrow.png'});
+ await page.evaluate(()=>window.scrollTo(0,document.documentElement.scrollHeight-1200));
+ const before=await page.evaluate(()=>window.scrollY);
+ expect(before).toBeGreaterThan(500);
+ await save.click();
+ await expect(save).toHaveCount(0);
+ await expect(list.getByRole('button',{name:/修改 G0019 展出主题/})).toContainText('春日花园');
+ await expect(edit).toBeFocused();
+ expect(await page.evaluate(()=>window.scrollY)).toBe(before);
+ await page.screenshot({path:'artifacts/pattern-exhibition-edit/batch-saved-narrow.png'});
+ await topPagination.getByRole('button',{name:'上一页'}).click();
+ await expect(list.getByRole('button',{name:/修改 G0886 展出主题/})).toContainText('未分配');
+});
+
+test('列表编辑主题和精选，保留筛选并回到可用的焦点',async({page})=>{
  await page.goto(preview+'&view=pattern');
  const list=page.getByRole('table',{name:'花型母版列表'});
  const themeFilter=page.getByRole('combobox',{name:'筛选展出主题'});
  await themeFilter.selectOption('1');
  const theme=list.getByRole('button',{name:/修改 G0886 展出主题/});
  await theme.click();
- const themeDialog=page.getByRole('dialog',{name:'修改展出主题 · G0886'});
- const select=themeDialog.getByRole('combobox',{name:'展出主题'});
+ const select=list.getByRole('combobox',{name:'G0886 展出主题'});
  await expect(select).toBeFocused();
- await page.screenshot({path:'artifacts/pattern-exhibition-edit/theme.png'});
- await page.keyboard.press('Escape');
- await expect(theme).toBeFocused();
- await theme.click();
  await select.selectOption('');
- await themeDialog.getByRole('button',{name:'保存主题'}).click();
- await expect(themeDialog.getByText('展出主题已保存')).toBeVisible();
- await themeDialog.getByRole('button',{name:'关闭',exact:true}).click();
+ await page.getByRole('button',{name:'保存主题',exact:true}).click();
  await expect(list.getByText('没有匹配的花型',{exact:false})).toBeVisible();
  await expect(themeFilter).toHaveValue('1');
  await expect(page.getByRole('textbox',{name:'搜索编号'})).toBeFocused();
