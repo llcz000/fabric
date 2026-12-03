@@ -70,7 +70,7 @@ export default function V2App(){
     initialFilters={referenceProductId?{productId:referenceProductId}:productName?{productName}:undefined} referenceNo={referenceNo}/>)}
   {view==='create'&&<V2DocumentWorkspace apiFetch={apiFetch} role={actor.role} companyProfile={company} onSaved={doc=>navigate('preview',{id:doc.id})} onCancel={()=>navigate('documents')}/>}
   {view==='preview'&&<V2DocumentPrintView apiFetch={apiFetch} documentId={previewId} backLabel="返回单据列表" onBack={()=>requestLeave(()=>navigate('documents'))}/>}
-  {view==='pattern'&&<PatternWorkspaceV2 apiFetch={apiFetch} canManage resolvePatternImages={resolveImages}
+  {view==='pattern'&&<PatternWorkspaceV2 apiFetch={apiFetch} canManage miniappEnabled={miniappEnabled} resolvePatternImages={resolveImages}
    onCreateProduct={(master,version)=>requestLeave(()=>navigate('products',version
     ?{patternId:version.id,createPattern:version.patternNo}:{batchMasterId:master.id}))}/>}
   {view==='fabric'&&<FabricWorkspaceV2 apiFetch={apiFetch} canManage/>}
@@ -83,7 +83,7 @@ export default function V2App(){
     response.status===409?'产品存在关联或状态已变化，无法删除。':'产品删除失败'),{status:response.status,code:details?.code});
   }} onPatternLibrary={()=>requestLeave(()=>navigate('pattern'))} onFabricLibrary={()=>requestLeave(()=>navigate('fabric'))}/>}
    {view==='models'&&<ModelGalleryV2 apiFetch={apiFetch} canManage/>}
-   {view==='cards'&&<SampleCardLibraryV2 key={routeRevision} apiFetch={apiFetch} shareEnabled={shareEnabled} miniappEnabled={miniappEnabled} initialQuery={routeParams.get('query')?.slice(0,100)}/>}
+   {view==='cards'&&<SampleCardLibraryV2 key={routeRevision} apiFetch={apiFetch} shareEnabled={shareEnabled} initialQuery={routeParams.get('query')?.slice(0,100)}/>}
    {view==='miniapp-exhibition'&&(miniappEnabled?<MiniappExhibition apiFetch={apiFetch}/>:<p role="status" className="p-4">小程序展厅尚未启用。</p>)}
   {view==='samples'&&<SampleBusinessWorkspaceV2 apiFetch={apiFetch} resolveImages={resolveImages} initialCardToken={scannedCardToken??undefined} sessionId={readV2Route(window.location.hash).params.get('sessionId')??undefined} onSessionRouteChange={sessionId=>navigate('samples',sessionId?{sessionId}:{})} onRegisterLeaveGuard={registerSampleLeaveGuard}/>}
    {view==='customers'&&<CustomerRoute apiFetch={apiFetch} onRegisterLeaveGuard={registerSampleLeaveGuard} onOpenDocument={id=>requestLeave(()=>navigate('preview',{id}))}/>}

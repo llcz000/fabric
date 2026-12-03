@@ -16,6 +16,7 @@ import {PatternImageGrid} from './PatternImageGrid';
 import {PatternMasterRows} from './PatternMasterRows';
 import {PatternTopicQuickEdit} from './PatternTopicQuickEdit';
 import {PatternOriginalViewer} from './PatternOriginalViewer';
+import {PatternExhibitionDialog} from './PatternExhibitionDialog';
 import {PatternColorwayEditor} from './PatternColorwayEditor';
 import {PatternDeleteDialog} from './PatternDeleteDialog';
 import {PatternBulkImportDialog} from './PatternBulkImportDialog';
@@ -33,13 +34,13 @@ const throttle=100;
 
 export interface PatternLibraryV2Props{
  apiFetch:typeof fetch;canManage?:boolean;initialView?:'list'|'grid';onCreateMaster?():void;onEditorStateChange?(active:boolean):void;
- catalogRevision?:number;
+ catalogRevision?:number;miniappEnabled?:boolean;
  onShareMaster?(master:PatternMasterItem):void;onCreateProduct?(master:PatternMasterItem,version?:PatternVersionItem):void;
  onUploadPatternImage?(file:File):Promise<string>;
  resolvePatternImages?(ids:string[],variant:'thumbnail'|'display'|'original',signal?:AbortSignal):Promise<Map<string,string>>;
 }
 
-export function PatternLibraryV2({apiFetch,canManage=false,initialView='grid',onCreateMaster,onEditorStateChange,onUploadPatternImage,resolvePatternImages,onShareMaster,onCreateProduct,catalogRevision}:PatternLibraryV2Props){
+export function PatternLibraryV2({apiFetch,canManage=false,initialView='grid',onCreateMaster,onEditorStateChange,onUploadPatternImage,resolvePatternImages,onShareMaster,onCreateProduct,catalogRevision,miniappEnabled=false}:PatternLibraryV2Props){
  const confirm=useConfirm();
  const toast=useToast();
  const imageResolver=useCallback((ids:string[],variant:'thumbnail'|'display'|'original',signal?:AbortSignal)=>resolvePatternImages?resolvePatternImages(ids,variant,signal):resolveImageUrls(apiFetch,ids,variant,signal),[apiFetch,resolvePatternImages]);
@@ -53,6 +54,7 @@ export function PatternLibraryV2({apiFetch,canManage=false,initialView='grid',on
  const [thumbs,setThumbs]=useState<Map<string,string>>(new Map());
  const [selected,setSelected]=useState<PatternMasterItem|null>(null);
  const [quickTopicMaster,setQuickTopicMaster]=useState<PatternMasterItem|null>(null);
+ const [exhibitionMaster,setExhibitionMaster]=useState<PatternMasterItem|null>(null);
  const [linkedSource,setLinkedSource]=useState<RelatedProductSource|null>(null);
  const [editingItems,setEditingItems]=useState<PatternVersionItem[]>([]);
  const [editorThumbs,setEditorThumbs]=useState<Map<string,string>>(new Map());
@@ -64,6 +66,8 @@ export function PatternLibraryV2({apiFetch,canManage=false,initialView='grid',on
  const [gridVersions,setGridVersions]=useState<PatternVersionItem[]|null>(null);
  const [gridVersionsFailed,setGridVersionsFailed]=useState(false);
  const [gridVersionsRetry,retryGridVersions]=useState(0);
+ const previewMaster=gridPreview?.master??page?.items.find(master=>master.id===preview?.masterId);
+ const canCurate=miniappEnabled&&canManage;
  const listGuard=useRef(createLatestRequestGuard());
  const editGuard=useRef(createLatestRequestGuard());
  const searchInput=useRef<HTMLInputElement>(null);
@@ -308,11 +312,14 @@ export function PatternLibraryV2({apiFetch,canManage=false,initialView='grid',on
       onClick={()=>onCreateProduct(gridPreview.master,preview)}
       className="v2-business-button-primary v2-business-touch"><ActionIcon name="add"/>创建产品</button>}
     </div>}
+    {canCurate&&previewMaster?.isActive&&<button type="button" className="v2-business-button v2-business-touch mb-3"
+     onClick={()=>setExhibitionMaster(previewMaster)}>小程序展出</button>}
     <PatternRelatedProducts key={preview.id} apiFetch={apiFetch} colorwayId={preview.id}/>
    </>}
    onRetryVersions={gridPreview&&gridVersionsFailed?()=>retryGridVersions(n=>n+1):undefined}/>:null}
   {linkedSource?<RelatedProductsDialog key={linkedSource.kind+':'+linkedSource.id} apiFetch={apiFetch}
    source={linkedSource} onClose={()=>setLinkedSource(null)}/>:null}
+  {exhibitionMaster&&<PatternExhibitionDialog key={exhibitionMaster.id} apiFetch={apiFetch} master={exhibitionMaster} onClose={()=>setExhibitionMaster(null)}/>}
  </section>;
 }
 export {PatternMasterRows,PatternColorwayEditor};

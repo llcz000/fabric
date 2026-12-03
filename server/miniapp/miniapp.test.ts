@@ -11,12 +11,12 @@ import type {AddressInfo} from 'node:net';
 import {createMiniappAuth,createMiniappRouters,miniappConfig} from './routes';
 import {createMiniappOrders} from './orders';
 import {createMiniappCatalog,listInput} from './catalog';
+import {migrateMiniappSchema} from './schemaMigration';
 import {createMiniappSpotlights,spotlightInput} from './spotlights';
 import {createWorkImages} from './workImages';
 import {hydrateContactIds} from '../customers/contactIdentity';
 import {parseCustomerProfile} from '../customers/model';
 import {createV2ProductionHttpApp} from '../product-master/v2ProductionHttp';
-import {listSampleCards} from '../customer-samples/cardLibrary';
 
 const staff={userId:'3',sessionId:'1',role:'sales' as const,username:'test',displayName:'Test',canManageOwnOrders:true,canManageProducts:true};
 const key=Buffer.alloc(32,7);
@@ -38,8 +38,8 @@ function fixture(){
   CREATE TABLE company_config(id INTEGER PRIMARY KEY,company_name TEXT,phone TEXT,address TEXT,default_terms TEXT);
   INSERT INTO company_config VALUES(1,'演示面料公司','0575-12345678','演示路8号','内部条款');
   CREATE TABLE miniapp_themes(id INTEGER PRIMARY KEY,title TEXT,cover_asset_id TEXT,sort_order INTEGER,is_active INTEGER);
-  CREATE TABLE miniapp_exhibits(card_id INTEGER PRIMARY KEY,theme_id INTEGER,featured INTEGER,featured_order INTEGER);
- CREATE TABLE miniapp_featured_colors(card_id INTEGER PRIMARY KEY,product_id INTEGER);
+ CREATE TABLE miniapp_pattern_themes(master_id INTEGER PRIMARY KEY,theme_id INTEGER);
+ CREATE TABLE miniapp_featured_products(product_id INTEGER PRIMARY KEY,featured_order INTEGER);
  CREATE TABLE shared_tags(id INTEGER PRIMARY KEY,name TEXT,dimension TEXT,is_archived INTEGER);
  CREATE TABLE pattern_master_tag_links(master_id INTEGER,tag_id INTEGER);
   CREATE TABLE miniapp_settings(id INTEGER PRIMARY KEY,featured_limit INTEGER);
@@ -70,8 +70,9 @@ function fixture(){
   INSERT INTO v2_access_sessions VALUES(1,3,NULL,'2028-01-01'),(9,9,NULL,'2028-01-01');
   INSERT INTO miniapp_accounts(id,openid_hash) VALUES(1,'a'),(2,'b');
   INSERT INTO miniapp_themes VALUES(1,'蓝白','a1',1,1);
-  INSERT INTO miniapp_exhibits VALUES(10,1,1,1),(11,1,0,0);
   INSERT INTO pattern_masters VALUES(1,'G0008',1);
+  INSERT INTO miniapp_pattern_themes VALUES(1,1);
+  INSERT INTO miniapp_featured_products VALUES(101,1);
   INSERT INTO shared_tags VALUES(7,'条纹','topic',0),(8,'旧标签','topic',1);
   INSERT INTO pattern_master_tag_links VALUES(1,7),(1,8);
   INSERT INTO v2_fabrics VALUES(1,'F001','府绸',1,'全棉',145,120,'gsm'),(2,'F002','棉麻',1,NULL,148,NULL,NULL);
@@ -85,9 +86,7 @@ function fixture(){
  const query=async(sql:string,args:unknown[]=[]):Promise<[unknown,unknown]>=>{
   const clean=sql.replace(/FOR (?:SHARE|UPDATE)/g,'')
    .replace('ON DUPLICATE KEY UPDATE id=id',sql.includes('miniapp_settings')?'ON CONFLICT(id) DO NOTHING':'ON CONFLICT(session_id,card_id) DO NOTHING')
-   .replace('ON DUPLICATE KEY UPDATE theme_id=?,featured=?,featured_order=?','ON CONFLICT(card_id) DO UPDATE SET theme_id=?,featured=?,featured_order=?')
-   .replace('ON DUPLICATE KEY UPDATE product_id=?','ON CONFLICT(card_id) DO UPDATE SET product_id=?')
-   .replace(/ HAVING cover_id IS NOT NULL/g,' AND cover_id IS NOT NULL')
+   .replace('ON DUPLICATE KEY UPDATE theme_id=?','ON CONFLICT(master_id) DO UPDATE SET theme_id=?')
    .replace('ON DUPLICATE KEY UPDATE spotlight_id=?','ON CONFLICT(id) DO UPDATE SET spotlight_id=?');
   if(/^SELECT/i.test(clean.trim()))return [db.prepare(clean).all(...args as SQLInputValue[]),[]];
   const result=db.prepare(clean).run(...args as SQLInputValue[]);
@@ -97,23 +96,74 @@ function fixture(){
  return {db,query,pool:{getConnection:async()=>tx}};
 }
 
-test('staff card edits, saved order and paginated exhibition filters agree with the public homepage',async()=>{
+test('a newly photographed fabric inherits the pattern theme and featured keeps the exact product even without an effect',async()=>{
+ const f=fixture();
+ try{
+  const catalog=createMiniappCatalog(f,key);
+  assert.deepEqual((await catalog.list({q:'',theme:'1',page:1})).items.map(item=>item.id),['10']);
+  f.db.exec("INSERT INTO v2_product_image_assets VALUES(13,103,'a1','fabric_display',NULL,1),(14,102,'a3','ai_effect',NULL,1)");
+  assert.deepEqual((await catalog.list({q:'',theme:'1',page:1})).items.map(item=>item.id),['10','11']);
+  const [featured]=(await catalog.home()).featured;
+  assert.equal(featured.coverProductId,'101');
+  assert.equal(featured.cover,null);
+  f.db.exec('UPDATE miniapp_themes SET is_active=0 WHERE id=1');
+  assert.equal((await catalog.list({q:'',theme:'1',page:1})).items.length,0);
+  assert.equal((await catalog.home()).featured.length,0);
+  f.db.exec('UPDATE miniapp_themes SET is_active=1 WHERE id=1');
+  assert.equal((await catalog.home()).featured[0]?.coverProductId,'101');
+  f.db.exec('UPDATE sample_cards SET is_active=0 WHERE id=10');
+  assert.deepEqual((await catalog.list({q:'',theme:'1',page:1})).items.map(item=>item.id),['11']);
+  assert.equal((await catalog.home()).featured.length,0);
+ }finally{f.db.close();}
+});
+
+test('curation upgrade rolls back interrupted cleanup and never clears new picks on retry',async()=>{
+ const f=fixture();
+ const target={database:'fixture',serverUuid:'test'};
+ const originalHash=createHash('sha256').update(readFileSync('server/miniapp/schema.sql','utf8').replaceAll('\r\n','\n')).digest('hex');
+ f.db.exec(`
+  CREATE TABLE fabric_v2_migration_ledger(migration_id TEXT PRIMARY KEY,plan_sha256 TEXT,backup_sha256 TEXT,applied_at TEXT);
+  CREATE TABLE miniapp_exhibits(card_id INTEGER PRIMARY KEY,theme_id INTEGER);
+  CREATE TABLE miniapp_featured_colors(card_id INTEGER PRIMARY KEY,product_id INTEGER);
+  INSERT INTO miniapp_exhibits VALUES(10,1);
+  INSERT INTO miniapp_featured_colors VALUES(10,101);
+  CREATE TRIGGER fail_cleanup BEFORE DELETE ON miniapp_exhibits BEGIN SELECT RAISE(ABORT,'cleanup interrupted'); END;
+ `);
+ f.db.prepare('INSERT INTO fabric_v2_migration_ledger VALUES(?,?,?,?)')
+  .run('20261129-miniapp-schema',originalHash,'a'.repeat(64),'2026-11-29');
+ const connection=await f.pool.getConnection();
+ const pool={getConnection:async()=>({...connection,query:async(sql:string,args?:unknown[]):Promise<[unknown,unknown]>=>{
+  if(sql.includes('@@server_uuid'))return [[{database_name:target.database,server_uuid:target.serverUuid}],[]];
+  if(sql.includes('GET_LOCK'))return [[{acquired:1}],[]];
+  if(sql.includes('RELEASE_LOCK'))return [[],[]];
+  const compatible=sql.replace('INSERT IGNORE','INSERT OR IGNORE')
+   .replace(/,\s*KEY [^\n]+/g,'').replace(/ ENGINE=InnoDB DEFAULT CHARSET=utf8mb4/g,'');
+  return connection.query(compatible,args);
+ }})};
+ const count=(table:string)=>f.db.prepare('SELECT COUNT(*) AS count FROM '+table).get()?.count;
+ try{
+  await assert.rejects(migrateMiniappSchema(pool,target,'b'.repeat(64)),/cleanup interrupted/);
+  assert.equal(count('miniapp_featured_colors'),1);
+  assert.equal(count('miniapp_exhibits'),1);
+  f.db.exec('DROP TRIGGER fail_cleanup');
+  assert.equal((await migrateMiniappSchema(pool,target,'b'.repeat(64))).alreadyApplied,false);
+  assert.equal(count('miniapp_exhibits'),0);
+  assert.equal(count('miniapp_featured_colors'),0);
+  assert.equal((await migrateMiniappSchema(pool,target,'b'.repeat(64))).alreadyApplied,true);
+  assert.equal(count('miniapp_featured_products'),1);
+  assert.equal(count('miniapp_pattern_themes'),1);
+  assert.equal(count('miniapp_themes'),1);
+  assert.equal(count('sample_cards'),2);
+ }finally{f.db.close();}
+});
+
+test('staff manages pattern themes and product picks through independent routes',async()=>{
  const f=fixture();
  f.db.exec(`
-  ALTER TABLE sample_cards ADD COLUMN qr_payload TEXT;
-  ALTER TABLE sample_cards ADD COLUMN reprint_revision INTEGER DEFAULT 0;
-  ALTER TABLE sample_cards ADD COLUMN printed_revision INTEGER DEFAULT 0;
-  ALTER TABLE sample_cards ADD COLUMN created_at TEXT DEFAULT '2026-11-29';
-  CREATE TABLE sample_card_tokens(card_id INTEGER,token_hash TEXT,revoked_at TEXT);
   INSERT INTO miniapp_settings VALUES(1,1);
-  INSERT INTO miniapp_themes VALUES(2,'已停用','a1',2,0);
-  INSERT INTO v2_product_image_assets VALUES(13,103,'a2','fabric_display',NULL,1);
+  INSERT INTO miniapp_themes VALUES(2,'已停用','a1',2,0),(3,'新主题','a1',3,1);
+  INSERT INTO v2_product_image_assets VALUES(13,103,'a2','ai_effect',NULL,1);
  `);
- for(const id of [10,11]){
-  const token='test_sample_card_token_'+id;
-  f.db.prepare('UPDATE sample_cards SET qr_payload=? WHERE id=?').run(token,id);
-  f.db.prepare('INSERT INTO sample_card_tokens VALUES (?,?,NULL)').run(id,createHash('sha256').update(token).digest('hex'));
- }
  const {publicRoutes,staffRoutes}=createMiniappRouters({db:f,pool:f.pool,assetService:{readContent:async()=>{throw Error('Unexpected');}},
   authenticate:(_req,res,next)=>{res.locals.principal=staff;next();},key,appId:'test',appSecret:'test',assignee:'3'});
  const server=express().use('/public',publicRoutes).use('/staff',staffRoutes).listen(0,'127.0.0.1');
@@ -122,33 +172,28 @@ test('staff card edits, saved order and paginated exhibition filters agree with 
  const request=(path:string,method='GET',body?:unknown)=>fetch(url+path,{method,
   ...(body?{headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{})});
  try{
-  assert.equal((await request('/staff/card/11','PATCH',{featured:true})).status,200);
   const list=async()=>await (await request('/staff/featured')).json();
-  const options=await (await request('/staff/card/11/colors?includeCover=true')).json();
-  assert.deepEqual(options,[{id:'103',productNo:'G0008-1-F002',coverAssetId:'a2'}]);
-  assert.deepEqual((await list()).items.map((item:{cardId:string;status:string})=>[item.cardId,item.status]),[['10','displayed'],['11','reserve']]);
-  assert.equal((await request('/staff/featured/order','PUT',{expectedOrder:['11','10'],cardIds:['11','10']})).status,409);
-  assert.equal((await request('/staff/featured/order','PUT',{expectedOrder:['10','11'],cardIds:['11','10'],expectedLimit:2,featuredLimit:3})).status,409);
-  assert.deepEqual((await list()).items.map((item:{cardId:string})=>item.cardId),['10','11']);
-  assert.equal((await request('/staff/featured/order','PUT',{expectedOrder:['10','11'],cardIds:['11','10'],expectedLimit:1,featuredLimit:2})).status,200);
-  assert.equal((await list()).limit,2);
-  assert.equal((await request('/staff/featured/order','PUT',{expectedOrder:['11','10'],cardIds:['11','10'],expectedLimit:2,featuredLimit:1})).status,200);
-  assert.equal((await request('/staff/card/11','PATCH',{featuredProductId:'103'})).status,200);
-  assert.equal((await request('/staff/card/11','PATCH',{featuredProductId:'101'})).status,409);
-  const page=await listSampleCards(f,{includeExhibition:true,exhibitionTheme:'1',exhibitionFeatured:'displayed',limit:1},true);
-  assert.equal(page.total,1);
-  assert.equal(page.items[0].id,'11');
-  assert.equal(page.items[0].exhibition?.coverProductId,'103');
-  assert.equal((await (await request('/public/home')).json()).featured[0].id,'11');
+  const home=async()=>await (await request('/public/home')).json();
+  const initial=await (await request('/staff/pattern/1')).json();
+  assert.equal(initial.themeId,'1');
+  assert.deepEqual(initial.products.map((item:{id:string;coverAssetId:string|null})=>[item.id,item.coverAssetId]),
+   [['101',null],['103','a2'],['102',null]]);
+  assert.equal((await request('/staff/featured/103','PUT',{featured:true})).status,200);
+  assert.equal((await request('/staff/featured/103','PUT',{featured:true})).status,200);
+  assert.equal((await request('/staff/featured/999','PUT',{featured:true})).status,409);
+  assert.deepEqual((await list()).items.map((item:{id:string})=>item.id),['101','103']);
+  assert.equal((await request('/staff/featured/order','PUT',{expectedOrder:['103','101'],productIds:['103','101']})).status,409);
+  assert.equal((await request('/staff/featured/order','PUT',{expectedOrder:['101','103'],productIds:['103','101']})).status,200);
+  assert.equal((await home()).featured[0].coverProductId,'103');
   assert.equal((await request('/staff/theme/1','DELETE')).status,409);
   assert.equal((await request('/staff/theme/2','DELETE')).status,200);
-  f.db.exec('UPDATE miniapp_themes SET is_active=0 WHERE id=1');
-  assert.equal((await listSampleCards(f,{includeExhibition:true,exhibitionTheme:'inactive'},true)).total,2);
-  assert.equal((await listSampleCards(f,{includeExhibition:true,exhibitionFeatured:'displayed'},true)).total,0);
-  assert.equal((await request('/staff/card/11','PATCH',{featured:false})).status,200);
-  assert.equal((await listSampleCards(f,{includeExhibition:true,exhibitionTheme:'inactive',exhibitionFeatured:'unselected'},true)).items[0].exhibition?.themeId,'1');
-  assert.equal((await request('/staff/card/11','PATCH',{themeId:null})).status,200);
-  assert.equal((await listSampleCards(f,{includeExhibition:true,exhibitionTheme:'unassigned'},true)).items[0].id,'11');
+  assert.equal((await request('/staff/pattern/1/theme','PUT',{themeId:null})).status,200);
+  assert.equal((await home()).featured.length,0);
+  assert.deepEqual((await list()).items.map((item:{id:string})=>item.id),['103','101']);
+  assert.equal((await request('/staff/pattern/1/theme','PUT',{themeId:'3'})).status,200);
+  assert.equal((await home()).featured[0].themeId,'3');
+  assert.equal((await request('/staff/featured/103','PUT',{featured:false})).status,200);
+  assert.equal((await home()).featured[0].coverProductId,'101');
  }finally{
   await new Promise<void>((resolve,reject)=>server.close(error=>error?reject(error):resolve()));
   f.db.close();
@@ -159,9 +204,10 @@ test('showcases group by card, preserve the library image order and revoke downg
  const f=fixture();
  try{
   const catalog=createMiniappCatalog(f,key);
+  f.db.exec("INSERT INTO v2_product_image_assets VALUES(13,103,'a1','fabric_display',NULL,1)");
   const home=await catalog.home();
   assert.deepEqual(home.featured.map(item=>item.id),['10']);
-  assert.equal(home.featured[0].cover?.split('/')[4],'11');
+  assert.equal(home.featured[0].cover,null);
   assert.equal(home.featured[0].productNo,'G0008-1-F001');
   const works=await catalog.list({q:'G0008',page:1});
   assert.deepEqual(works.items.map(item=>[item.patternNo,item.fabricName]),[['G0008','府绸'],['G0008','棉麻']]);
@@ -174,7 +220,7 @@ test('showcases group by card, preserve the library image order and revoke downg
   assert.deepEqual((await catalog.fabrics('府绸',1)).items,[{id:'1',name:'府绸'}]);
   assert.deepEqual((await catalog.fabrics('F001',1)).items,[]);
   assert.deepEqual((await catalog.list({q:'',tag:'8',page:1})).items,[]);
-  f.db.exec('UPDATE miniapp_exhibits SET theme_id=999 WHERE card_id=11');
+  f.db.exec('UPDATE sample_cards SET is_active=0 WHERE id=11');
   assert.deepEqual((await catalog.list({q:'',tag:'7',page:1})).items.map(item=>item.id),['10']);
   const detail=await catalog.detail('10');
   assert.deepEqual(detail?.colors.map(item=>item.id),['101','102']);
@@ -194,13 +240,13 @@ test('public fabric directory paginates a large catalog and matches names only',
  try{
   const addFabric=f.db.prepare("INSERT INTO v2_fabrics VALUES(?,?,?,1,NULL,NULL,NULL,NULL)");
   const addCard=f.db.prepare('INSERT INTO sample_cards VALUES(?,1,?,?,NULL,1)');
-  const exhibit=f.db.prepare('INSERT INTO miniapp_exhibits VALUES(?,1,0,0)');
+  const addPhoto=f.db.prepare("INSERT INTO v2_product_image_assets VALUES(?,?,'a1','fabric_display',NULL,1)");
   const addProduct=f.db.prepare('INSERT INTO v2_products VALUES(?,?,1,1,1,?)');
   for(let i=200;i<320;i++){
    addFabric.run(i,'F'+i,'测试面料 '+i);
    addCard.run(i,i,'G0008-F'+i);
-   exhibit.run(i);
    addProduct.run(i,i,'G0008-1-F'+i);
+   addPhoto.run(i,i);
   }
   const catalog=createMiniappCatalog(f,key);
   const pages=await Promise.all(Array.from({length:8},(_,index)=>catalog.fabrics('测试面料',index+1)));
@@ -212,21 +258,20 @@ test('public fabric directory paginates a large catalog and matches names only',
  }finally{f.db.close();}
 });
 
-test('featured uses an eligible look before any fabric photo and the collection retains its fabric cover',async()=>{
+test('featured takes the first effect of each exact product and keeps collection covers separate',async()=>{
  const f=fixture();
  try{
-  f.db.exec("INSERT INTO v2_product_image_assets VALUES(13,102,'a3','ai_effect',NULL,1),(14,101,'a1','ai_effect','removed',1)");
+  f.db.exec(`INSERT INTO v2_product_image_assets VALUES(13,101,'a3','ai_effect',NULL,2),
+   (14,101,'a1','ai_effect',NULL,1),(15,102,'a2','ai_effect',NULL,1);
+   INSERT INTO miniapp_featured_products VALUES(102,2)`);
   const catalog=createMiniappCatalog(f,key);
   const home=await catalog.home();
   const cover=home.featured[0].cover!;
-  assert.equal(cover.split('/')[4],'13');
-  assert.equal(home.featured[0].productNo,'G0008-2-F001');
-  assert.equal(home.featured[0].coverProductId,'102');
-  f.db.exec("INSERT INTO miniapp_featured_colors VALUES(10,101)");
-  assert.equal((await catalog.home()).featured[0].coverProductId,'101');
-  f.db.exec("UPDATE miniapp_featured_colors SET product_id=103 WHERE card_id=10");
-  assert.equal((await catalog.home()).featured[0].coverProductId,'102');
- assert.equal(await catalog.media('cover','10',cover.split('/').at(-1)!,'13'),'a3');
+  assert.equal(cover.split('/')[4],'14');
+  assert.deepEqual(home.featured.map(item=>[item.id,item.coverProductId]),[['10','101'],['10','102']]);
+  assert.equal(await catalog.media('cover','10',cover.split('/').at(-1)!,'14'),'a1');
+  f.db.exec('UPDATE v2_product_image_assets SET sort_order=0 WHERE id=13');
+  assert.equal((await catalog.home()).featured[0].cover?.split('/')[4],'13');
   assert.equal((await catalog.list({q:'',page:1})).items[0].cover?.split('/')[4],'11');
   assert.equal((await catalog.detail('10'))?.cover?.split('/')[4],'11');
  }finally{f.db.close();}
@@ -259,7 +304,7 @@ test('staff can publish either spotlight and only matching, visible product phot
   await spotlights.save(tx,{mode:'recommend',title:'本期面料',note:'',members:[second]});
   await spotlights.activate(tx,'2');
   assert.equal((await spotlights.public(f))?.title,'本期面料');
-  f.db.exec('DELETE FROM miniapp_exhibits WHERE card_id=11');
+  f.db.exec('UPDATE sample_cards SET is_active=0 WHERE id=11');
   assert.equal(await spotlights.public(f),null);
   await assert.rejects(spotlights.activate(tx,'1'),/spotlight_unavailable/);
   await spotlights.activate(tx,null);
@@ -464,6 +509,7 @@ test('public HTTP exposes only published contact QR codes and never reads privat
 
 test('public work photos put the mark into detail pixels and preserve clean, bounded covers and thumbnails',async()=>{
  const f=fixture();
+ f.db.exec("INSERT INTO v2_product_image_assets VALUES(13,101,'a3','ai_effect',NULL,1)");
  const original=await sharp({create:{width:1000,height:1000,channels:3,background:'#485a69'}}).png().toBuffer();
  let reads=0;
  const {publicRoutes}=createMiniappRouters({db:f,pool:f.pool,assetService:{readContent:async()=>{

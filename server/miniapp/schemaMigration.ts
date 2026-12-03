@@ -3,10 +3,16 @@ import type {SamplePool,SampleTx} from '../customer-samples/scanRepository';
 import type {V2ProductionTarget} from '../product-master/v2ProductionTarget';
 import {verifyMiniappTables} from './schemaContract';
 import schema from './schema.sql';
+import curationSchema from './curationSchema.sql';
 
 const migrationId='20261129-miniapp-schema';
-const statements=schema.trim().split(/;\s*/).filter(Boolean);
-export const MINIAPP_SCHEMA_PLAN_SHA256=createHash('sha256').update(schema.replaceAll('\r\n','\n')).digest('hex');
+const curationMigrationId='20261203-miniapp-pattern-curation';
+const statements=(sql:string)=>sql.trim().split(/;\s*/).filter(Boolean);
+const digest=(sql:string)=>createHash('sha256').update(sql.replaceAll('\r\n','\n')).digest('hex');
+const originalSha256=digest(schema);
+const clearLegacyCuration=['DELETE FROM miniapp_featured_colors','DELETE FROM miniapp_exhibits'];
+const curationSha256=digest(curationSchema+'\n'+clearLegacyCuration.join('\n'));
+export const MINIAPP_SCHEMA_PLAN_SHA256=digest(originalSha256+'\n'+curationSha256);
 
 export async function migrateMiniappSchema(pool:SamplePool,target:V2ProductionTarget,backupSha256:string){
  if(!/^[a-f0-9]{64}$/.test(backupSha256))throw Error('Verified backup required');
@@ -29,15 +35,32 @@ export async function migrateMiniappSchema(pool:SamplePool,target:V2ProductionTa
 }
 
 async function applySchema(connection:SampleTx,backupSha256:string){
- const [ledger]=await connection.query('SELECT plan_sha256,applied_at FROM fabric_v2_migration_ledger WHERE migration_id=?',[migrationId]);
- if(!Array.isArray(ledger)||ledger.some(row=>row.plan_sha256!==MINIAPP_SCHEMA_PLAN_SHA256))throw Error('Miniapp schema plan drift');
- const alreadyApplied=Boolean(ledger[0]?.applied_at);
- if(!alreadyApplied){
+ async function pending(id:string,sha256:string){
+  const [ledger]=await connection.query('SELECT plan_sha256,applied_at FROM fabric_v2_migration_ledger WHERE migration_id=?',[id]);
+  if(!Array.isArray(ledger)||ledger.some(row=>row.plan_sha256!==sha256))throw Error('Miniapp schema plan drift');
+  if(ledger[0]?.applied_at)return false;
   await connection.query('INSERT IGNORE INTO fabric_v2_migration_ledger (migration_id,plan_sha256,backup_sha256) VALUES (?,?,?)',
-   [migrationId,MINIAPP_SCHEMA_PLAN_SHA256,backupSha256]);
-  for(const statement of statements)await connection.query(statement);
+   [id,sha256,backupSha256]);
+  return true;
+ }
+ const markApplied=(id:string)=>connection.query('UPDATE fabric_v2_migration_ledger SET applied_at=UTC_TIMESTAMP() WHERE migration_id=?',[id]);
+ const installOriginal=await pending(migrationId,originalSha256);
+ if(installOriginal){
+  for(const statement of statements(schema))await connection.query(statement);
+  await markApplied(migrationId);
+ }
+ const installCuration=await pending(curationMigrationId,curationSha256);
+ if(installCuration){
+  for(const statement of statements(curationSchema))await connection.query(statement);
  }
  await verifyMiniappTables(connection);
- if(!alreadyApplied)await connection.query('UPDATE fabric_v2_migration_ledger SET applied_at=UTC_TIMESTAMP() WHERE migration_id=?',[migrationId]);
- return {alreadyApplied,planSha256:MINIAPP_SCHEMA_PLAN_SHA256};
+ if(installCuration){
+  await connection.beginTransaction();
+  try{
+   for(const statement of clearLegacyCuration)await connection.query(statement);
+   await markApplied(curationMigrationId);
+   await connection.commit();
+  }catch(error){await connection.rollback();throw error;}
+ }
+ return {alreadyApplied:!installOriginal&&!installCuration,planSha256:MINIAPP_SCHEMA_PLAN_SHA256};
 }

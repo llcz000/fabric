@@ -123,7 +123,7 @@ export async function createV2CatalogAssembly(database:AccessDatabase,pool:Pool,
 }
 
 /** Internal composition only. Callers must establish target and schema safety before mounting. */
-export function createV2BusinessRoutes(checkedDatabase:AccessDatabase,checkedPool:Pool&{customerProfilesEnabled?:boolean},documentOutput?:V2DocumentOutputDependencies,customerOptions:{unavailable?:boolean;miniappExhibition?:boolean}={}):Router{
+export function createV2BusinessRoutes(checkedDatabase:AccessDatabase,checkedPool:Pool&{customerProfilesEnabled?:boolean},documentOutput?:V2DocumentOutputDependencies,customerOptions:{unavailable?:boolean}={}):Router{
  const routes=Router();
  routes.use((_req,res,next)=>{res.setHeader('Cache-Control','no-store');next();});
  routes.use('/access',createV2AccessRouter(checkedDatabase));
@@ -134,7 +134,7 @@ export function createV2BusinessRoutes(checkedDatabase:AccessDatabase,checkedPoo
  // require sales role plus the explicit customer sample-session grant.
  // Mount before catalog parser fall-through, with private parsers in each router.
  routes.use('/sample-cards',createSampleCardLibraryRouter(checkedDatabase,
-  createMySQLSampleCardLibraryDependencies(checkedDatabase,checkedPool,customerOptions.miniappExhibition)));
+  createMySQLSampleCardLibraryDependencies(checkedDatabase,checkedPool)));
  routes.use('/sample-cards',createSampleCardScanRouter(checkedDatabase,
   createMySQLSampleScanDependencies({customerProfilesEnabled:checkedPool.customerProfilesEnabled,query:checkedDatabase.query.bind(checkedDatabase),getConnection:checkedPool.getConnection.bind(checkedPool)})));
  routes.use('/customer-samples',createSampleSessionReadRouter(checkedDatabase,checkedPool));

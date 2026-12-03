@@ -3,53 +3,51 @@ import {expect,test} from '@playwright/test';
 const preview='/tools/ui-preview/entries/ui-ux-internal-cards.html?exhibition=1';
 
 // AC-180
-test('色卡库分配主题并换封面，展厅仅设置轮播数量',async({page})=>{
- await page.goto(preview);
- await page.getByRole('button',{name:'列表',exact:true}).click();
- const table=page.getByRole('table');
- const featured=page.getByRole('combobox',{name:'筛选首页精选'});
- const theme=page.getByRole('combobox',{name:'筛选展出主题'});
- await theme.selectOption('1');
- await featured.selectOption('displayed');
- await expect(table.getByRole('row')).toHaveCount(2);
- await expect(table.getByText('G0886-F018',{exact:true})).toBeVisible();
- await theme.selectOption('');
- await featured.selectOption('');
- await page.getByRole('switch',{name:'首页精选 G0626-F018'}).click();
- const assignment=page.getByRole('dialog',{name:'分配主题并加入精选 · G0626-F018'});
- await assignment.getByRole('combobox').selectOption('1');
- await assignment.getByRole('button',{name:'加入首页精选'}).click();
- await expect(assignment).toHaveCount(0);
- await expect(page.getByRole('switch',{name:'首页精选 G0626-F018'})).toHaveAttribute('aria-checked','true');
- await expect(page.getByRole('checkbox',{name:'选择色卡 G0626-F018',exact:true})).toHaveCount(0);
- await page.getByRole('button',{name:'更换首页封面 G0626-F018'}).click();
- const picker=page.getByRole('dialog',{name:'选择首页封面 · G0626-F018'});
- await picker.getByRole('radio',{name:/G0626-2-F018/}).check();
- await picker.getByRole('button',{name:'保存封面'}).click();
- await expect(picker).toHaveCount(0);
- await expect(page.getByRole('button',{name:'选择首页封面 G0626-F018'})).toHaveText('G0626-2');
+test('花型库保存主题和具体货号，展厅调整精选顺序与数量',async({page})=>{
+ await page.goto(preview+'&view=pattern');
+ await page.getByRole('button',{name:'G0886-1',exact:false}).first().click();
+ await page.getByRole('button',{name:'小程序展出',exact:true}).click();
+ const dialog=page.getByRole('dialog',{name:'小程序展出 · G0886'});
+ await expect(dialog.getByRole('combobox',{name:'展出主题'})).toHaveValue('1');
+ await dialog.getByRole('combobox',{name:'展出主题'}).selectOption('');
+ await dialog.getByRole('button',{name:'保存主题'}).click();
+ await expect(dialog.getByText('展出主题已保存')).toBeVisible();
+ await dialog.getByRole('checkbox',{name:'首页精选 G0886-2-F018'}).click();
+ await expect(dialog.getByRole('checkbox',{name:'首页精选 G0886-2-F018'})).toBeChecked();
+ await page.screenshot({path:'artifacts/miniapp-exhibition-review/pattern-exhibition-desktop.png'});
+ await dialog.getByRole('button',{name:'关闭',exact:true}).click();
+ await page.keyboard.press('Escape');
  await page.getByRole('button',{name:'小程序展厅',exact:true}).click();
- await expect(page.getByRole('button',{name:'首页排序'})).toHaveCount(0);
+ await page.getByRole('button',{name:'首页精选',exact:true}).click();
+ const list=page.getByRole('list',{name:'首页精选顺序'});
+ await expect(list.getByRole('listitem').first()).toContainText('G0886-1-F018');
+ await list.getByRole('button',{name:'上移 G0886-2-F018'}).click();
+ await expect(list.getByRole('listitem').first()).toContainText('G0886-2-F018');
  const limit=page.getByRole('spinbutton',{name:'轮播数量'});
- await expect(limit).toHaveValue('1');
  await limit.fill('3');
  await page.getByRole('button',{name:'保存数量'}).click();
  await expect(page.getByText('首页轮播数量已保存')).toBeVisible();
+ await list.getByRole('button',{name:'移出精选 G0886-1-F018'}).click();
+ await expect(list.getByRole('listitem')).toHaveCount(1);
  await page.screenshot({path:'artifacts/miniapp-exhibition-review/featured-settings-desktop.png'});
- await page.getByRole('button',{name:'色卡库',exact:true}).click();
- await page.getByRole('button',{name:'列表',exact:true}).click();
- await featured.selectOption('displayed');
- await expect(table.getByRole('row')).toHaveCount(4);
- await expect(table.getByText('G0626-F018',{exact:true})).toBeVisible();
 });
 
-test('窄屏色卡筛选和封面选择可操作，Esc 返回原入口',async({page})=>{
+test('窄屏花型展出保存失败保留选择，Esc 返回原入口',async({page})=>{
  await page.setViewportSize({width:360,height:800});
- await page.goto(preview+'&view=list');
- const trigger=page.getByRole('button',{name:'更换首页封面 G0886-F018'});
+ await page.goto(preview+'&view=pattern&failFeatured=1');
+ await page.getByRole('button',{name:'G0886-1',exact:false}).first().click();
+ const trigger=page.getByRole('button',{name:'小程序展出',exact:true});
  await trigger.click();
- await expect(page.getByRole('dialog',{name:'选择首页封面 · G0886-F018'})).toBeVisible();
+ const dialog=page.getByRole('dialog',{name:'小程序展出 · G0886'});
+ await expect(dialog).toBeVisible();
+ const product=dialog.getByRole('checkbox',{name:'首页精选 G0886-2-F018'});
+ await product.click();
+ await expect(dialog.getByRole('alert')).toBeVisible();
+ await expect(product).not.toBeChecked();
+ await product.click();
+ await expect(product).toBeChecked();
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+ await page.screenshot({path:'artifacts/miniapp-exhibition-review/pattern-exhibition-narrow.png'});
  await page.keyboard.press('Escape');
  await expect(trigger).toBeFocused();
 });
@@ -152,39 +150,14 @@ test('色卡看图按配色展开完整货号，按需打开对应原图和面�
  expect(originals).toHaveLength(2);
 });
 
-test('看图模式按精选封面收窄配色，列表仍可核对全部配色',async({page})=>{
+test('色卡库保留完整配色并移除旧展出入口',async({page})=>{
  await page.goto(preview+'&view=grid');
  const grid=page.getByRole('list',{name:'色卡平铺'});
- const filter=page.getByRole('combobox',{name:'筛选首页精选'});
- const codes=()=>grid.locator('.pattern-image-code').allTextContents();
  await expect(grid.getByRole('listitem')).toHaveCount(18);
- await page.getByRole('button',{name:'列表',exact:true}).click();
- const pickerTrigger=page.getByRole('button',{name:'更换首页封面 G0886-F018'});
- await pickerTrigger.click();
- const picker=page.getByRole('dialog',{name:'选择首页封面 · G0886-F018'});
- await picker.getByRole('radio',{name:/G0886-2-F018/}).check();
- await picker.getByRole('button',{name:'保存封面'}).click();
- await expect(picker).toHaveCount(0);
- await expect(page.getByRole('button',{name:'选择首页封面 G0886-F018'})).toHaveText('G0886-2');
- await page.getByRole('button',{name:'看图',exact:true}).click();
-
- await filter.selectOption('selected');
- await expect(grid.getByRole('listitem')).toHaveCount(2);
- expect(await codes()).toEqual(['G0886-2-F018','G0379-1-F018']);
- await page.screenshot({path:'artifacts/miniapp-exhibition-review/card-featured-filter-desktop.png'});
- await filter.selectOption('displayed');
- await expect(grid.getByRole('listitem')).toHaveCount(1);
- expect(await codes()).toEqual(['G0886-2-F018']);
-
- await filter.selectOption('selected');
+ await expect(page.getByRole('combobox',{name:'筛选首页精选'})).toHaveCount(0);
  await page.getByRole('button',{name:'列表',exact:true}).click();
  const table=page.getByRole('table');
- await expect(table.locator('tbody tr')).toHaveCount(2);
+ await expect(table.locator('tbody tr')).toHaveCount(3);
  await expect(table.locator('tbody tr').first().locator('figure')).toHaveCount(6);
- await page.getByRole('button',{name:'看图',exact:true}).click();
- await expect(grid.getByRole('listitem')).toHaveCount(2);
- await filter.selectOption('unselected');
- await expect(grid.getByRole('listitem')).toHaveCount(6);
- await filter.selectOption('');
- await expect(grid.getByRole('listitem')).toHaveCount(18);
+ await expect(table.getByRole('columnheader',{name:'展出主题'})).toHaveCount(0);
 });

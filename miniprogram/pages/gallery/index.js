@@ -127,7 +127,7 @@ Page({
    const response=await request('/home');
    const featured=response.featured.map(enrich);
    const selected=this.data.featured[this.data.current];
-   const current=Math.max(0,featured.findIndex(work=>work.id===(selected&&selected.id)));
+   const current=Math.max(0,featured.findIndex(work=>selected&&(work.coverProductId||work.id)===(selected.coverProductId||selected.id)));
    const chosenTheme=this.data.themes[this.data.themeSlide]?.id;
    const themes=response.themes.map(theme=>({...theme,cover:media(theme.cover),paletteStyle:themePaletteStyle(theme.title)}));
    const themeSlide=Math.max(0,themes.findIndex(theme=>theme.id===chosenTheme));
@@ -388,7 +388,8 @@ Page({
   try{
    const work=await request('/works/'+summary.id);
    if(!work.colors.length)throw new Error('not_found');
-   const index=coverColorIndex(work,summary);
+   const index=summary.coverProductId?work.colors.findIndex(color=>color.id===summary.coverProductId):coverColorIndex(work,summary);
+   if(index<0)throw new Error('not_found');
    updatedDrawer={work,...drawerColorView(work,index,this.data.bags)};
   }catch(error){
    updatedDrawer={work:summary,error:message(error)};

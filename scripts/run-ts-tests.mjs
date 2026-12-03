@@ -70,6 +70,7 @@ try {
       platform: 'node',
       format: 'cjs',
       external: ['sharp'],
+      loader: { '.sql': 'text' },
       outfile: outputPath,
       sourcemap: false,
     });

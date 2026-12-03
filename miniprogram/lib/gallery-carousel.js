@@ -44,8 +44,8 @@ function featuredLayout(items,anchor,position,loaded){
  const bySlot=new Map(frames.map(frame=>[wrap(Number(frame.key),count),frame]));
  return Array.from({length:count},(_,slot)=>{
   const index=slot%items.length;
-  const {id,cover}=items[index];
-  const key=id+':'+slot;
+  const {id,cover,coverProductId}=items[index];
+  const key=(coverProductId||id)+':'+slot;
   const frame=bySlot.get(slot);
   if(frame&&cover)loaded.set(key,cover);
   return {...frame,key,index,ready:Boolean(cover&&loaded.get(key)===cover),

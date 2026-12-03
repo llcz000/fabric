@@ -4,10 +4,10 @@ import '../../src/index.css';
 import '../../src/components/product-master-v2/v2Experience.css';
 import {SampleCardLibraryV2} from '../../src/components/product-master-v2/SampleCardLibraryV2';
 import {ConfirmProvider} from '../../src/components/ui/ConfirmDialog';
+import {PatternLibraryV2} from '../../src/components/product-master-v2/PatternLibraryV2';
 import {MiniappExhibition} from '../../src/components/product-master-v2/MiniappExhibition';
 import {V2Shell} from '../../src/components/product-master-v2/V2Shell';
 import type {CatalogImageResolver} from '../../src/components/product-master-v2/ProductImageTabs';
-import type {SampleCard} from '../../src/components/product-master-v2/sampleCardModel';
 const card={id:'1',masterId:'2',masterNo:'G0886',fabricId:'3',fabricNo:'F018',cardNo:'G0886-F018',
  description:'轻薄雪纺',composition:'聚酯纤维 100%',weightValue:80,weightUnit:'gsm' as const,widthValue:145,
  colorways:Array.from({length:6},(_,i)=>({productId:String(100+i),colorwayNo:i+1,patternImageAssetId:('dddddddd-4444-4444-8444-'+String(100+i).padStart(12,'0')) as string|null})),
@@ -25,17 +25,14 @@ const demoImages=[
 ];
 const themes=[{id:'1',title:'春日花园',description:'以色彩描绘花园的变化。',coverAssetId:card.colorways[0].patternImageAssetId,sortOrder:1,active:true},
  {id:'2',title:'几何回声',description:'',coverAssetId:card.colorways[1].patternImageAssetId,sortOrder:2,active:false}];
-const exhibits=new Map<string,{themeId:string|null;featured:boolean;chosenProductId:string|null}>([
- ['1',{themeId:'1',featured:true,chosenProductId:null}],['4',{themeId:'1',featured:true,chosenProductId:null}],
-]);
-let featuredLimit=1,order=['1','4'];
-function exhibitionFor(row:SampleCard):NonNullable<SampleCard['exhibition']>{
- const settings=exhibits.get(row.id),theme=themes.find(theme=>theme.id===settings?.themeId);
- const featured=settings?.featured??false,eligible=order.filter(id=>themes.some(theme=>theme.id===exhibits.get(id)?.themeId&&theme.active));
- return {themeId:theme?.id??null,themeTitle:theme?.title??null,themeActive:theme?.active??false,featured,
-  chosenProductId:settings?.chosenProductId??null,coverProductId:featured&&theme?.active?settings?.chosenProductId??row.colorways?.[0]?.productId??null:null,
-  status:!featured?'off':!theme?.active?'unavailable':eligible.indexOf(row.id)<featuredLimit?'displayed':'reserve'};
-}
+const themeByPattern=new Map<string,string>([['2','1']]);
+const patternVersions=card.colorways.slice(0,2).map(color=>({id:color.productId,masterId:card.masterId,masterNo:card.masterNo,
+ patternNo:card.masterNo+'-'+color.colorwayNo,colorwayNo:color.colorwayNo,patternImageAssetId:color.patternImageAssetId,remark:'',isActive:true,colorTags:[]}));
+const master={id:card.masterId,masterNo:card.masterNo,widthCm:null,heightCm:null,isActive:true,topicTags:[],nextColorwayNo:3,productCount:2,versions:patternVersions};
+const products=patternVersions.map((version,index)=>({id:version.id,productNo:version.patternNo+'-F018',fabricName:card.description,
+ coverAssetId:index===0?version.patternImageAssetId:null}));
+let featuredLimit=1,order=['100'];
+let failFeatured=params.has('failFeatured');
 if(exhibitionMode)demoRows[0].colorways[5].patternImageAssetId=null;
 const sortingRows=[8,15,100,...Array.from({length:35},(_,i)=>i+1).filter(n=>n!==8&&n!==15)].flatMap((number,index)=>['F999','F001'].map((fabricNo,fabricIndex)=>{
  const productId=String(1000+index*2+fabricIndex);
@@ -67,24 +64,37 @@ const fakeFetch=(async(input:RequestInfo|URL,init?:RequestInit)=>{
   }
   const deleteTheme=/\/miniapp\/theme\/(\d+)$/.exec(url.pathname)?.[1];
   if(deleteTheme&&init?.method==='DELETE'){
-   if([...exhibits.values()].some(item=>item.themeId===deleteTheme))return Response.json({error:'theme_has_cards'},{status:409});
+   if([...themeByPattern.values()].includes(deleteTheme))return Response.json({error:'theme_has_patterns'},{status:409});
    const index=themes.findIndex(theme=>theme.id===deleteTheme);
    if(index>=0)themes.splice(index,1);
    return Response.json({saved:true});
   }
   if(url.pathname==='/api/v2/miniapp/spotlights')return Response.json({activeId:null,groups:[]});
-  const exhibitMatch=/\/miniapp\/card\/(\d+)(\/colors)?$/.exec(url.pathname);
-  if(exhibitMatch){
-   const [,id,colors]=exhibitMatch;
-   const row=demoRows.find(item=>item.id===id)!;
-   if(colors)return Response.json(row.colorways.map(color=>({id:color.productId,productNo:row.masterNo+'-'+color.colorwayNo+'-F018',coverAssetId:color.patternImageAssetId})));
-   const {themeId,featured,featuredProductId}=JSON.parse(String(init?.body));
-   const prior=exhibits.get(id)??{themeId:null,featured:false,chosenProductId:null};
-   exhibits.set(id,{themeId:themeId===undefined?prior.themeId:themeId,featured:themeId===null?false:featured??prior.featured,
-    chosenProductId:featured===false||themeId===null?null:featuredProductId===undefined?prior.chosenProductId:featuredProductId});
-   if(exhibits.get(id)?.featured){if(!order.includes(id))order=[...order,id];}else order=order.filter(item=>item!==id);
+  if(url.pathname==='/api/v2/miniapp/pattern/2')return Response.json({themeId:themeByPattern.get('2')??null,
+   products:products.map(product=>({...product,featured:order.includes(product.id)}))});
+  if(url.pathname==='/api/v2/miniapp/pattern/2/theme'){
+   const {themeId}=JSON.parse(String(init?.body));
+   if(themeId)themeByPattern.set('2',themeId);else themeByPattern.delete('2');
+   return Response.json({themeId});
+  }
+  if(url.pathname==='/api/v2/miniapp/featured/order'){
+   order=JSON.parse(String(init?.body)).productIds;
    return Response.json({saved:true});
   }
+  if(url.pathname==='/api/v2/miniapp/featured')return Response.json({items:order.map(id=>products.find(product=>product.id===id))});
+  const featuredId=url.pathname.match(/\/miniapp\/featured\/(\d+)$/)?.[1];
+  if(featuredId){
+   if(failFeatured){failFeatured=false;return Response.json({}, {status:503});}
+   const {featured}=JSON.parse(String(init?.body));
+   if(featured&&!order.includes(featuredId))order=[...order,featuredId];
+   if(!featured)order=order.filter(id=>id!==featuredId);
+   return Response.json({saved:true});
+  }
+  if(url.pathname==='/api/v2/pattern-catalog')return Response.json({items:[master],total:1,offset:0,limit:20});
+  if(url.pathname.startsWith('/api/v2/pattern-masters/2/'))return Response.json({items:patternVersions,total:2,offset:0,limit:20,nextColorwayNo:3});
+  if(url.pathname==='/api/v2/pattern-gallery')return Response.json({items:patternVersions.map(version=>({master,version})),total:2,offset:0,limit:20});
+  if(url.pathname.includes('tags'))return Response.json({items:[]});
+
  }
  if(url.pathname==='/api/v2/sample-cards/export'&&init?.method==='POST'){
   const {cardIds}=JSON.parse(String(init.body));
@@ -97,13 +107,7 @@ const fakeFetch=(async(input:RequestInfo|URL,init?:RequestInit)=>{
  if(!url.pathname.endsWith('/api/v2/sample-cards'))return new Response('Not found',{status:404});
  const query=(url.searchParams.get('query')||'').toLowerCase();
  const rows=params.has('many')?[...demoRows,...sortingRows.slice(8,38)]:params.has('sorting')?sortingRows:demoRows;
- const themeFilter=url.searchParams.get('exhibitionTheme'),featureFilter=url.searchParams.get('exhibitionFeatured');
- const matched=rows.map(row=>exhibitionMode?{...row,exhibition:exhibitionFor(row)}:row).filter((c:SampleCard)=>{
-  if(![c.cardNo,c.masterNo,c.fabricNo,c.description].some(x=>x.toLowerCase().includes(query)))return false;
-  const display=c.exhibition;
-  return (!themeFilter||(themeFilter==='unassigned'?!display?.themeId:themeFilter==='inactive'?display?.themeId&&!display.themeActive:display?.themeId===themeFilter))&&
-   (!featureFilter||(featureFilter==='selected'?display?.featured:featureFilter==='displayed'?display?.status==='displayed':!display?.featured));
- });
+ const matched=rows.filter(c=>[c.cardNo,c.masterNo,c.fabricNo,c.description].some(x=>x.toLowerCase().includes(query)));
  const sort=url.searchParams.get('sort');
  if(sort==='numberAsc'||sort==='numberDesc'){
   const direction=sort==='numberAsc'?1:-1;
@@ -119,10 +123,11 @@ const resolvePatternImages:CatalogImageResolver=async(ids,variant)=>new Map(ids.
 ]));
 const thumbnails=async(ids:string[])=>exhibitionMode?resolvePatternImages(ids,'thumbnail'):new Map(ids.map((id,index)=>[id,'data:image/svg+xml,'+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120"><rect width="120" height="120" fill="${['#ede5df','#d9e7ec','#e9dce8','#e3e8d8'][index%4]}"/><path d="M0 100Q70 30 120 40" fill="none" stroke="#607369" stroke-width="2"/><circle cx="55" cy="45" r="20" fill="#ae7286"/></svg>`)]));
 function ExhibitionReview(){
- const [view,setView]=React.useState<'cards'|'miniapp-exhibition'>(previewView==='featured'?'miniapp-exhibition':'cards');
+ const [view,setView]=React.useState<'cards'|'pattern'|'miniapp-exhibition'>(previewView==='featured'?'miniapp-exhibition':previewView==='pattern'?'pattern':'cards');
  return <V2Shell actor={{id:'1',displayName:'展厅预览',username:'review',role:'admin'}} view={view} miniappEnabled
-  onLogout={()=>{}} onNavigate={next=>{if(next==='cards'||next==='miniapp-exhibition')setView(next);}}>
-  {view==='cards'?<SampleCardLibraryV2 apiFetch={fakeFetch} resolveThumbnails={thumbnails} resolvePatternImages={resolvePatternImages} shareEnabled miniappEnabled initialView={previewView==='list'?'list':undefined}/>:
+  onLogout={()=>{}} onNavigate={next=>{if(next==='cards'||next==='pattern'||next==='miniapp-exhibition')setView(next);}}>
+  {view==='cards'?<SampleCardLibraryV2 apiFetch={fakeFetch} resolveThumbnails={thumbnails} resolvePatternImages={resolvePatternImages} shareEnabled initialView={previewView==='list'?'list':undefined}/>:
+   view==='pattern'?<PatternLibraryV2 apiFetch={fakeFetch} initialView="list" canManage miniappEnabled resolvePatternImages={resolvePatternImages}/>:
    <MiniappExhibition apiFetch={fakeFetch}/>}
  </V2Shell>;
 }

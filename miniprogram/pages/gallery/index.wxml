@@ -64,6 +64,7 @@
        hover-class="featured-frame--pressed" hover-start-time="35" hover-stay-time="80">
       <image wx:if="{{item.ready && featured[item.index].cover && !errorPhotos[featured[item.index].cover]}}"
         src="{{featured[item.index].cover}}" data-src="{{featured[item.index].cover}}" binderror="imageError" mode="aspectFit"/>
+      <text wx:elif="{{item.visible && !featured[item.index].cover}}" class="featured-placeholder">暂无成衣效果图</text>
       <text wx:elif="{{item.visible && errorPhotos[featured[item.index].cover]}}" class="photo-alert" data-src="{{featured[item.index].cover}}" catchtap="retryImage">重试图片</text>
      </button>
     </view>

@@ -21,10 +21,11 @@ export const listInput=z.object({
  fabrics:idList,
  page:z.coerce.number().int().min(1).max(500).default(1)
 });
-export const publicExhibits=`FROM miniapp_exhibits e JOIN miniapp_themes t ON t.id=e.theme_id AND t.is_active=1
- JOIN sample_cards sc ON sc.id=e.card_id AND sc.deleted_at IS NULL AND sc.is_active=1
+export const publicExhibits=`FROM sample_cards sc
  JOIN pattern_masters m ON m.id=sc.master_id AND m.is_active=1
- JOIN v2_fabrics f ON f.id=sc.fabric_id AND f.is_active=1`;
+ JOIN miniapp_pattern_themes pt ON pt.master_id=m.id
+ JOIN miniapp_themes t ON t.id=pt.theme_id AND t.is_active=1
+ JOIN v2_fabrics f ON f.id=sc.fabric_id AND f.is_active=1 AND sc.deleted_at IS NULL AND sc.is_active=1`;
 const eligibleProduct=`FROM v2_products p JOIN pattern_colorways cw ON cw.id=p.pattern_colorway_id AND cw.is_active=1
  WHERE cw.master_id=m.id AND p.fabric_id=f.id AND p.is_active=1`;
 export const validVariant=`JOIN image_assets a ON a.id=i.asset_id AND a.status='ready'
@@ -38,33 +39,29 @@ const comparisonPhoto=(product:string,view:ComparisonView)=>`(SELECT i.id FROM v
 const comparedViewAvailable=(view:ComparisonView)=>`EXISTS (SELECT 1 FROM v2_products alternative
  JOIN v2_fabrics af ON af.id=alternative.fabric_id AND af.is_active=1
  JOIN sample_cards ac ON ac.master_id=m.id AND ac.fabric_id=af.id AND ac.deleted_at IS NULL AND ac.is_active=1
- JOIN miniapp_exhibits ae ON ae.card_id=ac.id
- JOIN miniapp_themes at ON at.id=ae.theme_id AND at.is_active=1
  WHERE alternative.pattern_colorway_id=cw.id AND alternative.fabric_id<>f.id AND alternative.is_active=1
  AND ${comparisonPhoto('alternative',view)} IS NOT NULL)`;
-const coverFor=(role:'fabric_display'|'ai_effect',configured=false)=>`(SELECT i.id FROM v2_product_image_assets i ${validVariant}
+const fabricCover=`(SELECT i.id FROM v2_product_image_assets i ${validVariant}
  JOIN v2_products p ON p.id=i.product_id AND p.is_active=1 AND p.fabric_id=f.id
  JOIN pattern_colorways cw ON cw.id=p.pattern_colorway_id AND cw.is_active=1 AND cw.master_id=m.id
- WHERE i.role='${role}' AND i.deleted_at IS NULL ${configured?'AND p.id=fc.product_id':''}
+ WHERE i.role='fabric_display' AND i.deleted_at IS NULL
  ORDER BY cw.colorway_no,i.sort_order,i.id LIMIT 1)`;
-const selectWork=(coverId:string)=>`SELECT CAST(sc.id AS CHAR) AS id,CAST(e.theme_id AS CHAR) AS theme_id,m.master_no,sc.card_no,
+const selectWork=(coverId:string)=>`SELECT CAST(sc.id AS CHAR) AS id,CAST(t.id AS CHAR) AS theme_id,m.master_no,sc.card_no,
  CAST(f.id AS CHAR) AS fabric_id,f.fabric_no,f.fabric_name,CAST(${coverId} AS CHAR) AS cover_id`;
-const select=selectWork(coverFor('fabric_display'));
-const selectFeatured=selectWork(`COALESCE(${coverFor('ai_effect',true)},${coverFor('fabric_display',true)},
- ${coverFor('ai_effect')},${coverFor('fabric_display')})`);
+const select=selectWork(fabricCover);
+const hasFabricCover=fabricCover+' IS NOT NULL';
+const firstEffect=(column:'id'|'asset_id')=>`(SELECT i.${column} FROM v2_product_image_assets i ${validVariant}
+ WHERE i.product_id=p.id AND i.deleted_at IS NULL AND i.role='ai_effect'
+ ORDER BY i.sort_order,i.id LIMIT 1)`;
 const pageSize=16;
 
-export async function featuredRows(db:Db,{limit,cardIds}:{limit?:number;cardIds?:string[]}={}){
- if(cardIds?.length===0)return [];
- const cards=cardIds?' AND e.card_id IN ('+cardIds.map(()=>'?').join(',')+')':'';
- return fetchRows(db,`SELECT picked.*,CAST(p.id AS CHAR) AS cover_product_id,p.product_no,cover.asset_id
-  FROM (${selectFeatured},e.featured_order,sc.id AS sort_id ${publicExhibits}
-   LEFT JOIN miniapp_featured_colors fc ON fc.card_id=e.card_id
-   WHERE e.featured=1${cards} HAVING cover_id IS NOT NULL
-   ORDER BY e.featured_order,sc.id${limit===undefined?'':' LIMIT ?'}
-  ) picked JOIN v2_product_image_assets cover ON cover.id=CAST(picked.cover_id AS UNSIGNED)
-  JOIN v2_products p ON p.id=cover.product_id ORDER BY picked.featured_order,picked.sort_id`,
- [...(cardIds??[]),...(limit===undefined?[]:[limit])]);
+export async function featuredRows(db:Db,limit:number){
+ return fetchRows(db,`${selectWork(firstEffect('id'))},CAST(p.id AS CHAR) AS cover_product_id,p.product_no
+  ${publicExhibits}
+  JOIN pattern_colorways cw ON cw.master_id=m.id AND cw.is_active=1
+  JOIN v2_products p ON p.pattern_colorway_id=cw.id AND p.fabric_id=f.id AND p.is_active=1
+  JOIN miniapp_featured_products fp ON fp.product_id=p.id
+  ORDER BY fp.featured_order,p.id LIMIT ?`,[limit]);
 }
 
 export async function featuredLimit(db:Db){
@@ -72,19 +69,21 @@ export async function featuredLimit(db:Db){
  return Math.min(Math.max(Number(settings?.featured_limit??20),0),100);
 }
 
-export async function featuredColors(db:Db,cardId:string,productId?:string,includeCover=false){
- const coverAsset=`(SELECT i.asset_id FROM v2_product_image_assets i ${validVariant}
-    WHERE i.product_id=p.id AND i.deleted_at IS NULL AND i.role IN ('ai_effect','fabric_display')
-    ORDER BY CASE WHEN i.role='ai_effect' THEN 0 ELSE 1 END,i.sort_order,i.id LIMIT 1)`;
- const rows=await fetchRows(db,`SELECT CAST(p.id AS CHAR) AS id,p.product_no AS productNo
-   ${includeCover?', '+coverAsset+' AS coverAssetId':''}
-   FROM sample_cards sc JOIN pattern_colorways cw ON cw.master_id=sc.master_id AND cw.is_active=1
-   JOIN v2_products p ON p.pattern_colorway_id=cw.id AND p.fabric_id=sc.fabric_id AND p.is_active=1
-   WHERE sc.id=? AND sc.is_active=1 AND sc.deleted_at IS NULL ${productId?'AND p.id=?':''}
-   AND EXISTS (SELECT 1 FROM v2_product_image_assets i ${validVariant}
-    WHERE i.product_id=p.id AND i.deleted_at IS NULL AND i.role IN ('ai_effect','fabric_display'))
-   ORDER BY cw.colorway_no,p.id`,productId?[cardId,productId]:[cardId]);
- return rows.map(row=>({id:String(row.id),productNo:String(row.productNo),...(includeCover?{coverAssetId:String(row.coverAssetId)}:{})}));
+export const featuredCandidateJoins=`FROM v2_products p
+ JOIN pattern_colorways cw ON cw.id=p.pattern_colorway_id AND cw.is_active=1
+ JOIN pattern_masters m ON m.id=cw.master_id AND m.is_active=1
+ JOIN v2_fabrics f ON f.id=p.fabric_id AND f.is_active=1
+ JOIN sample_cards sc ON sc.master_id=m.id AND sc.fabric_id=f.id AND sc.is_active=1 AND sc.deleted_at IS NULL`;
+
+export async function featuredCandidates(db:Db,masterId:string){
+ const rows=await fetchRows(db,`SELECT CAST(p.id AS CHAR) AS id,p.product_no,f.fabric_name,
+  CAST(fp.product_id AS CHAR) AS selected,
+  ${firstEffect('asset_id')} AS cover_asset_id
+  ${featuredCandidateJoins}
+  LEFT JOIN miniapp_featured_products fp ON fp.product_id=p.id
+  WHERE m.id=? AND p.is_active=1 ORDER BY cw.colorway_no,f.fabric_no,p.id`,[masterId]);
+ return rows.map(row=>({id:String(row.id),productNo:String(row.product_no),fabricName:String(row.fabric_name),
+  featured:row.selected!=null,coverAssetId:row.cover_asset_id==null?null:String(row.cover_asset_id)}));
 }
 
 export type MiniappMediaKind='theme'|'work'|'cover';
@@ -108,7 +107,7 @@ export function createMiniappCatalog(db:Db, key:Buffer) {
   const rows=await fetchRows(db,`SELECT CAST(st.id AS CHAR) AS id,st.name FROM shared_tags st
    WHERE st.dimension='topic' AND st.is_archived=0 AND EXISTS (
     SELECT 1 ${publicExhibits} JOIN pattern_master_tag_links l ON l.master_id=m.id
-    WHERE l.tag_id=st.id AND EXISTS (SELECT 1 ${eligibleProduct})
+    WHERE l.tag_id=st.id AND ${hasFabricCover}
    ) ORDER BY st.name,st.id`);
   return rows.map(row=>({id:String(row.id),name:String(row.name)}));
  }
@@ -139,7 +138,7 @@ export function createMiniappCatalog(db:Db, key:Buffer) {
       WHERE t.is_active=1 ORDER BY t.sort_order,t.id LIMIT 100`),
     featuredLimit(db)
    ]);
-   const featured=await featuredRows(db,{limit});
+   const featured=await featuredRows(db,limit);
    return {themes:themes.map(row=>({id:String(row.id),title:String(row.title),description:String(row.description??''),cover:mediaUrl('theme',String(row.id))})),
     featured:summaries(featured).map((item,index)=>({...item,productNo:String(featured[index].product_no),coverProductId:String(featured[index].cover_product_id)}))};
   },
@@ -147,15 +146,15 @@ export function createMiniappCatalog(db:Db, key:Buffer) {
   async fabrics(q:string,page:number){
    const needle='%'+q.replace(/[!%_]/g,value=>'!'+value)+'%';
    const rows=await fetchRows(db,`SELECT DISTINCT CAST(f.id AS CHAR) AS id,f.fabric_name
-    ${publicExhibits} WHERE EXISTS (SELECT 1 ${eligibleProduct})
+    ${publicExhibits} WHERE ${hasFabricCover}
      AND f.fabric_name LIKE ? ESCAPE '!'
     ORDER BY f.fabric_name,id LIMIT ? OFFSET ?`,[needle,pageSize+1,(page-1)*pageSize]);
    return {items:rows.slice(0,pageSize).map(row=>({id:String(row.id),name:String(row.fabric_name)})),more:rows.length>pageSize};
   },
   async list(input:z.infer<typeof listInput>){
    const params:unknown[]=[];
-   const conditions=['EXISTS (SELECT 1 '+eligibleProduct+')'];
-   if(input.theme){conditions.push('e.theme_id=?');params.push(input.theme);}
+   const conditions=[hasFabricCover];
+   if(input.theme){conditions.push('t.id=?');params.push(input.theme);}
    const fabrics=input.fabrics??(input.fabric?[input.fabric]:[]);
    const tags=input.tags??(input.tag?[input.tag]:[]);
    if(fabrics.length){conditions.push(`f.id IN (${fabrics.map(()=>'?').join(',')})`);params.push(...fabrics);}

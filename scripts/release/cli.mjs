@@ -66,7 +66,7 @@ function migrationRequirements(changed,migrations){
  const requirements=candidateMigrationGuards.flatMap(check=>{try{check(changed,migrations);return [];}catch(e){return [e.message];}});
  if(changed.includes('server/customer-samples/activeProductReferenceSchema.ts')&&!migrations.includes('active-sample-product-reference'))
   requirements.push('This candidate requires --migrations active-sample-product-reference and isolated restore rehearsal');
- if(changed.some(file=>file==='server/miniapp/schema.sql'||file==='server/miniapp/schemaMigration.ts')&&!migrations.includes('miniapp-schema'))
+ if(changed.some(file=>['server/miniapp/schema.sql','server/miniapp/curationSchema.sql','server/miniapp/schemaMigration.ts'].includes(file))&&!migrations.includes('miniapp-schema'))
   requirements.push('This candidate requires --migrations miniapp-schema and isolated restore rehearsal');
  return requirements;
 }

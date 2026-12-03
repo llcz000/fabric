@@ -19,6 +19,7 @@
 .featured-card{width:var(--print-width);height:100%;margin-left:calc(var(--print-width) * -.5)}
 .featured-frame{box-sizing:border-box;position:relative;width:100%;height:100%;overflow:hidden}
 .featured-frame{display:flex;flex-direction:column;transition:transform 160ms ease}
+.featured-placeholder{margin:auto;padding:20rpx;text-align:center;color:#fff4e8;font-size:24rpx}
 .featured-frame--pressed{transform:scale(.985)}
 .featured-frame image{position:absolute;inset:0;width:100%;height:100%}
 .stage-controls{position:absolute;z-index:101;right:13rpx;bottom:0;display:flex;pointer-events:none}
