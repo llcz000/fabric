@@ -94,6 +94,7 @@ const fakeFetch=(async(input:RequestInfo|URL,init?:RequestInit)=>{
   }
   if(url.pathname==='/api/v2/pattern-catalog'||url.pathname==='/api/v2/miniapp/pattern-catalog'){
    const theme= url.searchParams.get('themeId'),featured=url.searchParams.get('featured');
+   const onlyFeaturedColorways=url.searchParams.get('featuredScope')==='colorway'&&featured==='selected';
    const number=url.searchParams.get('number')??'';
    const rows=patternRows.map(item=>({
     ...item,exhibition:{theme:themes.find(theme=>theme.id===themeByPattern.get(item.id))??null,
@@ -101,7 +102,8 @@ const fakeFetch=(async(input:RequestInfo|URL,init?:RequestInit)=>{
    }));
    const items=rows.filter(item=>item.masterNo.includes(number.toUpperCase())&&
     (!theme||(theme==='unassigned'?item.exhibition.theme===null:item.exhibition.theme?.id===theme))&&
-    (!featured||Boolean(item.exhibition.featuredCount)===(featured==='selected')));
+    (!featured||Boolean(item.exhibition.featuredCount)===(featured==='selected')))
+    .map(item=>onlyFeaturedColorways?{...item,versions:item.versions.filter(version=>order.includes(version.id))}:item);
    return Response.json({items,total:items.length,offset:0,limit:20});
   }
   if(url.pathname.startsWith('/api/v2/pattern-masters/2/'))return Response.json({items:patternVersions,total:2,offset:0,limit:20,nextColorwayNo:3});

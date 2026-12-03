@@ -61,9 +61,15 @@ test('花型主题和精选组合筛选跨视图保留，列表显示状态及�
  await expect(featured).toHaveValue('unselected');
  await featured.selectOption('selected');
  const gallery=page.getByRole('list',{name:'花型配色图片'});
- await expect(gallery.getByRole('listitem')).toHaveCount(2);
+ await expect(gallery.getByRole('listitem')).toHaveText(['G0886-1']);
+ await page.screenshot({path:'artifacts/pattern-featured-colorways/desktop.png'});
+ await page.setViewportSize({width:360,height:800});
+ await expect(gallery.getByRole('listitem')).toHaveText(['G0886-1']);
+ await page.screenshot({path:'artifacts/pattern-featured-colorways/narrow.png'});
+ await page.setViewportSize({width:1440,height:900});
  await page.getByRole('button',{name:'列表',exact:true}).click();
  await expect(list.getByRole('row')).toHaveCount(2);
+ await expect(row).toContainText('G0886-2');
  await page.getByRole('button',{name:'清空筛选'}).click();
  await expect(theme).toHaveValue('');
  await expect(featured).toHaveValue('');

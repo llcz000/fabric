@@ -19,7 +19,7 @@ export type PatternFilterAction=
 export interface PatternFilters{
  number:string;colorwayNo:string;topicTagIds:string[];colorTagIds:string[];
  includeInactive:boolean;sort:'newest'|'numberAsc'|'numberDesc';limit:number;offset:number;
- themeId?:string;featured?:''|'selected'|'unselected';
+ themeId?:string;featured?:''|'selected'|'unselected';featuredScope?:'colorway';
 }
 export interface PatternVersionItem{
  id:string;masterId:string;colorwayNo:number;patternNo:string;
@@ -59,6 +59,7 @@ export function buildPatternUrl(base:string,filters:PatternFilters):string{
  if(filters.includeInactive)q.set('includeInactive','true');
  if(filters.themeId)q.set('themeId',filters.themeId);
  if(filters.featured)q.set('featured',filters.featured);
+ if(filters.featuredScope)q.set('featuredScope',filters.featuredScope);
  if(filters.sort!=='newest')q.set('sort',filters.sort);
  q.set('limit',String(filters.limit));q.set('offset',String(filters.offset));
  return base+'?'+q.toString();

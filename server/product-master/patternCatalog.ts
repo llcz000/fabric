@@ -10,7 +10,7 @@ export class PatternCatalogError extends Error{
 export interface PatternCatalogQuery{
  number:string;colorwayNo:number|null;topicTagIds:string[];colorTagIds:string[];
  includeInactive:boolean;sort:'newest'|'numberAsc'|'numberDesc';limit:number;offset:number;
- exhibition?:{themeId?:string;featured?:'selected'|'unselected'};
+ exhibition?:{themeId?:string;featured?:'selected'|'unselected';featuredScope?:'colorway'};
 }
 export interface PatternTag{id:string;name:string;isArchived:boolean}
 export interface PatternVersion{
@@ -82,7 +82,7 @@ export function parsePatternCatalogQuery(raw:unknown,includeExhibition=false):Pa
  if(!raw||typeof raw!=='object'||Array.isArray(raw))throw new PatternCatalogError('Invalid filters');
  const item=raw as Record<string,unknown>;
  const fields=['number','colorwayNo','topicTagIds','colorTagIds','includeInactive','sort','limit','offset'];
- if(includeExhibition)fields.push('themeId','featured');
+ if(includeExhibition)fields.push('themeId','featured','featuredScope');
  if(Object.keys(item).some(x=>!fields.includes(x)))throw new PatternCatalogError('Unexpected filter');
  let themeId:string|undefined;
  if(item.themeId!==undefined){
@@ -95,6 +95,11 @@ export function parsePatternCatalogQuery(raw:unknown,includeExhibition=false):Pa
   if(item.featured!=='selected'&&item.featured!=='unselected')throw new PatternCatalogError('Invalid featured filter');
   featured=item.featured;
  }
+ let featuredScope:NonNullable<PatternCatalogQuery['exhibition']>['featuredScope'];
+ if(item.featuredScope!==undefined){
+  if(item.featuredScope!=='colorway'||featured!=='selected')throw new PatternCatalogError('Invalid featured scope');
+  featuredScope=item.featuredScope;
+ }
  const q=item.number===undefined?'':item.number;
  if(typeof q!=='string'||q.length>160||/[\p{Cc}\p{Cf}]/u.test(q))
   throw new PatternCatalogError('Invalid search text');
@@ -106,7 +111,7 @@ export function parsePatternCatalogQuery(raw:unknown,includeExhibition=false):Pa
   parseIntParam(item.colorwayNo,'colorwayNo',0,1,4294967295),
   topicTagIds:ids(item.topicTagIds),colorTagIds:ids(item.colorTagIds),
   includeInactive:item.includeInactive==='true',sort:item.sort===undefined?'newest':item.sort as PatternCatalogQuery['sort'],limit:parseIntParam(item.limit,'limit',20,1,50),
-  offset:parseIntParam(item.offset,'offset',0,0,1000000),...(includeExhibition?{exhibition:{themeId,featured}}:{})};
+  offset:parseIntParam(item.offset,'offset',0,0,1000000),...(includeExhibition?{exhibition:{themeId,featured,...(featuredScope?{featuredScope}:{})}}:{})};
 }
 const like=(text:string)=>'%'+text.toLowerCase().replace(/[!%_]/g,x=>'!'+x)+'%';
 const featuredProducts=`FROM pattern_colorways ec
@@ -137,18 +142,19 @@ function where(input:PatternCatalogQuery):{sql:string;params:unknown[];variant:s
    input.colorTagIds.map(()=>'?').join(',')+'))');
   params.push(...input.colorTagIds);
  }
+ const {themeId,featured,featuredScope}=input.exhibition??{};
+ if(featuredScope==='colorway')vCond.push(`EXISTS (SELECT 1 ${featuredProducts} AND ec.id=c.id)`);
  const variant=vCond.length?' AND '+vCond.join(' AND '):'';
- if(input.number.includes('-')||input.colorwayNo!==null){
+ if(featuredScope==='colorway'||input.number.includes('-')||input.colorwayNo!==null){
   cond.push('EXISTS (SELECT 1 FROM pattern_colorways c WHERE c.master_id=m.id'+variant+')');
   params.push(...vParams);
  }
- const {themeId,featured}=input.exhibition??{};
  if(themeId==='unassigned')cond.push('NOT EXISTS (SELECT 1 FROM miniapp_pattern_themes et WHERE et.master_id=m.id)');
  else if(themeId){
   cond.push('EXISTS (SELECT 1 FROM miniapp_pattern_themes et WHERE et.master_id=m.id AND et.theme_id=?)');
   params.push(themeId);
  }
- if(featured)cond.push((featured==='unselected'?'NOT ':'')+`EXISTS (SELECT 1 ${featuredProducts})`);
+ if(featured&&!featuredScope)cond.push((featured==='unselected'?'NOT ':'')+`EXISTS (SELECT 1 ${featuredProducts})`);
  return {sql:' WHERE '+(cond.length?cond.join(' AND '):'1=1'),params,variant,variantParams:vParams};
 }
 async function batchTags(db:Query,dimension:'topic'|'color',values:string[]):Promise<Map<string,PatternTag[]>>{

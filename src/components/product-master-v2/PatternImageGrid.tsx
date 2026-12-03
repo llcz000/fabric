@@ -28,7 +28,11 @@ export function PatternImageGrid({apiFetch, filters, exhibitionEnabled=false, re
   setLoading(true);
   setError(false);
   try {
-   const page = await fetchPatternPage(apiFetch, {...filters, offset: offset.current}, controller.signal, exhibitionEnabled);
+   const page = await fetchPatternPage(apiFetch, {
+    ...filters,
+    offset: offset.current,
+    featuredScope: exhibitionEnabled && filters.featured === 'selected' ? 'colorway' : undefined,
+   }, controller.signal, exhibitionEnabled);
    if (controller.signal.aborted) return;
    if (page.offset !== offset.current) throw Error('花型批次位置错误');
    setMasters(current => {

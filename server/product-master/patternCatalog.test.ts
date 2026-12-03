@@ -134,12 +134,25 @@ test('exhibition filters intersect before counting and paging and preserve other
   assert.equal(result.total,1);
   assert.equal(result.totalColorways,2);
   assert.deepEqual(result.items.map(item=>[item.id,item.exhibition]),[['1',{theme:{id:'7',title:'花园',active:true},featuredCount:2}]]);
+  const colorways=await read({themeId:'7',featured:'selected',featuredScope:'colorway',limit:'1'});
+  assert.equal(colorways.total,1);
+  assert.equal(colorways.totalColorways,1);
+  assert.deepEqual(colorways.items[0].versions.map(version=>version.patternNo),['G0001-1']);
+  assert.equal(colorways.items[0].exhibition?.featuredCount,2);
+  assert.deepEqual((await read({featured:'selected',featuredScope:'colorway',colorwayNo:'2'})).items,[]);
+  assert.equal((await read({featured:'selected',featuredScope:'colorway',number:'G0001-2'})).total,0);
+  assert.equal((await read({featured:'selected',featuredScope:'colorway',limit:'1',offset:'1'})).totalColorways,3);
+  database.exec('UPDATE pattern_colorways SET is_active=0 WHERE id=11');
+  assert.equal((await read({themeId:'7',featured:'selected',featuredScope:'colorway'})).total,0);
+  assert.equal((await read({themeId:'7',featured:'selected',featuredScope:'colorway',includeInactive:'true'})).totalColorways,1);
   assert.deepEqual((await read({themeId:'7',featured:'unselected'})).items.map(item=>item.id),['2']);
   assert.deepEqual((await read({themeId:'unassigned',featured:'selected'})).items.map(item=>item.id),['4']);
   assert.equal((await read({themeId:'8',featured:'selected'})).items[0].exhibition?.theme?.active,false);
   assert.deepEqual((await read({themeId:'7',featured:'selected',number:'G0002'})).items,[]);
   assert.throws(()=>parsePatternCatalogQuery({themeId:'7'}),PatternCatalogError);
   assert.throws(()=>parsePatternCatalogQuery({featured:['selected']},true),PatternCatalogError);
+  assert.throws(()=>parsePatternCatalogQuery({featured:'unselected',featuredScope:'colorway'},true),PatternCatalogError);
+  assert.throws(()=>parsePatternCatalogQuery({featured:'selected',featuredScope:'other'},true),PatternCatalogError);
  }finally{database.close();}
 });
 test('P4-2 parser normalizes and blocks unknown/unsupported filters, bad limits and extra dimensions',()=>{
