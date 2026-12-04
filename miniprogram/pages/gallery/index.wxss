@@ -4,6 +4,11 @@
 .screen--spaced{padding-top:32rpx;padding-left:32rpx;padding-right:32rpx}
 .panel,.home-content{padding:32rpx}
 .panel{box-sizing:border-box;padding-bottom:140rpx}
+.home-discovery{position:relative}
+.home-search-trigger{position:absolute;z-index:1;right:22rpx;top:max(0px,calc(43rpx - 22px));display:grid;place-items:center;width:44px;height:44px}
+.home-search-icon{display:grid;place-items:center;width:60rpx;height:60rpx;border-radius:50%;background:var(--print)}
+.home-search-icon image{width:37rpx;height:37rpx}
+.home-search-trigger:active .home-search-icon,.home-search-trigger--pressed .home-search-icon{background:var(--slate-light)}
 .brand{position:absolute;left:36rpx;top:23rpx;width:168rpx;height:40rpx;overflow:hidden;z-index:3;pointer-events:none}
 .brand--plain{position:relative;left:0;top:0;margin-bottom:56rpx}
 .brand-logo{position:absolute;left:-28rpx;top:-22rpx;width:202rpx;height:92rpx}

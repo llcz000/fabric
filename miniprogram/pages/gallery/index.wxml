@@ -51,7 +51,11 @@
 </template>
 
 <view class="screen {{panel || tab === 'home' ? '' : 'screen--spaced'}} {{panel === 'contact' ? 'screen--contact' : ''}}" aria-hidden="{{!!receipt}}">
- <view hidden="{{tab !== 'home' || panel}}">
+ <view class="home-discovery" hidden="{{tab !== 'home' || panel}}">
+  <button class="home-search-trigger" catchtap="openDiscoverySearch" aria-label="搜索作品" aria-hidden="{{!!drawer || themeDirectory}}"
+    hover-class="home-search-trigger--pressed" hover-start-time="0" hover-stay-time="90">
+   <view class="home-search-icon" aria-hidden="true"><image src="/assets/search.png" mode="aspectFit"/></view>
+  </button>
   <view id="featured-stage" class="stage" hidden="{{!featured.length}}">
    <image class="stage-bg" src="/assets/exhibition.jpg" mode="aspectFill"/>
    <view class="stage-shade"></view>
@@ -115,7 +119,8 @@
   </view>
   <view wx:if="{{!themeTitle}}" class="works-toolbar">
    <view class="search works-search">
-    <input value="{{q}}" maxlength="80" placeholder="色卡编号或面料名称" confirm-type="search" bindinput="searchInput" bindconfirm="search" aria-label="按色卡编号或面料名称搜索"/>
+    <input value="{{q}}" focus="{{worksSearchFocused}}" maxlength="80" placeholder="色卡编号或面料名称" confirm-type="search"
+      bindinput="searchInput" bindconfirm="search" bindblur="blurWorksSearch" aria-label="按色卡编号或面料名称搜索"/>
     <button class="works-search-trigger" bindtap="search" aria-label="搜索"><image src="/assets/search.png" mode="aspectFit" aria-hidden="true"/></button>
    </view>
    <button class="works-more {{filterCount ? 'works-more--active' : ''}}" bindtap="openFilters" aria-label="更多筛选" aria-expanded="{{filtersOpen}}">

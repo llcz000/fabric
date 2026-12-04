@@ -876,6 +876,39 @@ test('native featured uses the dimensions of each loaded cover without restartin
  assert.ok(updates.every(update=>Object.keys(update).join(',')==='featuredCoverRatios'));
 });
 
+test('native discovery search focuses a clean works search and reuses the public results',async()=>{
+ let registration:any;
+ const paths:string[]=[];
+ runInNewContext(readFileSync('miniprogram/pages/gallery/index.js','utf8'),{
+  wx:{pageScrollTo(){}},clearTimeout,
+  Page(page:unknown){registration=page;},
+  require:(id:string)=>id.endsWith('gallery-carousel')?carousel:{
+   media:(cover:string)=>cover,
+   request:async(path:string)=>{paths.push(path);return {items:[{id:'12',cover:'/cover'}],more:false};}
+  }
+ });
+ const page={...registration,data:{...registration.data,themes:[{id:'1'}],q:'旧搜索',filterCount:1,
+  filters:{tags:{old:'旧题材'},fabrics:{}}},setData(patch:object){Object.assign(this.data,patch);}};
+ page.openDiscoverySearch();
+ assert.equal(page.data.tab,'works');
+ assert.equal(page.data.worksSearchFocused,true);
+ assert.equal(page.data.q,'');
+ assert.equal(page.data.filterCount,0);
+ assert.deepEqual(paths,[]);
+ page.searchInput({detail:{value:' 真丝 '}});
+ page.search();
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(page.data.worksSearchFocused,false);
+ assert.equal(page.data.showThemeWall,false);
+ assert.equal(page.data.works[0].id,'12');
+ assert.deepEqual(paths,['/works?page=1&q='+encodeURIComponent('真丝')]);
+ page.showTab({currentTarget:{dataset:{tab:'works'}}});
+ assert.equal(page.data.worksSearchFocused,false);
+ page.openDiscoverySearch();
+ page.blurWorksSearch();
+ assert.equal(page.data.worksSearchFocused,false);
+});
+
 test('a single featured tap opens the image sheet, pauses autoplay, and keeps the centered artwork',async()=>{
  let registration:any;
  let failFabric=true;

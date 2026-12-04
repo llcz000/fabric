@@ -89,7 +89,7 @@ Page({
  data:{
   tab:'home',panel:'',nav:[{id:'home',name:'发现'},{id:'works',name:'作品集'},{id:'bag',name:'选样册'},{id:'mine',name:'我的'}],
   featured:[],featuredCoverRatios:{},themes:[],themeSlide:0,themeDirectory:false,spotlight:null,comparison:null,current:0,featuredCards:[],drawer:null,drawerVisible:false,visible:false,active:false,autoplayPaused:false,
- subjects:[],q:'',searchTerm:'',theme:'',themeTitle:'',fabricTitle:'',filters:emptyFilters(),filterCount:0,filtersOpen:false,filtersVisible:false,showThemeWall:true,works:[],more:false,listLoaded:false,loading:false,
+ subjects:[],q:'',searchTerm:'',worksSearchFocused:false,theme:'',themeTitle:'',fabricTitle:'',filters:emptyFilters(),filterCount:0,filtersOpen:false,filtersVisible:false,showThemeWall:true,works:[],more:false,listLoaded:false,loading:false,
  profile:{...emptyProfile},formFields,bags:[],bagGroups:[],bagProducts:{},removePrompt:null,error:'',orderHistory:[],historyMore:false,errorPhotos:{}
  },
  onLoad(){
@@ -109,12 +109,13 @@ Page({
   this.drawerVersion=(this.drawerVersion||0)+1;
   clearTimeout(this.filterEnter);clearTimeout(this.filterExit);clearTimeout(this.fabricSearchTimer);
  },
- showTab(event){
-  const tab=event.currentTarget.dataset.tab;
+ showTab(event){this.activateTab(event.currentTarget.dataset.tab);},
+ openDiscoverySearch(){this.activateTab('works',true);},
+ activateTab(tab,worksSearchFocused=false){
   this.dismissRemovePrompt();
   this.stopCarousel();
   if(this.data.filtersOpen)this.closeFilters();
-  this.setData({tab,panel:'',drawer:null,receipt:null,themeDirectory:false,companyContactOpen:false,error:''});
+  this.setData({tab,panel:'',drawer:null,receipt:null,themeDirectory:false,companyContactOpen:false,worksSearchFocused,error:''});
   this.autoplay();
   if(tab==='home')void this.loadHome();
   if(tab==='works')this.openWorksHome();
@@ -240,7 +241,8 @@ Page({
  resetFilters(){this.setFilterDraft(emptyFilters());},
  applyFilters(){this.finishFilters(true);},
  searchInput(event){this.setData({q:event.detail.value});},
- search(){this.applySearch();},
+ blurWorksSearch(){if(this.data.worksSearchFocused)this.setData({worksSearchFocused:false});},
+ search(){this.blurWorksSearch();this.applySearch();},
  applySearch(){
   const searchTerm=this.data.q.trim();
   if(!searchTerm&&!this.data.filterCount){this.openWorksHome();return;}
