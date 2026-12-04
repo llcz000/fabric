@@ -1052,6 +1052,30 @@ test('tapping an adjacent featured work previews that work immediately and cente
  assert.equal(page.data.current,2);
 });
 
+test('native theme index locates later covers and stays in sync with a swipe',()=>{
+ let registration:any;
+ const scrolls:unknown[]=[];
+ runInNewContext(readFileSync('miniprogram/pages/gallery/index.js','utf8'),{
+  wx:{pageScrollTo(options:unknown){scrolls.push(options);}},
+  Page(page:unknown){registration=page;},
+  require:(id:string)=>id.endsWith('gallery-carousel')?carousel:{}
+ });
+ const themes=Array.from({length:18},(_,index)=>({id:String(index+1),title:'主题 '+(index+1)}));
+ const page={...registration,data:{...registration.data,themes},
+  setData(patch:object,done?:()=>void){Object.assign(this.data,patch);done?.();}};
+ page.locateTheme({currentTarget:{dataset:{id:'15'}}});
+ assert.equal(page.data.themeSlide,14);
+ assert.equal(page.data.tab,'home');
+ assert.equal((scrolls[0] as {selector:string}).selector,'#home-theme-heading');
+ page.themeChanged({detail:{current:1,source:''}});
+ assert.equal(page.data.themeSlide,14);
+ page.themeChanged({detail:{current:15,source:'touch'}});
+ assert.equal(page.data.themeSlide,15);
+ page.locateTheme({currentTarget:{dataset:{id:'removed'}}});
+ assert.equal(page.data.themeSlide,15);
+ assert.equal(scrolls.length,1);
+});
+
 test('native gallery WXML has matching tags and references registered event handlers',()=>{
  const wxml=readFileSync('miniprogram/pages/gallery/index.wxml','utf8');
  const script=readFileSync('miniprogram/pages/gallery/index.js','utf8');
@@ -1068,7 +1092,9 @@ test('native gallery WXML has matching tags and references registered event hand
  assert.match(wxml,/class="tab-icon-window"/);
  assert.match(wxml,/<swiper class="theme-spread"/);
  assert.match(wxml,/hover-class="theme-tile--pressed"/);
- assert.match(wxml,/class="theme-directory-row /);
+ assert.match(wxml,/<\/swiper>\s*<view[^>]+class="theme-index"/);
+ assert.match(wxml,/class="theme-index-entry .*bindtap="locateTheme"/s);
+ assert.match(wxml,/class="filter-fabric-row"/);
  assert.match(wxml,/class="collection-wall"/);
  assert.match(wxml,/placeholder="色卡编号或面料名称"/);
  assert.match(wxml,/aria-label="更多筛选"/);

@@ -88,7 +88,7 @@ function comparisonMember(work,color){
 Page({
  data:{
   tab:'home',panel:'',nav:[{id:'home',name:'发现'},{id:'works',name:'作品集'},{id:'bag',name:'选样册'},{id:'mine',name:'我的'}],
-  featured:[],featuredCoverRatios:{},themes:[],themeSlide:0,themeDirectory:false,spotlight:null,comparison:null,current:0,featuredCards:[],drawer:null,drawerVisible:false,visible:false,active:false,autoplayPaused:false,
+  featured:[],featuredCoverRatios:{},themes:[],themeSlide:0,spotlight:null,comparison:null,current:0,featuredCards:[],drawer:null,drawerVisible:false,visible:false,active:false,autoplayPaused:false,
  subjects:[],q:'',searchTerm:'',worksSearchFocused:false,theme:'',themeTitle:'',fabricTitle:'',filters:emptyFilters(),filterCount:0,filtersOpen:false,filtersVisible:false,showThemeWall:true,works:[],more:false,listLoaded:false,loading:false,
  profile:{...emptyProfile},formFields,bags:[],bagGroups:[],bagProducts:{},removePrompt:null,error:'',orderHistory:[],historyMore:false,errorPhotos:{}
  },
@@ -115,7 +115,7 @@ Page({
   this.dismissRemovePrompt();
   this.stopCarousel();
   if(this.data.filtersOpen)this.closeFilters();
-  this.setData({tab,panel:'',drawer:null,receipt:null,themeDirectory:false,companyContactOpen:false,worksSearchFocused,error:''});
+  this.setData({tab,panel:'',drawer:null,receipt:null,companyContactOpen:false,worksSearchFocused,error:''});
   this.autoplay();
   if(tab==='home')void this.loadHome();
   if(tab==='works')this.openWorksHome();
@@ -150,14 +150,19 @@ Page({
   if(!this.data.themes.length)void this.loadHome();
   wx.pageScrollTo({scrollTop:0,duration:0});
  },
- themeChanged(event){this.setData({themeSlide:event.detail.current});},
- toggleThemeDirectory(){this.setData({themeDirectory:!this.data.themeDirectory});this.autoplay();},
- locateTheme(event){this.setData({themeSlide:Number(event.currentTarget.dataset.index),themeDirectory:false});this.autoplay();},
+ themeChanged(event){
+  if(event.detail.source==='touch')this.setData({themeSlide:event.detail.current});
+ },
+ locateTheme(event){
+  const index=this.data.themes.findIndex(theme=>theme.id===event.currentTarget.dataset.id);
+  if(index<0)return;
+  this.setData({themeSlide:index},()=>wx.pageScrollTo({selector:'#home-theme-heading',duration:320}));
+ },
  openTheme(event){
   const {id,title}=event.currentTarget.dataset;
   this.stopCarousel();
   this.resetSearch();
-  this.setData({tab:'works',showThemeWall:false,theme:id,themeTitle:title,themeDirectory:false,error:''});
+  this.setData({tab:'works',showThemeWall:false,theme:id,themeTitle:title,error:''});
   this.autoplay();void this.loadWorks(false);
   wx.pageScrollTo({scrollTop:0,duration:0});
  },
@@ -275,7 +280,7 @@ Page({
  },
  autoplay(){
   clearTimeout(this.autoplayTimer);
-  if(this.data.tab!=='home'||!this.data.active||!this.data.visible||this.data.drawer||this.data.panel||this.data.themeDirectory||
+  if(this.data.tab!=='home'||!this.data.active||!this.data.visible||this.data.drawer||this.data.panel||
    this.data.autoplayPaused||this.gesture||this.carouselTurn||this.data.featured.length<2)return;
   this.autoplayTimer=setTimeout(()=>{
    const direction=this.data.featured.length===2&&this.data.current===1?-1:1;

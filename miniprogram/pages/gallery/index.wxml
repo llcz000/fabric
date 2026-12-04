@@ -52,7 +52,7 @@
 
 <view class="screen {{panel || tab === 'home' ? '' : 'screen--spaced'}} {{panel === 'contact' ? 'screen--contact' : ''}}" aria-hidden="{{!!receipt}}">
  <view class="home-discovery" hidden="{{tab !== 'home' || panel}}">
-  <button class="home-search-trigger" catchtap="openDiscoverySearch" aria-label="搜索作品" aria-hidden="{{!!drawer || themeDirectory}}"
+  <button class="home-search-trigger" catchtap="openDiscoverySearch" aria-label="搜索作品" aria-hidden="{{!!drawer}}"
     hover-class="home-search-trigger--pressed" hover-start-time="0" hover-stay-time="90">
    <view class="home-search-icon" aria-hidden="true"><image src="/assets/search.png" mode="aspectFit"/></view>
   </button>
@@ -84,9 +84,9 @@
   </view>
   <view class="home-content">
    <template wx:if="{{!featured.length}}" is="exhibitionBrand" data="{{plain: true}}"/>
-   <view class="section-head home-title" wx:if="{{themes.length}}">
+   <view id="home-theme-heading" class="section-head home-title" wx:if="{{themes.length}}">
     <view class="home-section-heading">展览主题</view>
-    <button class="theme-toggle" aria-label="打开主题目录" bindtap="toggleThemeDirectory">{{themeSlide + 1}} / {{themes.length}} <text class="theme-index-icon" aria-hidden="true">≡</text></button>
+    <text class="theme-progress" aria-label="第 {{themeSlide + 1}} 个主题，共 {{themes.length}} 个">{{themeSlide + 1}} / {{themes.length}}</text>
    </view>
    <swiper class="theme-spread" wx:if="{{themes.length}}" current="{{themeSlide}}" bindchange="themeChanged"
     next-margin="{{themes.length>1 ? '104rpx' : '0'}}" duration="340" skip-hidden-item-layout="{{true}}">
@@ -106,6 +106,16 @@
      </view>
     </swiper-item>
    </swiper>
+   <view wx:if="{{themes.length}}" class="theme-index" aria-label="主题索引">
+    <text class="theme-index-heading" aria-hidden="true">主题索引</text>
+    <view class="theme-index-list">
+     <button wx:for="{{themes}}" wx:key="id" class="theme-index-entry {{index === themeSlide ? 'theme-index-entry--current' : ''}}"
+      style="{{item.paletteStyle}}" data-id="{{item.id}}" bindtap="locateTheme" aria-pressed="{{index === themeSlide}}"
+      hover-class="theme-index-entry--pressed">
+      <text>{{item.title}}</text>
+     </button>
+    </view>
+   </view>
    <template wx:if="{{spotlight}}" is="fabricSpotlight" data="{{story:spotlight,errorPhotos:errorPhotos,bagProducts:bagProducts}}" />
    <text class="status" wx:if="{{error}}">{{error}}</text>
    <button class="outline" wx:if="{{error}}" bindtap="loadHome">重新加载</button>
@@ -483,7 +493,7 @@
       bindtap="toggleFilter" aria-label="取消{{item.name}}">{{item.name}} <text aria-hidden="true">×</text></button>
     </view>
    </scroll-view>
-   <button wx:for="{{fabricOptions}}" wx:key="id" class="theme-directory-row filter-fabric-row" aria-pressed="{{!!draftFilters.fabrics[item.id]}}"
+   <button wx:for="{{fabricOptions}}" wx:key="id" class="filter-fabric-row" aria-pressed="{{!!draftFilters.fabrics[item.id]}}"
     data-group="fabrics" data-id="{{item.id}}" data-name="{{item.name}}" bindtap="toggleFilter"><text>{{item.name}}</text><text class="filter-check {{draftFilters.fabrics[item.id] ? 'filter-check--chosen' : ''}}" aria-hidden="true">{{draftFilters.fabrics[item.id] ? '✓' : ''}}</text></button>
    <text class="status" wx:if="{{fabricsLoading}}">正在加载面料…</text>
    <button class="link" wx:elif="{{fabricsError}}" bindtap="findFabrics">{{fabricsError}} · 重试</button>
@@ -495,17 +505,5 @@
    <button class="outline" bindtap="resetFilters" disabled="{{!draftCount}}">清空</button>
    <button class="primary" bindtap="applyFilters">{{draftCount ? '应用筛选（' + draftCount + '）' : '应用筛选'}}</button>
   </view>
- </view>
-</block>
-
-<block wx:if="{{themeDirectory}}">
- <button class="scrim" bindtap="toggleThemeDirectory" catchtouchmove="blockDrawerScroll" aria-label="关闭主题目录"></button>
- <view class="drawer theme-directory">
-  <view class="drawer-header"><text class="subheading">主题目录</text><button class="drawer-close" bindtap="toggleThemeDirectory" aria-label="关闭主题目录">×</button></view>
-  <scroll-view class="drawer-body" scroll-y="{{true}}">
-   <button wx:for="{{themes}}" wx:key="id" class="theme-directory-row {{index === themeSlide ? 'theme-directory-row--current' : ''}}" data-index="{{index}}" bindtap="locateTheme">
-    <text class="theme-directory-number">{{index + 1}}</text><text>{{item.title}}</text>
-   </button>
-  </scroll-view>
  </view>
 </block>

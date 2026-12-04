@@ -49,8 +49,7 @@
 .home-title{flex-direction:row;align-items:center;justify-content:space-between;margin-bottom:12rpx;padding-left:4rpx}
 .home-section-heading{font-family:var(--font-display);font-size:42rpx;font-weight:500;line-height:1.16}
 .eyebrow,.caption,.work-number,.status{font-size:25rpx;color:var(--muted);line-height:1.45;font-variant-numeric:tabular-nums}
-.theme-toggle{flex:none;font-size:25rpx;color:var(--slate);min-height:70rpx;padding:0 4rpx 0 16rpx;font-variant-numeric:tabular-nums}
-.theme-index-icon{margin-left:8rpx}
+.theme-progress{flex:none;font-size:25rpx;color:var(--muted);padding:0 4rpx 0 16rpx;font-variant-numeric:tabular-nums}
 .theme-spread{--theme-cover-width:290rpx;--theme-cover-height:380rpx;display:block;width:calc(100% + 64rpx);height:424rpx;margin:0 -32rpx}
 .theme-spread-page{height:100%;box-sizing:border-box;padding:22rpx 0}
 .theme-tile{display:flex;align-items:center;box-sizing:border-box;width:100%;height:var(--theme-cover-height);padding:0 0 0 32rpx;border:0;background:var(--theme-paper,var(--theme-sheet));text-align:left;overflow:hidden}
@@ -60,10 +59,13 @@
 .theme-tile-copy{display:grid;gap:15rpx;align-content:center;box-sizing:border-box;flex:1;min-width:0;padding:18rpx 24rpx 18rpx 25rpx}
 .theme-tile-title{color:var(--theme-title-ink,var(--theme-ink));font-family:var(--font-display);font-size:40rpx;font-weight:500;line-height:1.16;word-break:break-word}
 .theme-tile-description{font-size:24rpx;line-height:1.55;color:var(--theme-copy-ink);display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
-.theme-directory{height:min(70vh,980rpx);padding-top:18rpx}
-.theme-directory-row{display:flex;align-items:center;gap:20rpx;width:100%;min-height:78rpx;border-bottom:1px solid var(--rule);font-size:29rpx}
-.theme-directory-number{min-width:44rpx;color:var(--muted);font-size:24rpx;font-variant-numeric:tabular-nums}
-.theme-directory-row--current{font-weight:650;color:var(--slate)}
+.theme-index{padding-top:20rpx;border-top:1px solid var(--rule)}
+.theme-index-heading{display:block;margin-bottom:12rpx;color:var(--muted);font-size:25rpx;line-height:1.45}
+.theme-index-list{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));column-gap:12rpx}
+.theme-index-entry{display:flex;align-items:center;box-sizing:border-box;width:100%;min-width:0;min-height:44px;padding:9rpx 12rpx;border-bottom:1px solid var(--rule);border-radius:0;font-size:26rpx;line-height:1.35;white-space:normal;overflow-wrap:anywhere}
+.theme-index-entry:active,.theme-index-entry--pressed{background:var(--paper-warm)}
+.theme-index-entry--current{background:var(--theme-paper,var(--theme-sheet));color:var(--theme-title-ink,var(--theme-ink));box-shadow:inset 4rpx 0 currentColor;font-weight:600}
+@media (max-width:340px){.theme-index-list{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .spotlight{margin-top:48rpx;padding:20rpx 0 30rpx;border-top:3rpx solid var(--slate)}
 .spotlight-heading{display:grid;gap:8rpx;margin:0 0 20rpx}
 .spotlight-title{font-family:var(--font-display);font-size:34rpx;font-weight:500;line-height:1.22;margin:6rpx 0 0;color:var(--ink)}
@@ -103,7 +105,7 @@
 .filter-chosen-fabrics{display:block;width:100%;margin:16rpx 0 0;white-space:nowrap}
 .filter-chosen-strip{display:inline-flex}
 .filter-chosen-strip .chip{flex-shrink:0}
-.theme-directory-row.filter-fabric-row{justify-content:space-between}
+.filter-fabric-row{display:flex;align-items:center;justify-content:space-between;gap:20rpx;width:100%;min-height:78rpx;border-bottom:1px solid var(--rule);font-size:29rpx}
 .filter-check{display:grid;place-items:center;box-sizing:border-box;flex:none;width:33rpx;height:33rpx;border:1px solid var(--control-edge);color:var(--print);font-size:23rpx}
 .filter-check--chosen{background:var(--slate);border-color:var(--slate)}
 .collection-wall{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:28rpx 14rpx;align-items:end;margin:16rpx 0 0}
@@ -299,7 +301,7 @@
 .drawer-footer{flex:none;display:flex;align-items:center;justify-content:space-between;gap:16rpx;padding:14rpx 32rpx calc(16rpx + env(safe-area-inset-bottom));border-top:1px solid var(--rule)}
 .drawer-footer .primary{width:100%;margin:0;white-space:nowrap}
 .drawer-action-placeholder{min-height:76rpx}
-.drawer-category:active,.theme-toggle:active,.drawer-close:active{background:var(--slate-light)}
+.drawer-category:active,.drawer-close:active{background:var(--slate-light)}
 @media (max-height:620px){
  .stage{--print-height:clamp(380rpx,calc(46vh - 108rpx),456rpx)}
  .home-content{padding-top:16rpx}
