@@ -739,14 +739,19 @@ test('native image preview keeps gallery browsing and disables the long-press me
  ]);
 });
 
-test('native editing restores the ordinary booklet and returns to the refreshed submitted order',async()=>{
+test('native history opens a distinct order page, retries thumbnails, and restores My orders after editing',async()=>{
  let registration:any;
  const calls:Record<string,unknown>[]=[];
  const picks=[{productId:'101',cardId:'10',thumbnail:'/image?size=thumb'}];
  const savedBag=[{productId:'other',cardId:'20'}];
  let order={id:'41',profile,items:picks,revision:1,selectionVersion:'version',started:false};
+ let nextPage:any;
+ let backCount=0;
+ let openerEvents:Record<string,(value:any)=>void>;
  runInNewContext(readFileSync('miniprogram/pages/gallery/index.js','utf8'),{
-  wx:{getStorageSync:()=>savedBag,pageScrollTo(){},showToast(){}},Page(page:unknown){registration=page;},
+  wx:{getStorageSync:()=>savedBag,pageScrollTo(){},showToast(){},setNavigationBarTitle(){},
+   navigateTo(opts:any){nextPage=opts;},navigateBack(){backCount++;}},clearTimeout,
+  Page(page:unknown){registration=page;},
   require:(id:string)=>id.endsWith('gallery-carousel')?carousel:{media:(url:string)=>url?'origin'+url:'',
    privateRequest:async(path:string,method?:string,input?:Record<string,any>)=>{
     assert.equal(path,'/selections/41');
@@ -758,13 +763,30 @@ test('native editing restores the ordinary booklet and returns to the refreshed 
     return order;
    }}
  });
- const page={...registration,data:{...registration.data,tab:'mine',orderHistory:[order]},
+ const makePage=(data:object={})=>({...registration,data:{...registration.data,...data},
+  getOpenerEventChannel(){return {emit(name:string,value:any){openerEvents?.[name]?.(value);}};},
   setData(patch:Record<string,any>){for(const [key,value] of Object.entries(patch)){
    const [parent,field]=key.split('.');
    if(field)this.data[parent][field]=value;else this.data[parent]=value;
-  }}};
- await page.openOrder({currentTarget:{dataset:{id:'41'}}});
+  }}});
+ const mine=makePage({tab:'mine',orderHistory:[order]});
+ mine.onPageScroll({scrollTop:480});
+ mine.openOrder({currentTarget:{dataset:{id:'41'}}});
+ assert.match(nextPage.url,/^\/pages\/gallery\/index\?browse=/);
+ assert.equal(mine.data.panel,'');
+ openerEvents=nextPage.events;
+ const page=makePage();
+ const options={browse:nextPage.url.split('=')[1]};
+ nextPage.complete();
+ const loading=page.onLoad(options);
+ assert.ok(!page.data.order.items[0].thumbnail);
+ await loading;
  assert.equal(page.data.order.items[0].thumbnail,'origin/image?size=thumb');
+ const image={currentTarget:{dataset:{src:page.data.order.items[0].thumbnail}}};
+ page.imageError(image);
+ assert.equal(page.data.errorPhotos[page.data.order.items[0].thumbnail],true);
+ page.retryImage(image);
+ assert.ok(!page.data.errorPhotos[page.data.order.items[0].thumbnail]);
  page.editOrder();
  for(const [key,value] of Object.entries({contact:' 周女士 ',phone:'13900139000',address:'新地址'})){
   page.updateField({currentTarget:{dataset:{key,editing:true}},detail:{value}});
@@ -778,11 +800,27 @@ test('native editing restores the ordinary booklet and returns to the refreshed 
  await page.cancelEdit();
  assert.equal(page.data.order.profile.address,'新地址');
  assert.equal(calls.length,1);
+ page.back();
+ assert.equal(backCount,1);
+ assert.equal(mine.scrollTop,480);
+ assert.equal(mine.data.orderHistory[0].profile.address,'新地址');
+ page.imageError(image);
+ mine.openOrder({currentTarget:{dataset:{id:'41'}}});
+ nextPage.complete();
+ openerEvents=nextPage.events;
+ const reopened=makePage();
+ const reopening=reopened.onLoad({browse:nextPage.url.split('=')[1]});
+ assert.ok(!reopened.data.order.items[0].thumbnail);
+ await reopening;
+ assert.equal(reopened.data.order.items[0].thumbnail,'origin/image?size=thumb');
+ assert.deepEqual(Object.keys(reopened.data.errorPhotos),[]);
 });
 
 test('native sample photos open the exact color and return to the selection booklet position',async()=>{
  let registration:any;
  const scrolls:number[]=[];
+ let navigation:any;
+ let backCount=0;
  const colors=[
   {id:'101',no:1,available:true,display:['cover'],detail:[],effect:[]},
   {id:'102',no:2,available:true,display:['second-color'],detail:[],effect:[]}
@@ -790,6 +828,9 @@ test('native sample photos open the exact color and return to the selection book
  let work={id:'10',cover:'cover',colors};
  runInNewContext(readFileSync('miniprogram/pages/gallery/index.js','utf8'),{
   wx:{
+   navigateTo(opts:any){navigation=opts;},
+   navigateBack(){backCount++;},
+   getStorageSync:()=>[{cardId:'20',productId:'5'}],
    pageScrollTo({scrollTop}:{scrollTop:number}){scrolls.push(scrollTop);},
    getWindowInfo(){return {windowWidth:390,windowHeight:720};},
    createSelectorQuery(){return {
@@ -802,21 +843,31 @@ test('native sample photos open the exact color and return to the selection book
   Page(page:unknown){registration=page;},
   require:(id:string)=>id.endsWith('gallery-carousel')?carousel:{media:(value:string)=>value,request:async()=>work}
  });
- const page={...registration,data:{...registration.data,tab:'bag',editId:'41',editRecipient:{address:'收货地址'}},
-  setData(patch:object,done?:()=>void){Object.assign(this.data,patch);done?.();}};
+ const makePage=(data:object={})=>({...registration,data:{...registration.data,...data},
+  setData(patch:object,done?:()=>void){Object.assign(this.data,patch);done?.();}});
+ const page=makePage({browsePage:'order',tab:'bag',editId:'41',editRecipient:{address:'收货地址'}});
  const item={cardId:'10',productId:'102',cardNo:'G0008-F001',fabricName:'府绸'};
  const tap={currentTarget:{dataset:{id:'102'}}};
  page.setBag([item]);
  page.onPageScroll({scrollTop:380});
- await page.openSample(tap);
- assert.equal(page.data.panel,'detail');
- assert.equal(page.data.color.id,'102');
- assert.equal(page.data.sections[0].images[0],'second-color');
- assert.equal(page.data.bagProducts['102'],true);
- page.onPageScroll({scrollTop:35});
- await page.retryDetail();
- page.back();
- assert.deepEqual(scrolls,[0,0,380]);
+ const openDetail=async()=>{
+  page.openSample(tap);
+  const child=makePage();
+  navigation.complete();
+  await child.onLoad({browse:navigation.url.split('=')[1]});
+  return child;
+ };
+ const detail=await openDetail();
+ assert.equal(detail.data.panel,'detail');
+ assert.equal(detail.data.color.id,'102');
+ assert.equal(detail.data.sections[0].images[0],'second-color');
+ assert.equal(detail.data.bagProducts['102'],true);
+ detail.onPageScroll({scrollTop:35});
+ await detail.retryDetail();
+ detail.back();
+ assert.equal(backCount,1);
+ assert.deepEqual(scrolls,[0,0]);
+ assert.equal(page.scrollTop,380);
  assert.equal(page.data.tab,'bag');
  assert.equal(page.data.panel,'');
  assert.equal(page.data.bags.length,1);
@@ -824,10 +875,10 @@ test('native sample photos open the exact color and return to the selection book
  assert.equal(page.data.editRecipient.address,'收货地址');
 
  work={...work,colors:[colors[0]]};
- await page.openSample(tap);
- assert.equal(page.data.work,null);
- assert.equal(page.data.error,'此配色已下架');
- page.back();
+ const unavailable=await openDetail();
+ assert.equal(unavailable.data.work,null);
+ assert.equal(unavailable.data.error,'此配色已下架');
+ unavailable.back();
  page.askRemoveSample(tap);
  assert.equal(page.data.removePrompt.above,true);
  assert.equal(page.data.bags.length,1);
@@ -838,6 +889,38 @@ test('native sample photos open the exact color and return to the selection book
  page.confirmRemoveSample();
  assert.equal(page.data.bags.length,0);
  assert.equal(page.data.editId,'41');
+});
+
+test('native booklet restores the second color’s own photo when the first color has no main photo',async()=>{
+ let registration:any;
+ const draft={requestId:'keep-this-draft'};
+ const colors=[{id:'101',no:1,display:[],detail:['/first-detail'],effect:[]},
+  {id:'102',no:2,productNo:'G0008-2-F001',display:['/second-main'],detail:['/second-detail'],effect:[]}];
+ const work={id:'10',cardNo:'G0008-F001',fabricName:'府绸',colors};
+ const second={cardId:'10',productId:'102',thumbnail:''};
+ const stored=new Map<string,any>([['fabric.gallery.bag',[second]],['fabric.gallery.submission',draft]]);
+ const reads:string[]=[];
+ runInNewContext(readFileSync('miniprogram/pages/gallery/index.js','utf8'),{
+  wx:{setStorageSync:(key:string,value:unknown)=>stored.set(key,value),removeStorageSync:(key:string)=>stored.delete(key),showToast(){}},
+  Page(page:unknown){registration=page;},
+  require:(id:string)=>id.endsWith('gallery-carousel')?carousel:{
+   media:(path:string)=>'https://gallery.example'+path,request:async(path:string)=>{reads.push(path);return work;}
+  }
+ });
+ const page={...registration,data:{...registration.data,tab:'bag',active:true},
+  setData(patch:object){Object.assign(this.data,patch);}};
+ page.setBag([second]);
+ await page.loadBagThumbnails();
+ const expected='https://gallery.example/second-main?size=thumb';
+ assert.deepEqual(reads,['/works/10']);
+ assert.equal(page.data.bagGroups[0].colors[0].thumbnail,expected);
+ assert.equal(stored.get('fabric.gallery.bag')[0].thumbnail,expected);
+ assert.equal(stored.get('fabric.gallery.submission'),draft);
+ page.setBag([]);
+ page.addColors(work,[colors[1]]);
+ assert.equal(page.data.bags.length,1);
+ assert.equal(page.data.bags[0].productId,'102');
+ assert.equal(page.data.bags[0].thumbnail,expected);
 });
 
 test('native carousels keep the same neighboring slots through wrap and preload a bounded window',()=>{
@@ -911,18 +994,23 @@ test('native featured uses the dimensions of each loaded cover without restartin
 
 test('native discovery search focuses a clean works search and reuses the public results',async()=>{
  let registration:any;
+ let navigation:any;
  const paths:string[]=[];
  runInNewContext(readFileSync('miniprogram/pages/gallery/index.js','utf8'),{
-  wx:{pageScrollTo(){}},clearTimeout,
+  wx:{pageScrollTo(){},getStorageSync(){return [];},navigateTo(options:any){navigation=options;}},clearTimeout,
   Page(page:unknown){registration=page;},
   require:(id:string)=>id.endsWith('gallery-carousel')?carousel:{
    media:(cover:string)=>cover,
    request:async(path:string)=>{paths.push(path);return {items:[{id:'12',cover:'/cover'}],more:false};}
   }
  });
- const page={...registration,data:{...registration.data,themes:[{id:'1'}],q:'旧搜索',filterCount:1,
-  filters:{tags:{old:'旧题材'},fabrics:{}}},setData(patch:object){Object.assign(this.data,patch);}};
- page.openDiscoverySearch();
+ const makePage=(data:object={})=>({...registration,data:{...registration.data,...data},setData(patch:object){Object.assign(this.data,patch);}});
+ const root=makePage({themes:[{id:'1'}]});
+ root.openDiscoverySearch();
+ const page=makePage({q:'旧搜索',filterCount:1,filters:{tags:{old:'旧题材'},fabrics:{}}});
+ await page.onLoad({browse:navigation.url.split('=')[1]});
+ navigation.complete();
+ assert.equal(root.data.tab,'home');
  assert.equal(page.data.tab,'works');
  assert.equal(page.data.worksSearchFocused,true);
  assert.equal(page.data.q,'');
@@ -1146,7 +1234,7 @@ test('native browse pages pop one level without rebuilding the list or losing se
    if(path.startsWith('/works?page'))return {items:[{id:'12',cover:'cover'}],more:true};
    if(path.includes('/bottoms?'))return {items:[{productId:'32',photos:{display:'another-fabric'}}],more:false};
    return {id:'12',cardNo:'G0008-F001',cover:'cover',colors:[first,second]};
-  }}
+  },privateRequest:async(path:string)=>path==='/profile'?profile:{items:[],more:false}}
  });
  const root=createPage();stack.push(root);
  root.setData({active:true,tab:'works',works:[{id:'old'}],q:'旧筛选',themeSlide:4});
@@ -1193,6 +1281,26 @@ test('native browse pages pop one level without rebuilding the list or losing se
  assert.equal(root.data.drawer,drawer);
  assert.equal(root.data.drawerVisible,true);
  assert.equal(paths.some(path=>path==='/home'),false);
+ const showTab=(page:any,tab:string)=>page.showTab({currentTarget:{dataset:{tab}}});
+ root.setData({drawer:null,drawerVisible:false,themes:[{id:'15'}]});
+ for(const section of ['works','bag','mine']){
+  showTab(root,section);await pending!;
+  assert.equal(stack.length,2);
+  assert.equal(stack.at(-1).data.tab,section);
+  assert.equal(stack.at(-1).data.tabPage,true);
+  systemBack();
+  assert.equal(stack.length,1);
+  assert.equal(root.data.tab,'home');
+  assert.equal(root.scrollTop,720);
+ }
+ showTab(root,'works');await pending!;
+ const section=stack.at(-1);
+ showTab(section,'bag');
+ showTab(section,'mine');
+ assert.equal(stack.length,2);
+ assert.equal(section.data.tab,'mine');
+ showTab(section,'home');
+ assert.equal(stack.at(-1),root);
 });
 
 test('native filter results preserve their opener and can be refined within the same result page',async()=>{

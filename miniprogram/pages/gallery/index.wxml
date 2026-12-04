@@ -179,7 +179,7 @@
     <view class="sample-color" wx:for="{{group.colors}}" wx:key="productId" hover-class="sample-color--pressed" hover-start-time="90" hover-stay-time="0">
      <button class="sample-photo" data-id="{{item.productId}}" bindtap="openSample" bindlongpress="askRemoveSample"
       aria-label="查看配色 {{item.productNo || item.cardNo}} 的作品详情，长按可移除">
-      <image wx:if="{{item.thumbnail && !errorPhotos[item.thumbnail]}}" src="{{item.thumbnail}}" data-src="{{item.thumbnail}}" binderror="imageError" mode="aspectFill" lazy-load/>
+      <image wx:if="{{item.thumbnail && !errorPhotos[item.thumbnail]}}" src="{{item.thumbnail}}" data-src="{{item.thumbnail}}" binderror="sampleImageError" mode="aspectFill" lazy-load/>
       <text wx:else>{{item.unavailable ? '已下架' : '查看详情'}}</text>
      </button>
      <text class="caption" wx:if="{{item.unavailable && item.thumbnail && !errorPhotos[item.thumbnail]}}">已下架</text>
@@ -349,7 +349,6 @@
  </view>
 
  <view wx:if="{{panel === 'order'}}" class="panel order-panel">
-  <button class="link back" bindtap="back">‹ 返回</button>
   <view class="section-head">
    <view class="heading">选样单 {{order.id}}</view>
    <view class="order-meta"><text>{{order.date}}</text><text>{{order.started || order.prepared ? '已备样' : '已提交'}}</text></view>
@@ -358,8 +357,9 @@
    <view class="subheading">已选作品</view>
    <view class="order-work" wx:for="{{order.items}}" wx:key="productId">
     <view class="order-thumb">
-     <image wx:if="{{item.thumbnail && !errorPhotos[item.thumbnail]}}" src="{{item.thumbnail}}" data-src="{{item.thumbnail}}" mode="aspectFill" binderror="imageError" lazy-load aria-hidden="true"/>
-     <text wx:else>{{orderLoading ? '加载中' : '暂无图片'}}</text>
+     <image wx:if="{{item.thumbnail && !errorPhotos[item.thumbnail]}}" src="{{item.thumbnail}}" data-src="{{item.thumbnail}}" mode="aspectFill" binderror="imageError" lazy-load="{{index >= 4}}" aria-hidden="true"/>
+     <button wx:elif="{{item.thumbnail}}" class="order-thumb-retry" data-src="{{item.thumbnail}}" bindtap="retryImage" aria-label="重新加载 {{item.productNo || item.cardNo}} 缩略图">重试图片</button>
+     <text wx:else>{{orderLoading ? '加载中' : (orderError ? '待加载' : '暂无图片')}}</text>
     </view>
     <view class="line-main"><text>{{item.cardNo ? item.cardNo + ' · ' : ''}}{{item.fabricName}}</text><text class="caption">{{item.productNo || item.patternNo + '-' + item.colorNo}}</text></view>
    </view>

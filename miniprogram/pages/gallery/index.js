@@ -44,7 +44,7 @@ function bagGroups(items){
 function enrich(work){return {...work,cover:media(work.cover)};}
 function imageSize(url,size){return url?url+(url.includes('?')?'&':'?')+'size='+size:'';}
 function sampleThumbnail(color){
- const path=color.display?.[0]||color.detail?.[0]||color.effect?.[0];
+ const path=color.display?.find(Boolean)||color.detail?.find(Boolean)||color.effect?.find(Boolean);
  return imageSize(path&&(path.startsWith('https://')||path.startsWith('http://')?path:media(path)),'thumb');
 }
 function coverColorIndex(work,summary){
@@ -89,7 +89,7 @@ function comparisonMember(work,color){
 }
 Page({
  data:{
-  tab:'home',panel:'',browsePage:'',nav:[{id:'home',name:'发现'},{id:'works',name:'作品集'},{id:'bag',name:'选样册'},{id:'mine',name:'我的'}],
+  tab:'home',panel:'',browsePage:'',tabPage:false,nav:[{id:'home',name:'发现'},{id:'works',name:'作品集'},{id:'bag',name:'选样册'},{id:'mine',name:'我的'}],
   featured:[],featuredCoverRatios:{},themes:[],themeSlide:0,spotlight:null,comparison:null,current:0,featuredCards:[],drawer:null,drawerVisible:false,visible:false,active:false,autoplayPaused:false,
  subjects:[],q:'',searchTerm:'',worksSearchFocused:false,theme:'',themeTitle:'',fabricTitle:'',filters:emptyFilters(),filterCount:0,filtersOpen:false,filtersVisible:false,showThemeWall:true,works:[],more:false,listLoaded:false,loading:false,
  profile:{...emptyProfile},formFields,bags:[],bagGroups:[],bagProducts:{},removePrompt:null,error:'',orderHistory:[],historyMore:false,errorPhotos:{}
@@ -111,15 +111,18 @@ Page({
   this.returningFromBrowse=false;
   this.setData({active:true});this.autoplay();
   if(this.data.tab==='home'&&!this.data.browsePage&&!returning)void this.loadHome();
+  if(this.data.tab==='bag'&&!this.data.panel)void this.loadBagThumbnails();
  },
  onHide(){this.setData({active:false});this.stopCarousel();},
  onUnload(){
+  this.unloaded=true;
   this.observer&&this.observer.disconnect();this.stopCarousel();
   clearTimeout(this.drawerEnter);clearTimeout(this.drawerExit);
   this.drawerOpening=false;
   this.pendingDrawer=null;
   this.drawerVersion=(this.drawerVersion||0)+1;
   this.detailVersion=(this.detailVersion||0)+1;
+  this.orderVersion=(this.orderVersion||0)+1;
   this.listVersion=(this.listVersion||0)+1;
   this.comparisonVersion=(this.comparisonVersion||0)+1;
   clearTimeout(this.filterEnter);clearTimeout(this.filterExit);clearTimeout(this.fabricSearchTimer);
@@ -127,11 +130,14 @@ Page({
  openBrowsePage(view,params){
   if(this.openingBrowsePage)return;
   const key=String(++browsePageSequence);
-  pendingBrowsePages.set(key,{view,params,tab:this.data.tab});
+  const {tab,editId,bags}=this.data;
+  pendingBrowsePages.set(key,{view,params,tab,editId,bags:editId?bags:null});
   this.openingBrowsePage=true;
   this.returningFromBrowse=true;
   // The same layout is mounted as a separate page so WeChat can restore its opener.
-  wx.navigateTo({url:'/pages/gallery/index?browse='+key,events:{bagChanged:bags=>this.syncBrowseBag(bags)},
+  wx.navigateTo({url:'/pages/gallery/index?browse='+key,events:{bagChanged:bags=>this.syncBrowseBag(bags),orderChanged:order=>{
+   this.setData({orderHistory:this.data.orderHistory.map(item=>item.id===order.id?order:item)});
+  }},
    fail:()=>{
     pendingBrowsePages.delete(key);
     this.returningFromBrowse=false;
@@ -140,15 +146,29 @@ Page({
    complete:()=>{this.openingBrowsePage=false;}
   });
  },
- loadBrowsePage({view,params,tab}){
-  this.setData({browsePage:view,tab});
+ loadBrowsePage({view,params,tab,editId,bags}){
+  if(view==='tab'){
+   this.setData({tabPage:true,themes:params.themes});
+   return this.activateTab(params.tab,params.worksSearchFocused);
+  }
+  this.setData({browsePage:view,tab,editId:editId||null});
+  if(editId)this.setBag(bags);
   if(view==='detail')return this.loadDetail(params.id,params.productId);
   if(view==='comparison')return this.showComparison(params.source,params.views);
+  if(view==='order'){
+   wx.setNavigationBarTitle({title:'选样单详情'});
+   return this.showOrder(params.order);
+  }
   return this.showBrowseList(params);
  },
  showTab(event){this.activateTab(event.currentTarget.dataset.tab);},
  openDiscoverySearch(){this.activateTab('works',true);},
  activateTab(tab,worksSearchFocused=false){
+  if(this.data.tabPage&&tab==='home'){wx.navigateBack({delta:1});return;}
+  if(!this.data.tabPage&&!this.data.browsePage&&tab!=='home'){
+   this.openBrowsePage('tab',{tab,worksSearchFocused,themes:this.data.themes});
+   return;
+  }
   this.dismissRemovePrompt();
   this.stopCarousel();
   if(this.data.filtersOpen)this.closeFilters();
@@ -567,9 +587,7 @@ Page({
   const views=imageKinds.filter(item=>color.comparisonViews?.includes(item.key));
   if(!views.length)return;
   const source=comparisonMember(work,color);
-  if(!this.data.editId){this.openBrowsePage('comparison',{source,views});return;}
-  this.previousComparisonView={panel:this.data.panel,drawer:this.data.drawer,scroll:this.scrollTop||0};
-  return this.showComparison(source,views);
+  this.openBrowsePage('comparison',{source,views});
  },
  showComparison(source,views){
   this.compareSource=source;
@@ -611,12 +629,10 @@ Page({
  },
  openWork(event){return this.openWorkDetail(event.currentTarget.dataset.id);},
  openWorkDetail(id,productId){
-  if(this.data.editId)return this.loadDetail(id,productId);
   this.openBrowsePage('detail',{id,productId});
  },
  async loadDetail(id,productId=''){
   const version=(this.detailVersion||0)+1;this.detailVersion=version;
-  if(this.data.panel!=='detail')this.detailReturn={scroll:this.scrollTop||0,error:this.data.error};
   this.setData({panel:'detail',work:null,error:'',loadingDetail:true,requestedWork:id,requestedProduct:productId},()=>{
    wx.pageScrollTo({scrollTop:0,duration:0});
   });
@@ -635,21 +651,8 @@ Page({
  onPageScroll(event){this.scrollTop=event.scrollTop;},
  back(){
   if(this.data.browsePage){wx.navigateBack({delta:1});return;}
-  const {panel}=this.data;
-  if(panel==='comparison'){
-   const previous=this.previousComparisonView;
-   this.compareSource=null;
-   const drawer=previous.drawer;
-   this.setData({panel:previous.panel,drawer:drawer?{...drawer,inBag:Boolean(this.data.bagProducts[drawer.color.id])}:null,comparison:null});
-   this.autoplay();wx.pageScrollTo({scrollTop:previous.scroll,duration:0});return;
-  }
-  const previous=panel==='detail'?this.detailReturn:null;
-  if(previous){
-   this.detailVersion++;
-   this.detailReturn=null;
-  }
-  this.setData({panel:'',error:previous?.error||''},()=>{
-   wx.pageScrollTo({scrollTop:previous?.scroll||0,duration:0});
+  this.setData({panel:'',error:''},()=>{
+   wx.pageScrollTo({scrollTop:0,duration:0});
   });
   this.autoplay();
  },
@@ -684,10 +687,10 @@ Page({
   this.saveBag(final);
   wx.showToast({title:'已加入选样册',icon:'success'});
  },
- saveBag(bags){
+ saveBag(bags,selectionChanged=true){
   if(!this.data.editId){
    wx.setStorageSync(bagKey,bags);
-   wx.removeStorageSync(draftKey);
+   if(selectionChanged)wx.removeStorageSync(draftKey);
   }
   this.syncBrowseBag(bags);
  },
@@ -695,21 +698,46 @@ Page({
   this.setBag(bags);
   const drawerColor=this.data.drawer?.color;
   if(drawerColor)this.setData({'drawer.inBag':Boolean(this.data.bagProducts[drawerColor.id])});
-  if(this.data.browsePage)this.getOpenerEventChannel().emit('bagChanged',bags);
+  if(this.data.tabPage||this.data.browsePage&&this.data.browsePage!=='order')this.getOpenerEventChannel().emit('bagChanged',bags);
  },
  setBag(bags){this.setData({bags,bagGroups:bagGroups(bags),bagProducts:Object.fromEntries(bags.map(item=>[item.productId,true]))});},
+ sampleImageError(event){
+  this.imageError(event);
+  const {src}=event.currentTarget.dataset;
+  if(!src)return;
+  const retries=this.sampleImageRetries??=new Set();
+  if(retries.has(src))return;
+  retries.add(src);
+  return this.loadBagThumbnails();
+ },
  async loadBagThumbnails(){
-  const pending=new Set(this.data.bags.filter(item=>item.cardId&&!item.unavailable&&!('thumbnail' in item)).map(item=>item.cardId));
+  const editId=this.data.editId;
+  const needsThumbnail=item=>item.cardId&&!item.unavailable&&(!item.thumbnail||this.data.errorPhotos[item.thumbnail]);
+  const pending=new Set(this.data.bags.filter(needsThumbnail).map(item=>item.cardId));
+  const loading=this.bagPhotoLoads??=new Set();
   await Promise.all([...pending].map(async cardId=>{
+   if(loading.has(cardId))return;
+   loading.add(cardId);
    try{
     const work=await request('/works/'+cardId);
+    if(this.unloaded||this.data.tab!=='bag'||this.data.panel||this.data.editId!==editId)return;
     const colors=new Map(work.colors.map(color=>[color.id,color]));
-    this.setBag(this.data.bags.map(item=>{
-     if(item.cardId!==cardId||'thumbnail' in item)return item;
+    const errors={...this.data.errorPhotos};
+    let updated=false;
+    const bags=this.data.bags.map(item=>{
+     if(item.cardId!==cardId||!needsThumbnail(item))return item;
      const color=colors.get(item.productId);
-     return {...item,productNo:color?.productNo||'',thumbnail:color?sampleThumbnail(color):''};
-    }));
-   }catch{}
+     const thumbnail=color&&sampleThumbnail(color);
+     if(!thumbnail)return item;
+     if(item.thumbnail)delete errors[item.thumbnail];
+     updated=true;
+     return {...item,productNo:color.productNo||item.productNo||'',thumbnail};
+    });
+    if(updated){
+     this.setData({errorPhotos:errors});
+     if(this.data.active)this.saveBag(bags,false);else this.setBag(bags);
+    }
+   }catch{}finally{loading.delete(cardId);}
   }));
  },
  openSample(event){
@@ -875,17 +903,19 @@ Page({
  },
  openOrder(event){
   const order=this.data.orderHistory.find(item=>item.id===event.currentTarget.dataset.id);
-  if(order)return this.showOrder(order);
+  if(order)this.openBrowsePage('order',{order});
  },
  async showOrder(order){
   const version=(this.orderVersion||0)+1;this.orderVersion=version;
-  this.setData({panel:'order',order,orderLoading:true,orderError:''});
+  const summary={...order,items:order.items.map(item=>({...item,thumbnail:''}))};
+  this.setData({panel:'order',order:summary,orderLoading:true,orderError:'',errorPhotos:{}});
   wx.pageScrollTo({scrollTop:0,duration:0});
   try{
    const fresh=await privateRequest('/selections/'+order.id);
    if(this.orderVersion!==version||this.data.panel!=='order')return;
    const loaded={...fresh,items:fresh.items.map(item=>({...item,thumbnail:media(item.thumbnail)}))};
-   this.setData({order:loaded,orderLoading:false,orderHistory:this.data.orderHistory.map(item=>item.id===loaded.id?fresh:item)});
+   this.setData({order:loaded,orderLoading:false});
+   this.getOpenerEventChannel().emit('orderChanged',fresh);
   }catch(error){
    if(this.orderVersion===version&&this.data.panel==='order')this.setData({orderLoading:false,orderError:error.message==='not_found'?'这张选样单已无法查看。':'选样单暂时没加载出来，请再试一次。'});
   }
@@ -921,11 +951,12 @@ Page({
   try{
    const result=await privateRequest('/selections/'+this.data.editId,'PUT',{revision:this.data.editRevision,selectionVersion:this.data.editVersion,...recipient,
     productIds:this.data.bags.map(item=>item.productId)});
+   if(this.unloaded)return;
    const order={...this.data.order,items:this.data.bags,profile:{...this.data.order.profile,...recipient},revision:result.revision};
    this.resetEdit();this.setData({tab:'mine'});
    wx.showToast({title:'选样单已更新',icon:'success'});
    await this.showOrder(order);
-  }catch(error){this.selectionError(error);}
-  finally{this.setData({submitting:false});}
+  }catch(error){if(!this.unloaded)this.selectionError(error);}
+  finally{if(!this.unloaded)this.setData({submitting:false});}
  }
 });
