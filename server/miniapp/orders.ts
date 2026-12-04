@@ -48,6 +48,12 @@ const orderColumns=`CAST(s.id AS CHAR) AS id,UNIX_TIMESTAMP(s.created_at)*1000 A
  o.contact,o.selection,o.started_at,o.needs_match,o.revision`;
 const orderFrom=' FROM miniapp_orders o JOIN customer_sample_sessions s ON s.id=o.session_id AND s.deleted_at IS NULL';
 
+function unmatchedTodoScope(actor:AppPrincipal){
+ if(actor.role==='admin')return {sql:'1=1',args:[]};
+ return {sql:`EXISTS (SELECT 1 FROM customer_sample_session_access a
+  WHERE a.session_id=s.id AND a.user_id=? AND a.can_manage=1)`,args:[actor.userId]};
+}
+
 async function currentOrders(db:Pick<SampleTx,'query'>,orders:Row[]){
  if(!orders.length)return [];
  const entries=await fetchRows(db,`SELECT CAST(i.session_id AS CHAR) AS session_id,CAST(p.id AS CHAR) AS product_id,
@@ -213,30 +219,38 @@ export function createMiniappOrders(pool:SamplePool,assignee:string){
   },
   async todos(db:Pick<SampleTx,'query'>,actor:AppPrincipal,page:number){
    const scope=customerScope(actor,'c',true);
+   const unmatched=unmatchedTodoScope(actor);
    const rows=await fetchRows(db,'SELECT '+orderColumns+orderFrom+` LEFT JOIN customer_session_links l ON l.session_id=s.id
     LEFT JOIN customers c ON c.id=l.customer_id WHERE o.started_at IS NULL
-    AND ((l.customer_id IS NULL AND EXISTS (SELECT 1 FROM customer_sample_session_access a WHERE a.session_id=s.id AND a.user_id=? AND a.can_manage=1))
+    AND ((l.customer_id IS NULL AND ${unmatched.sql})
       OR (c.id IS NOT NULL AND c.archived_at IS NULL AND JSON_EXTRACT(c.profile_json,'$.deletedAt') IS NULL AND ${scope.sql}))
-    ORDER BY s.id DESC LIMIT 21 OFFSET ?`,[actor.userId,...scope.args,(page-1)*20]);
+    ORDER BY s.id DESC LIMIT 21 OFFSET ?`,[...unmatched.args,...scope.args,(page-1)*20]);
    return {items:await currentOrders(db,rows.slice(0,20)),more:rows.length>20};
   },
   async confirmCustomer(actor:AppPrincipal,id:string,input:z.infer<typeof matchInput>){
    return inTransaction(pool,async tx=>{
     await lockSelectionIdentity(tx,actor);
-    const [initial]=await fetchRows(tx,`SELECT o.account_id,o.contact FROM miniapp_orders o JOIN customer_sample_sessions s ON s.id=o.session_id AND s.deleted_at IS NULL
-     JOIN customer_sample_session_access a ON a.session_id=s.id AND a.user_id=? AND a.can_manage=1
-     WHERE o.session_id=? AND o.needs_match=1`,[actor.userId,id]);
+    const unmatched=unmatchedTodoScope(actor);
+    const [initial]=await fetchRows(tx,'SELECT o.account_id,o.contact,CAST(s.created_by_user_id AS CHAR) AS assignee'+orderFrom+`
+     LEFT JOIN customer_session_links l ON l.session_id=s.id
+     WHERE o.session_id=? AND o.needs_match=1 AND l.customer_id IS NULL AND ${unmatched.sql}`,[id,...unmatched.args]);
     if(!initial)throw new MiniappError(404,'not_found');
     await fetchRows(tx,'SELECT id FROM miniapp_accounts WHERE id=? FOR UPDATE',[initial.account_id]);
     const profile=json<Profile>(initial.contact);
     const newContact={name:profile.contact,phone:profile.phone,wechat:null,address:profile.address.length<=100?profile.address:null};
     const customerId=input.customerId??await insertCustomer(tx,actor,parseCustomerProfile({
      displayName:profile.company,subjectType:'company',brands:profile.brand?[profile.brand]:[],region:newContact.address,contacts:[newContact]
-    }));
+    }),actor.role==='admin'?selectionDbId(initial.assignee):actor.userId);
     const {dto}=await lockCustomer(tx,actor,customerId,true,false);
-    await lockSelectionAccess(tx,actor,id,true);
+    if(actor.role==='admin'){
+     const [session]=await fetchRows(tx,'SELECT id FROM customer_sample_sessions WHERE id=? AND deleted_at IS NULL FOR UPDATE',[id]);
+     if(!session)throw new MiniappError(404,'not_found');
+    }else{
+     await lockSelectionAccess(tx,actor,id,true);
+    }
     const [order]=await fetchRows(tx,'SELECT revision,started_at,needs_match FROM miniapp_orders WHERE session_id=? FOR UPDATE',[id]);
-    if(!order||order.started_at!=null||Number(order.needs_match)!==1||Number(order.revision)!==input.revision)
+    const [linked]=await fetchRows(tx,'SELECT customer_id FROM customer_session_links WHERE session_id=? FOR SHARE',[id]);
+    if(!order||linked?.customer_id!=null||order.started_at!=null||Number(order.needs_match)!==1||Number(order.revision)!==input.revision)
      throw new MiniappError(409,'selection_conflict');
     let known=identifiedContactChoices(dto.profile).find(contact=>contact.id===input.contactId);
     if(input.customerId&&!input.contactId){

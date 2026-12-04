@@ -33,11 +33,11 @@ export async function writeCustomerProfile(tx:SampleTx,actor:AppPrincipal,c:Cust
  await syncSelectionContactNames(tx,c.id,c.profile,p);
  await event(tx,actor,c.id,'profile_updated');
 }
-export async function insertCustomer(tx:SampleTx,actor:AppPrincipal,profile:CustomerProfile){
+export async function insertCustomer(tx:SampleTx,actor:AppPrincipal,profile:CustomerProfile,ownerUserId=actor.userId){
  const p=saveContactIds(profile);
  await validatePreferences(tx,p);
  await requireAvailableCustomerName(tx,p.displayName);
- const [raw]=await tx.query('INSERT INTO customers(display_name,profile_json,search_text,owner_user_id,created_by_user_id,sales_channel,tier,relationship_stage) VALUES (?,?,?,?,?,?,?,?)',[p.displayName,JSON.stringify(p),customerSearchText(p),actor.userId,actor.userId,p.salesChannel,p.tier,p.relationshipStage]);const cid=id(one(raw).insertId);await event(tx,actor,cid,'created');return cid;
+ const [raw]=await tx.query('INSERT INTO customers(display_name,profile_json,search_text,owner_user_id,created_by_user_id,sales_channel,tier,relationship_stage) VALUES (?,?,?,?,?,?,?,?)',[p.displayName,JSON.stringify(p),customerSearchText(p),ownerUserId,actor.userId,p.salesChannel,p.tier,p.relationshipStage]);const cid=id(one(raw).insertId);await event(tx,actor,cid,'created');return cid;
 }
 export class CustomerService{
  constructor(readonly pool:SamplePool,readonly now=()=>new Date()){}

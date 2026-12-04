@@ -16,6 +16,7 @@ import {createMiniappSpotlights,spotlightInput} from './spotlights';
 import {createWorkImages} from './workImages';
 import {hydrateContactIds} from '../customers/contactIdentity';
 import {parseCustomerProfile} from '../customers/model';
+import {customerEnabledPool} from '../customers/sessionBridge';
 import {createV2ProductionHttpApp} from '../product-master/v2ProductionHttp';
 
 const staff={userId:'3',sessionId:'1',role:'sales' as const,username:'test',displayName:'Test',canManageOwnOrders:true,canManageProducts:true};
@@ -54,7 +55,7 @@ function fixture(){
   CREATE TABLE image_assets(id TEXT PRIMARY KEY,status TEXT);
   CREATE TABLE image_asset_variants(asset_id TEXT,variant TEXT,byte_size INTEGER,mime TEXT);
   CREATE TABLE v2_product_image_assets(id INTEGER PRIMARY KEY,product_id INTEGER,asset_id TEXT,role TEXT,deleted_at TEXT,sort_order INTEGER);
-  CREATE TABLE customer_sample_sessions(id INTEGER PRIMARY KEY,customer_reference TEXT,created_by_user_id INTEGER,contact_name TEXT,contact_id TEXT,deleted_at TEXT,created_at TEXT DEFAULT '2026-11-27');
+  CREATE TABLE customer_sample_sessions(id INTEGER PRIMARY KEY,customer_reference TEXT,created_by_user_id INTEGER,contact_name TEXT,contact_id TEXT,deleted_at TEXT,created_at TEXT DEFAULT '2026-11-27',status TEXT DEFAULT 'open');
   CREATE TABLE customer_sample_session_access(session_id INTEGER,user_id INTEGER,can_manage INTEGER);
   CREATE TABLE customer_sample_items(id INTEGER PRIMARY KEY,session_id INTEGER,product_id INTEGER,selected_by_user_id INTEGER,removed_at TEXT,removed_by_user_id INTEGER,UNIQUE(session_id,product_id));
   CREATE TABLE customer_sample_manual_events(session_id INTEGER,product_id INTEGER,actor_user_id INTEGER,action TEXT,card_id INTEGER);
@@ -474,6 +475,38 @@ test('first customer confirmation checks the assignee, then binds the selected c
   const second=await orders.submit('1',{...input,requestId:'second-customer-123456',profile:{...profile,contact:'陈女士'}});
   assert.notEqual(id,second.id);
   assert.equal((await orders.history(f,'1',1)).items[0].needsMatch,true);
+ }finally{f.db.close();}
+});
+
+test('administrators can process an existing unmatched miniapp order while the assigned salesperson retains access',async()=>{
+ const f=fixture();
+ try{
+  const admin={...staff,userId:'8',sessionId:'8',role:'admin' as const};
+  const otherSales={...staff,userId:'9',sessionId:'9'};
+  f.db.exec("INSERT INTO v2_access_users VALUES(8,'admin',1); INSERT INTO v2_access_sessions VALUES(8,8,NULL,'2028-01-01');");
+  const orders=createMiniappOrders(customerEnabledPool(f.pool),'3');
+  const input={requestId:'admin-todo-original-01',profile,productIds:['101']};
+  const {id}=await orders.submit('1',input);
+  const todoIds=async(actor:typeof admin|typeof staff)=>(await orders.todos(f,actor,1)).items.map(item=>item.id);
+  assert.deepEqual(await todoIds(admin),[id]);
+  assert.deepEqual(await todoIds(staff),[id]);
+  assert.deepEqual(await todoIds(otherSales),[]);
+  await assert.rejects(orders.confirmCustomer(otherSales,id,{revision:1}),{message:'not_found'});
+  await orders.confirmCustomer(admin,id,{revision:1});
+  const customer=f.db.prepare('SELECT owner_user_id,created_by_user_id FROM customers').get();
+  assert.equal(customer?.owner_user_id,3);
+  assert.equal(customer?.created_by_user_id,8);
+  assert.deepEqual(await todoIds(staff),[id]);
+  assert.deepEqual(await todoIds(otherSales),[]);
+  const [matched]=(await orders.todos(f,admin,1)).items;
+  assert.equal(matched.needsMatch,false);
+  await orders.prepare(admin,id,{revision:matched.revision,selectionVersion:matched.selectionVersion});
+  assert.deepEqual(await todoIds(admin),[]);
+  assert.equal((await orders.history(f,'1',1)).items[0].prepared,true);
+  const repeat=await orders.submit('1',{...input,requestId:'admin-todo-repeat-0001'});
+  assert.notEqual(repeat.id,id);
+  assert.equal((await orders.history(f,'1',1)).items[0].needsMatch,false);
+  assert.deepEqual(await todoIds(staff),[repeat.id]);
  }finally{f.db.close();}
 });
 
