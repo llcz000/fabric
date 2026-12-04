@@ -818,7 +818,7 @@ test('native carousels keep the same neighboring slots through wrap and preload 
  assert.equal(carousel.nextPosition(1,1,2),1);
  assert.equal(carousel.nextPosition(1,-1,2),0);
  const sideRotation=Number(first[3].style.match(/rotateY\(([^)]+)deg\)/)[1]);
- assert.ok(sideRotation>=-62&&sideRotation<=-60);
+ assert.ok(sideRotation>=-52&&sideRotation<=-50);
  const scale=(frames:any[],slot:string)=>Number(frames.find(card=>card.key===slot).style.match(/scale\(([^)]+)\)/)[1]);
  let outgoing=scale(first,'0');
  let incoming=scale(first,'1');
@@ -853,6 +853,27 @@ test('native featured keeps loaded images mounted across loops and bounds the la
   assert.equal(loaded.size,initial.length);
  }
  assert.equal(carousel.featuredLayout(featured,4,4,new Map()).length,5);
+});
+
+test('native featured uses the dimensions of each loaded cover without restarting the carousel',()=>{
+ let registration:any;
+ runInNewContext(readFileSync('miniprogram/pages/gallery/index.js','utf8'),{
+  Page(page:unknown){registration=page;},
+  require:(id:string)=>id.endsWith('gallery-carousel')?carousel:{}
+ });
+ const featured=[{cover:'portrait'},{cover:'landscape'},{cover:'unknown'}];
+ const updates:Record<string,unknown>[]=[];
+ const page={...registration,data:{...registration.data,featured,current:1},
+  setData(patch:Record<string,unknown>){updates.push(patch);Object.assign(this.data,patch);}};
+ const load=(src:string,width:number,height:number)=>page.measureFeaturedCover({currentTarget:{dataset:{src}},detail:{width,height}});
+ load('portrait',600,1000);
+ load('landscape',1600,1000);
+ load('portrait',600,1000);
+ load('replaced',800,800);
+ load('unknown',0,0);
+ assert.deepEqual({...page.data.featuredCoverRatios},{portrait:.6,landscape:1.6,unknown:.77});
+ assert.equal(updates.length,3);
+ assert.ok(updates.every(update=>Object.keys(update).join(',')==='featuredCoverRatios'));
 });
 
 test('a single featured tap opens the image sheet, pauses autoplay, and keeps the centered artwork',async()=>{

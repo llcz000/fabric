@@ -1,4 +1,4 @@
-const printTurn=70.5;
+const printTurn=59;
 const printDepth=86;
 
 const wrap=(position,length)=>((position%length)+length)%length;
@@ -24,10 +24,13 @@ function layout(items,anchor,position){
   const offset=slot-position;
   const distance=Math.abs(offset);
   const depth=1-Math.exp(-1.4*distance*distance);
-  const x=offset*.68+.065*Math.tanh(offset*3);
+  const x=offset*.73+.065*Math.tanh(offset*3);
+  const side=Math.sign(offset)*Math.min(distance,1);
   const rotation=-Math.sign(offset)*printTurn*Math.tanh(distance*1.32);
   const opacity=(1-fade(distance,1.08,1.62))*(1-.05*depth);
-  const transform=`perspective(1350rpx) translate3d(calc(var(--print-width) * ${precise(x)}),0,${round(-printDepth*depth)}rpx) rotateY(${round(rotation)}deg) scale(${precise(1-.4*depth)})`;
+  // Bring narrower frames together without changing their image proportions.
+  const travel=`calc(var(--print-width) * ${precise(x)} + (var(--focus-width) - var(--print-width)) * ${precise(.55*side)} + (var(--frame-width) - var(--print-width)) * ${precise(.30*side)})`;
+  const transform=`perspective(1350rpx) translate3d(${travel},0,${round(-printDepth*depth)}rpx) rotateY(${round(rotation)}deg) scale(${precise(1-.4*depth)})`;
   const visible=opacity>.015;
   return {
    key:String(slot),index,center:distance<.08,visible,

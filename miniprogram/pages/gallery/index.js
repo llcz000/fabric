@@ -88,7 +88,7 @@ function comparisonMember(work,color){
 Page({
  data:{
   tab:'home',panel:'',nav:[{id:'home',name:'发现'},{id:'works',name:'作品集'},{id:'bag',name:'选样册'},{id:'mine',name:'我的'}],
-  featured:[],themes:[],themeSlide:0,themeDirectory:false,spotlight:null,comparison:null,current:0,featuredCards:[],drawer:null,drawerVisible:false,visible:false,active:false,autoplayPaused:false,
+  featured:[],featuredCoverRatios:{},themes:[],themeSlide:0,themeDirectory:false,spotlight:null,comparison:null,current:0,featuredCards:[],drawer:null,drawerVisible:false,visible:false,active:false,autoplayPaused:false,
  subjects:[],q:'',searchTerm:'',theme:'',themeTitle:'',fabricTitle:'',filters:emptyFilters(),filterCount:0,filtersOpen:false,filtersVisible:false,showThemeWall:true,works:[],more:false,listLoaded:false,loading:false,
  profile:{...emptyProfile},formFields,bags:[],bagGroups:[],bagProducts:{},removePrompt:null,error:'',orderHistory:[],historyMore:false,errorPhotos:{}
  },
@@ -135,7 +135,8 @@ Page({
    this.featuredCenter=current;
    const covers=new Set(featured.map(item=>item.cover));
    this.featuredLoaded=new Map([...(this.featuredLoaded||[])].filter(([,cover])=>covers.has(cover)));
-   this.setData({featured,themes,themeSlide,spotlight:spotlightView(response.spotlight),current,error:'',
+   const featuredCoverRatios=Object.fromEntries(Object.entries(this.data.featuredCoverRatios).filter(([cover])=>covers.has(cover)));
+   this.setData({featured,featuredCoverRatios,themes,themeSlide,spotlight:spotlightView(response.spotlight),current,error:'',
     featuredCards:featuredLayout(featured,current,current,this.featuredLoaded)});
    this.autoplay();
   }catch(error){this.setData({error:message(error)});}
@@ -282,6 +283,14 @@ Page({
  paintCarousel(anchor,position,moving){
   this.featuredLoaded??=new Map();
   this.setData({featuredCards:featuredLayout(this.data.featured,anchor,position,this.featuredLoaded),featuredMoving:moving});
+ },
+ measureFeaturedCover(event){
+  const src=event.currentTarget.dataset.src;
+  if(!src||!this.data.featured.some(work=>work.cover===src))return;
+  const ratio=event.detail.width/event.detail.height;
+  const frameRatio=Number.isFinite(ratio)&&ratio>0?ratio:.77;
+  if(this.data.featuredCoverRatios[src]===frameRatio)return;
+  this.setData({featuredCoverRatios:{...this.data.featuredCoverRatios,[src]:frameRatio}});
  },
  finishCarouselTurn(resume=true){
   clearTimeout(this.carouselTimer);

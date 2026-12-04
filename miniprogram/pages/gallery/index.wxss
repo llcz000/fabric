@@ -1,5 +1,5 @@
 /* Hallmark v2 · Atelier · photographic stage and paper index */
-/* A fine print edge and close spacing keep the three photographs distinct. */
+/* The print edge follows the photograph as the three frames draw together. */
 .screen{min-height:100vh;box-sizing:border-box;padding-bottom:var(--gallery-page-bottom)}
 .screen--spaced{padding-top:32rpx;padding-left:32rpx;padding-right:32rpx}
 .panel,.home-content{padding:32rpx}
@@ -7,20 +7,33 @@
 .brand{position:absolute;left:36rpx;top:23rpx;width:168rpx;height:40rpx;overflow:hidden;z-index:3;pointer-events:none}
 .brand--plain{position:relative;left:0;top:0;margin-bottom:56rpx}
 .brand-logo{position:absolute;left:-28rpx;top:-22rpx;width:202rpx;height:92rpx}
-.stage{--print-height:clamp(390rpx,calc(44vh - 108rpx),456rpx);--print-width:calc(var(--print-height) * .77);position:relative;z-index:0;height:calc(var(--print-height) + 108rpx);overflow:hidden;background:var(--stage-base)}
+.stage{--print-height:clamp(390rpx,calc(44vh - 108rpx),456rpx);position:relative;z-index:0;height:calc(var(--print-height) + 108rpx);overflow:hidden;background:var(--stage-base)}
 .stage[hidden]{display:none}
 .stage-bg,.stage-shade{position:absolute;inset:0;width:100%;height:100%}
 .stage-bg{pointer-events:none}
 .stage-shade{background:radial-gradient(ellipse at 50% 43%,var(--stage-focus),transparent 68%),linear-gradient(180deg,var(--stage-light),transparent 35%,var(--stage-shade));pointer-events:none}
 .carousel{width:100%;position:relative;touch-action:pan-y;user-select:none}
-.featured{height:var(--print-height);top:66rpx}
+.featured{
+ --print-edge:3rpx;
+ --print-inset:calc(var(--print-edge) * 2);
+ --photo-height:calc(var(--print-height) - var(--print-inset));
+ --photo-width:calc(var(--photo-height) * .77);
+ --print-width:calc(var(--photo-width) + var(--print-inset));
+ --focus-width:calc(min(var(--photo-width), var(--photo-height) * var(--focus-ratio)) + var(--print-inset));
+ height:var(--print-height);top:66rpx
+}
 .carousel-card{position:absolute;top:0;left:50%;transform-origin:center;backface-visibility:hidden}
 .carousel--moving .carousel-card{transition:transform 460ms cubic-bezier(.24,.64,.28,1),opacity 460ms cubic-bezier(.24,.64,.28,1)}
-.featured-card{width:var(--print-width);height:100%;margin-left:calc(var(--print-width) * -.5)}
-.featured-frame{box-sizing:border-box;position:relative;display:flex;flex-direction:column;width:100%;height:100%;overflow:hidden;border:3rpx solid var(--print);border-radius:24rpx;background:var(--print);transition:transform 160ms cubic-bezier(.2,.7,.3,1)}
+.featured-card{
+ --frame-width:calc(min(var(--photo-width), var(--photo-height) * var(--frame-ratio)) + var(--print-inset));
+ --frame-height:calc(min(var(--photo-height), var(--photo-width) / var(--frame-ratio)) + var(--print-inset));
+ width:var(--frame-width);height:var(--frame-height);margin-left:calc(var(--frame-width) * -.5);top:calc((var(--print-height) - var(--frame-height)) * .5)
+}
+.featured-frame{box-sizing:border-box;position:relative;display:flex;flex-direction:column;width:100%;height:100%;overflow:hidden;border:0;border-radius:24rpx;background:var(--print);transition:transform 160ms cubic-bezier(.2,.7,.3,1)}
+.featured-frame--measuring{opacity:0;pointer-events:none}
 .featured-placeholder{margin:auto;padding:20rpx;text-align:center;color:var(--muted);font-size:24rpx}
 .featured-frame--pressed{transform:scale(.985)}
-.featured-frame image{position:absolute;inset:0;width:100%;height:100%}
+.featured-frame image{position:absolute;inset:var(--print-edge);width:calc(100% - var(--print-inset));height:calc(100% - var(--print-inset));border-radius:calc(24rpx - var(--print-edge))}
 .stage-controls{position:absolute;z-index:101;right:13rpx;bottom:0;display:flex;pointer-events:none}
 .motion-toggle{pointer-events:auto;display:flex;align-items:center;justify-content:center;color:var(--ink);width:76rpx;min-height:64rpx}
 .motion-symbol{display:block;width:18rpx;height:19rpx;box-sizing:border-box;border-left:3rpx solid var(--ink);border-right:3rpx solid var(--ink)}
