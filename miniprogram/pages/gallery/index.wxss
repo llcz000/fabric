@@ -118,10 +118,10 @@
 .collection-title{display:flex;align-items:center;justify-content:flex-end;min-height:58rpx;text-align:right;overflow-wrap:anywhere;line-height:1.2;font-family:var(--font-display);font-size:31rpx;border-bottom:1px solid var(--rule)}
 .pattern{margin:30rpx 0 40rpx}
 .pattern-name,.subheading{display:block;font-weight:650;font-size:30rpx;margin-bottom:14rpx}
-.grid{display:grid;grid-template-columns:1fr 1fr;gap:20rpx}
-.work-card{min-width:0}
-.cover{width:100%;height:310rpx;background:var(--paper-warm);display:flex;align-items:center;justify-content:center;overflow:hidden}
-.cover image{width:100%;height:100%;object-fit:contain}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20rpx}
+.work-card{width:100%;min-width:0;align-self:start}
+.cover{position:relative;width:100%;aspect-ratio:3/4;background:var(--paper-warm);display:flex;align-items:center;justify-content:center;overflow:hidden}
+.cover image{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .work-name,.work-number{display:block;overflow-wrap:anywhere;margin-top:8rpx}
 .work-name{font-size:27rpx;font-weight:650}
 /* Selection booklet · one route from an empty list to the collection. */

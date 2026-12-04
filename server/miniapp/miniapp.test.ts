@@ -1096,6 +1096,10 @@ test('native gallery WXML has matching tags and references registered event hand
  assert.match(wxml,/class="theme-index-entry .*bindtap="locateTheme"/s);
  assert.match(wxml,/class="filter-fabric-row"/);
  assert.match(wxml,/class="collection-wall"/);
+ const workCard=wxml.match(/<button class="work-card"[\s\S]*?<\/button>/)?.[0];
+ assert.match(workCard??'',/<image[^>]+mode="aspectFill"/);
+ assert.equal(JSON.parse(readFileSync('miniprogram/app.json','utf8')).window.navigationBarTitleText,'歌朗印花面料展厅');
+ assert.equal(JSON.parse(readFileSync('miniprogram/pages/gallery/index.json','utf8')).navigationBarTitleText,'歌朗印花面料展厅');
  assert.match(wxml,/placeholder="色卡编号或面料名称"/);
  assert.match(wxml,/aria-label="更多筛选"/);
  assert.match(wxml,/placeholder="搜索面料名称"/);

@@ -151,7 +151,7 @@
    <view class="grid">
     <button class="work-card" wx:for="{{works}}" wx:key="id" data-id="{{item.id}}" bindtap="openWork">
      <view class="cover">
-      <image wx:if="{{item.cover && !errorPhotos[item.cover]}}" src="{{item.cover}}" data-src="{{item.cover}}" binderror="imageError" mode="aspectFit" lazy-load/>
+      <image wx:if="{{item.cover && !errorPhotos[item.cover]}}" src="{{item.cover}}" data-src="{{item.cover}}" binderror="imageError" mode="aspectFill" lazy-load/>
       <text wx:elif="{{errorPhotos[item.cover]}}" class="photo-alert" data-src="{{item.cover}}" catchtap="retryImage">重新加载图片</text>
       <text wx:else class="photo-alert">面料图片待更新</text>
      </view>
