@@ -141,7 +141,7 @@ Page({
   });
  },
  loadBrowsePage({view,params,tab}){
-  this.setData({browsePage:view,tab:view==='list'?'works':tab});
+  this.setData({browsePage:view,tab});
   if(view==='detail')return this.loadDetail(params.id,params.productId);
   if(view==='comparison')return this.showComparison(params.source,params.views);
   return this.showBrowseList(params);
@@ -231,12 +231,21 @@ Page({
   this.setData({filtersVisible:false});
   this.filterExit=setTimeout(()=>{
    this.filterExit=null;
-   this.setData({filtersOpen:false,fabricsLoading:false});
-   if(apply){
-    this.setData({filters:draftFilters,filterCount:draftCount,fabricTitle:''});
-    this.applySearch();
-   }
+   this.setData({filtersOpen:false,fabricsLoading:false},()=>{
+    if(apply&&this.data.tab==='works'&&!this.data.panel)this.showFilterResults(draftFilters,draftCount);
+   });
   },drawerDuration);
+ },
+ showFilterResults(filters,filterCount){
+  const {q,editId,browsePage}=this.data;
+  const searchTerm=q.trim();
+  if(!searchTerm&&!filterCount){this.openWorksHome();return;}
+  const params={q,searchTerm,filters,filterCount,theme:'',themeTitle:'',fabricTitle:''};
+  if(editId||browsePage==='filters'){
+   void this.showBrowseList(params);
+   return;
+  }
+  this.openBrowsePage('filters',params);
  },
  async loadSubjects(){
   if(this.data.subjectsLoading)return;

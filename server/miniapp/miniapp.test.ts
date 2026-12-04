@@ -1162,6 +1162,63 @@ test('native browse pages pop one level without rebuilding the list or losing se
  assert.equal(paths.some(path=>path==='/home'),false);
 });
 
+test('native filter results preserve their opener and can be refined within the same result page',async()=>{
+ let registration:any;
+ let closeDrawer:(()=>void)|undefined;
+ let navigation:any;
+ const paths:string[]=[];
+ const backs:number[]=[];
+ const wx={getStorageSync(){return [];},navigateTo(options:any){navigation=options;options.complete();},
+  navigateBack({delta}:{delta:number}){backs.push(delta);},pageScrollTo(){}};
+ runInNewContext(readFileSync('miniprogram/pages/gallery/index.js','utf8'),{
+  wx,clearTimeout,setTimeout(callback:()=>void){closeDrawer=callback;return 1;},
+  Page(page:unknown){registration=page;},
+  require:(id:string)=>id.endsWith('gallery-carousel')?carousel:{media:(src:string)=>src,request:async(path:string)=>{
+   paths.push(path);
+   if(path==='/works/12')return {id:'12',cover:'cover',colors:[{id:'21',display:['cover'],detail:[],effect:[]}]};
+   return {items:[{id:'12',cover:'cover'}],more:false};
+  }}
+ });
+ const createPage=()=>({...registration,data:structuredClone(registration.data),
+  setData(patch:object,done?:()=>void){Object.assign(this.data,patch);done?.();}});
+ const root=createPage();
+ root.setData({tab:'works',q:' 真丝 ',works:[{id:'old'}],filtersOpen:true});
+ root.scrollTop=480;
+ root.setFilterDraft({tags:{'21':'油画花卉'},fabrics:{'45':'真丝双绉'}});
+ root.applyFilters();closeDrawer?.();
+ assert.match(navigation?.url??'',/\/pages\/gallery\/index\?browse=/);
+ assert.equal(root.data.filtersOpen,false);
+ assert.equal(root.data.filterCount,0);assert.equal(root.data.works[0].id,'old');
+ assert.equal(root.scrollTop,480);assert.deepEqual(paths,[]);
+ const result=createPage();
+ await result.onLoad(Object.fromEntries(new URL(navigation.url,'https://fabric.invalid').searchParams));
+ assert.equal(result.data.browsePage,'filters');assert.equal(result.data.tab,'works');
+ assert.equal(result.data.q,' 真丝 ');assert.equal(result.data.filterCount,2);
+ assert.equal(result.data.works[0].id,'12');
+ const query='/works?page=1&q='+encodeURIComponent('真丝');
+ assert.deepEqual(paths,[query+'&tags=21&fabrics=45']);
+ navigation=undefined;
+ result.setData({filtersOpen:true});
+ result.setFilterDraft({tags:{'22':'格纹'},fabrics:{}});
+ result.applyFilters();closeDrawer?.();
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(navigation,undefined);assert.equal(result.data.filterCount,1);
+ assert.deepEqual(paths,[query+'&tags=21&fabrics=45',query+'&tags=22']);
+ result.setData({filtersOpen:true});
+ result.closeFilters();closeDrawer?.();
+ assert.equal(result.data.filterCount,1);assert.equal(paths.length,2);
+ result.scrollTop=560;
+ result.openWork({currentTarget:{dataset:{id:'12'}}});
+ const detail=createPage();
+ await detail.onLoad(Object.fromEntries(new URL(navigation.url,'https://fabric.invalid').searchParams));
+ assert.equal(detail.data.work.id,'12');
+ detail.back();
+ assert.equal(result.scrollTop,560);assert.equal(result.data.filterCount,1);
+ assert.equal(result.data.works[0].id,'12');
+ result.back();
+ assert.deepEqual(backs,[1,1]);assert.equal(root.scrollTop,480);assert.equal(root.data.works[0].id,'old');
+});
+
 test('native gallery WXML has matching tags and references registered event handlers',()=>{
  const wxml=readFileSync('miniprogram/pages/gallery/index.wxml','utf8');
  const script=readFileSync('miniprogram/pages/gallery/index.js','utf8');
