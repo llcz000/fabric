@@ -1,5 +1,5 @@
-const printTurn=46;
-const printDepth=172;
+const printTurn=70.5;
+const printDepth=86;
 
 const wrap=(position,length)=>((position%length)+length)%length;
 const clamp=(value,min,max)=>Math.max(min,Math.min(max,value));
@@ -24,10 +24,10 @@ function layout(items,anchor,position){
   const offset=slot-position;
   const distance=Math.abs(offset);
   const depth=1-Math.exp(-1.4*distance*distance);
-  const x=offset*.69+.07*Math.tanh(offset*3);
+  const x=offset*.68+.065*Math.tanh(offset*3);
   const rotation=-Math.sign(offset)*printTurn*Math.tanh(distance*1.32);
-  const opacity=(1-fade(distance,1.08,1.62))*(1-.14*depth);
-  const transform=`perspective(1350rpx) translate3d(calc(var(--print-width) * ${precise(x)}),0,${round(-printDepth*depth)}rpx) rotateY(${round(rotation)}deg) scale(${precise(1-.74*depth)})`;
+  const opacity=(1-fade(distance,1.08,1.62))*(1-.05*depth);
+  const transform=`perspective(1350rpx) translate3d(calc(var(--print-width) * ${precise(x)}),0,${round(-printDepth*depth)}rpx) rotateY(${round(rotation)}deg) scale(${precise(1-.4*depth)})`;
   const visible=opacity>.015;
   return {
    key:String(slot),index,center:distance<.08,visible,

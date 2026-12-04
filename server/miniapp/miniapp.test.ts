@@ -817,7 +817,8 @@ test('native carousels keep the same neighboring slots through wrap and preload 
  assert.equal(carousel.layout(items.slice(0,1),0,0).length,1);
  assert.equal(carousel.nextPosition(1,1,2),1);
  assert.equal(carousel.nextPosition(1,-1,2),0);
- assert.match(first[3].style,/rotateY\(-39\.[0-9]+deg\)/);
+ const sideRotation=Number(first[3].style.match(/rotateY\(([^)]+)deg\)/)[1]);
+ assert.ok(sideRotation>=-62&&sideRotation<=-60);
  const scale=(frames:any[],slot:string)=>Number(frames.find(card=>card.key===slot).style.match(/scale\(([^)]+)\)/)[1]);
  let outgoing=scale(first,'0');
  let incoming=scale(first,'1');
@@ -831,7 +832,7 @@ test('native carousels keep the same neighboring slots through wrap and preload 
   outgoing=nextOutgoing;
   incoming=nextIncoming;
  }
- assert.ok(outgoing<.6);
+ assert.ok(outgoing>=.68&&outgoing<=.72);
  assert.equal(incoming,1);
  assert.equal(carousel.swipeDirection(-90,400,390),1);
  assert.equal(carousel.swipeDirection(24,500,390),0);

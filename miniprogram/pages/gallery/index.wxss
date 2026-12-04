@@ -1,5 +1,5 @@
 /* Hallmark v2 · Atelier · photographic stage and paper index */
-/* The full photograph leads; smaller side prints sit against the same stage. */
+/* A fine print edge and close spacing keep the three photographs distinct. */
 .screen{min-height:100vh;box-sizing:border-box;padding-bottom:var(--gallery-page-bottom)}
 .screen--spaced{padding-top:32rpx;padding-left:32rpx;padding-right:32rpx}
 .panel,.home-content{padding:32rpx}
@@ -7,7 +7,7 @@
 .brand{position:absolute;left:36rpx;top:23rpx;width:168rpx;height:40rpx;overflow:hidden;z-index:3;pointer-events:none}
 .brand--plain{position:relative;left:0;top:0;margin-bottom:56rpx}
 .brand-logo{position:absolute;left:-28rpx;top:-22rpx;width:202rpx;height:92rpx}
-.stage{--stage-height:clamp(497rpx,44vh,642rpx);--print-height:calc(var(--stage-height) - 108rpx);--print-width:calc(var(--print-height) * .77);position:relative;z-index:0;height:var(--stage-height);overflow:hidden;background:var(--stage-base)}
+.stage{--print-height:clamp(390rpx,calc(44vh - 108rpx),456rpx);--print-width:calc(var(--print-height) * .77);position:relative;z-index:0;height:calc(var(--print-height) + 108rpx);overflow:hidden;background:var(--stage-base)}
 .stage[hidden]{display:none}
 .stage-bg,.stage-shade{position:absolute;inset:0;width:100%;height:100%}
 .stage-bg{pointer-events:none}
@@ -17,9 +17,8 @@
 .carousel-card{position:absolute;top:0;left:50%;transform-origin:center;backface-visibility:hidden}
 .carousel--moving .carousel-card{transition:transform 460ms cubic-bezier(.24,.64,.28,1),opacity 460ms cubic-bezier(.24,.64,.28,1)}
 .featured-card{width:var(--print-width);height:100%;margin-left:calc(var(--print-width) * -.5)}
-.featured-frame{box-sizing:border-box;position:relative;width:100%;height:100%;overflow:hidden}
-.featured-frame{display:flex;flex-direction:column;transition:transform 160ms ease}
-.featured-placeholder{margin:auto;padding:20rpx;text-align:center;color:#fff4e8;font-size:24rpx}
+.featured-frame{box-sizing:border-box;position:relative;display:flex;flex-direction:column;width:100%;height:100%;overflow:hidden;border:3rpx solid var(--print);border-radius:24rpx;background:var(--print);transition:transform 160ms cubic-bezier(.2,.7,.3,1)}
+.featured-placeholder{margin:auto;padding:20rpx;text-align:center;color:var(--muted);font-size:24rpx}
 .featured-frame--pressed{transform:scale(.985)}
 .featured-frame image{position:absolute;inset:0;width:100%;height:100%}
 .stage-controls{position:absolute;z-index:101;right:13rpx;bottom:0;display:flex;pointer-events:none}
@@ -284,7 +283,7 @@
 .drawer-action-placeholder{min-height:76rpx}
 .drawer-category:active,.theme-toggle:active,.drawer-close:active{background:var(--slate-light)}
 @media (max-height:620px){
- .stage{--stage-height:clamp(454rpx,40.5vh,566rpx)}
+ .stage{--print-height:clamp(380rpx,calc(46vh - 108rpx),456rpx)}
  .home-content{padding-top:16rpx}
  .theme-spread{--theme-cover-width:259.5rpx;--theme-cover-height:340rpx;height:384rpx}
  .theme-tile-copy{padding:16rpx 18rpx 16rpx 22rpx}
