@@ -1076,6 +1076,92 @@ test('native theme index locates later covers and stays in sync with a swipe',()
  assert.equal(scrolls.length,1);
 });
 
+test('native browse pages pop one level without rebuilding the list or losing selected samples',async()=>{
+ let registration:any;
+ const stack:any[]=[];
+ const paths:string[]=[];
+ let pending:Promise<unknown>;
+ let saved:any[]=[];
+ let failNextNavigation=false;
+ let toast='';
+ const first={id:'21',no:1,available:true,display:['cover'],detail:[],effect:[]};
+ const second={...first,id:'22',no:2,display:['second'],comparisonViews:['display']};
+ function createPage(events:Record<string,(...args:any[])=>void>={}){
+  return {...registration,data:structuredClone(registration.data),
+   setData(patch:object,done?:()=>void){Object.assign(this.data,patch);done?.();},
+   getOpenerEventChannel(){return {emit(name:string,...args:any[]){events[name]?.(...args);}};}};
+ }
+ function systemBack(){stack.pop().onUnload();stack.at(-1).onShow();}
+ const wx={
+  getStorageSync(){return saved;},setStorageSync(_key:string,items:any[]){saved=items;},removeStorageSync(){},
+  showToast(options:{title:string}){toast=options.title;},pageScrollTo(){},
+  navigateTo(options:any){
+   const url=new URL(options.url,'https://fabric.invalid');
+   assert.equal(url.pathname,'/pages/gallery/index');
+   if(failNextNavigation){options.fail();options.complete();failNextNavigation=false;return;}
+   stack.at(-1).onHide();
+   const child=createPage(options.events);stack.push(child);
+   pending=Promise.resolve(child.onLoad(Object.fromEntries(url.searchParams)));
+   child.onShow();options.success?.();options.complete?.();
+  },
+  navigateBack({delta}:{delta:number}){assert.equal(delta,1);systemBack();}
+ };
+ runInNewContext(readFileSync('miniprogram/pages/gallery/index.js','utf8'),{
+  wx,clearTimeout,Page(page:unknown){registration=page;},
+  require:(id:string)=>id.endsWith('gallery-carousel')?carousel:{media:(src:string)=>src,request:async(path:string)=>{
+   paths.push(path);
+   if(path.startsWith('/works?page'))return {items:[{id:'12',cover:'cover'}],more:true};
+   if(path.includes('/bottoms?'))return {items:[{productId:'32',photos:{display:'another-fabric'}}],more:false};
+   return {id:'12',cardNo:'G0008-F001',cover:'cover',colors:[first,second]};
+  }}
+ });
+ const root=createPage();stack.push(root);
+ root.setData({active:true,tab:'works',works:[{id:'old'}],q:'旧筛选',themeSlide:4});
+ root.scrollTop=720;
+ failNextNavigation=true;
+ root.openWork({currentTarget:{dataset:{id:'12'}}});
+ assert.equal(stack.length,1);assert.equal(root.returningFromBrowse,false);
+ assert.match(toast,/重试/);assert.deepEqual(paths,[]);
+ root.openTheme({currentTarget:{dataset:{id:'15',title:'田园碎花'}}});await pending!;
+ const list=stack.at(-1);
+ assert.equal(list.data.theme,'15');
+ assert.equal(list.data.themeTitle,'田园碎花');
+ list.scrollTop=480;
+ list.openWork({currentTarget:{dataset:{id:'12'}}});await pending!;
+ const work=stack.at(-1);
+ work.viewColor({currentTarget:{dataset:{index:1}}});work.scrollTop=260;
+ work.compareWork();await pending!;
+ const comparison=stack.at(-1);
+ assert.equal(comparison.data.panel,'comparison');
+ assert.match(paths.at(-1)??'',/\/works\/12\/bottoms\?product=22/);
+ comparison.comparisonSample({currentTarget:{dataset:{id:'22'}}});
+ systemBack();
+ assert.equal(stack.at(-1),work);
+ assert.equal(work.data.color.id,'22');assert.equal(work.scrollTop,260);
+ assert.equal(work.data.bagProducts['22'],true);
+ work.back();
+ assert.equal(stack.at(-1),list);
+ assert.equal(list.scrollTop,480);assert.equal(list.data.works[0].id,'12');
+ assert.equal(list.data.bagProducts['22'],true);
+ list.back();
+ assert.equal(stack.at(-1),root);
+ assert.equal(root.data.q,'旧筛选');assert.equal(root.scrollTop,720);
+ assert.equal(root.data.works[0].id,'old');assert.equal(root.data.bagProducts['22'],true);
+ assert.equal(paths.length,3);
+ root.setData({tab:'bag'});
+ root.openSample({currentTarget:{dataset:{id:'22'}}});await pending!;
+ assert.equal(stack.at(-1).data.color.id,'22');
+ systemBack();
+ assert.equal(root.data.tab,'bag');assert.equal(root.scrollTop,720);
+ const drawer={work:{id:'12'},color:second};
+ root.setData({tab:'home',drawer,drawerVisible:true});
+ root.drawerCompare();await pending!;
+ systemBack();
+ assert.equal(root.data.drawer,drawer);
+ assert.equal(root.data.drawerVisible,true);
+ assert.equal(paths.some(path=>path==='/home'),false);
+});
+
 test('native gallery WXML has matching tags and references registered event handlers',()=>{
  const wxml=readFileSync('miniprogram/pages/gallery/index.wxml','utf8');
  const script=readFileSync('miniprogram/pages/gallery/index.js','utf8');

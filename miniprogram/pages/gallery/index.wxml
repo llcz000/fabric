@@ -124,7 +124,7 @@
 
  <view wx:if="{{tab === 'works' && !panel}}">
   <view class="section-head works-heading">
-   <button wx:if="{{!showThemeWall}}" class="link" bindtap="openWorksHome">‹ 作品集</button>
+   <button wx:if="{{!showThemeWall && !browsePage}}" class="link" bindtap="openWorksHome">‹ 作品集</button>
    <view class="heading">{{themeTitle || fabricTitle || (showThemeWall ? '作品集' : searchTerm ? '搜索结果' : '筛选结果')}}</view>
   </view>
   <view wx:if="{{!themeTitle}}" class="works-toolbar">
@@ -244,7 +244,7 @@
  </view>
 
  <view wx:if="{{panel === 'detail'}}" class="panel detail">
-  <button class="link back" bindtap="back">{{tab === 'bag' ? (editId ? '‹ 返回修改选样单' : '‹ 返回选样册') : '‹ 返回'}}</button>
+  <button wx:if="{{!browsePage}}" class="link back" bindtap="back">{{tab === 'bag' ? (editId ? '‹ 返回修改选样单' : '‹ 返回选样册') : '‹ 返回'}}</button>
   <text class="status" wx:if="{{loadingDetail}}">正在加载作品…</text>
   <button class="outline" wx:if="{{error && !work}}" bindtap="retryDetail">{{error}} · 重试</button>
   <block wx:if="{{work}}">
@@ -272,7 +272,7 @@
  </view>
 
  <view wx:if="{{panel === 'comparison'}}" class="panel compare-page">
-  <button class="link back" bindtap="back">‹ 返回</button>
+  <button wx:if="{{!browsePage}}" class="link back" bindtap="back">‹ 返回</button>
   <view class="section-head compare-heading">
    <view class="heading">底布对照</view>
    <text class="compare-intro">同花同色，对比底布的纹理与印花效果。</text>
@@ -401,7 +401,7 @@
  </view>
 </block>
 
-<view class="tabs" wx:if="{{!panel}}" aria-hidden="{{!!drawer || !!receipt}}" aria-label="主导航">
+<view class="tabs" wx:if="{{!panel && !browsePage}}" aria-hidden="{{!!drawer || !!receipt}}" aria-label="主导航">
  <button class="tab {{tab === item.id ? 'tab--active' : ''}}" wx:for="{{nav}}" wx:key="id" data-tab="{{item.id}}" bindtap="showTab" aria-current="{{tab === item.id ? 'page' : 'false'}}">
   <view class="tab-symbol"><view class="tab-icon-window"><image class="tab-icon" src="/assets/nav-{{item.id}}.png" mode="aspectFit" aria-hidden="true"/></view><text class="tab-count" wx:if="{{item.id === 'bag' && bags.length}}">{{bags.length}}</text></view>
   <text class="tab-label">{{item.name}}</text>

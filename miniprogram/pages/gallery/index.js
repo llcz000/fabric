@@ -8,6 +8,8 @@ const detailCloseDuration=260;
 const detailPaintBuffer=24;
 const fabricSearchDelay=250;
 const autoplayDelay=4400;
+const pendingBrowsePages=new Map();
+let browsePageSequence=0;
 const emptyProfile={company:'',contact:'',phone:'',address:'',brand:'',priceBand:''};
 const formFields=[
  {key:'company',label:'公司名称',placeholder:'填写公司全称',required:true,limit:160},
@@ -87,19 +89,29 @@ function comparisonMember(work,color){
 }
 Page({
  data:{
-  tab:'home',panel:'',nav:[{id:'home',name:'发现'},{id:'works',name:'作品集'},{id:'bag',name:'选样册'},{id:'mine',name:'我的'}],
+  tab:'home',panel:'',browsePage:'',nav:[{id:'home',name:'发现'},{id:'works',name:'作品集'},{id:'bag',name:'选样册'},{id:'mine',name:'我的'}],
   featured:[],featuredCoverRatios:{},themes:[],themeSlide:0,spotlight:null,comparison:null,current:0,featuredCards:[],drawer:null,drawerVisible:false,visible:false,active:false,autoplayPaused:false,
  subjects:[],q:'',searchTerm:'',worksSearchFocused:false,theme:'',themeTitle:'',fabricTitle:'',filters:emptyFilters(),filterCount:0,filtersOpen:false,filtersVisible:false,showThemeWall:true,works:[],more:false,listLoaded:false,loading:false,
  profile:{...emptyProfile},formFields,bags:[],bagGroups:[],bagProducts:{},removePrompt:null,error:'',orderHistory:[],historyMore:false,errorPhotos:{}
  },
- onLoad(){
+ onLoad(options={}){
   this.viewportWidth=wx.getWindowInfo?wx.getWindowInfo().windowWidth:375;
   const bags=wx.getStorageSync(bagKey);
   this.setBag(Array.isArray(bags)?bags:[]);
+  const entry=pendingBrowsePages.get(options.browse);
+  if(entry){
+   pendingBrowsePages.delete(options.browse);
+   return this.loadBrowsePage(entry);
+  }
   this.observer=this.createIntersectionObserver();
   wx.nextTick(()=>this.observer.relativeToViewport().observe('#featured-stage',entry=>{this.setData({visible:entry.intersectionRatio>.25});this.autoplay();}));
  },
- onShow(){this.setData({active:true});this.autoplay();if(this.data.tab==='home')void this.loadHome();},
+ onShow(){
+  const returning=this.returningFromBrowse;
+  this.returningFromBrowse=false;
+  this.setData({active:true});this.autoplay();
+  if(this.data.tab==='home'&&!this.data.browsePage&&!returning)void this.loadHome();
+ },
  onHide(){this.setData({active:false});this.stopCarousel();},
  onUnload(){
   this.observer&&this.observer.disconnect();this.stopCarousel();
@@ -107,7 +119,32 @@ Page({
   this.drawerOpening=false;
   this.pendingDrawer=null;
   this.drawerVersion=(this.drawerVersion||0)+1;
+  this.detailVersion=(this.detailVersion||0)+1;
+  this.listVersion=(this.listVersion||0)+1;
+  this.comparisonVersion=(this.comparisonVersion||0)+1;
   clearTimeout(this.filterEnter);clearTimeout(this.filterExit);clearTimeout(this.fabricSearchTimer);
+ },
+ openBrowsePage(view,params){
+  if(this.openingBrowsePage)return;
+  const key=String(++browsePageSequence);
+  pendingBrowsePages.set(key,{view,params,tab:this.data.tab});
+  this.openingBrowsePage=true;
+  this.returningFromBrowse=true;
+  // The same layout is mounted as a separate page so WeChat can restore its opener.
+  wx.navigateTo({url:'/pages/gallery/index?browse='+key,events:{bagChanged:bags=>this.syncBrowseBag(bags)},
+   fail:()=>{
+    pendingBrowsePages.delete(key);
+    this.returningFromBrowse=false;
+    wx.showToast({title:'暂时无法打开，请重试',icon:'none'});
+   },
+   complete:()=>{this.openingBrowsePage=false;}
+  });
+ },
+ loadBrowsePage({view,params,tab}){
+  this.setData({browsePage:view,tab:view==='list'?'works':tab});
+  if(view==='detail')return this.loadDetail(params.id,params.productId);
+  if(view==='comparison')return this.showComparison(params.source,params.views);
+  return this.showBrowseList(params);
  },
  showTab(event){this.activateTab(event.currentTarget.dataset.tab);},
  openDiscoverySearch(){this.activateTab('works',true);},
@@ -160,18 +197,21 @@ Page({
  },
  openTheme(event){
   const {id,title}=event.currentTarget.dataset;
-  this.stopCarousel();
-  this.resetSearch();
-  this.setData({tab:'works',showThemeWall:false,theme:id,themeTitle:title,error:''});
-  this.autoplay();void this.loadWorks(false);
-  wx.pageScrollTo({scrollTop:0,duration:0});
+  this.openBrowseList({theme:id,themeTitle:title});
  },
  openSpotlightFabric(){
   const fabric=this.data.spotlight?.members[0];
   if(!fabric)return;
-  this.resetSearch();
-  this.setData({tab:'works',filters:{tags:{},fabrics:{[fabric.fabricId]:fabric.fabricName}},filterCount:1,fabricTitle:fabric.fabricName,error:''});
-  this.autoplay();void this.loadWorks(false);wx.pageScrollTo({scrollTop:0,duration:0});
+  this.openBrowseList({filters:{tags:{},fabrics:{[fabric.fabricId]:fabric.fabricName}},filterCount:1,fabricTitle:fabric.fabricName});
+ },
+ openBrowseList(params){
+  if(!this.data.editId){this.openBrowsePage('list',params);return;}
+  this.stopCarousel();this.resetSearch();void this.showBrowseList(params);
+  this.autoplay();wx.pageScrollTo({scrollTop:0,duration:0});
+ },
+ showBrowseList(params){
+  this.setData({tab:'works',showThemeWall:false,...params});
+  return this.loadWorks(false);
  },
  openFilters(){
   if(this.data.filtersOpen)return;
@@ -495,7 +535,6 @@ Page({
   const {work,color,inBag,loadingFabric}=this.data.drawer;
   if(loadingFabric||inBag||!color.available)return;
   this.addColors(work,[color]);
-  this.setData({'drawer.inBag':true});
  },
  spotlightChange(event){
   const {index,kind}=event.currentTarget.dataset;
@@ -518,11 +557,16 @@ Page({
  startComparison(work,color){
   const views=imageKinds.filter(item=>color.comparisonViews?.includes(item.key));
   if(!views.length)return;
+  const source=comparisonMember(work,color);
+  if(!this.data.editId){this.openBrowsePage('comparison',{source,views});return;}
   this.previousComparisonView={panel:this.data.panel,drawer:this.data.drawer,scroll:this.scrollTop||0};
-  this.compareSource=comparisonMember(work,color);
+  return this.showComparison(source,views);
+ },
+ showComparison(source,views){
+  this.compareSource=source;
   this.setData({panel:'comparison',drawer:null,comparison:{views,view:views[0].key,members:[],more:false,error:'',loading:false}});
   this.autoplay();wx.pageScrollTo({scrollTop:0,duration:0});
-  void this.loadComparison(views[0].key);
+  return this.loadComparison(views[0].key);
  },
  async loadComparison(view,append=false){
   if(append&&this.data.comparison.loading)return;
@@ -556,7 +600,11 @@ Page({
  comparisonSample(event){
   this.addMemberSample(this.data.comparison.members.find(member=>member.productId===event.currentTarget.dataset.id));
  },
- openWork(event){void this.loadDetail(event.currentTarget.dataset.id);},
+ openWork(event){return this.openWorkDetail(event.currentTarget.dataset.id);},
+ openWorkDetail(id,productId){
+  if(this.data.editId)return this.loadDetail(id,productId);
+  this.openBrowsePage('detail',{id,productId});
+ },
  async loadDetail(id,productId=''){
   const version=(this.detailVersion||0)+1;this.detailVersion=version;
   if(this.data.panel!=='detail')this.detailReturn={scroll:this.scrollTop||0,error:this.data.error};
@@ -577,6 +625,7 @@ Page({
  retryDetail(){return this.loadDetail(this.data.requestedWork,this.data.requestedProduct);},
  onPageScroll(event){this.scrollTop=event.scrollTop;},
  back(){
+  if(this.data.browsePage){wx.navigateBack({delta:1});return;}
   const {panel}=this.data;
   if(panel==='comparison'){
    const previous=this.previousComparisonView;
@@ -631,7 +680,13 @@ Page({
    wx.setStorageSync(bagKey,bags);
    wx.removeStorageSync(draftKey);
   }
+  this.syncBrowseBag(bags);
+ },
+ syncBrowseBag(bags){
   this.setBag(bags);
+  const drawerColor=this.data.drawer?.color;
+  if(drawerColor)this.setData({'drawer.inBag':Boolean(this.data.bagProducts[drawerColor.id])});
+  if(this.data.browsePage)this.getOpenerEventChannel().emit('bagChanged',bags);
  },
  setBag(bags){this.setData({bags,bagGroups:bagGroups(bags),bagProducts:Object.fromEntries(bags.map(item=>[item.productId,true]))});},
  async loadBagThumbnails(){
@@ -653,7 +708,7 @@ Page({
   const item=this.data.bags.find(color=>color.productId===id);
   if(item){
    this.dismissRemovePrompt();
-   return this.loadDetail(item.cardId,item.productId);
+   return this.openWorkDetail(item.cardId,item.productId);
   }
  },
  askRemoveSample(event){
