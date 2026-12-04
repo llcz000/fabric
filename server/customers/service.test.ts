@@ -39,6 +39,25 @@ test('adding a contact during selection is versioned, atomic and replayable',asy
   assert.equal(f.db.prepare('SELECT COUNT(*) n FROM customer_sample_sessions').get()!.n,1);
  }finally{f.db.close();}
 });
+test('editable customer matches include partial legacy names and apply permissions before pagination',async()=>{
+ const f=fixture();try{
+  const own=await f.service.create(sales,{requestId:key(520),profile:{displayName:'杭州云间服饰有限公司'}});
+  const readOnly=await f.service.create(outsider,{requestId:key(521),profile:{displayName:'云间服饰'}});
+  const editable=await f.service.create(outsider,{requestId:key(522),profile:{displayName:'云间服饰工作室'}});
+  await f.service.setAccess(outsider,readOnly.id,sales.userId,{expectedRowVersion:readOnly.rowVersion,permission:'view'});
+  await f.service.setAccess(outsider,editable.id,sales.userId,{expectedRowVersion:editable.rowVersion,permission:'edit'});
+  f.db.prepare('UPDATE customers SET search_text=? WHERE id=?').run('',own.id);
+  const search={query:'云间服饰',editableOnly:'true',preferExactName:'true'};
+  const first=await f.service.list(sales,{...search,limit:1});
+  assert.equal(first.total,2);
+  assert.equal(first.exactNameMatch,false);
+  assert.deepEqual(first.items.map(item=>item.id),[editable.id]);
+  assert.deepEqual((await f.service.list(sales,{...search,limit:1,offset:1})).items.map(item=>item.id),[own.id]);
+  const adminPage=await f.service.list(admin,{...search,limit:1});
+  assert.equal(adminPage.exactNameMatch,true);
+  assert.equal(adminPage.items[0].id,readOnly.id);
+ }finally{f.db.close();}
+});
 test('ACL scopes search/count/direct IDs and existing linked sessions; view cannot write, revoke overrides old grant',async()=>{
  const f=fixture();try{const a=await f.service.withSampleSession(sales,{requestId:key(1),profile:profile()});assert.equal((await f.service.list(outsider,{})).total,0);await assert.rejects(f.service.get(outsider,a.customer.id),{status:404});
  let c=await f.service.setAccess(sales,a.customer.id,'3',{expectedRowVersion:a.customer.rowVersion,permission:'view'});assert.equal((await f.service.list(outsider,{})).total,1);await assert.rejects(f.service.update(outsider,c.id,{expectedRowVersion:c.rowVersion,profile:profile()}),{status:404});

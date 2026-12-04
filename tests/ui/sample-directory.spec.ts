@@ -4,6 +4,54 @@ import ExcelJS from 'exceljs';
 import fs from 'node:fs/promises';
 const entry='/tools/ui-preview/entries/ui-ux-scan-selection.html?directory';
 
+test('miniapp pending order matches company names, reports search state and confirms the existing contact',async({page})=>{
+ for(const width of [1440,360]){
+  await page.setViewportSize({width,height:900});await page.goto(entry+'&miniappMatch');
+  await page.getByRole('button',{name:/^小程序待办/}).click();
+  const order=page.getByRole('button',{name:/云间服饰.*待核对客户/});
+  await order.click();
+  const dialog=page.getByRole('dialog',{name:'小程序选样单 111'});
+  await expect(dialog.getByRole('heading',{name:'提交资料'})).toBeVisible();
+  await expect(dialog.getByText('收货地址',{exact:true})).toBeVisible();
+  await expect(dialog.getByRole('heading',{name:'已选作品'})).toBeVisible();
+  const search=dialog.getByRole('searchbox',{name:'搜索客户'});
+  const match=dialog.getByLabel('匹配客户');
+  await expect(search).toHaveValue('云间服饰');
+  await expect(dialog.getByRole('status')).toContainText('找到 1 家匹配客户');
+  await expect(match).toHaveValue('');
+  await expect(dialog.getByRole('button',{name:'确认客户归属'})).toBeDisabled();
+  await search.fill('没有这个客户');
+  await dialog.getByRole('button',{name:'搜索',exact:true}).click();
+  await expect(dialog.getByRole('status')).toContainText('未找到匹配客户');
+  await expect(dialog.getByRole('button',{name:'按提交资料新建客户'})).toBeEnabled();
+  if(width===360)await page.screenshot({path:'artifacts/miniapp-customer-match/empty-360.png'});
+  await page.evaluate(()=>{(window as any).scanSelectionFixture.state.failCustomerSearch=true;});
+  await search.fill('云间');await search.press('Enter');
+  await expect(dialog.getByRole('alert')).toHaveText('客户搜索失败，请重试。');
+  await expect(dialog.getByRole('button',{name:'按提交资料新建客户'})).toHaveCount(0);
+  await search.press('Enter');await expect(dialog.getByRole('status')).toContainText('找到 1 家匹配客户');
+  await match.selectOption('2');
+  await dialog.getByLabel('关联联系人').selectOption('sample-contact');
+  await expect(dialog.getByRole('button',{name:'确认客户归属'})).toBeEnabled();
+  const bounds=await dialog.boundingBox();expect(bounds!.x).toBeGreaterThanOrEqual(0);expect(bounds!.x+bounds!.width).toBeLessThanOrEqual(width);
+  await page.screenshot({path:`artifacts/miniapp-customer-match/dialog-${width}.png`});
+  await search.press('Escape');await expect(dialog).toHaveCount(0);await expect(order).toBeFocused();
+  await order.click();await match.selectOption('2');await dialog.getByLabel('关联联系人').selectOption('sample-contact');
+  await dialog.getByRole('button',{name:'确认客户归属'}).click();await expect(dialog.getByRole('button',{name:'备样',exact:true})).toBeVisible();
+  expect(await page.evaluate(()=>(window as any).scanSelectionFixture.miniappMatches)).toEqual([{revision:1,customerId:'2',contactId:'sample-contact'}]);
+ }
+});
+
+test('miniapp pending order can create a customer from the submission after an empty search',async({page})=>{
+ await page.goto(entry+'&miniappMatch');await page.getByRole('button',{name:/^小程序待办/}).click();
+ await page.getByRole('button',{name:/云间服饰.*待核对客户/}).click();
+ const dialog=page.getByRole('dialog',{name:'小程序选样单 111'}),search=dialog.getByRole('searchbox',{name:'搜索客户'});
+ await search.fill('没有这个客户');await search.press('Enter');
+ await expect(dialog.getByRole('status')).toContainText('未找到匹配客户');
+ await dialog.getByRole('button',{name:'按提交资料新建客户'}).click();await expect(dialog.getByRole('button',{name:'备样',exact:true})).toBeVisible();
+ expect(await page.evaluate(()=>(window as any).scanSelectionFixture.miniappMatches)).toEqual([{revision:1}]);
+});
+
 test('customer name is the only details entry and supports keyboard without making the row clickable',async({page})=>{
  await page.setViewportSize({width:360,height:800});await page.goto(entry);
  const row=page.getByRole('article').first(),name=row.getByRole('button',{name:'选样明细 林女士',exact:true});

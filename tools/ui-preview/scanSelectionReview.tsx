@@ -17,6 +17,11 @@ const profile:CustomerProfile={...emptyCustomerProfile(),displayName:'林女士'
 const multiContacts=location.search.includes('multiContacts');
 if(multiContacts){profile.displayName='云间服饰';profile.contacts=[{name:'陈女士',phone:null,wechat:null},{name:'王先生',phone:null,wechat:null}];}
 const customer={id:'2',profile,canEdit:true,archived:false,ownerUserId:'1',rowVersion:'1',canManageAccess:false,access:[]};
+const miniappMatch=location.search.includes('miniappMatch');
+const miniappOrder={id:'111',profile:{company:'云间服饰',contact:'周女士',phone:'13800138000',address:'杭州市示例路 10 号',brand:'',priceBand:''},
+ items:[{productId:'100',patternNo:'G0886',colorNo:2,fabricName:'轻薄印花雪纺'}],needsMatch:true,revision:1,selectionVersion:'a'.repeat(64)};
+const miniappCustomer={...customer,profile:{...profile,displayName:'杭州云间服饰有限公司',contacts:[{id:'sample-contact',name:'周女士',phone:'13800138000',wechat:null}]}};
+const miniappMatches:unknown[]=[];
 const products=(master:string,count:number,start:number)=>Array.from({length:count},(_,i)=>({id:String(start+i),productNo:master+'-'+(i+1)+'-F018',patternNo:master+'-'+(i+1),colorwayNo:i+1,patternImageAssetId:'dddddddd-4444-4444-8444-'+String(start+i).padStart(12,'0')}));
 const cards=[{id:'12',cardNo:'G0886-F018',fabricName:'轻薄印花雪纺',composition:'聚酯纤维 100%',weightValue:'80',weightUnit:'gsm',widthCm:'145',products:products('G0886',6,100)},{id:'13',cardNo:'G0626-F018',fabricName:'轻薄印花雪纺',composition:'聚酯纤维 100%',weightValue:'80',weightUnit:'gsm',widthCm:'145',products:products('G0626',3,200)}];
 const state={known:new Set<string>(),selected:new Set<string>(),removed:new Set<string>(),writes:[] as string[],batchRequests:[] as string[][],failNext:false,loseNextResponse:false,deny:false,denyStatus:403,failSearch:false,failCustomerSearch:false,failExport:false,customerName:profile.displayName,created:false,leaveGuard:null as (()=>boolean|Promise<boolean>)|null,deferLegacy:false,legacyRelease:null as (()=>void)|null};
@@ -35,7 +40,7 @@ const imageRequests:string[][]=[];let failedImageBatch=false;
 const manualRequests:{cardId:string;productIds:string[]}[]=[];
 const manualControl={failCardId:''};
 Object.assign(window,{sampleImageRequests:imageRequests});
-Object.assign(window,{scanSelectionFixture:{state,groups,initialToken,secondToken,manualRequests,manualControl,addOtherFabric(){cards.push({...cards[0],id:'14',cardNo:'G0886-F025',fabricName:'真丝',products:products('G0886',2,300).map(p=>({...p,productNo:p.productNo.replace('F018','F025')}))});}}});
+Object.assign(window,{scanSelectionFixture:{state,groups,initialToken,secondToken,manualRequests,manualControl,miniappMatches,addOtherFabric(){cards.push({...cards[0],id:'14',cardNo:'G0886-F025',fabricName:'真丝',products:products('G0886',2,300).map(p=>({...p,productNo:p.productNo.replace('F018','F025')}))});}}});
 const reviewedItems=new Set<string>();let reviewSnapshot="a".repeat(64),reviewDrifted=false;
 const cardReview=(sessionId=groups.at(-1)?.session.id??'11')=>({sessionId,snapshot:reviewSnapshot,canUpdate:!location.search.includes('reviewReadOnly'),totalProducts:6,cardCount:1,issues:location.search.includes('reviewIssues')?cards[0].products.slice(0,2).filter(p=>!reviewedItems.has(p.id)).map(p=>({itemId:p.id,productNo:p.productNo,oldCards:[{cardId:'2',cardNo:'G0886-F001',retired:true}],currentCard:location.search.includes('reviewBlocked')?null:{id:'12',cardNo:'G0886-F018',description:'轻薄印花雪纺'},reason:location.search.includes('reviewBlocked')?'当前无有效色卡，请处理产品或色卡资料':'来源色卡与当前产品关联不一致',canUpdate:!location.search.includes('reviewBlocked')&&!location.search.includes('reviewReadOnly')})):[]});
 const response=(body:unknown,status=200)=>Response.json(body,{status});
@@ -46,6 +51,18 @@ const fakeFetch:typeof fetch=async(input,init)=>{
  if(init?.method&&init.method!=='GET'){state.writes.push(path);if(state.failNext){state.failNext=false;return response({},503);}}
  const group=groups.find(g=>g.session.id===(body.sessionId??path.match(/\/sessions\/(\d+)/)?.[1]))??groups.at(-1);
  const card=cards.find(c=>c.id===body.cardId);
+ if(path==='/api/v2/miniapp-capability')return response({enabled:miniappMatch});
+ if(miniappMatch&&path==='/api/v2/miniapp/todo')return response({items:[miniappOrder],more:false});
+ if(miniappMatch&&path==='/api/v2/miniapp/todo/111/customer'){
+  miniappMatches.push(body);miniappOrder.needsMatch=false;miniappOrder.revision++;
+  return response({id:miniappOrder.id});
+ }
+ if(miniappMatch&&path==='/api/v2/customers'&&url.searchParams.get('editableOnly')==='true'){
+  const query=url.searchParams.get('query')??'';
+  if(state.failCustomerSearch){state.failCustomerSearch=false;return response({},503);}
+  const items=miniappCustomer.profile.displayName.includes(query)||query===miniappOrder.profile.phone?[miniappCustomer]:[];
+  return response({items,total:items.length,limit:20,offset:0,exactNameMatch:query===miniappCustomer.profile.displayName});
+ }
  if(path.endsWith('/capability'))return response({enabled:!location.search.includes('legacy')});
  if(path.endsWith('/customers')){if(state.failCustomerSearch){state.failCustomerSearch=false;return response({},503);}const query=url.searchParams.get('query')??'';const list=profile.displayName.includes(query)||profile.brands.some(b=>b.includes(query))?[customer]:[];return response({items:list,total:list.length,limit:20,offset:0,exactNameMatch:query===profile.displayName});}
  if(path.endsWith('/customers/'+customer.id))return response(customer);

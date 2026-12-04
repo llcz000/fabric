@@ -44,17 +44,20 @@ export class CustomerService{
  async create(actor:AppPrincipal,input:unknown){const body=parse(record,input),p=parseCustomerProfile(body.profile);return transaction(this.pool,actor,async tx=>{const cid=await idempotent(tx,actor,body.requestId,{operation:'create',profile:p},()=>insertCustomer(tx,actor,p));return (await lockCustomer(tx,actor,cid)).dto;});}
  async get(actor:AppPrincipal,cid:string){return transaction(this.pool,actor,async tx=>(await lockCustomer(tx,actor,cid)).dto);}
  async list(actor:AppPrincipal,input:unknown){
-  const q=parse(pageSchema.extend({query:z.string().trim().max(160).default(''),due:z.enum(['all','today','overdue']).default('all'),preferExactName:z.literal('true').optional()}).strict(),input);
+  const q=parse(pageSchema.extend({query:z.string().trim().max(160).default(''),due:z.enum(['all','today','overdue']).default('all'),preferExactName:z.literal('true').optional(),editableOnly:z.literal('true').optional()}).strict(),input);
   return transaction(this.pool,actor,async tx=>{
-   const scope=customerScope(actor);
+   const scope=customerScope(actor,'c',q.editableOnly==='true');
    const prioritize=Boolean(q.preferExactName&&q.query);
    let where=" FROM customers c WHERE "+scope.sql+" AND c.archived_at IS NULL AND JSON_EXTRACT(c.profile_json,'$.deletedAt') IS NULL";
    const args:unknown[]=[...scope.args];
    if(q.due!=='all'){where+=" AND JSON_UNQUOTE(JSON_EXTRACT(c.profile_json,'$.nextFollowupOn'))"+(q.due==='today'?'=':'<')+'?';args.push(shanghaiToday(this.now()));}
    if(q.query){
-    where+=prioritize?" AND (c.display_name=? OR c.search_text LIKE ? ESCAPE '!')":" AND c.search_text LIKE ? ESCAPE '!'";
-    if(prioritize)args.push(q.query);
-    args.push('%'+q.query.replace(/[!%_]/g,'!$&')+'%');
+    const needle='%'+q.query.replace(/[!%_]/g,'!$&')+'%';
+    const nameFilter=q.editableOnly?"c.display_name LIKE ? ESCAPE '!' OR ":prioritize?'c.display_name=? OR ':'';
+    where+=" AND ("+nameFilter+"c.search_text LIKE ? ESCAPE '!')";
+    if(q.editableOnly)args.push(needle);
+    else if(prioritize)args.push(q.query);
+    args.push(needle);
    }
    const summary=rows((await tx.query('SELECT COUNT(*) AS total'+(prioritize?', MAX(c.display_name=?) AS exactNameMatch':'')+where,prioritize?[q.query,...args]:args))[0])[0];
    const total=Number(summary?.total);if(!Number.isSafeInteger(total)||total<0)throw new CustomerError(503);

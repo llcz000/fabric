@@ -53,11 +53,14 @@ export function WorkspaceDialog({title,onClose,busy,children}:{title:string;onCl
 }
 type Todo={id:string;date:string;profile:{company:string;contact:string;phone:string;address:string;brand:string;priceBand:string};
  items:{productId:string;patternNo:string;colorNo:number;fabricName:string}[];needsMatch:boolean;revision:number;selectionVersion:string};
+type CustomerSearch={status:'loading'|'failed'}|{status:'done';items:CustomerDTO[];total:number;exactNameMatch:boolean};
 export function MiniappTodo({apiFetch,onOpen}:{apiFetch:typeof fetch;onOpen?:(id:string)=>void}){
  const enabled=useMiniappEnabled(apiFetch);
  const api=useMemo(()=>createCustomerClient(apiFetch),[apiFetch]);
  const [items,setItems]=useState<Todo[]>([]),[active,setActive]=useState<Todo|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState('');
- const [keyword,setKeyword]=useState(''),[candidates,setCandidates]=useState<CustomerDTO[]>([]),[customer,setCustomer]=useState<CustomerDTO|null>(null),[contact,setContact]=useState('');
+ const [keyword,setKeyword]=useState(''),[customerSearch,setCustomerSearch]=useState<CustomerSearch|null>(null);
+ const [customer,setCustomer]=useState<CustomerDTO|null>(null),[contact,setContact]=useState('');
+ const searchRequest=useRef<AbortController|null>(null);
  const [open,setOpen]=useState(false),[more,setMore]=useState(false),[page,setPage]=useState(1);
  async function refresh(requestedPage=1,signal?:AbortSignal){
   const data=await loadMiniapp<{items:Todo[];more:boolean}>(apiFetch,'/todo?page='+requestedPage,undefined,signal);
@@ -69,14 +72,30 @@ export function MiniappTodo({apiFetch,onOpen}:{apiFetch:typeof fetch;onOpen?:(id
   void refresh(1,control.signal).catch(error=>{if(!control.signal.aborted)setError(explain(error));});
   return ()=>control.abort();
  },[enabled,apiFetch]);
- async function search(q:string){
-  setError('');
-  try{const data=await api.list({query:q,offset:0});setCandidates(data.items.filter(item=>item.canEdit&&!item.archived));}
-  catch(error){setError(explain(error));}
+ useEffect(()=>()=>searchRequest.current?.abort(),[]);
+ function resetSearch(){
+  searchRequest.current?.abort();
+  setCustomerSearch(null);setCustomer(null);setContact('');
  }
- async function openOrder(order:Todo){
-  setActive(order);setCustomer(null);setContact('');setCandidates([]);setKeyword(order.profile.company);setError('');
-  if(order.needsMatch){const q=order.profile.company;await search(q);}
+ function closeOrder(){resetSearch();setActive(null);setError('');}
+ async function search(value:string){
+  resetSearch();
+  setError('');
+  const query=value.trim();
+  if(!query)return;
+  const request=new AbortController();
+  searchRequest.current=request;
+  setCustomerSearch({status:'loading'});
+  try{
+   const data=await api.list({query,preferExactName:true,editableOnly:true},request.signal);
+   if(!request.signal.aborted)setCustomerSearch({status:'done',items:data.items,total:data.total,exactNameMatch:data.exactNameMatch===true});
+  }catch{
+   if(!request.signal.aborted)setCustomerSearch({status:'failed'});
+  }
+ }
+ function openOrder(order:Todo){
+  resetSearch();setActive(order);setKeyword(order.profile.company);setError('');
+  if(order.needsMatch)void search(order.profile.company);
  }
  async function save(operation:'customer'|'start',payload:object){
   if(!active)return;
@@ -89,6 +108,8 @@ export function MiniappTodo({apiFetch,onOpen}:{apiFetch:typeof fetch;onOpen?:(id
   finally{setBusy(false);}
  }
  if(!enabled)return null;
+ const results=customerSearch?.status==='done'?customerSearch:null;
+ const searching=customerSearch?.status==='loading';
  return <>
   <div className="space-y-2 rounded-lg border border-slate-200 bg-white p-2">
    <div className="flex flex-wrap items-center justify-between gap-2"><button className={button} aria-expanded={open} onClick={()=>{setOpen(!open);if(!open)void refresh(1).catch(error=>setError(explain(error)));}}>小程序待办{items.length?' · '+items.length+(more?'+':''):''}</button>
@@ -101,27 +122,56 @@ export function MiniappTodo({apiFetch,onOpen}:{apiFetch:typeof fetch;onOpen?:(id
    </div>}
    {!active&&error?<p role="alert" className="text-sm text-rose-700">{error}</p>:null}
   </div>
-  {active&&<WorkspaceDialog title={'小程序选样单 '+active.id} onClose={()=>setActive(null)} busy={busy}>
-   <div className="space-y-1 break-words text-sm">
-    <p>{active.profile.company} · {active.profile.contact} · {active.profile.phone}</p><p>{active.profile.address}</p>
-    {active.profile.brand&&<p>品牌 {active.profile.brand}</p>}{active.profile.priceBand&&<p>偏好价格段 {active.profile.priceBand}</p>}
-   </div>
-   <ul className="max-h-44 divide-y overflow-auto rounded border px-3 text-sm">{active.items.map(item=><li className="py-2" key={item.productId}>{item.patternNo}-{item.colorNo} · {item.fabricName}</li>)}</ul>
-   {active.needsMatch?<div className="space-y-2">
-    <form className="flex items-center gap-2" onSubmit={event=>{event.preventDefault();void search(keyword);}}>
-     <input className={field+' min-w-0'} value={keyword} aria-label="搜索客户名称或手机号" onChange={event=>setKeyword(event.target.value)}/><button className={button+' shrink-0 whitespace-nowrap'}>搜索</button>
+  {active&&<WorkspaceDialog title={'小程序选样单 '+active.id} onClose={closeOrder} busy={busy}>
+   <section aria-labelledby="miniapp-submission-heading" className="space-y-2">
+    <h3 id="miniapp-submission-heading" className="text-sm font-semibold text-slate-900">提交资料</h3>
+    <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1.5 rounded-lg bg-slate-50 p-3 text-sm [&>dt]:text-slate-600 [&>dd]:[overflow-wrap:anywhere]">
+     <dt>公司名称</dt><dd>{active.profile.company}</dd>
+     <dt>联系人</dt><dd>{active.profile.contact}</dd>
+     <dt>手机号</dt><dd>{active.profile.phone}</dd>
+     <dt>收货地址</dt><dd>{active.profile.address}</dd>
+     {active.profile.brand&&<><dt>品牌</dt><dd>{active.profile.brand}</dd></>}
+     {active.profile.priceBand&&<><dt>偏好价格段</dt><dd>{active.profile.priceBand}</dd></>}
+    </dl>
+   </section>
+   <section aria-labelledby="miniapp-selected-heading" className="space-y-2">
+    <h3 id="miniapp-selected-heading" className="text-sm font-semibold text-slate-900">已选作品</h3>
+    <ul className="max-h-36 divide-y overflow-auto rounded-lg border border-slate-200 px-3 text-sm">{active.items.map(item=><li className="break-words py-2" key={item.productId}>{item.patternNo}-{item.colorNo} · {item.fabricName}</li>)}</ul>
+   </section>
+   {active.needsMatch?<section aria-labelledby="miniapp-match-heading" className="space-y-3 border-t border-slate-200 pt-4 text-sm">
+    <h3 id="miniapp-match-heading" className="font-semibold text-slate-900">核对客户</h3>
+    <form className="space-y-1.5" onSubmit={event=>{event.preventDefault();if(!busy&&!searching)void search(keyword);}}>
+     <label htmlFor="miniapp-customer-search" className="font-medium text-slate-700">搜索客户</label>
+     <div className="flex items-center gap-2">
+      <input id="miniapp-customer-search" type="search" className={field+' min-w-0'} value={keyword} maxLength={160} disabled={busy}
+       placeholder="公司全称、简称或手机号" onChange={event=>{setKeyword(event.target.value);resetSearch();setError('');}}
+       onKeyDown={event=>{if(event.key==='Escape'){event.preventDefault();closeOrder();}}}/>
+      <button type="submit" className={button+' shrink-0 whitespace-nowrap'} disabled={busy||searching||!keyword.trim()}>搜索</button>
+     </div>
     </form>
-    <select className={field} aria-label="选择客户档案" value={customer?.id??''} onChange={event=>{setCustomer(candidates.find(item=>item.id===event.target.value)??null);setContact('');}}>
-     <option value="">选择已有客户</option>{candidates.map(item=><option key={item.id} value={item.id}>{item.profile.displayName}</option>)}
-    </select>
-    {customer&&<select className={field} aria-label="选择现有或新增联系人" value={contact} onChange={event=>setContact(event.target.value)}>
-     <option value="">使用本次信息新增联系人</option>{customer.profile.contacts.map(person=><option key={person.id} value={person.id}>{person.name}{person.phone?' · '+person.phone:''}</option>)}
-    </select>}
+    {customerSearch?.status==='failed'?<p role="alert" className="text-rose-700">客户搜索失败，请重试。</p>:<p role="status" className="text-slate-600">
+     {searching?'正在搜索客户…':results?results.total>0
+       ?`找到 ${results.total} 家匹配客户${results.total>results.items.length?`，当前显示前 ${results.items.length} 家。请缩小搜索范围。`:'，请选择要关联的客户。'}`
+       :'未找到匹配客户。可缩短公司名称再搜，或按提交资料新建。'
+       :'可输入公司名称的一部分进行搜索。'}
+    </p>}
+    {results&&results.items.length>0&&<div className="space-y-1.5">
+     <label htmlFor="miniapp-customer-match" className="font-medium text-slate-700">匹配客户</label>
+     <select id="miniapp-customer-match" className={field} value={customer?.id??''} disabled={busy} onChange={event=>{setCustomer(results.items.find(item=>item.id===event.target.value)??null);setContact('');setError('');}}>
+      <option value="">请选择已有客户</option>{results.items.map(item=><option key={item.id} value={item.id}>{item.profile.displayName}</option>)}
+     </select>
+    </div>}
+    {customer&&<div className="space-y-1.5">
+     <label htmlFor="miniapp-customer-contact" className="font-medium text-slate-700">关联联系人</label>
+     <select id="miniapp-customer-contact" className={field} value={contact} disabled={busy} onChange={event=>setContact(event.target.value)}>
+      <option value="">使用本次信息新增联系人</option>{customer.profile.contacts.map(person=><option key={person.id} value={person.id}>{person.name}{person.phone?' · '+person.phone:''}</option>)}
+     </select>
+    </div>}
     <div className="flex flex-wrap gap-2">
-     <button className={primary} disabled={busy||!customer} onClick={()=>void save('customer',{customerId:customer!.id,...(contact?{contactId:contact}:{})})}>确认客户归属</button>
-     <button className={button} disabled={busy} onClick={()=>void save('customer',{})}>按提交资料新建客户</button>
+     {results&&results.total>0&&<button type="button" className={primary} disabled={busy||!customer} onClick={()=>{if(customer)void save('customer',{customerId:customer.id,...(contact?{contactId:contact}:{})});}}>确认客户归属</button>}
+     {results&&!results.exactNameMatch&&<button type="button" className={results.total>0?button:primary} disabled={busy} onClick={()=>void save('customer',{})}>按提交资料新建客户</button>}
     </div>
-   </div>:<button className={primary} disabled={busy} onClick={()=>void save('start',{})}>备样</button>}
+   </section>:<button className={primary} disabled={busy} onClick={()=>void save('start',{})}>备样</button>}
    {error&&<p role="alert" className="text-sm text-rose-700">{error} {onOpen&&<button className={button} onClick={()=>onOpen(active.id)}>查看选样明细</button>}</p>}
   </WorkspaceDialog>}
  </>;
