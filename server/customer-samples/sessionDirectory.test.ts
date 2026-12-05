@@ -72,6 +72,33 @@ test('directory filters by current explicit grant and safely binds literal searc
  assert.equal(queries.length,2);assert(queries.every(x=>x.sql.includes('a.user_id=?')&&x.sql.includes('a.can_manage=1')));
  assert.deepEqual(queries[0].args,['6','%客!%!_%']);assert.equal(db.commits,1);
 });
+test('directory binds the full order number losslessly under the legacy access scope',async()=>{
+ const db=new Db();
+ const orderNo='18446744073709551615';
+ await listSampleSessions(db,actor,{query:'#'+orderNo});
+ const queries=db.calls.filter(call=>call.sql.includes('customer_sample_session_access'));
+ assert.equal(queries.length,2);
+ for(const query of queries){
+  assert.match(query.sql,/a\.user_id=\?.*s\.deleted_at IS NULL AND s\.id=CAST\(\? AS UNSIGNED\)/);
+  assert.deepEqual(query.args.slice(0,2),['6',orderNo]);
+ }
+});
+
+test('directory order number search finds only the exact accessible order and excludes deleted orders',async()=>{
+ const f=detailFixture();try{
+  const first=await f.service.withSampleSession(sales,{requestId:key(970),profile:{displayName:'Exact order customer'}});
+  await f.service.withSampleSession(sales,{requestId:key(971),profile:{displayName:first.session.id+' Fabric'}});
+  for(const query of [first.session.id,'  #'+first.session.id+'  ']){
+   const page=await listSampleSessions(f.pool,sales,{query});
+   assert.equal(page.total,1);
+   assert.deepEqual(page.items.map(item=>item.id),[first.session.id]);
+  }
+  assert.equal((await listSampleSessions(f.pool,outsider,{query:first.session.id})).total,0);
+  assert.equal((await listSampleSessions(f.pool,sales,{query:'999999'})).total,0);
+  f.db.prepare('UPDATE customer_sample_sessions SET deleted_at=? WHERE id=?').run('2026-10-28 00:00:00',first.session.id);
+  assert.equal((await listSampleSessions(f.pool,admin,{query:'#'+first.session.id})).total,0);
+ }finally{f.db.close();}
+});
 test('revoked or disabled identities cannot list/create, and missing session grant cannot expose progress',async()=>{
  for(const property of ['active','login'] as const){const db=new Db();db[property]=false;await assert.rejects(listSampleSessions(db,actor,{}));assert.equal(db.commits,0);}
  const db=new Db();db.grant=false;await assert.rejects(readShipmentProgress(db,actor,'41'));assert(!db.calls.some(x=>x.sql.includes('AS shipped_quantity')));

@@ -146,7 +146,14 @@ const fakeFetch:typeof fetch=async(input,init)=>{
  if(init?.method==='DELETE'&&/\/sessions\/\d+$/.test(path)&&group){groups.splice(groups.indexOf(group),1);return response({id:group.session.id,deleted:true});}
  if(/\/sessions\/\d+$/.test(path)&&group){const all=cards.flatMap(c=>c.products.filter(p=>group.selected.has(p.id)).map(p=>({id:p.id,productId:p.id,current:{productNo:p.productNo,patternNo:p.patternNo.split('-')[0],colorwayNo:p.colorwayNo,patternImageAssetId:p.patternImageAssetId,fabricNo:c.cardNo.split('-').at(-1),fabricName:c.fabricName,composition:c.composition,weightValue:c.weightValue,weightUnit:c.weightUnit,widthCm:c.widthCm},sources:[{cardId:c.id,cardNo:c.cardNo,retired:false,firstScanEventId:'1'}]}))),limit=Number(url.searchParams.get('limit')??100),offset=Number(url.searchParams.get('offset')??0);return response({session:group.session,items:all.slice(offset,offset+limit),total:all.length,selectedCardCount:cards.filter(c=>c.products.some(p=>group.selected.has(p.id))).length,limit,offset});}
  if(path.endsWith('/sessions')&&init?.method==='POST'){if(state.deferLegacy)await new Promise<void>(resolve=>{state.legacyRelease=resolve;});return response(newGroup(body.customerReference).session);}
- if(path.endsWith('/sessions')){const query=url.searchParams.get('query')??'',list=groups.filter(g=>g.session.customerReference.includes(query)||g.session.contactName?.includes(query)).slice().reverse().map(g=>({...g.session,selectedProductCount:g.selected.size,selectedCardCount:cards.filter(c=>c.products.some(p=>g.selected.has(p.id))).length}));return response({items:list,total:list.length,limit:20,offset:0});}
+ if(path.endsWith('/sessions')){
+  const query=url.searchParams.get('query')??'';
+  const orderNumber=/^#?\s*([1-9]\d{0,19})$/.exec(query)?.[1];
+  const list=groups.filter(({session})=>orderNumber?session.id===orderNumber:
+   session.customerReference.includes(query)||session.contactName?.includes(query)).reverse()
+   .map(g=>({...g.session,selectedProductCount:g.selected.size,selectedCardCount:cards.filter(c=>c.products.some(p=>g.selected.has(p.id))).length}));
+  return response({items:list,total:list.length,limit:20,offset:0});
+ }
  if(path.endsWith('/access-urls')){
   const ids=body.requests.map((r:{assetId:string})=>r.assetId);imageRequests.push(ids);
   if(location.search.includes('badAsset')&&ids.includes(cards[0].products[0].patternImageAssetId))return response({},404);

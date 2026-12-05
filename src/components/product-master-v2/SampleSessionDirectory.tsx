@@ -104,7 +104,7 @@ export function SampleSessionDirectory({apiFetch,onRegisterLeaveGuard,resolveIma
    <button ref={searchButton} className="v2-business-icon-button" type="button" aria-label="搜索选样单" aria-expanded={searching} onClick={()=>setSearching(v=>!v)}><ActionIcon name="search"/></button>
   </header>
   <MiniappTodo apiFetch={apiFetch} onOpen={onOpenSession}/>
-  {searching&&<form role="search" onSubmit={e=>{e.preventDefault();setQuery(draft.trim());setOffset(0);setRevision(n=>n+1);}} className="flex items-center gap-1"><input ref={searchInput} type="search" aria-label="搜索选样单客户" placeholder="搜索客户名称或联系人" value={draft} maxLength={160} className={field} onChange={e=>setDraft(e.target.value)} onKeyDown={e=>{if(e.key==='Escape'){e.preventDefault();setSearching(false);setDraft('');searchButton.current?.focus();}}}/><button type="button" className={touch+' whitespace-nowrap'} onClick={()=>{setSearching(false);setDraft('');searchButton.current?.focus();}}>取消</button></form>}
+  {searching&&<form role="search" onSubmit={e=>{e.preventDefault();setQuery(draft.trim());setOffset(0);setRevision(n=>n+1);}} className="flex items-center gap-1"><input ref={searchInput} type="search" aria-label="搜索选样单客户、联系人或单号" placeholder="客户名称、联系人或单号" value={draft} maxLength={160} className={field} onChange={e=>setDraft(e.target.value)} onKeyDown={e=>{if(e.key==='Escape'){e.preventDefault();setSearching(false);setDraft('');searchButton.current?.focus();}}}/><button type="button" className={touch+' whitespace-nowrap'} onClick={()=>{setSearching(false);setDraft('');searchButton.current?.focus();}}>取消</button></form>}
   {!searching&&query&&<button className="v2-business-button-quiet v2-business-touch" onClick={()=>{setDraft('');setQuery('');}}>清除“{query}”筛选</button>}
   {batchMode&&<div className="flex min-w-0 flex-wrap items-center gap-x-2 rounded-lg bg-blue-50 px-2 text-sm text-slate-700">
    <span className="mr-auto whitespace-nowrap">已选 {batch.size} 单{batch.size===sampleBatchLimit?'（已达上限）':''}</span>
@@ -125,7 +125,10 @@ export function SampleSessionDirectory({apiFetch,onRegisterLeaveGuard,resolveIma
    <div className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-0 sm:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)_auto_auto]">
     <h3 className="order-1 min-w-0 text-xs font-medium sm:text-sm"><button type="button" aria-label={'选样明细 '+item.customerReference+(item.contactName?' '+item.contactName:'')} title={item.customerReference} className="min-h-11 w-full min-w-11 rounded text-left [overflow-wrap:anywhere] sm:truncate text-blue-700 underline decoration-blue-300 underline-offset-2 hover:text-blue-900 focus-visible:outline-2 focus-visible:outline-blue-600" disabled={busy} onClick={()=>{setOpenMenu(null);if(onOpenSession)onOpenSession(item.id);else{setActiveMode('details');setActive(item);}setNotice('');}}><span className="max-sm:line-clamp-2">{item.customerReference}</span></button></h3>
     <p data-session-contacts title={item.contactName??'未指定'} className="order-3 mb-1 min-w-0 text-xs text-slate-500 [overflow-wrap:anywhere] max-sm:line-clamp-2 sm:order-2 sm:mb-0 sm:truncate">{item.contactName??'未指定'}</p>
-    <time dateTime={item.createdAt??item.createdOn} className="order-2 shrink-0 whitespace-nowrap sm:order-3 text-[10px] text-slate-500 sm:text-xs">{formatSampleSessionDate(item)}</time>
+    <div className="order-2 flex flex-col items-end gap-x-2 text-[10px] text-slate-500 sm:order-3 sm:flex-row sm:items-baseline sm:text-xs">
+     <span title={'选样单号 '+item.id} className="max-w-[13ch] text-right tabular-nums text-slate-600 [overflow-wrap:anywhere] sm:max-w-none">#{item.id}</span>
+     <time dateTime={item.createdAt??item.createdOn} className="whitespace-nowrap">{formatSampleSessionDate(item)}</time>
+    </div>
     <span className="order-4 shrink-0 whitespace-nowrap pb-1 sm:pb-0 text-[10px] text-slate-500 sm:text-xs">{item.selectedProductCount===undefined?'—':item.selectedProductCount} 款 · {item.selectedCardCount===undefined?'—':item.selectedCardCount} 张色卡</span>
    </div>
    <div className="flex shrink-0 items-center gap-0.5">

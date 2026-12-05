@@ -83,7 +83,11 @@ export async function listSampleSessions(pool:SamplePool,actor:AppPrincipal,inpu
    currentNameColumn=',current_customer.display_name AS current_customer_name,CASE WHEN l.customer_id IS NOT NULL THEN s.contact_name END AS contact_name';
    args.splice(0,args.length,...scoped.args);
   }
-  if(keyword){
+  const orderNumber=keyword.replace(/^#\s*/,'');
+  if(validSelectionId(orderNumber)){
+   from+=' AND s.id=CAST(? AS UNSIGNED)';
+   args.push(orderNumber);
+  }else if(keyword){
    const pattern='%'+keyword.replace(/[!%_]/g,'!$&')+'%';
    if(tx.customerProfilesEnabled){
     from+=" AND (current_customer.display_name LIKE ? ESCAPE '!' OR (current_customer.id IS NULL AND s.customer_reference LIKE ? ESCAPE '!') OR (l.customer_id IS NOT NULL AND s.contact_name LIKE ? ESCAPE '!'))";

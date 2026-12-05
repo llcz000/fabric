@@ -4,6 +4,34 @@ import ExcelJS from 'exceljs';
 import fs from 'node:fs/promises';
 const entry='/tools/ui-preview/entries/ui-ux-scan-selection.html?directory';
 
+test('selection directory shows and finds the exported order number on desktop and phone',async({page})=>{
+ for(const width of [1440,360]){
+  await page.setViewportSize({width,height:800});
+  await page.goto(entry+'&batch');
+  const rows=page.getByRole('article');
+  await expect(rows).toHaveCount(2);
+  await expect(rows.filter({hasText:'#11'})).toContainText('林女士');
+  await expect(rows.filter({hasText:'#12'})).toContainText('王女士');
+  const toggle=page.getByRole('button',{name:'搜索选样单',exact:true});
+  await toggle.click();
+  const search=page.getByRole('searchbox',{name:/客户.*单号/});
+  await expect(search).toBeFocused();
+  await search.fill('11');
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toContainText('#11');
+  await search.fill('#12');
+  await expect(rows.first()).toContainText('#12');
+  await expect(rows).toHaveCount(1);
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  await page.screenshot({path:`artifacts/sample-order-number/search-${width}.png`});
+  await search.fill('#999');
+  await expect(page.getByText('没有匹配的选样单')).toBeVisible();
+  await search.press('Escape');
+  await expect(toggle).toBeFocused();
+  await expect(rows).toHaveCount(2);
+ }
+});
+
 // AC-182
 test('miniapp customer review compares candidates and requires an explicit contact before preparing',async({page})=>{
  const pageErrors:string[]=[];
