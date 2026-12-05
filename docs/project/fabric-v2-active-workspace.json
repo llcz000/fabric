@@ -5,10 +5,10 @@
   "releaseTool": "scripts/fabric-release.mjs",
   "releaseToolGuide": "docs/operations/统一发布工具.md",
   "currentRelease": {
-    "id": "20261205t080405821-faea0ff7",
-    "utc": "2026-12-05T08:15:46.963Z",
-    "artifactSha256": "74ef4c091a3075a453239024f681aef87e474562abf511efaa9d9513d31f3a84",
-    "evidence": "artifacts/releases/20261205t080405821-faea0ff7/release-result.json"
+    "id": "20261205t092229026-caba2633",
+    "utc": "2026-12-05T09:33:37.582Z",
+    "artifactSha256": "6c198363f7b18b0986f9878100fc9428624c7054265404d82a1d826d5ee88915",
+    "evidence": "artifacts/releases/20261205t092229026-caba2633/release-result.json"
   },
   "role": "application",
   "developmentRef": "codex/fabric-miniapp-release-20261129"
