@@ -1,32 +1,39 @@
 <template name="fabricSpotlight">
  <view class="spotlight">
   <text class="home-section-heading spotlight-section-heading">面料近观</text>
-  <view class="spotlight-heading">
-   <text wx:if="{{story.headline}}" class="spotlight-title">{{story.headline}}</text>
-   <text wx:if="{{story.subheading}}" class="spotlight-fabric">{{story.subheading}}</text>
-   <text wx:if="{{story.lead}}" class="spotlight-lead">{{story.lead}}</text>
-  </view>
   <view class="spotlight-switches" wx:if="{{story.members.length > 1}}">
    <button wx:for="{{story.members}}" wx:key="productId" class="spotlight-choice {{index === story.selected ? 'spotlight-choice--active' : ''}}"
     data-index="{{index}}" bindtap="spotlightChange">{{item.fabricName}}</button>
   </view>
   <block wx:if="{{story.kinds.length}}">
-   <swiper class="spotlight-gallery" current="{{story.slideIndex}}" duration="220" bindchange="spotlightSlide">
-    <swiper-item wx:for="{{story.kinds}}" wx:key="key">
-     <view class="spotlight-photo">
-      <image wx:if="{{!errorPhotos[story.members[story.selected].covers[item.key]]}}" mode="aspectFit" lazy-load
-       src="{{story.members[story.selected].covers[item.key]}}" data-src="{{story.members[story.selected].covers[item.key]}}"
-       data-preview="{{story.members[story.selected].photos[item.key]}}" data-images="{{story.members[story.selected].previews}}"
-       aria-label="{{item.title}}，点按放大" bindtap="imagePreview" binderror="imageError"/>
-      <button wx:else class="outline" data-src="{{story.members[story.selected].covers[item.key]}}" bindtap="retryImage">重试图片</button>
+   <view class="spotlight-stage" style="padding-top:{{story.members[story.selected].slides[story.frameIndex].ratio || 116}}%">
+   <swiper class="spotlight-gallery" current="{{story.slideIndex}}" duration="220" bindchange="spotlightSlide" bindanimationfinish="spotlightSettled">
+    <swiper-item wx:for="{{story.members[story.selected].slides}}" wx:key="id">
+     <view class="spotlight-photo" wx:if="{{index === story.frameIndex || (index >= story.slideIndex-1 && index <= story.slideIndex+1)}}">
+      <block wx:if="{{!errorPhotos[item.cover]}}">
+       <view class="spotlight-backdrop" wx:if="{{index === story.frameIndex}}" aria-hidden="true">
+        <image src="{{item.cover}}" mode="aspectFill" lazy-load/>
+       </view>
+       <image class="spotlight-image" mode="aspectFit" lazy-load src="{{item.cover}}" data-src="{{item.cover}}"
+        data-preview="{{item.url}}" data-images="{{story.members[story.selected].previews}}"
+        data-product="{{story.members[story.selected].productId}}" data-photo="{{item.id}}"
+        aria-label="{{item.title}}，点按放大" bindtap="imagePreview" bindload="spotlightPhotoLoaded" binderror="imageError"/>
+      </block>
+      <button wx:else class="outline" data-src="{{item.cover}}" bindtap="retryImage">重试图片</button>
      </view>
     </swiper-item>
    </swiper>
+   <text class="spotlight-count" wx:if="{{story.members[story.selected].slides.length>1}}">{{story.slideIndex+1}} / {{story.members[story.selected].slides.length}}</text>
+   </view>
    <view class="spotlight-switches spotlight-views" wx:if="{{story.kinds.length>1}}">
-    <button wx:for="{{story.kinds}}" wx:key="key" class="spotlight-choice {{story.slideIndex === index ? 'spotlight-choice--active' : ''}}"
-     data-slide="{{index}}" aria-pressed="{{story.slideIndex === index}}" bindtap="spotlightChange">{{item.title}}</button>
+    <button wx:for="{{story.kinds}}" wx:key="key" class="spotlight-choice {{story.members[story.selected].slides[story.slideIndex].kind === item.key ? 'spotlight-choice--active' : ''}}"
+     data-slide="{{item.start}}" aria-pressed="{{story.members[story.selected].slides[story.slideIndex].kind === item.key}}" bindtap="spotlightChange">{{item.title}}</button>
    </view>
   </block>
+  <view class="spotlight-heading">
+   <text wx:if="{{story.headline}}" class="spotlight-title">{{story.headline}}</text>
+   <text wx:if="{{story.subheading}}" class="spotlight-fabric">{{story.subheading}}</text>
+  </view>
   <view wx:if="{{story.notes.length}}" class="spotlight-notes">
    <text class="spotlight-note" wx:for="{{story.notes}}" wx:key="id">{{item.text}}</text>
   </view>

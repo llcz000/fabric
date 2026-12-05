@@ -21,6 +21,7 @@ const formFields=[
 ];
 const effectKind={key:'effect',title:'成衣效果图'};
 const imageKinds=[{key:'display',title:'面料大图'},{key:'detail',title:'面料细节'},effectKind];
+const spotlightKinds=[imageKinds[1],imageKinds[0],effectKind];
 const bagKey='fabric.gallery.bag';
 const draftKey='fabric.gallery.submission';
 const label={
@@ -79,24 +80,35 @@ function spotlightMeasure(value,unit){
  const number=Number(value);
  return unit&&Number.isFinite(number)&&number>0?number+unit:'未标注';
 }
+function spotlightRatio(width,height){
+ const ratio=100*Number(height)/Number(width);
+ return Number.isFinite(ratio)&&ratio>0?Math.min(ratio,116):0;
+}
 function spotlightView(value){
- if(!value)return null;
- const members=value.members.map(item=>({...item,photos:{display:media(item.photos.display),detail:media(item.photos.detail)},
-  covers:{display:media(item.covers?.display||item.photos.display),detail:media(item.covers?.detail||item.photos.detail)}}));
- const kinds=imageKinds.filter(kind=>kind.key!=='effect'&&members.every(item=>item.photos[kind.key])).reverse();
+ if(!value?.members.length)return null;
+ const members=value.members.map(item=>{
+  const photos={display:media(item.photos?.display),detail:media(item.photos?.detail)};
+  const selected=item.slides?.length?item.slides:spotlightKinds.flatMap(({key})=>{
+   const url=item.photos?.[key];
+   return url?[{id:key,kind:key,url,cover:item.covers?.[key]}]:[];
+  });
+  const slides=selected.map(slide=>({...slide,title:spotlightKinds.find(kind=>kind.key===slide.kind)?.title,
+   cover:media(slide.cover||slide.url),url:media(slide.url),ratio:spotlightRatio(slide.width,slide.height)}));
+  return {...item,photos,slides,previews:slides.map(slide=>slide.url),
+   compositionLabel:item.composition?.trim()||'未标注',
+   weightLabel:spotlightMeasure(item.weight,item.weightUnit),widthLabel:spotlightMeasure(item.width,' cm')};
+ });
+ const kinds=spotlightKinds.flatMap(kind=>{
+  const start=members[0].slides.findIndex(slide=>slide.kind===kind.key);
+  return start>=0?[{...kind,start}]:[];
+ });
  const fabricName=value.mode==='recommend'?members[0].fabricName:'';
  const title=value.title||fabricName;
  const parts=title.match(/^(.+?)\s*[｜|]\s*(.+)$/);
  const headline=parts?.[2]===fabricName?parts[1]:title;
  const notes=(value.note||'').match(/[^。！？\r\n]+[。！？]*|[。！？]+/g)?.map(line=>line.trim()).filter(Boolean)||[];
- const lead=notes[0]?.length<=48?notes.shift():'';
- return {...value,headline,subheading:headline===fabricName?'':fabricName,lead,
-  notes:notes.map((text,id)=>({id,text})),kinds,selected:0,slideIndex:0,
-  members:members.map(member=>({...member,
-  compositionLabel:member.composition?.trim()||'未标注',
-  weightLabel:spotlightMeasure(member.weight,member.weightUnit),
-  widthLabel:spotlightMeasure(member.width,' cm'),
-  previews:kinds.map(kind=>member.photos[kind.key])}))};
+ return {...value,headline,subheading:headline===fabricName?'':fabricName,
+  notes:notes.map((text,id)=>({id,text})),kinds,selected:0,slideIndex:0,frameIndex:0,members};
 }
 function comparisonMember(work,color){
  return {productId:color.id,productNo:color.productNo,cardId:work.id,cardNo:work.cardNo,patternNo:work.patternNo,colorNo:color.no,
@@ -604,11 +616,27 @@ Page({
   const current=this.data.spotlight;
   if(!current)return;
   if(current.members[index])this.setData({'spotlight.selected':Number(index)});
-  if(current.kinds[slide])this.setData({'spotlight.slideIndex':Number(slide)});
+  if(current.members[current.selected].slides[slide])this.setData({'spotlight.slideIndex':Number(slide)});
  },
  spotlightSlide(event){
   const {current,source}=event.detail;
-  if(source==='touch'&&this.data.spotlight?.kinds[current])this.setData({'spotlight.slideIndex':current});
+  const story=this.data.spotlight;
+  if(source==='touch'&&story?.members[story.selected].slides[current])this.setData({'spotlight.slideIndex':current});
+ },
+ spotlightSettled(event){
+  const current=event.detail.current;
+  if(current===this.data.spotlight?.slideIndex)this.setData({'spotlight.frameIndex':current});
+ },
+ spotlightPhotoLoaded(event){
+  const {product,photo}=event.currentTarget.dataset;
+  const story=this.data.spotlight;
+  const member=story?.members.find(item=>item.productId===product);
+  const slide=member?.slides.find(item=>item.id===photo);
+  if(!slide||slide.ratio)return;
+  const ratio=spotlightRatio(event.detail.width,event.detail.height);
+  if(!ratio)return;
+  this.setData({'spotlight.members':story.members.map(item=>item===member
+   ?{...item,slides:item.slides.map(entry=>entry===slide?{...entry,ratio}:entry)}:item)});
  },
  spotlightSample(){
   const value=this.data.spotlight;

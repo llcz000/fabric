@@ -47,6 +47,15 @@ if(params.has('otherFeatured'))order.push('201');
 const featuredFor=(id:string)=>products.find(product=>product.masterId===id&&order.includes(product.id));
 let failFeatured=params.has('failFeatured');
 let failThemeBatch=params.has('failThemeBatch');
+let failSpotlightSave=params.has('failSpotlightSave');
+const spotlightProducts=[{id:'100',number:'G0886-1-F018',fabricName:'轻薄雪纺'}];
+const spotlightPhotos=(['detail','detail','display','effect'] as const).map((kind,index)=>({
+ id:String(11+index),kind,assetId:'dddddddd-4444-4444-8444-'+String(11+index).padStart(12,'0'),
+ number:spotlightProducts[0].number,fabricName:spotlightProducts[0].fabricName
+}));
+const spotlightGroups=params.has('spotlightDeck')?[
+ {id:'1',mode:'recommend',title:'面料故事',note:'面料近观说明',members:[{productId:'100',photos:{display:null,detail:'11'}}]}
+]:[];
 if(exhibitionMode)demoRows[0].colorways[5].patternImageAssetId=null;
 const sortingRows=[8,15,100,...Array.from({length:35},(_,i)=>i+1).filter(n=>n!==8&&n!==15)].flatMap((number,index)=>['F999','F001'].map((fabricNo,fabricIndex)=>{
  const productId=String(1000+index*2+fabricIndex);
@@ -83,7 +92,19 @@ const fakeFetch=(async(input:RequestInfo|URL,init?:RequestInit)=>{
    if(index>=0)themes.splice(index,1);
    return Response.json({saved:true});
   }
-  if(url.pathname==='/api/v2/miniapp/spotlights')return Response.json({activeId:null,groups:[]});
+  if(url.pathname==='/api/v2/miniapp/spotlights'){
+   if(init?.method==='PUT'){
+    if(failSpotlightSave){failSpotlightSave=false;return Response.json({message:'保存失败，请重试'},{status:503});}
+    const {id,config}=JSON.parse(String(init.body));
+    const entry=spotlightGroups.findIndex(group=>group.id===id);
+    if(entry<0)spotlightGroups.push({...config,id:String(spotlightGroups.length+1)});
+    else spotlightGroups[entry]={...config,id};
+    return Response.json({saved:true});
+   }
+   return Response.json({activeId:null,groups:spotlightGroups});
+  }
+  if(url.pathname==='/api/v2/miniapp/spotlights/products')return Response.json(spotlightProducts);
+  if(url.pathname==='/api/v2/miniapp/spotlights/products/100')return Response.json(spotlightPhotos);
   if(url.pathname==='/api/v2/miniapp/pattern/2')return Response.json({themeId:themeByPattern.get('2')??null,
    featuredProductId:featuredFor('2')?.id??null,products:products.filter(product=>product.masterId==='2')});
   if(url.pathname==='/api/v2/miniapp/pattern/2/theme'){

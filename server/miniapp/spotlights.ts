@@ -5,7 +5,18 @@ import {MiniappError} from './orders';
 
 const photos=z.object({display:stableId.nullable(),detail:stableId.nullable()}).strict()
  .refine(value=>Boolean(value.display||value.detail));
-const reference=z.object({productId:stableId,photos}).strict();
+const fabricKinds=['detail','display'] as const;
+const roleFor={display:'fabric_display',detail:'detail',effect:'ai_effect'} as const;
+const slideInput=z.object({kind:z.enum(['detail','display','effect']),id:stableId}).strict();
+const reference=z.union([
+ z.object({productId:stableId,photos}).strict(),
+ z.object({productId:stableId,slides:z.array(slideInput).min(1).max(6)
+  .refine(slides=>new Set(slides.map(slide=>slide.id)).size===slides.length&&slides.some(slide=>slide.kind!=='effect'))}).strict()
+]);
+function selectedSlides(member:z.infer<typeof reference>){
+ if('slides' in member)return member.slides;
+ return fabricKinds.flatMap(kind=>member.photos[kind]?[{kind,id:member.photos[kind]}]:[]);
+}
 export const spotlightInput=z.object({
  mode:z.enum(['recommend','compare']),
  title:z.string().trim().max(80),
@@ -14,43 +25,54 @@ export const spotlightInput=z.object({
 }).strict().refine(value=>{
  if(value.mode==='recommend')return value.members.length===1;
  const [first,second]=value.members;
- return Boolean(second&&first.productId!==second.productId
-  &&Boolean(first.photos.display)===Boolean(second.photos.display)
-  &&Boolean(first.photos.detail)===Boolean(second.photos.detail));
+ if(!second||first.productId===second.productId)return false;
+ const left=selectedSlides(first),right=selectedSlides(second);
+ return left.length===right.length
+  &&left.every(slide=>slide.kind!=='effect')&&right.every(slide=>slide.kind!=='effect')
+  &&fabricKinds.every(kind=>{
+   const count=left.filter(slide=>slide.kind===kind).length;
+   return count<=1&&count===right.filter(slide=>slide.kind===kind).length;
+  });
 });
 type Spotlight=z.infer<typeof spotlightInput>;
 type Db=Pick<SampleTx,'query'>;
 const joinedProducts=`${publicExhibits}
  JOIN pattern_colorways cw ON cw.master_id=m.id AND cw.is_active=1
  JOIN v2_products p ON p.fabric_id=f.id AND p.pattern_colorway_id=cw.id AND p.is_active=1`;
-const imageRoles=['display','detail'] as const;
-const roleFor={display:'fabric_display',detail:'detail'};
 
 export function createMiniappSpotlights(photoUrl:(cardId:string,imageId:string,kind?:'work'|'cover')=>string){
  async function resolve(db:Db,config:Spotlight,lock=false){
-  const images=config.members.flatMap(member=>imageRoles.flatMap(role=>member.photos[role]?[member.photos[role]]:[]));
+  const images=config.members.flatMap(member=>selectedSlides(member).map(slide=>slide.id));
   const rows=await fetchRows(db,`SELECT CAST(p.id AS CHAR) AS product_id,p.product_no,CAST(sc.id AS CHAR) AS card_id,sc.card_no,
    CAST(cw.id AS CHAR) AS colorway_id,cw.colorway_no,m.master_no,CAST(f.id AS CHAR) AS fabric_id,f.fabric_name,
    f.composition,f.weight_value,f.weight_unit,f.width_value,p.is_available_for_sampling,
-   CAST(i.id AS CHAR) AS image_id,i.role
+   CAST(i.id AS CHAR) AS image_id,i.role,v.width AS image_width,v.height AS image_height
    ${joinedProducts} JOIN v2_product_image_assets i ON i.product_id=p.id AND i.deleted_at IS NULL ${validVariant}
    WHERE i.id IN (${images.map(()=>'?').join(',')}) ORDER BY sc.id${lock?' FOR SHARE':''}`,images);
   const members=[];
   for(const source of config.members){
    const matches=rows.filter(row=>String(row.product_id)===source.productId);
-   const matchFor=(role:typeof imageRoles[number])=>matches.find(row=>String(row.image_id)===source.photos[role]&&row.role===roleFor[role]);
-   const display=matchFor('display'),detail=matchFor('detail');
-   if((source.photos.display&&!display)||(source.photos.detail&&!detail))return null;
-   const row=display??detail;
-   if(!row)return null;
+   const requested=selectedSlides(source);
+   const ordered=config.mode==='compare'
+    ?fabricKinds.flatMap(kind=>requested.filter(slide=>slide.kind===kind)):requested;
+   const slides=ordered.flatMap(slide=>{
+    const image=matches.find(row=>String(row.image_id)===slide.id&&row.role===roleFor[slide.kind]);
+    if(!image)return [];
+    const cardId=String(image.card_id);
+    return [{...slide,width:Number(image.image_width),height:Number(image.image_height),
+     url:photoUrl(cardId,slide.id),cover:photoUrl(cardId,slide.id,'cover')}];
+   });
+   if(slides.length!==ordered.length||!matches.length)return null;
+   const row=matches[0];
    const cardId=String(row.card_id);
+   const display=slides.find(slide=>slide.kind==='display'),detail=slides.find(slide=>slide.kind==='detail');
    members.push({
     productId:source.productId,productNo:String(row.product_no),cardId,cardNo:String(row.card_no),patternNo:String(row.master_no),colorNo:Number(row.colorway_no),
     colorwayId:String(row.colorway_id),fabricId:String(row.fabric_id),fabricName:String(row.fabric_name),
     composition:row.composition,weight:row.weight_value,weightUnit:row.weight_unit,width:row.width_value,
     available:Number(row.is_available_for_sampling)===1,
-    photos:{display:display?photoUrl(cardId,String(display.image_id)):null,detail:detail?photoUrl(cardId,String(detail.image_id)):null},
-    covers:{display:display?photoUrl(cardId,String(display.image_id),'cover'):null,detail:detail?photoUrl(cardId,String(detail.image_id),'cover'):null}
+    slides,photos:{display:display?.url??null,detail:detail?.url??null},
+    covers:{display:display?.cover??null,detail:detail?.cover??null}
    });
   }
   const [first,second]=members;
@@ -93,8 +115,8 @@ export function createMiniappSpotlights(photoUrl:(cardId:string,imageId:string,k
   async images(db:Db,id:string){
    const rows=await fetchRows(db,`SELECT DISTINCT CAST(i.id AS CHAR) AS id,i.asset_id,i.role,i.sort_order,p.product_no,f.fabric_name
     ${joinedProducts} JOIN v2_product_image_assets i ON i.product_id=p.id AND i.deleted_at IS NULL ${validVariant}
-    WHERE p.id=? AND i.role IN ('fabric_display','detail') ORDER BY i.sort_order,id`,[id]);
-   return rows.map(row=>({id:String(row.id),assetId:String(row.asset_id),kind:row.role==='detail'?'detail':'display',
+    WHERE p.id=? AND i.role IN ('fabric_display','detail','ai_effect') ORDER BY i.sort_order,id`,[id]);
+   return rows.map(row=>({id:String(row.id),assetId:String(row.asset_id),kind:row.role==='ai_effect'?'effect':row.role==='detail'?'detail':'display',
     number:String(row.product_no),fabricName:String(row.fabric_name)}));
   },
   async save(tx:SampleTx,config:Spotlight,id?:string){

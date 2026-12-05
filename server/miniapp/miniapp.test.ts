@@ -53,7 +53,7 @@ function fixture(){
   CREATE TABLE pattern_colorways(id INTEGER PRIMARY KEY,master_id INTEGER,colorway_no INTEGER,is_active INTEGER);
   CREATE TABLE v2_products(id INTEGER PRIMARY KEY,fabric_id INTEGER,pattern_colorway_id INTEGER,is_active INTEGER,is_available_for_sampling INTEGER,product_no TEXT);
   CREATE TABLE image_assets(id TEXT PRIMARY KEY,status TEXT);
-  CREATE TABLE image_asset_variants(asset_id TEXT,variant TEXT,byte_size INTEGER,mime TEXT);
+  CREATE TABLE image_asset_variants(asset_id TEXT,variant TEXT,byte_size INTEGER,mime TEXT,width INTEGER DEFAULT 720,height INTEGER DEFAULT 960);
   CREATE TABLE v2_product_image_assets(id INTEGER PRIMARY KEY,product_id INTEGER,asset_id TEXT,role TEXT,deleted_at TEXT,sort_order INTEGER);
   CREATE TABLE customer_sample_sessions(id INTEGER PRIMARY KEY,customer_reference TEXT,created_by_user_id INTEGER,contact_name TEXT,contact_id TEXT,deleted_at TEXT,created_at TEXT DEFAULT '2026-11-27',status TEXT DEFAULT 'open');
   CREATE TABLE customer_sample_session_access(session_id INTEGER,user_id INTEGER,can_manage INTEGER);
@@ -81,7 +81,7 @@ function fixture(){
   INSERT INTO pattern_colorways VALUES(1,1,1,1),(2,1,2,1);
   INSERT INTO v2_products VALUES(101,1,1,1,1,'G0008-1-F001'),(102,1,2,1,1,'G0008-2-F001'),(103,2,1,1,1,'G0008-1-F002');
   INSERT INTO image_assets VALUES('a1','ready'),('a2','ready'),('a3','ready');
-  INSERT INTO image_asset_variants VALUES('a1','display',100,'image/webp'),('a2','display',100,'image/webp'),('a3','display',100,'image/webp');
+  INSERT INTO image_asset_variants(asset_id,variant,byte_size,mime) VALUES('a1','display',100,'image/webp'),('a2','display',100,'image/webp'),('a3','display',100,'image/webp');
   INSERT INTO v2_product_image_assets VALUES(10,101,'a1','fabric_display',NULL,2),(11,101,'a2','fabric_display',NULL,1),(12,101,'a3','detail',NULL,1);
  `);
  const query=async(sql:string,args:unknown[]=[]):Promise<[unknown,unknown]>=>{
@@ -360,6 +360,29 @@ test('staff can publish either spotlight and only matching, visible product phot
   await assert.rejects(spotlights.activate(tx,'1'),/spotlight_unavailable/);
   await spotlights.activate(tx,null);
   assert.equal((await spotlights.list(f)).activeId,null);
+ }finally{f.db.close();}
+});
+
+test('AC-181: recommendation preserves chosen image order, dimensions and legacy URLs',async()=>{
+ const f=fixture();
+ try{
+  f.db.exec(`UPDATE image_asset_variants SET width=960,height=720 WHERE asset_id='a2';
+   INSERT INTO v2_product_image_assets VALUES(13,101,'a1','ai_effect',NULL,2);`);
+  const spotlights=createMiniappSpotlights(createMiniappCatalog(f,key).workPhoto);
+  const tx=await f.pool.getConnection();
+  const slides=[{kind:'detail',id:'12'},{kind:'display',id:'11'},{kind:'display',id:'10'},{kind:'effect',id:'13'}];
+  const config=spotlightInput.parse({mode:'recommend',title:'面料故事',note:'',members:[{productId:'101',slides}]});
+  await spotlights.save(tx,config);
+  await spotlights.activate(tx,'1');
+  const member=(await spotlights.public(f))?.members[0];
+  assert.deepEqual(member?.slides.map(slide=>[slide.id,slide.kind,slide.width,slide.height]),
+   [['12','detail',720,960],['11','display',960,720],['10','display',720,960],['13','effect',720,960]]);
+  assert.ok(member?.photos.display?.includes('/11/'));
+  assert.ok(member?.slides[3].cover.includes('/cover/'));
+  assert.deepEqual((await spotlights.images(f,'101')).map(image=>image.kind).sort(),['detail','display','display','effect']);
+  const invalid=spotlightInput.parse({...config,members:[{productId:'101',slides:[{kind:'display',id:'12'}]}]});
+  await assert.rejects(spotlights.save(tx,invalid,'1'),/spotlight_unavailable/);
+  assert.equal(spotlightInput.safeParse({...config,members:[{productId:'101',slides:[slides[0],slides[0]]}]}).success,false);
  }finally{f.db.close();}
 });
 
@@ -1409,8 +1432,7 @@ test('AC-181: fabric spotlight syncs native swipes with tabs and opens the featu
  assert.equal(root.data.spotlight.slideIndex,0);
  assert.equal(root.data.spotlight.headline,'褶皱里的微光');
  assert.equal(root.data.spotlight.subheading,member.fabricName);
- assert.equal(root.data.spotlight.lead,'细闪藏在绉纹里。');
- assert.deepEqual(Array.from(root.data.spotlight.notes,(item:{text:string})=>item.text),['垂下时褶线柔和。']);
+ assert.deepEqual(Array.from(root.data.spotlight.notes,(item:{text:string})=>item.text),['细闪藏在绉纹里。','垂下时褶线柔和。']);
  const spec=root.data.spotlight.members[0];
  assert.equal(spec.composition,member.composition);
  assert.equal(spec.weightLabel,'66gsm');
@@ -1451,6 +1473,24 @@ test('AC-181: fabric spotlight syncs native swipes with tabs and opens the featu
  assert.equal(other.compositionLabel,'未标注');
  assert.equal(other.weightLabel,'16.5mm');
  assert.equal(other.widthLabel,'137.25 cm');
+ spotlight={mode:'recommend',members:[{...member,slides:[
+  {id:'1',kind:'detail',url:'/detail',cover:'/cover-detail',width:720,height:960},
+  {id:'2',kind:'detail',url:'/weave',cover:'/cover-weave',width:640,height:960},
+  {id:'3',kind:'display',url:'/large',cover:'/cover-large',width:960,height:720},
+  {id:'4',kind:'effect',url:'/look',cover:'/cover-look',width:640,height:960}
+ ]}]};
+ await root.loadHome();
+ assert.deepEqual(Array.from(root.data.spotlight.kinds,(item:{start:number})=>item.start),[0,2,3]);
+ assert.deepEqual(Array.from(root.data.spotlight.members[0].slides,(item:{ratio:number})=>item.ratio),[116,116,75,116]);
+ root.spotlightSlide({detail:{current:1,source:'touch'}});
+ root.spotlightChange({currentTarget:{dataset:{slide:2}}});
+ root.spotlightSettled({detail:{current:1}});
+ assert.equal(root.data.spotlight.frameIndex,0);
+ root.spotlightSettled({detail:{current:2}});
+ assert.equal(root.data.spotlight.frameIndex,2);
+ root.imagePreview({currentTarget:{dataset:{preview:'/look',images:root.data.spotlight.members[0].previews}}});
+ assert.equal(preview.current,'/look');
+ assert.deepEqual(Array.from(preview.urls),['/detail','/weave','/large','/look']);
 });
 
 test('native gallery WXML has matching tags and references registered event handlers',()=>{
@@ -1469,6 +1509,8 @@ test('native gallery WXML has matching tags and references registered event hand
  assert.match(wxml,/class="tab-icon-window"/);
  assert.match(wxml,/<swiper class="theme-spread"/);
  assert.match(wxml,/<swiper class="spotlight-gallery"[^>]+bindchange="spotlightSlide"/);
+ assert.match(wxml,/class="spotlight-backdrop"[^>]+aria-hidden="true"/);
+ assert.ok(wxml.indexOf('class="spotlight-gallery"')<wxml.indexOf('class="spotlight-heading"'));
  assert.match(wxml,/bindtap="openSpotlightWork">查看这款印花<\/button>/);
  assert.match(wxml,/hover-class="theme-tile--pressed"/);
  assert.match(wxml,/<\/swiper>\s*<view[^>]+class="theme-index"/);

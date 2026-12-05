@@ -2,6 +2,41 @@ import {expect,test} from '@playwright/test';
 
 const preview='/tools/ui-preview/entries/ui-ux-internal-cards.html?exhibition=1';
 
+// AC-181
+test('旧展示组可补成衣效果及多图，排序后保存并恢复',async({page})=>{
+ await page.goto(preview+'&view=featured&spotlightDeck=1&failSpotlightSave=1');
+ await page.getByRole('button',{name:'面料近观',exact:true}).click();
+ const section=page.getByRole('region',{name:'面料近观'});
+ const group=section.getByRole('combobox',{name:'编辑展示组'});
+ await group.selectOption('1');
+ const first=section.getByRole('button',{name:'产品 A 细节图 1',exact:true});
+ await expect(first).toHaveAttribute('aria-pressed','true');
+ await section.getByRole('button',{name:'产品 A 细节图 2',exact:true}).click();
+ await section.getByRole('button',{name:'产品 A 整体图 1',exact:true}).click();
+ await section.getByRole('button',{name:'产品 A 成衣效果图 1',exact:true}).click();
+ const order=section.getByRole('list',{name:'图片播放顺序'});
+ await expect(order.getByRole('listitem')).toHaveCount(4);
+ const move=order.getByRole('button',{name:'成衣效果图 1上移'});
+ await move.focus();
+ await move.press('Enter');
+ await expect(move).toBeFocused();
+ await expect(order.getByRole('listitem')).toHaveText([/细节图 1/,/细节图 2/,/成衣效果图 1/,/整体图 1/]);
+ await page.screenshot({path:'artifacts/miniapp-spotlight-deck/admin-1440.png',fullPage:true});
+ await page.setViewportSize({width:360,height:800});
+ await expect(page.getByRole('button',{name:'保存展示组'})).toBeEnabled();
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+ await page.screenshot({path:'artifacts/miniapp-spotlight-deck/admin-360.png',fullPage:true});
+ const save=section.getByRole('button',{name:'保存展示组',exact:true});
+ await save.click();
+ await expect(section.getByRole('alert')).toBeVisible();
+ await expect(order.getByRole('listitem')).toHaveCount(4);
+ await save.click();
+ await expect(section.getByRole('status')).toContainText('展示组已保存');
+ await group.selectOption('');
+ await group.selectOption('1');
+ await expect(order.getByRole('listitem')).toHaveText([/细节图 1/,/细节图 2/,/成衣效果图 1/,/整体图 1/]);
+});
+
 // AC-178
 test('列表批量编辑展出主题，跨页保留草稿，保存后停留在当前滚动位置',async({page})=>{
  await page.goto(preview+'&view=pattern&manyPatterns=1&failThemeBatch=1');
