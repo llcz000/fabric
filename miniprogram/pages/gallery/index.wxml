@@ -1,32 +1,47 @@
 <template name="fabricSpotlight">
  <view class="spotlight">
+  <text class="home-section-heading spotlight-section-heading">面料近观</text>
   <view class="spotlight-heading">
-   <text class="home-section-heading">面料近观</text>
-   <text class="spotlight-title">{{story.title}}</text>
-   <text wx:if="{{story.note}}" class="spotlight-note">{{story.note}}</text>
+   <text wx:if="{{story.headline}}" class="spotlight-title">{{story.headline}}</text>
+   <text wx:if="{{story.subheading}}" class="spotlight-fabric">{{story.subheading}}</text>
+   <text wx:if="{{story.lead}}" class="spotlight-lead">{{story.lead}}</text>
   </view>
   <view class="spotlight-switches" wx:if="{{story.members.length > 1}}">
    <button wx:for="{{story.members}}" wx:key="productId" class="spotlight-choice {{index === story.selected ? 'spotlight-choice--active' : ''}}"
     data-index="{{index}}" bindtap="spotlightChange">{{item.fabricName}}</button>
   </view>
-  <block wx:if="{{story.kind}}">
-   <view class="spotlight-photo">
-    <image wx:if="{{!errorPhotos[story.members[story.selected].covers[story.kind]]}}" mode="aspectFit" lazy-load
-     src="{{story.members[story.selected].covers[story.kind]}}" data-src="{{story.members[story.selected].covers[story.kind]}}"
-     data-preview="{{story.members[story.selected].photos[story.kind]}}" bindtap="imagePreview" binderror="imageError"/>
-    <button wx:else class="outline" data-src="{{story.members[story.selected].covers[story.kind]}}" bindtap="retryImage">重试图片</button>
-   </view>
+  <block wx:if="{{story.kinds.length}}">
+   <swiper class="spotlight-gallery" current="{{story.slideIndex}}" duration="220" bindchange="spotlightSlide">
+    <swiper-item wx:for="{{story.kinds}}" wx:key="key">
+     <view class="spotlight-photo">
+      <image wx:if="{{!errorPhotos[story.members[story.selected].covers[item.key]]}}" mode="aspectFit" lazy-load
+       src="{{story.members[story.selected].covers[item.key]}}" data-src="{{story.members[story.selected].covers[item.key]}}"
+       data-preview="{{story.members[story.selected].photos[item.key]}}" data-images="{{story.members[story.selected].previews}}"
+       aria-label="{{item.title}}，点按放大" bindtap="imagePreview" binderror="imageError"/>
+      <button wx:else class="outline" data-src="{{story.members[story.selected].covers[item.key]}}" bindtap="retryImage">重试图片</button>
+     </view>
+    </swiper-item>
+   </swiper>
    <view class="spotlight-switches spotlight-views" wx:if="{{story.kinds.length>1}}">
-    <button wx:for="{{story.kinds}}" wx:key="key" class="spotlight-choice {{story.kind === item.key ? 'spotlight-choice--active' : ''}}"
-     data-kind="{{item.key}}" bindtap="spotlightChange">{{item.title}}</button>
+    <button wx:for="{{story.kinds}}" wx:key="key" class="spotlight-choice {{story.slideIndex === index ? 'spotlight-choice--active' : ''}}"
+     data-slide="{{index}}" aria-pressed="{{story.slideIndex === index}}" bindtap="spotlightChange">{{item.title}}</button>
    </view>
   </block>
-  <view class="spotlight-spec">
-   <text>{{story.members[story.selected].fabricName}}</text>
-   <text wx:if="{{story.members[story.selected].composition}}">{{story.members[story.selected].composition}}</text>
-   <text wx:if="{{story.members[story.selected].weight}}">{{story.members[story.selected].weight}} {{story.members[story.selected].weightUnit}}</text>
+  <view wx:if="{{story.notes.length}}" class="spotlight-notes">
+   <text class="spotlight-note" wx:for="{{story.notes}}" wx:key="id">{{item.text}}</text>
   </view>
-  <button wx:if="{{story.mode === 'recommend'}}" class="link spotlight-action" bindtap="openSpotlightFabric">浏览印花</button>
+  <view class="spotlight-spec">
+   <text class="spotlight-composition">成分 {{story.members[story.selected].compositionLabel}}</text>
+   <text>克重 {{story.members[story.selected].weightLabel}}</text>
+   <text>门幅 {{story.members[story.selected].widthLabel}}</text>
+  </view>
+  <view wx:if="{{story.mode === 'recommend'}}" class="spotlight-actions">
+   <button class="primary" bindtap="openSpotlightWork">查看这款印花</button>
+   <button id="spotlight-more" class="outline spotlight-more" bindtap="openSpotlightFabric">
+    <text>浏览同底布印花</text>
+    <text class="spotlight-arrow {{cue ? 'spotlight-arrow--cue' : ''}}" aria-hidden="true"></text>
+   </button>
+  </view>
   <button wx:else class="link spotlight-action" bindtap="spotlightSample" disabled="{{!story.members[story.selected].available || bagProducts[story.members[story.selected].productId]}}">{{bagProducts[story.members[story.selected].productId] ? '已加入选样册' : story.members[story.selected].available ? '选样 · ' + story.members[story.selected].fabricName : '此配色暂不可选样'}}</button>
  </view>
 </template>
@@ -116,7 +131,7 @@
      </button>
     </view>
    </view>
-   <template wx:if="{{spotlight}}" is="fabricSpotlight" data="{{story:spotlight,errorPhotos:errorPhotos,bagProducts:bagProducts}}" />
+   <template wx:if="{{spotlight}}" is="fabricSpotlight" data="{{story:spotlight,cue:spotlightCue,errorPhotos:errorPhotos,bagProducts:bagProducts}}" />
    <text class="status" wx:if="{{error}}">{{error}}</text>
    <button class="outline" wx:if="{{error}}" bindtap="loadHome">重新加载</button>
   </view>

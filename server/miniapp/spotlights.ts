@@ -31,7 +31,7 @@ export function createMiniappSpotlights(photoUrl:(cardId:string,imageId:string,k
   const images=config.members.flatMap(member=>imageRoles.flatMap(role=>member.photos[role]?[member.photos[role]]:[]));
   const rows=await fetchRows(db,`SELECT CAST(p.id AS CHAR) AS product_id,p.product_no,CAST(sc.id AS CHAR) AS card_id,sc.card_no,
    CAST(cw.id AS CHAR) AS colorway_id,cw.colorway_no,m.master_no,CAST(f.id AS CHAR) AS fabric_id,f.fabric_name,
-   f.composition,f.weight_value,f.weight_unit,p.is_available_for_sampling,
+   f.composition,f.weight_value,f.weight_unit,f.width_value,p.is_available_for_sampling,
    CAST(i.id AS CHAR) AS image_id,i.role
    ${joinedProducts} JOIN v2_product_image_assets i ON i.product_id=p.id AND i.deleted_at IS NULL ${validVariant}
    WHERE i.id IN (${images.map(()=>'?').join(',')}) ORDER BY sc.id${lock?' FOR SHARE':''}`,images);
@@ -47,7 +47,8 @@ export function createMiniappSpotlights(photoUrl:(cardId:string,imageId:string,k
    members.push({
     productId:source.productId,productNo:String(row.product_no),cardId,cardNo:String(row.card_no),patternNo:String(row.master_no),colorNo:Number(row.colorway_no),
     colorwayId:String(row.colorway_id),fabricId:String(row.fabric_id),fabricName:String(row.fabric_name),
-    composition:row.composition,weight:row.weight_value,weightUnit:row.weight_unit,available:Number(row.is_available_for_sampling)===1,
+    composition:row.composition,weight:row.weight_value,weightUnit:row.weight_unit,width:row.width_value,
+    available:Number(row.is_available_for_sampling)===1,
     photos:{display:display?photoUrl(cardId,String(display.image_id)):null,detail:detail?photoUrl(cardId,String(detail.image_id)):null},
     covers:{display:display?photoUrl(cardId,String(display.image_id),'cover'):null,detail:detail?photoUrl(cardId,String(detail.image_id),'cover'):null}
    });

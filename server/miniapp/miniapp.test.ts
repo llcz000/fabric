@@ -339,7 +339,10 @@ test('staff can publish either spotlight and only matching, visible product phot
   await spotlights.save(tx,pair);
   assert.equal(await spotlights.public(f),null);
   await spotlights.activate(tx,'1');
-  assert.deepEqual((await spotlights.public(f))?.members.map(item=>item.fabricId),['1','2']);
+  const activePair=await spotlights.public(f);
+  assert.deepEqual(activePair?.members.map(item=>item.fabricId),['1','2']);
+  assert.deepEqual(activePair?.members.map(({composition,weight,weightUnit,width})=>[composition,weight,weightUnit,width]),
+   [['全棉',120,'gsm',145],[null,null,null,148]]);
   assert.deepEqual((await catalog.otherFabrics('10','101',1))?.items.map(item=>item.productId),['103']);
   const availableViews=(await catalog.detail('10'))?.colors.map(color=>color.comparisonViews);
   assert.deepEqual(availableViews,[['display'],[]]);
@@ -1362,6 +1365,94 @@ test('native filter results preserve their opener and can be refined within the 
  assert.deepEqual(backs,[1,1]);assert.equal(root.scrollTop,480);assert.equal(root.data.works[0].id,'old');
 });
 
+test('AC-181: fabric spotlight syncs native swipes with tabs and opens the featured color',async()=>{
+ let registration:any;
+ let navigation:any;
+ let preview:any;
+ let reveal:((entry:{intersectionRatio:number})=>void)|undefined;
+ let disconnects=0;
+ const member={cardId:'12',productId:'22',fabricId:'49',fabricName:'金银丝人丝顺纡绉',
+  composition:'98%人丝2%聚酯薄膜纤维',weight:'66.000',weightUnit:'gsm',width:'128.00',
+  photos:{display:'/large',detail:'/detail'},covers:{display:'/cover-large',detail:'/cover-detail'}};
+ let spotlight:any={mode:'recommend',title:'褶皱里的微光｜金银丝人丝顺纡绉',note:'细闪藏在绉纹里。垂下时褶线柔和。',members:[member]};
+ const paths:string[]=[];
+ runInNewContext(readFileSync('miniprogram/pages/gallery/index.js','utf8'),{
+  wx:{getStorageSync(){return [];},pageScrollTo(){},previewImage(options:any){preview=options;},
+   navigateTo(options:any){navigation=options;options.complete();}},
+  clearTimeout,Page(page:unknown){registration=page;},
+  require:(id:string)=>id.endsWith('gallery-carousel')?carousel:{media:(src:string)=>src,request:async(path:string)=>{
+   paths.push(path);
+   if(path==='/home')return {featured:[],themes:[],spotlight};
+   if(path==='/works/12')return {id:'12',cover:'/other',colors:[
+    {id:'21',display:['/other'],detail:[],effect:[]},{id:'22',display:['/large'],detail:['/detail'],effect:[]}]};
+   return {items:[],more:false};
+  }}
+ });
+ const createPage=()=>({...registration,data:structuredClone(registration.data),
+  createIntersectionObserver(){
+   return {relativeToViewport(){return this;},
+    observe(selector:string,callback:typeof reveal){assert.equal(selector,'#spotlight-more');reveal=callback;},
+    disconnect(){disconnects+=1;}};
+  },
+  setData(patch:Record<string,unknown>,done?:()=>void){
+   for(const [key,value] of Object.entries(patch)){
+    const [parent,field]=key.split('.');
+    if(field)this.data[parent][field]=value;
+    else this.data[parent]=value;
+   }
+   done?.();
+  }});
+ const root=createPage();
+ const openNext=()=>createPage().onLoad(Object.fromEntries(new URL(navigation.url,'https://fabric.invalid').searchParams));
+ await root.loadHome();
+ assert.equal(root.data.spotlight.kinds[0].key,'detail');
+ assert.equal(root.data.spotlight.slideIndex,0);
+ assert.equal(root.data.spotlight.headline,'褶皱里的微光');
+ assert.equal(root.data.spotlight.subheading,member.fabricName);
+ assert.equal(root.data.spotlight.lead,'细闪藏在绉纹里。');
+ assert.deepEqual(Array.from(root.data.spotlight.notes,(item:{text:string})=>item.text),['垂下时褶线柔和。']);
+ const spec=root.data.spotlight.members[0];
+ assert.equal(spec.composition,member.composition);
+ assert.equal(spec.weightLabel,'66gsm');
+ assert.equal(spec.widthLabel,'128 cm');
+ assert.equal(root.data.spotlightCue,false);
+ reveal?.({intersectionRatio:0.25});
+ assert.equal(root.data.spotlightCue,false);
+ reveal?.({intersectionRatio:0.8});
+ assert.equal(root.data.spotlightCue,true);
+ assert.equal(disconnects,1);
+ root.spotlightSlide({detail:{current:1,source:'touch'}});
+ assert.equal(root.data.spotlight.slideIndex,1);
+ root.spotlightChange({currentTarget:{dataset:{slide:0}}});
+ root.spotlightSlide({detail:{current:1,source:''}});
+ assert.equal(root.data.spotlight.slideIndex,0);
+ root.imagePreview({currentTarget:{dataset:{preview:'/detail',images:root.data.spotlight.members[0].previews}}});
+ assert.equal(preview.showmenu,false);
+ assert.deepEqual(Array.from(preview.urls),['/detail','/large']);
+ root.openSpotlightWork();
+ const detail=createPage();
+ await detail.onLoad(Object.fromEntries(new URL(navigation.url,'https://fabric.invalid').searchParams));
+ assert.equal(detail.data.color.id,'22');
+ assert.equal(paths.at(-1),'/works/12');
+ root.openSpotlightFabric();
+ await openNext();
+ assert.match(paths.at(-1)??'',/fabrics=49/);
+
+ spotlight={mode:'recommend',members:[{...member,photos:{display:'/large',detail:null}}]};
+ await root.loadHome();
+ assert.equal(root.data.spotlight.kinds[0].key,'display');
+ assert.equal(root.data.spotlight.kinds.length,1);
+ root.spotlightSlide({detail:{current:1,source:'touch'}});
+ assert.equal(root.data.spotlight.slideIndex,0);
+ spotlight={mode:'compare',members:[member,{...member,composition:null,weight:'16.500',weightUnit:'mm',width:'137.25'}]};
+ await root.loadHome();
+ root.spotlightChange({currentTarget:{dataset:{index:1}}});
+ const other=root.data.spotlight.members[root.data.spotlight.selected];
+ assert.equal(other.compositionLabel,'未标注');
+ assert.equal(other.weightLabel,'16.5mm');
+ assert.equal(other.widthLabel,'137.25 cm');
+});
+
 test('native gallery WXML has matching tags and references registered event handlers',()=>{
  const wxml=readFileSync('miniprogram/pages/gallery/index.wxml','utf8');
  const script=readFileSync('miniprogram/pages/gallery/index.js','utf8');
@@ -1377,6 +1468,8 @@ test('native gallery WXML has matching tags and references registered event hand
  assert.doesNotMatch(wxml,/featured-caption|featured-number/);
  assert.match(wxml,/class="tab-icon-window"/);
  assert.match(wxml,/<swiper class="theme-spread"/);
+ assert.match(wxml,/<swiper class="spotlight-gallery"[^>]+bindchange="spotlightSlide"/);
+ assert.match(wxml,/bindtap="openSpotlightWork">查看这款印花<\/button>/);
  assert.match(wxml,/hover-class="theme-tile--pressed"/);
  assert.match(wxml,/<\/swiper>\s*<view[^>]+class="theme-index"/);
  assert.match(wxml,/class="theme-index-entry .*bindtap="locateTheme"/s);

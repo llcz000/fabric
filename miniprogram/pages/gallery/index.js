@@ -75,12 +75,28 @@ function drawerColorView(work,index,bags,previousKind){
   otherColorEffects:!color.effect.length&&work.colors.some(entry=>entry.effect.length),
   inBag:bags.some(item=>item.productId===color.id)};
 }
+function spotlightMeasure(value,unit){
+ const number=Number(value);
+ return unit&&Number.isFinite(number)&&number>0?number+unit:'未标注';
+}
 function spotlightView(value){
  if(!value)return null;
  const members=value.members.map(item=>({...item,photos:{display:media(item.photos.display),detail:media(item.photos.detail)},
   covers:{display:media(item.covers?.display||item.photos.display),detail:media(item.covers?.detail||item.photos.detail)}}));
- const kinds=imageKinds.filter(kind=>kind.key!=='effect'&&members.every(item=>item.photos[kind.key]));
- return {...value,members,kinds,selected:0,kind:kinds.find(kind=>kind.key==='detail')?.key||kinds[0]?.key||''};
+ const kinds=imageKinds.filter(kind=>kind.key!=='effect'&&members.every(item=>item.photos[kind.key])).reverse();
+ const fabricName=value.mode==='recommend'?members[0].fabricName:'';
+ const title=value.title||fabricName;
+ const parts=title.match(/^(.+?)\s*[｜|]\s*(.+)$/);
+ const headline=parts?.[2]===fabricName?parts[1]:title;
+ const notes=(value.note||'').match(/[^。！？\r\n]+[。！？]*|[。！？]+/g)?.map(line=>line.trim()).filter(Boolean)||[];
+ const lead=notes[0]?.length<=48?notes.shift():'';
+ return {...value,headline,subheading:headline===fabricName?'':fabricName,lead,
+  notes:notes.map((text,id)=>({id,text})),kinds,selected:0,slideIndex:0,
+  members:members.map(member=>({...member,
+  compositionLabel:member.composition?.trim()||'未标注',
+  weightLabel:spotlightMeasure(member.weight,member.weightUnit),
+  widthLabel:spotlightMeasure(member.width,' cm'),
+  previews:kinds.map(kind=>member.photos[kind.key])}))};
 }
 function comparisonMember(work,color){
  return {productId:color.id,productNo:color.productNo,cardId:work.id,cardNo:work.cardNo,patternNo:work.patternNo,colorNo:color.no,
@@ -90,7 +106,7 @@ function comparisonMember(work,color){
 Page({
  data:{
   tab:'home',panel:'',browsePage:'',tabPage:false,nav:[{id:'home',name:'发现'},{id:'works',name:'作品集'},{id:'bag',name:'选样册'},{id:'mine',name:'我的'}],
-  featured:[],featuredCoverRatios:{},themes:[],themeSlide:0,spotlight:null,comparison:null,current:0,featuredCards:[],drawer:null,drawerVisible:false,visible:false,active:false,autoplayPaused:false,
+  featured:[],featuredCoverRatios:{},themes:[],themeSlide:0,spotlight:null,spotlightCue:false,comparison:null,current:0,featuredCards:[],drawer:null,drawerVisible:false,visible:false,active:false,autoplayPaused:false,
  subjects:[],q:'',searchTerm:'',worksSearchFocused:false,theme:'',themeTitle:'',fabricTitle:'',filters:emptyFilters(),filterCount:0,filtersOpen:false,filtersVisible:false,showThemeWall:true,works:[],more:false,listLoaded:false,loading:false,
  profile:{...emptyProfile},formFields,bags:[],bagGroups:[],bagProducts:{},removePrompt:null,error:'',orderHistory:[],historyMore:false,errorPhotos:{}
  },
@@ -117,6 +133,7 @@ Page({
  onUnload(){
   this.unloaded=true;
   this.observer&&this.observer.disconnect();this.stopCarousel();
+  this.spotlightObserver?.disconnect();
   clearTimeout(this.drawerEnter);clearTimeout(this.drawerExit);
   this.drawerOpening=false;
   this.pendingDrawer=null;
@@ -195,7 +212,7 @@ Page({
    this.featuredLoaded=new Map([...(this.featuredLoaded||[])].filter(([,cover])=>covers.has(cover)));
    const featuredCoverRatios=Object.fromEntries(Object.entries(this.data.featuredCoverRatios).filter(([cover])=>covers.has(cover)));
    this.setData({featured,featuredCoverRatios,themes,themeSlide,spotlight:spotlightView(response.spotlight),current,error:'',
-    featuredCards:featuredLayout(featured,current,current,this.featuredLoaded)});
+    featuredCards:featuredLayout(featured,current,current,this.featuredLoaded)},()=>this.watchSpotlightCue());
    this.autoplay();
   }catch(error){this.setData({error:message(error)});}
  },
@@ -218,6 +235,23 @@ Page({
  openTheme(event){
   const {id,title}=event.currentTarget.dataset;
   this.openBrowseList({theme:id,themeTitle:title});
+ },
+ openSpotlightWork(){
+  const member=this.data.spotlight?.members[0];
+  if(member)this.openWorkDetail(member.cardId,member.productId);
+ },
+ watchSpotlightCue(){
+  this.spotlightObserver?.disconnect();
+  this.spotlightObserver=null;
+  if(this.data.spotlight?.mode!=='recommend'||this.data.spotlightCue||this.unloaded)return;
+  const observer=this.createIntersectionObserver({thresholds:[0.5]});
+  this.spotlightObserver=observer;
+  observer.relativeToViewport().observe('#spotlight-more',({intersectionRatio})=>{
+   if(this.spotlightObserver!==observer||intersectionRatio<0.5)return;
+   observer.disconnect();
+   this.spotlightObserver=null;
+   this.setData({spotlightCue:true});
+  });
  },
  openSpotlightFabric(){
   const fabric=this.data.spotlight?.members[0];
@@ -566,11 +600,15 @@ Page({
   this.addColors(work,[color]);
  },
  spotlightChange(event){
-  const {index,kind}=event.currentTarget.dataset;
+  const {index,slide}=event.currentTarget.dataset;
   const current=this.data.spotlight;
   if(!current)return;
-  if(index!==undefined)this.setData({'spotlight.selected':Number(index)});
-  if(kind)this.setData({'spotlight.kind':kind});
+  if(current.members[index])this.setData({'spotlight.selected':Number(index)});
+  if(current.kinds[slide])this.setData({'spotlight.slideIndex':Number(slide)});
+ },
+ spotlightSlide(event){
+  const {current,source}=event.detail;
+  if(source==='touch'&&this.data.spotlight?.kinds[current])this.setData({'spotlight.slideIndex':current});
  },
  spotlightSample(){
   const value=this.data.spotlight;
