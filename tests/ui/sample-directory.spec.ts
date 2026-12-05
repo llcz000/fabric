@@ -4,52 +4,102 @@ import ExcelJS from 'exceljs';
 import fs from 'node:fs/promises';
 const entry='/tools/ui-preview/entries/ui-ux-scan-selection.html?directory';
 
-test('miniapp pending order matches company names, reports search state and confirms the existing contact',async({page})=>{
+// AC-182
+test('miniapp customer review compares candidates and requires an explicit contact before preparing',async({page})=>{
+ const pageErrors:string[]=[];
+ page.on('pageerror',error=>pageErrors.push(error.message));
  for(const width of [1440,360]){
   await page.setViewportSize({width,height:900});await page.goto(entry+'&miniappMatch');
   await page.getByRole('button',{name:/^小程序待办/}).click();
   const order=page.getByRole('button',{name:/云间服饰.*待核对客户/});
   await order.click();
   const dialog=page.getByRole('dialog',{name:'小程序选样单 111'});
-  await expect(dialog.getByRole('heading',{name:'提交资料'})).toBeVisible();
-  await expect(dialog.getByText('收货地址',{exact:true})).toBeVisible();
-  await expect(dialog.getByRole('heading',{name:'已选作品'})).toBeVisible();
   const search=dialog.getByRole('searchbox',{name:'搜索客户'});
-  const match=dialog.getByLabel('匹配客户');
+  const company=dialog.getByRole('radio',{name:/杭州云间服饰有限公司/});
+  const person=dialog.getByRole('radio',{name:/周女士.*推荐关联/});
+  const confirm=dialog.getByRole('button',{name:'关联现有联系人'});
+  await expect(dialog.getByRole('heading',{name:'本次提交'})).toBeVisible();
+  await expect(dialog.getByText('收货地址',{exact:true})).toBeVisible();
+  const items=dialog.getByText('已选作品 · 1 个配色');
+  await expect(dialog.getByText('G0886-2 · 轻薄印花雪纺')).toBeHidden();
+  await items.click();
+  await expect(dialog.getByText('G0886-2 · 轻薄印花雪纺')).toBeVisible();
+  await items.click();
   await expect(search).toHaveValue('云间服饰');
+  await expect(dialog.getByRole('status')).toContainText('找到 2 家匹配客户');
+  await expect(dialog.getByRole('radio',{name:/宁波云间服饰有限公司/})).toBeVisible();
+  await expect(company).not.toBeChecked();
+  await expect(dialog.getByRole('button',{name:'确认关联'})).toBeDisabled();
+  if(width===360)await page.screenshot({path:'artifacts/miniapp-customer-review/initial-360.png'});
+  await dialog.getByRole('button',{name:'按提交手机号查'}).click();
+  await expect(search).toHaveValue('13800138000');
   await expect(dialog.getByRole('status')).toContainText('找到 1 家匹配客户');
-  await expect(match).toHaveValue('');
-  await expect(dialog.getByRole('button',{name:'确认客户归属'})).toBeDisabled();
-  await search.fill('没有这个客户');
-  await dialog.getByRole('button',{name:'搜索',exact:true}).click();
-  await expect(dialog.getByRole('status')).toContainText('未找到匹配客户');
-  await expect(dialog.getByRole('button',{name:'按提交资料新建客户'})).toBeEnabled();
-  if(width===360)await page.screenshot({path:'artifacts/miniapp-customer-match/empty-360.png'});
   await page.evaluate(()=>{(window as any).scanSelectionFixture.state.failCustomerSearch=true;});
   await search.fill('云间');await search.press('Enter');
   await expect(dialog.getByRole('alert')).toHaveText('客户搜索失败，请重试。');
-  await expect(dialog.getByRole('button',{name:'按提交资料新建客户'})).toHaveCount(0);
-  await search.press('Enter');await expect(dialog.getByRole('status')).toContainText('找到 1 家匹配客户');
-  await match.selectOption('2');
-  await dialog.getByLabel('关联联系人').selectOption('sample-contact');
-  await expect(dialog.getByRole('button',{name:'确认客户归属'})).toBeEnabled();
+  await expect(dialog.getByRole('button',{name:'新建客户并关联'})).toHaveCount(0);
+  await dialog.getByRole('button',{name:'重试搜索'}).click();
+  await expect(dialog.getByRole('status')).toContainText('找到 2 家匹配客户');
+  await dialog.getByRole('radio',{name:'按提交资料新建客户'}).check();
+  await expect(dialog.getByRole('button',{name:'新建客户并关联'})).toBeEnabled();
+  expect(await page.evaluate(()=>(window as any).scanSelectionFixture.state.writes)).toEqual([]);
+  await company.check();
+  await expect(person).not.toBeChecked();
+  await expect(dialog.getByRole('radio',{name:/新增联系人/})).not.toBeChecked();
+  await expect(dialog.getByRole('button',{name:'确认关联'})).toBeDisabled();
+  await person.check();
   const bounds=await dialog.boundingBox();expect(bounds!.x).toBeGreaterThanOrEqual(0);expect(bounds!.x+bounds!.width).toBeLessThanOrEqual(width);
-  await page.screenshot({path:`artifacts/miniapp-customer-match/dialog-${width}.png`});
+  const actionBounds=await confirm.boundingBox();expect(actionBounds!.y+actionBounds!.height).toBeLessThanOrEqual(900);
+  await page.screenshot({path:`artifacts/miniapp-customer-review/dialog-${width}.png`});
   await search.press('Escape');await expect(dialog).toHaveCount(0);await expect(order).toBeFocused();
-  await order.click();await match.selectOption('2');await dialog.getByLabel('关联联系人').selectOption('sample-contact');
-  await dialog.getByRole('button',{name:'确认客户归属'}).click();await expect(dialog.getByRole('button',{name:'备样',exact:true})).toBeVisible();
+  await order.click();await company.check();await person.check();
+  await page.evaluate(()=>{(window as any).scanSelectionFixture.state.failNext=true;});
+  await confirm.click();
+  await expect(dialog.getByRole('alert')).toContainText('请重试');
+  await expect(person).toBeChecked();
+  if(width===360)await page.screenshot({path:'artifacts/miniapp-customer-review/error-360.png'});
+  await confirm.click();
+  await expect(dialog.getByRole('status')).toContainText('已关联至杭州云间服饰有限公司');
+  const prepare=dialog.getByRole('button',{name:'备样',exact:true});
+  await expect(prepare).toBeFocused();
+  if(width===1440)await page.screenshot({path:'artifacts/miniapp-customer-review/ready-1440.png'});
   expect(await page.evaluate(()=>(window as any).scanSelectionFixture.miniappMatches)).toEqual([{revision:1,customerId:'2',contactId:'sample-contact'}]);
+  await prepare.click();await expect(dialog).toHaveCount(0);
+  expect(await page.evaluate(()=>(window as any).scanSelectionFixture.miniappPrepares)).toEqual([{revision:2,selectionVersion:'a'.repeat(64)}]);
  }
+ expect(pageErrors).toEqual([]);
 });
 
-test('miniapp pending order can create a customer from the submission after an empty search',async({page})=>{
+test('miniapp customer review can create a customer from the submission after an empty search',async({page})=>{
+ await page.setViewportSize({width:360,height:800});
  await page.goto(entry+'&miniappMatch');await page.getByRole('button',{name:/^小程序待办/}).click();
  await page.getByRole('button',{name:/云间服饰.*待核对客户/}).click();
  const dialog=page.getByRole('dialog',{name:'小程序选样单 111'}),search=dialog.getByRole('searchbox',{name:'搜索客户'});
  await search.fill('没有这个客户');await search.press('Enter');
  await expect(dialog.getByRole('status')).toContainText('未找到匹配客户');
- await dialog.getByRole('button',{name:'按提交资料新建客户'}).click();await expect(dialog.getByRole('button',{name:'备样',exact:true})).toBeVisible();
+ await page.screenshot({path:'artifacts/miniapp-customer-review/empty-360.png'});
+ await dialog.getByRole('button',{name:'新建客户并关联'}).click();
+ await expect(dialog.getByRole('status')).toContainText('已关联至云间服饰');
  expect(await page.evaluate(()=>(window as any).scanSelectionFixture.miniappMatches)).toEqual([{revision:1}]);
+});
+
+test('miniapp customer review remembers the original exact company and only creates explicitly chosen contacts',async({page})=>{
+ await page.goto(entry+'&miniappMatch&miniappExact');
+ await page.getByRole('button',{name:/^小程序待办/}).click();
+ await page.getByRole('button',{name:/云间服饰.*待核对客户/}).click();
+ const dialog=page.getByRole('dialog',{name:'小程序选样单 111'});
+ await expect(dialog.getByText('公司名一致')).toBeVisible();
+ const search=dialog.getByRole('searchbox',{name:'搜索客户'});
+ await search.fill('没有这个客户');await search.press('Enter');
+ await expect(dialog.getByRole('status')).toContainText('未找到匹配客户');
+ await expect(dialog.getByRole('button',{name:/新建客户/})).toHaveCount(0);
+ await dialog.getByRole('button',{name:'按提交手机号查'}).click();
+ await expect(dialog.getByRole('status')).toContainText('找到 1 家匹配客户');
+ await dialog.getByRole('radio',{name:/杭州云间服饰有限公司/}).check();
+ await dialog.getByRole('radio',{name:/新增联系人.*周女士.*13800138000/}).check();
+ await dialog.getByRole('button',{name:'新增联系人并关联'}).click();
+ await expect(dialog.getByRole('status')).toContainText('已关联至杭州云间服饰有限公司');
+ expect(await page.evaluate(()=>(window as any).scanSelectionFixture.miniappMatches)).toEqual([{revision:1,customerId:'2'}]);
 });
 
 test('customer name is the only details entry and supports keyboard without making the row clickable',async({page})=>{

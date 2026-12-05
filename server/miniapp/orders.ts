@@ -267,7 +267,7 @@ export function createMiniappOrders(pool:SamplePool,assignee:string){
     await tx.query('INSERT INTO customer_profile_events(customer_id,actor_user_id,event_type,detail_json) VALUES (?,?,?,?)',
      [customerId,actor.userId,'selection_created',JSON.stringify({sessionId:id,source:'miniapp'})]);
     await tx.query('UPDATE miniapp_orders SET needs_match=0,revision=revision+1 WHERE session_id=?',[id]);
-    return {id};
+    return {id,revision:Number(order.revision)+1,association:{company:dto.profile.displayName,contact:known.name}};
    });
   },
   async prepare(actor:AppPrincipal,id:string,input:z.infer<typeof startInput>){

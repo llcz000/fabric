@@ -520,7 +520,9 @@ test('a verified WeChat account keeps using the same contact in a pre-existing c
   const contactId=hydrateContactIds(existing,'20').contacts[0].id!;
   const input={requestId:'legacy-customer-first-01',profile,productIds:['101']};
   const first=await orders.submit('1',input);
-  await orders.confirmCustomer(staff,first.id,{revision:1,customerId:'20',contactId});
+  assert.deepEqual(await orders.confirmCustomer(staff,first.id,{revision:1,customerId:'20',contactId}),{
+   id:first.id,revision:2,association:{company:existing.displayName,contact:profile.contact}
+  });
   const second=await orders.submit('1',{...input,requestId:'legacy-customer-repeat-02'});
   assert.notEqual(first.id,second.id);
   assert.equal((await orders.history(f,'1',1)).items[0].needsMatch,false);
