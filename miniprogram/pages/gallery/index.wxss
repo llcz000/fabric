@@ -112,6 +112,23 @@
 .works-more--active{background:var(--slate-light);border-color:var(--slate)}
 .works-filter-count{font-size:20rpx;font-variant-numeric:tabular-nums}
 .works-search-trigger:active,.works-more:active{background:var(--slate-light)}
+.theme-works-header{position:sticky;top:0;z-index:3;margin:0 -32rpx 20rpx;padding:8rpx 32rpx;background:var(--paper);border-bottom:1px solid var(--rule)}
+.theme-works-heading{flex-direction:row;align-items:center;justify-content:space-between;margin:0;min-height:44px}
+.theme-works-heading .heading{min-width:0;overflow-wrap:anywhere}
+.theme-search-toggle{display:grid;place-items:center;flex:none;width:44px;height:44px;color:var(--slate)}
+.theme-search-toggle image{width:20px;height:20px}
+.theme-search-toggle:active{background:var(--slate-light)}
+.theme-search-close{font-size:28px;line-height:1}
+.theme-search-panel{display:flex;align-items:stretch;gap:12rpx;margin:6rpx 0 12rpx;animation:theme-search-enter 160ms ease-out both}
+.theme-search-panel .works-search input{min-height:44px;font-size:16px}
+.theme-search-erase{width:44px;height:44px;flex:none;text-align:center;color:var(--slate);font-size:22px;line-height:1}
+.theme-search-submit{min-height:44px;min-width:58px;padding:0 12rpx;text-align:center;border-radius:6rpx;background:var(--slate);color:var(--print);font-size:27rpx;font-weight:650}
+.theme-search-submit:active{background:var(--ink)}
+.theme-search-current{display:flex;align-items:center;gap:8rpx;justify-content:space-between;font-size:26rpx;color:var(--muted)}
+.theme-search-keyword{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.theme-search-clear{min-height:44px;flex:none;color:var(--slate);font-size:26rpx}
+@keyframes theme-search-enter{from{opacity:.55;transform:translateY(-4px)}to{opacity:1;transform:translateY(0)}}
+@media (prefers-reduced-motion:reduce){.theme-search-panel{animation:none}}
 .filter-section{padding:14rpx 0 22rpx}
 .filter-section+.filter-section{border-top:1px solid var(--rule)}
 .filter-heading{display:block;margin-bottom:14rpx;font-size:27rpx;font-weight:650}

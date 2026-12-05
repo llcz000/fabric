@@ -142,11 +142,31 @@
  </view>
 
  <view wx:if="{{tab === 'works' && !panel}}">
-  <view class="section-head works-heading">
-   <button wx:if="{{!showThemeWall && !browsePage}}" class="link" bindtap="openWorksHome">‹ 作品集</button>
-   <view class="heading">{{themeTitle || fabricTitle || (showThemeWall ? '作品集' : searchTerm ? '搜索结果' : '筛选结果')}}</view>
+  <view class="{{theme ? 'theme-works-header' : ''}}">
+   <view class="section-head works-heading {{theme ? 'theme-works-heading' : ''}}">
+    <button wx:if="{{!showThemeWall && !browsePage}}" class="link" bindtap="openWorksHome">‹ 作品集</button>
+    <view class="heading">{{themeTitle || fabricTitle || (showThemeWall ? '作品集' : searchTerm ? '搜索结果' : '筛选结果')}}</view>
+    <button wx:if="{{theme}}" class="theme-search-toggle" bindtap="toggleThemeSearch"
+     aria-label="{{themeSearchOpen ? '收起主题搜索' : '搜索本主题'}}" aria-expanded="{{themeSearchOpen}}">
+     <image wx:if="{{!themeSearchOpen}}" src="/assets/search.png" mode="aspectFit" aria-hidden="true"/>
+     <text wx:else class="theme-search-close" aria-hidden="true">×</text>
+    </button>
+   </view>
+   <view wx:if="{{theme && themeSearchOpen}}" class="theme-search-panel">
+    <view class="search works-search">
+     <input value="{{q}}" focus="{{worksSearchFocused}}" maxlength="80" placeholder="色卡编号或面料名称" confirm-type="search"
+      bindinput="searchInput" bindconfirm="search" bindblur="blurWorksSearch" aria-label="在本主题按色卡编号或面料名称搜索"/>
+     <button wx:if="{{q || searchTerm}}" class="theme-search-erase" bindtap="clearThemeSearch"
+      aria-label="清除搜索"><text aria-hidden="true">×</text></button>
+    </view>
+    <button class="theme-search-submit" bindtap="search">搜索</button>
+   </view>
+   <view wx:if="{{theme && !themeSearchOpen && searchTerm}}" class="theme-search-current">
+    <text class="theme-search-keyword">“{{searchTerm}}”</text>
+    <button class="theme-search-clear" bindtap="clearThemeSearch">清除搜索</button>
+   </view>
   </view>
-  <view wx:if="{{!themeTitle}}" class="works-toolbar">
+  <view wx:if="{{!theme}}" class="works-toolbar">
    <view class="search works-search">
     <input value="{{q}}" focus="{{worksSearchFocused}}" maxlength="80" placeholder="色卡编号或面料名称" confirm-type="search"
       bindinput="searchInput" bindconfirm="search" bindblur="blurWorksSearch" aria-label="按色卡编号或面料名称搜索"/>
@@ -178,7 +198,7 @@
     </button>
    </view>
   <text class="status" wx:if="{{loading}}">正在加载作品…</text>
-  <text class="status" wx:if="{{listLoaded && !works.length && !loading}}">暂无符合条件的作品</text>
+  <text class="status" wx:if="{{listLoaded && !works.length && !loading}}">{{theme && searchTerm ? '本主题暂无匹配作品' : '暂无符合条件的作品'}}</text>
   </block>
   <button class="outline" wx:if="{{error && showThemeWall}}" bindtap="loadHome">{{error}} · 重试</button>
   <button class="outline" wx:elif="{{error}}" bindtap="retryWorks">{{error}} · 重试</button>

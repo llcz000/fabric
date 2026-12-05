@@ -1058,6 +1058,39 @@ test('native discovery search focuses a clean works search and reuses the public
  assert.equal(page.data.worksSearchFocused,false);
 });
 
+test('AC-180: theme search retains the current theme for results, pagination and clearing',async()=>{
+ let registration:any;
+ const paths:string[]=[];
+ runInNewContext(readFileSync('miniprogram/pages/gallery/index.js','utf8'),{
+  wx:{pageScrollTo(){}},clearTimeout,Page(page:unknown){registration=page;},
+  require:(id:string)=>id.endsWith('gallery-carousel')?carousel:{media:(src:string)=>src,request:async(path:string)=>{
+   paths.push(path);return {items:[{id:String(paths.length),cover:'/cover'}],more:true};
+  }}
+ });
+ const page={...registration,data:{...registration.data},setData(patch:object){Object.assign(this.data,patch);}};
+ await page.showBrowseList({theme:'15',themeTitle:'田园碎花'});
+ page.toggleThemeSearch();
+ assert.equal(page.data.themeSearchOpen,true);
+ assert.equal(page.data.worksSearchFocused,true);
+ page.searchInput({detail:{value:' 真丝 '}});
+ await page.search();
+ assert.equal(page.data.themeTitle,'田园碎花');
+ assert.equal(page.data.worksSearchFocused,false);
+ await page.loadWorks(true);
+ assert.equal(page.data.works.length,2);
+ page.searchInput({detail:{value:'未提交'}});
+ page.toggleThemeSearch();
+ assert.equal(page.data.themeSearchOpen,false);
+ assert.equal(page.data.searchTerm,'真丝');
+ assert.equal(page.data.q,'真丝');
+ await page.clearThemeSearch();
+ assert.equal(page.data.searchTerm,'');
+ assert.equal(page.data.theme,'15');
+ assert.equal(page.data.works.length,1);
+ assert.deepEqual(paths,['/works?page=1&q=&theme=15','/works?page=1&q=%E7%9C%9F%E4%B8%9D&theme=15',
+  '/works?page=2&q=%E7%9C%9F%E4%B8%9D&theme=15','/works?page=1&q=&theme=15']);
+});
+
 test('a single featured tap opens the image sheet, pauses autoplay, and keeps the centered artwork',async()=>{
  let registration:any;
  let failFabric=true;

@@ -121,7 +121,7 @@ Page({
  data:{
   tab:'home',panel:'',browsePage:'',tabPage:false,nav:[{id:'home',name:'发现'},{id:'works',name:'作品集'},{id:'bag',name:'选样册'},{id:'mine',name:'我的'}],
   featured:[],featuredCoverRatios:{},themes:[],themeSlide:0,spotlight:null,spotlightCue:false,comparison:null,current:0,featuredCards:[],drawer:null,drawerVisible:false,visible:false,active:false,autoplayPaused:false,
- subjects:[],q:'',searchTerm:'',worksSearchFocused:false,theme:'',themeTitle:'',fabricTitle:'',filters:emptyFilters(),filterCount:0,filtersOpen:false,filtersVisible:false,showThemeWall:true,works:[],more:false,listLoaded:false,loading:false,
+ subjects:[],q:'',searchTerm:'',worksSearchFocused:false,themeSearchOpen:false,theme:'',themeTitle:'',fabricTitle:'',filters:emptyFilters(),filterCount:0,filtersOpen:false,filtersVisible:false,showThemeWall:true,works:[],more:false,listLoaded:false,loading:false,
  profile:{...emptyProfile},formFields,bags:[],bagGroups:[],bagProducts:{},removePrompt:null,error:'',orderHistory:[],historyMore:false,errorPhotos:{}
  },
  onLoad(options={}){
@@ -230,7 +230,7 @@ Page({
    this.autoplay();
   }catch(error){this.setData({error:message(error)});}
  },
- resetSearch(){this.setData({theme:'',themeTitle:'',fabricTitle:'',q:'',searchTerm:'',filters:emptyFilters(),filterCount:0,works:[],more:false,listLoaded:false});},
+ resetSearch(){this.setData({theme:'',themeTitle:'',themeSearchOpen:false,fabricTitle:'',q:'',searchTerm:'',filters:emptyFilters(),filterCount:0,works:[],more:false,listLoaded:false});},
  openWorksHome(){
   this.listVersion=(this.listVersion||0)+1;
   this.resetSearch();
@@ -364,12 +364,27 @@ Page({
  applyFilters(){this.finishFilters(true);},
  searchInput(event){this.setData({q:event.detail.value});},
  blurWorksSearch(){if(this.data.worksSearchFocused)this.setData({worksSearchFocused:false});},
- search(){this.blurWorksSearch();this.applySearch();},
+ toggleThemeSearch(){
+  if(!this.data.theme)return;
+  const open=!this.data.themeSearchOpen;
+  this.setData({themeSearchOpen:open,worksSearchFocused:open,q:this.data.searchTerm});
+ },
+ clearThemeSearch(){
+  if(!this.data.theme)return;
+  this.setData({q:''});
+  if(this.data.searchTerm)return this.applySearch();
+ },
+ search(){this.blurWorksSearch();return this.applySearch();},
  applySearch(){
   const searchTerm=this.data.q.trim();
+  if(this.data.theme){
+   this.setData({q:searchTerm,searchTerm});
+   wx.pageScrollTo({scrollTop:0,duration:0});
+   return this.loadWorks(false);
+  }
   if(!searchTerm&&!this.data.filterCount){this.openWorksHome();return;}
   this.setData({searchTerm,theme:'',themeTitle:''});
-  void this.loadWorks(false);
+  return this.loadWorks(false);
  },
  retryWorks(){void this.loadWorks(false);},
  async loadWorks(append){
