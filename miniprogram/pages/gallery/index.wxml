@@ -6,15 +6,13 @@
     data-index="{{index}}" bindtap="spotlightChange">{{item.fabricName}}</button>
   </view>
   <block wx:if="{{story.kinds.length}}">
-   <view class="spotlight-stage" style="padding-top:{{story.members[story.selected].slides[story.frameIndex].ratio || 116}}%">
+   <view class="spotlight-stage" style="--spotlight-frame-ratio:{{story.members[story.selected].slides[story.frameIndex].ratio || 116}}">
    <swiper class="spotlight-gallery" current="{{story.slideIndex}}" duration="220" bindchange="spotlightSlide" bindanimationfinish="spotlightSettled">
     <swiper-item wx:for="{{story.members[story.selected].slides}}" wx:key="id">
      <view class="spotlight-photo" wx:if="{{index === story.frameIndex || (index >= story.slideIndex-1 && index <= story.slideIndex+1)}}">
       <block wx:if="{{!errorPhotos[item.cover]}}">
-       <view class="spotlight-backdrop" wx:if="{{index === story.frameIndex}}" aria-hidden="true">
-        <image src="{{item.cover}}" mode="aspectFill" lazy-load/>
-       </view>
        <image class="spotlight-image" mode="aspectFit" lazy-load src="{{item.cover}}" data-src="{{item.cover}}"
+        style="{{item.imageRatio ? '--spotlight-image-ratio:' + item.imageRatio : ''}}"
         data-preview="{{item.url}}" data-images="{{story.members[story.selected].previews}}"
         data-product="{{story.members[story.selected].productId}}" data-photo="{{item.id}}"
         aria-label="{{item.title}}，点按放大" bindtap="imagePreview" bindload="spotlightPhotoLoaded" binderror="imageError"/>
@@ -23,7 +21,6 @@
      </view>
     </swiper-item>
    </swiper>
-   <text class="spotlight-count" wx:if="{{story.members[story.selected].slides.length>1}}">{{story.slideIndex+1}} / {{story.members[story.selected].slides.length}}</text>
    </view>
    <view class="spotlight-switches spotlight-views" wx:if="{{story.kinds.length>1}}">
     <button wx:for="{{story.kinds}}" wx:key="key" class="spotlight-choice {{story.members[story.selected].slides[story.slideIndex].kind === item.key ? 'spotlight-choice--active' : ''}}"

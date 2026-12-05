@@ -59,8 +59,6 @@ function SpotlightMember({member,index,anchor,request,apiFetch,onChange,disabled
  const picked=images[0];
  const canSearch=index===0||Boolean(anchor);
  const memberKinds=compare?fabricKinds:kinds;
- const labels=new Map(memberKinds.flatMap(({key,label})=>images.filter(image=>image.kind===key)
-  .map((image,i)=>[image.id,label+' '+(i+1)] as const)));
  function togglePhoto(image:Photo){
   if(member.slides.some(slide=>slide.id===image.id)){
    onChange({...member,slides:member.slides.filter(slide=>slide.id!==image.id)});
@@ -68,11 +66,6 @@ function SpotlightMember({member,index,anchor,request,apiFetch,onChange,disabled
   }
   const slides=compare?member.slides.filter(slide=>slide.kind!==image.kind):member.slides;
   onChange({...member,slides:[...slides,{id:image.id,kind:image.kind}]});
- }
- function movePhoto(from:number,to:number){
-  const slides=[...member.slides];
-  [slides[from],slides[to]]=[slides[to],slides[from]];
-  onChange({...member,slides});
  }
  return <div className="space-y-2 rounded-lg border border-slate-200 p-3">
   <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -105,21 +98,6 @@ function SpotlightMember({member,index,anchor,request,apiFetch,onChange,disabled
     </div>
    </fieldset>;
   })}
-  {!compare&&member.slides.length>0&&<div>
-   <h5 className="text-sm font-semibold">播放顺序</h5>
-   <ol className="mt-1 divide-y divide-slate-200" aria-label="图片播放顺序">
-    {member.slides.map((slide,position)=>{
-     const title=labels.get(slide.id)??kinds.find(kind=>kind.key===slide.kind)?.label??'图片';
-     return <li key={slide.id} className="flex flex-wrap items-center justify-between gap-2 py-1">
-      <span className="text-sm text-slate-700">{position+1}. {title}</span>
-      <div className="flex gap-1">
-       <button type="button" className={button} aria-label={title+'上移'} disabled={disabled||position===0} onClick={()=>movePhoto(position,position-1)}>上移</button>
-       <button type="button" className={button} aria-label={title+'下移'} disabled={disabled||position===member.slides.length-1} onClick={()=>movePhoto(position,position+1)}>下移</button>
-      </div>
-     </li>;
-    })}
-   </ol>
-  </div>}
   {error&&<p role="alert" className="text-xs text-rose-700">{error}</p>}
  </div>;
 }

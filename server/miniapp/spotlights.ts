@@ -6,8 +6,9 @@ import {MiniappError} from './orders';
 const photos=z.object({display:stableId.nullable(),detail:stableId.nullable()}).strict()
  .refine(value=>Boolean(value.display||value.detail));
 const fabricKinds=['detail','display'] as const;
+const slideKinds=[...fabricKinds,'effect'] as const;
 const roleFor={display:'fabric_display',detail:'detail',effect:'ai_effect'} as const;
-const slideInput=z.object({kind:z.enum(['detail','display','effect']),id:stableId}).strict();
+const slideInput=z.object({kind:z.enum(slideKinds),id:stableId}).strict();
 const reference=z.union([
  z.object({productId:stableId,photos}).strict(),
  z.object({productId:stableId,slides:z.array(slideInput).min(1).max(6)
@@ -48,13 +49,14 @@ export function createMiniappSpotlights(photoUrl:(cardId:string,imageId:string,k
    f.composition,f.weight_value,f.weight_unit,f.width_value,p.is_available_for_sampling,
    CAST(i.id AS CHAR) AS image_id,i.role,v.width AS image_width,v.height AS image_height
    ${joinedProducts} JOIN v2_product_image_assets i ON i.product_id=p.id AND i.deleted_at IS NULL ${validVariant}
-   WHERE i.id IN (${images.map(()=>'?').join(',')}) ORDER BY sc.id${lock?' FOR SHARE':''}`,images);
+   WHERE i.id IN (${images.map(()=>'?').join(',')}) ORDER BY sc.id,i.sort_order,image_id${lock?' FOR SHARE':''}`,images);
   const members=[];
   for(const source of config.members){
    const matches=rows.filter(row=>String(row.product_id)===source.productId);
    const requested=selectedSlides(source);
-   const ordered=config.mode==='compare'
-    ?fabricKinds.flatMap(kind=>requested.filter(slide=>slide.kind===kind)):requested;
+   const positions=new Map(matches.map((row,index)=>[String(row.image_id),index]));
+   const ordered=slideKinds.flatMap(kind=>requested.filter(slide=>slide.kind===kind)
+    .sort((a,b)=>(positions.get(a.id)??-1)-(positions.get(b.id)??-1)));
    const slides=ordered.flatMap(slide=>{
     const image=matches.find(row=>String(row.image_id)===slide.id&&row.role===roleFor[slide.kind]);
     if(!image)return [];

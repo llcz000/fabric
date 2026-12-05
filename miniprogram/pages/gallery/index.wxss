@@ -76,14 +76,12 @@
 .spotlight-switches{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));margin-bottom:10rpx;border-bottom:1px solid var(--rule)}
 .spotlight-choice{padding:10rpx 12rpx;min-height:44px;text-align:center;color:var(--muted);font-size:26rpx;border-bottom:2px solid transparent;overflow-wrap:anywhere}
 .spotlight-choice--active{border-bottom-color:var(--slate);color:var(--slate);font-weight:600}
-.spotlight-stage{position:relative;width:100%;overflow:hidden;background:var(--paper)}
+.spotlight-stage{position:relative;width:100%;padding-top:calc(var(--spotlight-frame-ratio)*1%);overflow:hidden;background:var(--paper)}
 .spotlight-gallery{position:absolute;inset:0;width:100%;height:100%}
 .spotlight-photo{position:relative;width:100%;height:100%;display:flex;align-items:center;justify-content:center}
-.spotlight-backdrop{position:absolute;inset:0;pointer-events:none;overflow:hidden}
-.spotlight-backdrop image{width:100%;height:100%;filter:blur(36rpx) saturate(.48);opacity:.55}
-.spotlight-backdrop::after{content:'';position:absolute;inset:0;background:linear-gradient(90deg,var(--paper),transparent 30%,transparent 70%,var(--paper))}
-.spotlight-image{position:relative;width:100%;height:100%}
-.spotlight-count{position:absolute;top:14rpx;right:14rpx;padding:4rpx 12rpx;border-radius:4rpx;background:var(--ink);color:var(--print);font-size:24rpx;line-height:1.35;font-variant-numeric:tabular-nums;pointer-events:none}
+.spotlight-image{position:relative;box-sizing:border-box;width:100%;height:100%;border:1px solid #fff;
+ max-width:calc(100% * var(--spotlight-frame-ratio) / var(--spotlight-image-ratio,var(--spotlight-frame-ratio)));
+ max-height:calc(100% * var(--spotlight-image-ratio,var(--spotlight-frame-ratio)) / var(--spotlight-frame-ratio))}
 .spotlight-views{display:flex;margin-top:6rpx}
 .spotlight-views .spotlight-choice{flex:1;min-width:0}
 .spotlight-spec{display:flex;flex-wrap:wrap;gap:8rpx 20rpx;margin-top:20rpx;padding-top:14rpx;border-top:1px solid var(--rule);color:var(--muted);font-size:26rpx;line-height:1.5;font-variant-numeric:tabular-nums}

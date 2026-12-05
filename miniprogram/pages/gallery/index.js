@@ -80,9 +80,10 @@ function spotlightMeasure(value,unit){
  const number=Number(value);
  return unit&&Number.isFinite(number)&&number>0?number+unit:'未标注';
 }
-function spotlightRatio(width,height){
- const ratio=100*Number(height)/Number(width);
- return Number.isFinite(ratio)&&ratio>0?Math.min(ratio,116):0;
+function spotlightDimensions(width,height){
+ const natural=100*Number(height)/Number(width);
+ const imageRatio=Number.isFinite(natural)&&natural>0?natural:0;
+ return {imageRatio,ratio:Math.min(imageRatio,116)};
 }
 function spotlightView(value){
  if(!value?.members.length)return null;
@@ -92,8 +93,9 @@ function spotlightView(value){
    const url=item.photos?.[key];
    return url?[{id:key,kind:key,url,cover:item.covers?.[key]}]:[];
   });
-  const slides=selected.map(slide=>({...slide,title:spotlightKinds.find(kind=>kind.key===slide.kind)?.title,
-   cover:media(slide.cover||slide.url),url:media(slide.url),ratio:spotlightRatio(slide.width,slide.height)}));
+  const slides=spotlightKinds.flatMap(({key,title})=>selected.filter(slide=>slide.kind===key)
+   .map(slide=>({...slide,title,cover:media(slide.cover||slide.url),url:media(slide.url),
+    ...spotlightDimensions(slide.width,slide.height)})));
   return {...item,photos,slides,previews:slides.map(slide=>slide.url),
    compositionLabel:item.composition?.trim()||'未标注',
    weightLabel:spotlightMeasure(item.weight,item.weightUnit),widthLabel:spotlightMeasure(item.width,' cm')};
@@ -633,10 +635,10 @@ Page({
   const member=story?.members.find(item=>item.productId===product);
   const slide=member?.slides.find(item=>item.id===photo);
   if(!slide||slide.ratio)return;
-  const ratio=spotlightRatio(event.detail.width,event.detail.height);
-  if(!ratio)return;
+  const dimensions=spotlightDimensions(event.detail.width,event.detail.height);
+  if(!dimensions.ratio)return;
   this.setData({'spotlight.members':story.members.map(item=>item===member
-   ?{...item,slides:item.slides.map(entry=>entry===slide?{...entry,ratio}:entry)}:item)});
+   ?{...item,slides:item.slides.map(entry=>entry===slide?{...entry,...dimensions}:entry)}:item)});
  },
  spotlightSample(){
   const value=this.data.spotlight;

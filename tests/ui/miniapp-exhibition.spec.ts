@@ -3,7 +3,7 @@ import {expect,test} from '@playwright/test';
 const preview='/tools/ui-preview/entries/ui-ux-internal-cards.html?exhibition=1';
 
 // AC-181
-test('旧展示组可补成衣效果及多图，排序后保存并恢复',async({page})=>{
+test('旧展示组只需选图，失败可重试并恢复已选图片',async({page})=>{
  await page.goto(preview+'&view=featured&spotlightDeck=1&failSpotlightSave=1');
  await page.getByRole('button',{name:'面料近观',exact:true}).click();
  const section=page.getByRole('region',{name:'面料近观'});
@@ -11,30 +11,34 @@ test('旧展示组可补成衣效果及多图，排序后保存并恢复',async(
  await group.selectOption('1');
  const first=section.getByRole('button',{name:'产品 A 细节图 1',exact:true});
  await expect(first).toHaveAttribute('aria-pressed','true');
- await section.getByRole('button',{name:'产品 A 细节图 2',exact:true}).click();
+ const effect=section.getByRole('button',{name:'产品 A 成衣效果图 1',exact:true});
+ await effect.focus();
+ await effect.press('Enter');
+ await expect(effect).toBeFocused();
  await section.getByRole('button',{name:'产品 A 整体图 1',exact:true}).click();
- await section.getByRole('button',{name:'产品 A 成衣效果图 1',exact:true}).click();
- const order=section.getByRole('list',{name:'图片播放顺序'});
- await expect(order.getByRole('listitem')).toHaveCount(4);
- const move=order.getByRole('button',{name:'成衣效果图 1上移'});
- await move.focus();
- await move.press('Enter');
- await expect(move).toBeFocused();
- await expect(order.getByRole('listitem')).toHaveText([/细节图 1/,/细节图 2/,/成衣效果图 1/,/整体图 1/]);
- await page.screenshot({path:'artifacts/miniapp-spotlight-deck/admin-1440.png',fullPage:true});
+ await section.getByRole('button',{name:'产品 A 细节图 2',exact:true}).click();
+ const selected=section.getByRole('button',{pressed:true});
+ const names=['产品 A 细节图 1','产品 A 细节图 2','产品 A 整体图 1','产品 A 成衣效果图 1'];
+ await expect(selected).toHaveCount(4);
+ for(const [index,name] of names.entries())await expect(selected.nth(index)).toHaveAccessibleName(name);
+ await expect(section.getByText('播放顺序',{exact:true})).toHaveCount(0);
+ await page.evaluate(()=>window.scrollTo(0,0));
+ await page.screenshot({path:'artifacts/miniapp-spotlight-frame/admin-1440.png',fullPage:true});
  await page.setViewportSize({width:360,height:800});
  await expect(page.getByRole('button',{name:'保存展示组'})).toBeEnabled();
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
- await page.screenshot({path:'artifacts/miniapp-spotlight-deck/admin-360.png',fullPage:true});
+ await page.evaluate(()=>window.scrollTo(0,0));
+ await page.screenshot({path:'artifacts/miniapp-spotlight-frame/admin-360.png',fullPage:true});
  const save=section.getByRole('button',{name:'保存展示组',exact:true});
  await save.click();
  await expect(section.getByRole('alert')).toBeVisible();
- await expect(order.getByRole('listitem')).toHaveCount(4);
+ await expect(selected).toHaveCount(4);
  await save.click();
  await expect(section.getByRole('status')).toContainText('展示组已保存');
  await group.selectOption('');
  await group.selectOption('1');
- await expect(order.getByRole('listitem')).toHaveText([/细节图 1/,/细节图 2/,/成衣效果图 1/,/整体图 1/]);
+ await expect(selected).toHaveCount(4);
+ for(const [index,name] of names.entries())await expect(selected.nth(index)).toHaveAccessibleName(name);
 });
 
 // AC-178

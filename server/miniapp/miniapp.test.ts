@@ -363,14 +363,14 @@ test('staff can publish either spotlight and only matching, visible product phot
  }finally{f.db.close();}
 });
 
-test('AC-181: recommendation preserves chosen image order, dimensions and legacy URLs',async()=>{
+test('AC-181: recommendation groups chosen images in product order with dimensions and legacy URLs',async()=>{
  const f=fixture();
  try{
   f.db.exec(`UPDATE image_asset_variants SET width=960,height=720 WHERE asset_id='a2';
    INSERT INTO v2_product_image_assets VALUES(13,101,'a1','ai_effect',NULL,2);`);
   const spotlights=createMiniappSpotlights(createMiniappCatalog(f,key).workPhoto);
   const tx=await f.pool.getConnection();
-  const slides=[{kind:'detail',id:'12'},{kind:'display',id:'11'},{kind:'display',id:'10'},{kind:'effect',id:'13'}];
+  const slides=[{kind:'effect',id:'13'},{kind:'display',id:'10'},{kind:'detail',id:'12'},{kind:'display',id:'11'}];
   const config=spotlightInput.parse({mode:'recommend',title:'面料故事',note:'',members:[{productId:'101',slides}]});
   await spotlights.save(tx,config);
   await spotlights.activate(tx,'1');
@@ -1474,10 +1474,10 @@ test('AC-181: fabric spotlight syncs native swipes with tabs and opens the featu
  assert.equal(other.weightLabel,'16.5mm');
  assert.equal(other.widthLabel,'137.25 cm');
  spotlight={mode:'recommend',members:[{...member,slides:[
+  {id:'4',kind:'effect',url:'/look',cover:'/cover-look',width:640,height:960},
   {id:'1',kind:'detail',url:'/detail',cover:'/cover-detail',width:720,height:960},
-  {id:'2',kind:'detail',url:'/weave',cover:'/cover-weave',width:640,height:960},
   {id:'3',kind:'display',url:'/large',cover:'/cover-large',width:960,height:720},
-  {id:'4',kind:'effect',url:'/look',cover:'/cover-look',width:640,height:960}
+  {id:'2',kind:'detail',url:'/weave',cover:'/cover-weave',width:640,height:960},
  ]}]};
  await root.loadHome();
  assert.deepEqual(Array.from(root.data.spotlight.kinds,(item:{start:number})=>item.start),[0,2,3]);
@@ -1509,7 +1509,8 @@ test('native gallery WXML has matching tags and references registered event hand
  assert.match(wxml,/class="tab-icon-window"/);
  assert.match(wxml,/<swiper class="theme-spread"/);
  assert.match(wxml,/<swiper class="spotlight-gallery"[^>]+bindchange="spotlightSlide"/);
- assert.match(wxml,/class="spotlight-backdrop"[^>]+aria-hidden="true"/);
+ assert.doesNotMatch(wxml,/spotlight-(?:backdrop|count)/);
+ assert.match(readFileSync('miniprogram/pages/gallery/index.wxss','utf8'),/\.spotlight-image\{[^}]*border:1px solid #fff/);
  assert.ok(wxml.indexOf('class="spotlight-gallery"')<wxml.indexOf('class="spotlight-heading"'));
  assert.match(wxml,/bindtap="openSpotlightWork">查看这款印花<\/button>/);
  assert.match(wxml,/hover-class="theme-tile--pressed"/);
