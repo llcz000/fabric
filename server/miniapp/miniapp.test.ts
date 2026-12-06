@@ -1783,26 +1783,34 @@ test('native browse pages pop one level without rebuilding the list or losing se
  assert.equal(root.data.drawer,drawer);
  assert.equal(root.data.drawerVisible,true);
  assert.equal(paths.some(path=>path==='/home'),false);
- const showTab=(page:any,tab:string)=>page.showTab({currentTarget:{dataset:{tab}}});
+ const selectTab=(page:any,tab:string)=>page.selectNavigation({currentTarget:{dataset:{tab}}});
  root.setData({drawer:null,drawerVisible:false,themes:[{id:'15'}]});
- for(const section of ['works','bag','mine']){
-  showTab(root,section);await pending!;
-  assert.equal(stack.length,2);
-  assert.equal(stack.at(-1).data.tab,section);
-  assert.equal(stack.at(-1).data.tabPage,true);
-  systemBack();
-  assert.equal(stack.length,1);
-  assert.equal(root.data.tab,'home');
-  assert.equal(root.scrollTop,720);
+ for(const returnHome of [(page:any)=>selectTab(page,'home'),systemBack]){
+  for(const tab of ['works','bag','mine']){
+   selectTab(root,tab);
+   assert.equal(stack.length,2);
+   const section=stack.at(-1);
+   assert.equal(section.data.tab,tab);
+   assert.equal(section.data.tabPage,true);
+   returnHome(section);
+   assert.equal(stack.length,1);
+   assert.equal(stack.at(-1),root);
+   assert.equal(root.data.tab,'home');
+   assert.equal(root.data.navTarget,'');
+   assert.equal(root.scrollTop,720);
+   assert.equal(root.data.bagProducts['22'],true);
+   await pending!;
+  }
  }
- showTab(root,'works');await pending!;
+ selectTab(root,'works');await pending!;
  const section=stack.at(-1);
- showTab(section,'bag');
- showTab(section,'mine');
+ selectTab(section,'bag');
+ selectTab(section,'mine');
  assert.equal(stack.length,2);
  assert.equal(section.data.tab,'mine');
- showTab(section,'home');
+ selectTab(section,'home');
  assert.equal(stack.at(-1),root);
+ assert.equal(paths.some(path=>path==='/home'),false);
 });
 
 test('native filter results preserve their opener and can be refined within the same result page',async()=>{
@@ -1993,38 +2001,45 @@ test('AC-180: reduced motion stops autoplay while leaving manual browsing enable
  assert.deepEqual(timers,[4400]);
 });
 
-test('native bottom navigation hands off only the latest transition and skips the wait with reduced motion',()=>{
+test('native bottom navigation opens immediately and hands rapid taps to the page already opening',()=>{
  let registration:any;
- const timers=new Map<number,()=>void>();
- let next=0;
+ const pushes:any[]=[];
+ const pops:any[]=[];
+ const scrolls:any[]=[];
  registerGallery({require:()=>({}),Page(page:unknown){registration=page;},
-  setTimeout(callback:()=>void){timers.set(++next,callback);return next;},clearTimeout(id:number){timers.delete(id);}});
+  wx:{navigateTo:(options:unknown)=>pushes.push(options),navigateBack:(options:unknown)=>pops.push(options),
+   pageScrollTo:(options:unknown)=>scrolls.push(options),getStorageSync:()=>undefined,showToast(){}},
+  setTimeout:()=>1,clearTimeout(){}});
  const visits:string[]=[];
- const page={...registration,data:{...registration.data},setData(patch:object){Object.assign(this.data,patch);},activateTab(tab:string){visits.push(tab);}};
- const select=(tab:string)=>page.selectNavigation({currentTarget:{dataset:{tab}}});
- select('works');
- assert.equal(page.data.navTarget,'works');
- assert.deepEqual(visits,[]);
- select('bag');
- assert.equal(page.data.navTarget,'bag');
- assert.equal(timers.size,1);
- const [id,finish]=[...timers][0];timers.delete(id);finish();
+ const makePage=()=>({...registration,data:{...registration.data},setData(patch:object){Object.assign(this.data,patch);},setBag(){}});
+ const home=makePage();
+ const browse=makePage();
+ const select=(page:any,tab:string)=>page.selectNavigation({currentTarget:{dataset:{tab}}});
+ select(home,'works');
+ assert.equal(pushes.length,1,'opens in the same tap handler');
+ assert.equal(home.data.navTarget,'works');
+ pushes[0].complete();
+ select(home,'bag');
+ assert.equal(pushes.length,1);
+ assert.equal(home.data.navTarget,'bag');
+ const key=new URLSearchParams(pushes[0].url.split('?')[1]).get('browse');
+ browse.activateTab=(tab:string)=>{visits.push(tab);browse.setData({tab});};
+ browse.onLoad({browse:key});
  assert.deepEqual(visits,['bag']);
- page.cancelNavTransition();
- select('mine');select('home');
- assert.equal(timers.size,0);
- assert.equal(page.data.navTarget,'');
- assert.deepEqual(visits,['bag']);
- page.setData({reduceMotion:true});
- select('works');
- assert.deepEqual(visits,['bag','works']);
- assert.equal(timers.size,0);
- page.setData({reduceMotion:false,tabPage:true,tab:'works'});
- select('bag');
- assert.deepEqual(visits,['bag','works','bag']);
- select('home');
- assert.equal(page.data.navTarget,'home');
- assert.equal(timers.size,1);
+ select(browse,'bag');
+ assert.deepEqual(visits,['bag'],'tapping the selected tab does not reopen it');
+ assert.equal(scrolls.length,0);
+
+ browse.activateTab=registration.activateTab;
+ select(browse,'home');
+ select(browse,'home');
+ assert.equal(pops.length,1,'returns immediately without duplicating a native pop');
+ assert.equal(browse.data.navTarget,'home');
+ pops[0].fail();
+ assert.equal(browse.data.navTarget,'');
+ browse.setData({reduceMotion:true});
+ select(browse,'home');
+ assert.equal(pops.length,2,'retries after a failed native pop');
 });
 
 test('native gallery WXML has matching tags and references registered event handlers',()=>{
