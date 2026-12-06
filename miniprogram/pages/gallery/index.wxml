@@ -455,9 +455,8 @@
 </block>
 
 <view class="tabs" wx:if="{{!panel && !browsePage}}" aria-hidden="{{!!drawer || !!receipt}}" aria-label="主导航">
- <button class="tab {{(navTarget || tab) === item.id ? 'tab--active' : ''}}" wx:for="{{nav}}" wx:key="id" data-tab="{{item.id}}" bindtap="selectNavigation"
-  style="--nav-label-width:{{item.name.length}}em"
-  aria-current="{{(navTarget || tab) === item.id ? 'page' : 'false'}}" aria-label="{{item.name + (item.id === 'bag' && bags.length ? '，' + bags.length + ' 个作品' : '')}}">
+ <button class="tab {{tab === item.id ? 'tab--active' : ''}}" wx:for="{{nav}}" wx:key="id" data-tab="{{item.id}}" bindtap="selectNavigation"
+  aria-current="{{tab === item.id ? 'page' : 'false'}}" aria-label="{{item.name + (item.id === 'bag' && bags.length ? '，' + bags.length + ' 个作品' : '')}}">
   <view class="tab-symbol" aria-hidden="true"><view class="tab-icon-window"><image class="tab-icon" src="/assets/nav-{{item.id}}.png" mode="aspectFit"/></view><text class="tab-count" wx:if="{{item.id === 'bag' && bags.length}}">{{bags.length}}</text></view>
   <text class="tab-label" aria-hidden="true">{{item.name}}</text>
  </button>

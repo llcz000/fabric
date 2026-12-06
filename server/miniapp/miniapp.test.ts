@@ -1796,7 +1796,6 @@ test('native browse pages pop one level without rebuilding the list or losing se
    assert.equal(stack.length,1);
    assert.equal(stack.at(-1),root);
    assert.equal(root.data.tab,'home');
-   assert.equal(root.data.navTarget,'');
    assert.equal(root.scrollTop,720);
    assert.equal(root.data.bagProducts['22'],true);
    await pending!;
@@ -2017,11 +2016,11 @@ test('native bottom navigation opens immediately and hands rapid taps to the pag
  const select=(page:any,tab:string)=>page.selectNavigation({currentTarget:{dataset:{tab}}});
  select(home,'works');
  assert.equal(pushes.length,1,'opens in the same tap handler');
- assert.equal(home.data.navTarget,'works');
+ assert.equal(home.data.tab,'home','the source keeps its own selected tab while the push opens');
  pushes[0].complete();
  select(home,'bag');
  assert.equal(pushes.length,1);
- assert.equal(home.data.navTarget,'bag');
+ assert.equal(home.data.tab,'home');
  const key=new URLSearchParams(pushes[0].url.split('?')[1]).get('browse');
  browse.activateTab=(tab:string)=>{visits.push(tab);browse.setData({tab});};
  browse.onLoad({browse:key});
@@ -2034,9 +2033,9 @@ test('native bottom navigation opens immediately and hands rapid taps to the pag
  select(browse,'home');
  select(browse,'home');
  assert.equal(pops.length,1,'returns immediately without duplicating a native pop');
- assert.equal(browse.data.navTarget,'home');
+ assert.equal(browse.data.tab,'bag','the source keeps its own selected tab while returning');
  pops[0].fail();
- assert.equal(browse.data.navTarget,'');
+ assert.equal(browse.data.tab,'bag');
  browse.setData({reduceMotion:true});
  select(browse,'home');
  assert.equal(pops.length,2,'retries after a failed native pop');
