@@ -71,7 +71,8 @@ module.exports=function createGalleryPage(route){
  ...works,...selection,...history,
  data:{
   pageRoute:route,
-  tab:'home',panel:'',browsePage:'',tabPage:false,nav:[{id:'home',name:'发现'},{id:'works',name:'作品集'},{id:'bag',name:'选样册'},{id:'mine',name:'我的'}],
+  tab:'home',panel:'',browsePage:'',tabPage:false,navTarget:'',navTransitionDuration:280,
+  nav:[{id:'home',name:'发现'},{id:'works',name:'作品集'},{id:'bag',name:'选样册'},{id:'mine',name:'我的'}],
   featured:[],featuredCoverRatios:{},themes:[],themeSlide:0,spotlight:null,spotlightCue:false,comparison:null,current:0,featuredCards:[],drawer:null,drawerVisible:false,visible:false,active:false,autoplayPaused:false,reduceMotion:false,
  subjects:[],q:'',searchTerm:'',worksSearchFocused:false,themeSearchOpen:false,theme:'',themeTitle:'',fabricTitle:'',filters:emptyFilters(),filterCount:0,filtersOpen:false,filtersVisible:false,showThemeWall:true,works:[],more:false,listLoaded:false,loading:false,
  profile:{...emptyProfile},formFields,bags:[],bagGroups:[],bagProducts:{},removePrompt:null,error:'',orderHistory:[],historyMore:false,errorPhotos:{}
@@ -94,6 +95,8 @@ module.exports=function createGalleryPage(route){
  },
  onShow(){
   this.hidden=false;
+  this.tabReturning=false;
+  this.cancelNavTransition();
   this.selectionShown();
   const returning=this.returningFromBrowse;
   this.returningFromBrowse=false;
@@ -105,6 +108,7 @@ module.exports=function createGalleryPage(route){
  },
  onHide(){
   this.hidden=true;
+  if(this.navTimer!=null)this.cancelNavTransition();
   this.contactReadVersion=(this.contactReadVersion||0)+1;
   this.reloadMineOnShow=this.data.mineLoading&&!this.data.mineReady;
   this.selectionHidden();
@@ -113,6 +117,7 @@ module.exports=function createGalleryPage(route){
  },
  onUnload(){
   this.unloaded=true;
+  clearTimeout(this.navTimer);
   this.selectionHidden();
   this.observer&&this.observer.disconnect();this.stopCarousel();
   this.spotlightObserver?.disconnect();
@@ -128,6 +133,7 @@ module.exports=function createGalleryPage(route){
  },
  openBrowsePage(view,params){
   if(this.openingBrowsePage)return;
+  if(this.navTimer!=null)this.cancelNavTransition();
   const key=String(++browsePageSequence);
   const {tab,editId,bags}=this.data;
   pendingBrowsePages.set(key,{view,params,tab,editId,bags:editId?bags:null});
@@ -140,6 +146,7 @@ module.exports=function createGalleryPage(route){
    fail:()=>{
     pendingBrowsePages.delete(key);
     this.returningFromBrowse=false;
+    this.cancelNavTransition();
     wx.showToast({title:'暂时无法打开，请重试',icon:'none'});
    },
    complete:()=>{this.openingBrowsePage=false;}
@@ -161,19 +168,48 @@ module.exports=function createGalleryPage(route){
   return this.showBrowseList(params);
  },
  returnDiscovery(){if(getCurrentPages().length>1)wx.navigateBack({delta:1});else wx.reLaunch({url:'/pages/gallery/index'});},
+ cancelNavTransition(){
+  if(this.navTimer!=null)clearTimeout(this.navTimer);
+  this.navTimer=null;
+  if(this.data.navTarget)this.setData({navTarget:''});
+ },
+ selectNavigation(event){
+  if(this.openingBrowsePage||this.tabReturning)return;
+  const {tab}=event.currentTarget.dataset;
+  if(tab===this.data.tab){
+   if(this.data.navTarget)this.cancelNavTransition();else this.activateTab(tab);
+   return;
+  }
+  if(tab===this.data.navTarget)return;
+  const crossesPage=this.data.tabPage?tab==='home':!this.data.browsePage;
+  if(!crossesPage||this.data.reduceMotion){this.activateTab(tab);return;}
+  if(this.navTimer!=null)clearTimeout(this.navTimer);
+  this.setData({navTarget:tab});
+  this.navTimer=setTimeout(()=>{
+   this.navTimer=null;
+   this.activateTab(tab);
+  },this.data.navTransitionDuration);
+ },
  showTab(event){this.activateTab(event.currentTarget.dataset.tab);},
  openDiscoverySearch(){this.activateTab('works',true);},
  activateTab(tab,worksSearchFocused=false){
   this.navigationVersion=(this.navigationVersion||0)+1;
-  if(this.data.tabPage&&tab==='home'){wx.navigateBack({delta:1});return;}
+  if(this.data.tabPage&&tab==='home'){
+   if(this.navTimer!=null)this.cancelNavTransition();
+   this.tabReturning=true;
+   wx.navigateBack({delta:1,fail:()=>{this.tabReturning=false;this.cancelNavTransition();}});
+   return;
+  }
   if(!this.data.tabPage&&!this.data.browsePage&&tab!=='home'){
    this.openBrowsePage('tab',{tab,worksSearchFocused,themes:this.data.themes});
    return;
   }
+  if(this.navTimer!=null)clearTimeout(this.navTimer);
+  this.navTimer=null;
   this.dismissRemovePrompt();
   this.stopCarousel();
   if(this.data.filtersOpen)this.closeFilters();
-  this.setData({tab,panel:'',drawer:null,receipt:null,companyContactOpen:false,worksSearchFocused,error:'',checkingContact:false});
+  this.setData({tab,navTarget:'',panel:'',drawer:null,receipt:null,companyContactOpen:false,worksSearchFocused,error:'',checkingContact:false});
   this.autoplay();
   if(tab==='home')void this.loadHome();
   if(tab==='works')this.openWorksHome();

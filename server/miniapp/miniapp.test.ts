@@ -1983,6 +1983,40 @@ test('AC-180: reduced motion stops autoplay while leaving manual browsing enable
  assert.deepEqual(timers,[4400]);
 });
 
+test('native bottom navigation hands off only the latest transition and skips the wait with reduced motion',()=>{
+ let registration:any;
+ const timers=new Map<number,()=>void>();
+ let next=0;
+ registerGallery({require:()=>({}),Page(page:unknown){registration=page;},
+  setTimeout(callback:()=>void){timers.set(++next,callback);return next;},clearTimeout(id:number){timers.delete(id);}});
+ const visits:string[]=[];
+ const page={...registration,data:{...registration.data},setData(patch:object){Object.assign(this.data,patch);},activateTab(tab:string){visits.push(tab);}};
+ const select=(tab:string)=>page.selectNavigation({currentTarget:{dataset:{tab}}});
+ select('works');
+ assert.equal(page.data.navTarget,'works');
+ assert.deepEqual(visits,[]);
+ select('bag');
+ assert.equal(page.data.navTarget,'bag');
+ assert.equal(timers.size,1);
+ const [id,finish]=[...timers][0];timers.delete(id);finish();
+ assert.deepEqual(visits,['bag']);
+ page.cancelNavTransition();
+ select('mine');select('home');
+ assert.equal(timers.size,0);
+ assert.equal(page.data.navTarget,'');
+ assert.deepEqual(visits,['bag']);
+ page.setData({reduceMotion:true});
+ select('works');
+ assert.deepEqual(visits,['bag','works']);
+ assert.equal(timers.size,0);
+ page.setData({reduceMotion:false,tabPage:true,tab:'works'});
+ select('bag');
+ assert.deepEqual(visits,['bag','works','bag']);
+ select('home');
+ assert.equal(page.data.navTarget,'home');
+ assert.equal(timers.size,1);
+});
+
 test('native gallery WXML has matching tags and references registered event handlers',()=>{
  const wxml=readFileSync('miniprogram/pages/gallery/index.wxml','utf8');
  let registration:any;
