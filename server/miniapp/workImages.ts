@@ -7,7 +7,8 @@ export type WorkImageSize=keyof typeof widths;
 
 export function createWorkImages(){
  const read=createImageReadCache(32*1024*1024,10*60*1000,(body:Buffer)=>body.length);
- return (assetId:string,size:WorkImageSize,readImage:()=>Promise<Buffer>)=>read(assetId+':'+size,async()=>{
+ const cacheKey=(revision:string,size:WorkImageSize)=>revision+':'+size;
+ const transform=(revision:string,size:WorkImageSize,readImage:()=>Promise<Buffer>)=>read(cacheKey(revision,size),async()=>{
    const source=await readImage();
    const image=sharp(source,{limitInputPixels:40_000_000}).autoOrient();
    const watermark=size==='detail'||size==='view'||size==='detail-thumb';
@@ -25,4 +26,5 @@ export function createWorkImages(){
    }
    return image.webp({quality:size==='theme'?82:80}).toBuffer();
  });
+ return Object.assign(transform,{get:(revision:string,size:WorkImageSize)=>read.get(cacheKey(revision,size))});
 }

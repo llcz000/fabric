@@ -34,7 +34,8 @@ function registerGallery(scope:Record<string,any>){
   const module={exports:{}};
   runInNewContext(readFileSync(file,'utf8'),{...scope,module,Page:register,require:(id:string)=>{
    const target=posix.join(posix.dirname(file),id)+'.js';
-   return /\/(transport|gallery-carousel)\.js$/.test(target)?scope.require(id):execute(target);
+   if(target.endsWith('/transport.js'))return {storageKey:(key:string)=>key,...scope.require(id)};
+   return target.endsWith('/gallery-carousel.js')?scope.require(id):execute(target);
   }});
   if(!register)cache.set(file,module);
   return module.exports;
@@ -50,7 +51,7 @@ function fixture(){
  db.function('UNIX_TIMESTAMP',value=>Date.parse(String(value))/1000);
  db.function('CHAR_LENGTH',value=>String(value).length);
  db.exec(`
-  CREATE TABLE miniapp_accounts(id INTEGER PRIMARY KEY,openid_hash TEXT,profile TEXT,customer_id INTEGER,contact_id TEXT,confirmed_key TEXT);
+  CREATE TABLE miniapp_accounts(id INTEGER PRIMARY KEY,openid_hash TEXT UNIQUE,profile TEXT,customer_id INTEGER,contact_id TEXT,confirmed_key TEXT);
   CREATE TABLE miniapp_orders(session_id INTEGER PRIMARY KEY,account_id INTEGER,request_id TEXT,submission_hash TEXT,contact TEXT,selection TEXT,needs_match INTEGER,started_at TEXT,revision INTEGER DEFAULT 1,UNIQUE(account_id,request_id));
   CREATE TABLE miniapp_company_contact(id INTEGER PRIMARY KEY,contact_name TEXT,mobile TEXT,wechat TEXT);
   CREATE TABLE miniapp_company_intro(id INTEGER PRIMARY KEY,introduction TEXT);
@@ -72,7 +73,7 @@ function fixture(){
   CREATE TABLE pattern_colorways(id INTEGER PRIMARY KEY,master_id INTEGER,colorway_no INTEGER,is_active INTEGER);
   CREATE TABLE v2_products(id INTEGER PRIMARY KEY,fabric_id INTEGER,pattern_colorway_id INTEGER,is_active INTEGER,is_available_for_sampling INTEGER,product_no TEXT);
   CREATE TABLE image_assets(id TEXT PRIMARY KEY,status TEXT);
-  CREATE TABLE image_asset_variants(asset_id TEXT,variant TEXT,byte_size INTEGER,mime TEXT,width INTEGER DEFAULT 720,height INTEGER DEFAULT 960);
+  CREATE TABLE image_asset_variants(asset_id TEXT,variant TEXT,byte_size INTEGER,mime TEXT,width INTEGER DEFAULT 720,height INTEGER DEFAULT 960,object_key TEXT DEFAULT 'fixture');
   CREATE TABLE v2_product_image_assets(id INTEGER PRIMARY KEY,product_id INTEGER,asset_id TEXT,role TEXT,deleted_at TEXT,sort_order INTEGER);
   CREATE TABLE customer_sample_sessions(id INTEGER PRIMARY KEY,customer_reference TEXT,created_by_user_id INTEGER,contact_name TEXT,contact_id TEXT,deleted_at TEXT,created_at TEXT DEFAULT '2026-11-27',status TEXT DEFAULT 'open');
   CREATE TABLE customer_sample_session_access(session_id INTEGER,user_id INTEGER,can_manage INTEGER);
@@ -105,6 +106,7 @@ function fixture(){
  `);
  const query=async(sql:string,args:unknown[]=[]):Promise<[unknown,unknown]>=>{
   const clean=sql.replace(/FOR (?:SHARE|UPDATE)/g,'')
+   .replace('ON DUPLICATE KEY UPDATE openid_hash=openid_hash','ON CONFLICT(openid_hash) DO NOTHING')
    .replace('ON DUPLICATE KEY UPDATE id=id',sql.includes('miniapp_settings')?'ON CONFLICT(id) DO NOTHING':'ON CONFLICT(session_id,card_id) DO NOTHING')
    .replace('ON DUPLICATE KEY UPDATE theme_id=?','ON CONFLICT(master_id) DO UPDATE SET theme_id=?')
    .replace('ON DUPLICATE KEY UPDATE spotlight_id=?','ON CONFLICT(id) DO UPDATE SET spotlight_id=?');
@@ -294,7 +296,7 @@ test('showcases group by card, preserve the library image order and revoke downg
   assert.deepEqual(detail?.colors.map(item=>item.productNo),['G0008-1-F001','G0008-2-F001']);
   assert.deepEqual(detail?.colors[0].display.map(src=>src.split('/')[4]),['11','10']);
   const sig=detail!.colors[0].display[0].split('/').at(-1)!;
-  assert.equal(await catalog.media('work','10',sig,'11'),'a2');
+  assert.equal((await catalog.media('work','10',sig,'11'))?.assetId,'a2');
   assert.equal(await catalog.media('work','11',sig,'11'),null);
   f.db.exec("UPDATE miniapp_themes SET is_active=0 WHERE id=1");
   assert.equal(await catalog.media('work','10',sig,'11'),null);
@@ -336,7 +338,7 @@ test('featured takes the first effect of each exact product and keeps collection
   const cover=home.featured[0].cover!;
   assert.equal(cover.split('/')[4],'14');
   assert.deepEqual(home.featured.map(item=>[item.id,item.coverProductId]),[['10','101']]);
-  assert.equal(await catalog.media('cover','10',cover.split('/').at(-1)!,'14'),'a1');
+  assert.equal((await catalog.media('cover','10',cover.split('/').at(-1)!,'14'))?.assetId,'a1');
   f.db.exec('UPDATE v2_product_image_assets SET sort_order=0 WHERE id=13');
   assert.equal((await catalog.home()).featured[0].cover?.split('/')[4],'13');
   assert.equal((await catalog.list({q:'',page:1})).items[0].cover?.split('/')[4],'11');
@@ -637,6 +639,143 @@ test('login keeps raw WeChat identity out of the database and refuses tampered o
  assert.throws(()=>miniappConfig({FABRIC_MINIAPP_ENABLED:'true'}),/configuration/);
 });
 
+test('AC-182: independent signing rotation, overlap and rollback keep the same account and order',async()=>{
+ const f=fixture(),openId='synthetic-wechat-identity';
+ f.db.exec("INSERT INTO v2_product_image_assets VALUES(13,101,'a3','ai_effect',NULL,1)");
+ const identity=key.toString('hex'),session=Buffer.alloc(32,8).toString('hex'),media=Buffer.alloc(32,9).toString('hex');
+ const today=new Date(),until=new Date(today.getTime()+86_400_000).toISOString();
+ const env={FABRIC_MINIAPP_ENABLED:'true',FABRIC_MINIAPP_APP_ID:'wx1234567890abcdef',FABRIC_MINIAPP_APP_SECRET:'fixture',FABRIC_MINIAPP_STAFF_ID:'3'};
+ const options={db:f,pool:f.pool,assetService:{readContent:async()=>({body:source,mime:'image/png',byteSize:source.length,etag:'"sample"'})},
+  authenticate:(_req:any,res:any)=>res.sendStatus(401),fetch:async()=>new Response(JSON.stringify({openid:openId}))};
+ const source=await sharp({create:{width:64,height:64,channels:3,background:'#485a69'}}).png().toBuffer();
+ const app=express();
+ const mount=(name:string,keys:Record<string,string>)=>app.use('/'+name,createMiniappRouters({...options,...miniappConfig({...env,...keys})!}).publicRoutes);
+ const legacy={FABRIC_MINIAPP_KEY:identity};
+ const split={FABRIC_MINIAPP_IDENTITY_KEY:identity,FABRIC_MINIAPP_SESSION_KEY:session,FABRIC_MINIAPP_MEDIA_KEY:media};
+ const overlap={FABRIC_MINIAPP_SESSION_PREVIOUS_KEY:identity,FABRIC_MINIAPP_MEDIA_PREVIOUS_KEY:identity,FABRIC_MINIAPP_PREVIOUS_KEYS_UNTIL:until};
+ mount('legacy',legacy);
+ mount('candidate',{...legacy,FABRIC_MINIAPP_CANDIDATE:'true'});
+ mount('split',{...split,...overlap});
+ mount('expired',{...split,...overlap,FABRIC_MINIAPP_PREVIOUS_KEYS_UNTIL:today.toISOString()});
+ mount('rollback',{...legacy,FABRIC_MINIAPP_SESSION_PREVIOUS_KEY:session,FABRIC_MINIAPP_MEDIA_PREVIOUS_KEY:media,FABRIC_MINIAPP_PREVIOUS_KEYS_UNTIL:until});
+ assert.throws(()=>miniappConfig({...env,...legacy,FABRIC_MINIAPP_IDENTITY_KEY:session}),/configuration/i);
+ assert.throws(()=>miniappConfig({...env,...split,FABRIC_MINIAPP_MEDIA_PREVIOUS_KEY:identity}),/configuration/i);
+ const server=app.listen(0,'127.0.0.1');
+ await new Promise<void>(resolve=>server.once('listening',resolve));
+ const url='http://127.0.0.1:'+(server.address() as AddressInfo).port;
+ const login=async(phase:string)=>{
+  const res=await fetch(url+'/'+phase+'/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({code:'fake'})});
+  assert.equal(res.status,200);return (await res.json()).token as string;
+ };
+ const request=(phase:string,path:string,token?:string)=>fetch(url+'/'+phase+path,{headers:token?{Authorization:'Bearer '+token}:{}});
+ try{
+  const before=await login('legacy'),accountId=createMiniappAuth(key).verify('Bearer '+before);
+  const order=await createMiniappOrders(f.pool,'3').submit(accountId,{requestId:'rotation-sample-order',profile,productIds:['101']});
+  const oldPhoto=(await (await request('legacy','/home')).json()).featured[0].cover;
+  assert.equal((await fetch(url+'/legacy/login',{method:'POST',headers:{'X-Fabric-Miniapp-Candidate':'1'}})).status,403);
+  assert.equal((await fetch(url+'/legacy'+oldPhoto+'?fabric_candidate=1')).status,403);
+  assert.equal((await fetch(url+'/legacy/candidate-status')).status,404);
+  assert.deepEqual(await (await fetch(url+'/candidate/candidate-status')).json(),{candidate:true});
+  assert.equal((await fetch(url+'/candidate/home',{headers:{'X-Fabric-Miniapp-Candidate':'1'}})).status,200);
+  assert.equal((await fetch(url+'/candidate'+oldPhoto+'?fabric_candidate=1')).status,200);
+  const after=await login('split');
+  assert.notEqual(after,before);
+  const fresh=(await (await request('split','/home')).json()).featured[0].cover;
+  assert.notEqual(fresh,oldPhoto);
+  for(const [phase,token] of [['split',before],['split',after],['expired',after],['rollback',after],['rollback',await login('rollback')]]){
+   const detail=await request(phase,'/selections/'+order.id,token);
+   assert.equal(detail.status,200);assert.equal((await detail.json()).id,order.id);
+  }
+  assert.equal((await request('expired','/selections/'+order.id,before)).status,401);
+  assert.equal((await request('split',oldPhoto)).status,200);
+  assert.equal((await request('expired',oldPhoto)).status,404);
+  assert.equal((await request('rollback',fresh)).status,200);
+  assert.equal(f.db.prepare('SELECT COUNT(*) AS n FROM miniapp_accounts').get()?.n,3);
+  f.db.exec('UPDATE miniapp_themes SET is_active=0 WHERE id=1');
+  for(const path of [oldPhoto,fresh])assert.equal((await request('split',path)).status,404);
+ }finally{await new Promise<void>(resolve=>server.close(()=>resolve()));f.db.close();}
+});
+
+test('AC-182: history summaries and missing bag photo batches avoid reading full details',async()=>{
+ const f=fixture();
+ const order=await createMiniappOrders(f.pool,'3').submit('1',{requestId:'summary-fixture-order',profile,productIds:['101','102']});
+ f.db.exec("INSERT INTO v2_product_image_assets VALUES(15,102,'a3','detail',NULL,1)");
+ let queries=0;
+ const {publicRoutes}=createMiniappRouters({db:{query:(...args)=>{queries++;return f.query(...args);}},pool:f.pool,
+  assetService:{readContent:async()=>{throw Error('unexpected media bytes');}},authenticate:(_req,res)=>{res.sendStatus(401);},key,appId:'test',appSecret:'test',assignee:'3'});
+ const server=express().use(publicRoutes).listen(0,'127.0.0.1');
+ await new Promise<void>(resolve=>server.once('listening',resolve));
+ const url='http://127.0.0.1:'+(server.address() as AddressInfo).port;
+ const headers={Authorization:'Bearer '+createMiniappAuth(key).issue('1')};
+ try{
+  const legacy=await (await fetch(url+'/selections',{headers})).text();
+  const legacyQueries=queries;
+  queries=0;
+  const summary=await (await fetch(url+'/selections?view=summary',{headers})).text();
+  const summaryQueries=queries;
+  queries=0;
+  const cards=await Promise.all(['10','11'].map(id=>fetch(url+'/works/'+id).then(res=>res.text())));
+  const detailQueries=queries;
+  queries=0;
+  const response=await fetch(url+'/work-thumbnails',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({items:[
+   {cardId:'10',productId:'101'},{cardId:'10',productId:'102'},{cardId:'11',productId:'101'}]})});
+  const batch=await response.text();
+  console.log('Miniapp read fixture:',JSON.stringify({history:{old:{bytes:Buffer.byteLength(legacy),queries:legacyQueries},summary:{bytes:Buffer.byteLength(summary),queries:summaryQueries}},bag:{old:{requests:2,queries:detailQueries,bytes:cards.reduce((sum,body)=>sum+Buffer.byteLength(body),0)},batch:{requests:1,queries,bytes:Buffer.byteLength(batch)}}}));
+  const list=JSON.parse(summary);
+  assert.deepEqual(list,{items:[{id:order.id,date:JSON.parse(legacy).items[0].date,count:2,prepared:false}],more:false});
+  assert.equal(summaryQueries,1);assert.ok(summary.length<legacy.length);
+  assert.equal(response.status,200);assert.equal(queries,1);
+  const {items}=JSON.parse(batch);
+  assert.deepEqual(items.map((item:any)=>[item.cardId,item.productId]),[['10','101'],['10','102']]);
+  assert.match(items.find((item:any)=>item.productId==='102').thumbnail,/\/media\/work\/10\/15\/.+\?size=thumb$/);
+  assert.ok(JSON.parse(legacy).items[0].profile.contact);
+  f.db.exec("UPDATE customer_sample_items SET removed_at='now' WHERE product_id=102; UPDATE miniapp_orders SET started_at='now'");
+  const updated=await (await fetch(url+'/selections?view=summary',{headers})).json();
+  assert.deepEqual(updated,{items:[{...list.items[0],count:1,prepared:true}],more:false});
+  const other=await (await fetch(url+'/selections?view=summary',{headers:{Authorization:'Bearer '+createMiniappAuth(key).issue('2')}})).json();
+  assert.deepEqual(other,{items:[],more:false});
+ }finally{await new Promise<void>(resolve=>server.close(()=>resolve()));f.db.close();}
+});
+
+test('native release uses the public host and candidate builds isolate requests and drafts',async()=>{
+ const production='https://grandtex.vip/api/public/miniapp';
+ const candidate='https://candidate.example/api/public/miniapp';
+ function transport(envVersion:string,candidateApi:string,isIsolated=true){
+  type Transport={restore():Promise<void>;request(path:string):Promise<unknown>;media(path:string):string;storageKey(key:string):string};
+  const module={exports:{} as Transport},urls:string[]=[],headers:Record<string,string>[]=[],storage=new Map();
+  runInNewContext(readFileSync('miniprogram/lib/transport.js','utf8'),{module,require:()=>({candidateApi}),wx:{
+   getAccountInfoSync:()=>({miniProgram:{envVersion}}),
+   request(options:any){
+    urls.push(options.url);headers.push(options.header);
+    const checking=options.url.endsWith('/candidate-status');
+    options.success({statusCode:checking&&!isIsolated?404:200,data:checking?{candidate:isIsolated}:{token:'fixture'}});
+   },
+   login(options:any){options.success({code:'fake'});},setStorageSync:(key:string,value:boolean)=>storage.set(key,value)
+  }});
+  return {...module.exports,urls,headers,storage};
+ }
+ const release=transport('release',candidate);
+ await release.restore();
+ assert.deepEqual(release.urls,[production+'/login']);
+ assert.equal(release.storageKey('fabric.gallery.bag'),'fabric.gallery.bag');
+ const trial=transport('trial',candidate);
+ await trial.restore();
+ assert.deepEqual(trial.urls,[candidate+'/candidate-status',candidate+'/login']);
+ assert.equal(trial.headers[0]['X-Fabric-Miniapp-Candidate'],'1');
+ assert.equal(release.headers[0]['X-Fabric-Miniapp-Candidate'],undefined);
+ assert.equal(trial.media('/media/theme/1/signed'),candidate+'/media/theme/1/signed?fabric_candidate=1');
+ assert.notEqual(trial.storageKey('fabric.gallery.bag'),release.storageKey('fabric.gallery.bag'));
+ assert.notEqual(trial.storageKey('fabric.gallery.bag'),transport('develop',candidate).storageKey('fabric.gallery.bag'));
+ const wrongTarget=transport('trial',candidate,false);
+ await assert.rejects(wrongTarget.restore(),{message:'candidate_unconfigured'});
+ assert.deepEqual(wrongTarget.urls,[candidate+'/candidate-status']);
+ for(const address of ['',production,'https://grandtex.vip:443/api/public/miniapp']){
+  const blocked=transport('develop',address);
+  await assert.rejects(blocked.request('/home'),{message:'candidate_unconfigured'});
+  assert.deepEqual(blocked.urls,[]);
+ }
+});
+
 test('public HTTP exposes only published contact QR codes and never reads private profiles or staff settings',async()=>{
  const f=fixture(),routes=express.Router(),extras=express.Router();
  f.db.exec('ALTER TABLE image_assets ADD COLUMN purpose TEXT');
@@ -686,9 +825,10 @@ test('public HTTP exposes only published contact QR codes and never reads privat
 test('public work photos put the mark into detail pixels and preserve clean, bounded covers and thumbnails',async()=>{
  const f=fixture();
  f.db.exec("INSERT INTO v2_product_image_assets VALUES(13,101,'a3','ai_effect',NULL,1)");
- const original=await sharp({create:{width:1000,height:1000,channels:3,background:'#485a69'}}).png().toBuffer();
+ let original=await sharp({create:{width:1000,height:1000,channels:3,background:'#485a69'}}).png().toBuffer();
  let reads=0;
- const {publicRoutes}=createMiniappRouters({db:f,pool:f.pool,assetService:{readContent:async()=>{
+ let queries=0;
+ const {publicRoutes}=createMiniappRouters({db:{query:(...args)=>{queries++;return f.query(...args);}},pool:f.pool,assetService:{readContent:async()=>{
   reads++;
   return {body:original,mime:'image/png',byteSize:original.length,etag:'"test"'};
  }},authenticate:(_req,res)=>{res.sendStatus(401);},key,appId:'test',appSecret:'test',assignee:'3'});
@@ -702,14 +842,24 @@ test('public work photos put the mark into detail pixels and preserve clean, bou
   assert.equal(detail.coverProductId,'101');
   assert.notEqual(home.featured[0].cover,work);
   assert.equal((await fetch(url+work.replace('/media/work/','/media/cover/'))).status,404);
+  queries=0;
+  const coldStart=performance.now();
   const view=await fetch(url+work);
   assert.equal(view.status,200);
   const stamped=Buffer.from(await view.arrayBuffer());
+  const cold={queries,ms:Math.round(performance.now()-coldStart),bytes:stamped.length,reads};
   const marked=await sharp(stamped).raw().toBuffer({resolveWithObject:true});
   assert.equal(marked.info.width,1000);
   assert.ok(marked.data.some((channel,index)=>index%3===0&&channel>150),'detail pixels contain the light brand mark');
-  const repeated=await fetch(url+work);
-  assert.deepEqual(Buffer.from(await repeated.arrayBuffer()),stamped);
+  queries=0;
+  const warmStart=performance.now();
+  const repeated=await fetch(url+work,{cache:'force-cache',headers:{'If-None-Match':view.headers.get('etag')!}});
+  const revisit=await repeated.arrayBuffer();
+  console.log('Miniapp image fixture:',JSON.stringify({cold,warm:{queries,ms:Math.round(performance.now()-warmStart),bytes:revisit.byteLength,reads:reads-cold.reads}}));
+  assert.equal(view.headers.get('cache-control'),'private, no-cache');
+  assert.equal(repeated.status,304);
+  assert.equal(revisit.byteLength,0);
+  assert.equal(queries,1);
   assert.equal(reads,1);
   const clean=async(path:string,width:number)=>{
    const response=await fetch(url+path);
@@ -735,8 +885,17 @@ test('public work photos put the mark into detail pixels and preserve clean, bou
   assert.ok(detailThumbPixels.data.some(channel=>channel>150));
   const mobileDetail=await fetch(url+work+'?size=view');
   assert.equal((await sharp(Buffer.from(await mobileDetail.arrayBuffer())).metadata()).width,960);
+  const previousReads=reads;
+  original=await sharp({create:{width:660,height:990,channels:3,background:'#604a50'}}).png().toBuffer();
+  f.db.exec("UPDATE image_asset_variants SET object_key='changed' WHERE asset_id='a2' AND variant='display'");
+  const replacements=await Promise.all(Array.from({length:3},()=>fetch(url+work,{cache:'force-cache',headers:{'If-None-Match':view.headers.get('etag')!}})));
+  for(const replacement of replacements){
+   assert.equal(replacement.status,200);
+   assert.equal((await sharp(Buffer.from(await replacement.arrayBuffer())).metadata()).width,660);
+  }
+  assert.equal(reads-previousReads,1,'concurrent cold requests for the same rendition read it once');
   f.db.exec("UPDATE v2_product_image_assets SET deleted_at='now' WHERE id=11");
-  assert.equal((await fetch(url+work)).status,404);
+  assert.equal((await fetch(url+work,{cache:'force-cache',headers:{'If-None-Match':view.headers.get('etag')!}})).status,404);
   f.db.exec('UPDATE miniapp_themes SET is_active=0 WHERE id=1');
   assert.equal((await fetch(url+theme,{cache:'force-cache',headers:{'If-None-Match':etag}})).status,404);
  }finally{await new Promise<void>(resolve=>server.close(()=>resolve()));f.db.close();}
@@ -757,10 +916,10 @@ test('work photos honor embedded orientation before framing the detail watermark
 test('native gallery distinguishes an undeployed home endpoint from a network error',async()=>{
  const transport=readFileSync('miniprogram/lib/transport.js','utf8');
  const module={exports:{request:async(_path:string)=>{}}};
- const wx={request(options:{success:(response:object)=>void}){
+ const wx={getAccountInfoSync:()=>({miniProgram:{envVersion:'release'}}),request(options:{success:(response:object)=>void}){
   options.success({statusCode:410,data:{error:'Legacy endpoint disabled during V2 cutover'}});
  }};
- runInNewContext(transport,{wx,module});
+ runInNewContext(transport,{wx,module,require:()=>({candidateApi:''})});
  await assert.rejects(module.exports.request('/home'),{message:'gallery_unavailable',status:410});
  await assert.rejects(module.exports.request('/works'),{message:'Legacy endpoint disabled during V2 cutover',status:410});
  let registration:any;
@@ -1029,7 +1188,7 @@ test('native history opens a distinct order page, retries thumbnails, and restor
  const calls:Record<string,unknown>[]=[];
  const picks=[{productId:'101',cardId:'10',thumbnail:'/image?size=thumb'}];
  const savedBag=[{productId:'other',cardId:'20'}];
- let order={id:'41',profile,items:picks,revision:1,selectionVersion:'version',started:false};
+ let order={id:'41',date:'2026-11-27',profile,items:picks,revision:1,selectionVersion:'version',started:false};
  let nextPage:any;
  let backCount=0;
  let openerEvents:Record<string,(value:any)=>void>;
@@ -1064,7 +1223,7 @@ test('native history opens a distinct order page, retries thumbnails, and restor
  const options={browse:nextPage.url.split('=')[1]};
  nextPage.complete();
  const loading=page.onLoad(options);
- assert.ok(!page.data.order.items[0].thumbnail);
+ assert.equal(page.data.order.items.length,0);
  await loading;
  assert.equal(page.data.order.items[0].thumbnail,'origin/image?size=thumb');
  const image={currentTarget:{dataset:{src:page.data.order.items[0].thumbnail}}};
@@ -1088,14 +1247,14 @@ test('native history opens a distinct order page, retries thumbnails, and restor
  page.back();
  assert.equal(backCount,1);
  assert.equal(mine.scrollTop,480);
- assert.equal(mine.data.orderHistory[0].profile.address,'新地址');
+ assert.deepEqual(JSON.parse(JSON.stringify(mine.data.orderHistory[0])),{id:'41',date:'2026-11-27',count:1,prepared:false});
  page.imageError(image);
  mine.openOrder({currentTarget:{dataset:{id:'41'}}});
  nextPage.complete();
  openerEvents=nextPage.events;
  const reopened=makePage();
  const reopening=reopened.onLoad({browse:nextPage.url.split('=')[1]});
- assert.ok(!reopened.data.order.items[0].thumbnail);
+ assert.equal(reopened.data.order.items.length,0);
  await reopening;
  assert.equal(reopened.data.order.items[0].thumbnail,'origin/image?size=thumb');
  assert.deepEqual(Object.keys(reopened.data.errorPhotos),[]);
@@ -1185,11 +1344,19 @@ test('native booklet restores the second color’s own photo when the first colo
  const second={cardId:'10',productId:'102',thumbnail:''};
  const stored=new Map<string,any>([['fabric.gallery.bag',[second]],['fabric.gallery.submission',draft]]);
  const reads:string[]=[];
+ let oldServer=false;
  registerGallery({
   wx:{setStorageSync:(key:string,value:unknown)=>stored.set(key,value),removeStorageSync:(key:string)=>stored.delete(key),showToast(){}},
   Page(page:unknown){registration=page;},
   require:(id:string)=>id.endsWith('gallery-carousel')?carousel:{
-   media:(path:string)=>'https://gallery.example'+path,request:async(path:string)=>{reads.push(path);return work;}
+   media:(path:string)=>'https://gallery.example'+path,request:async(path:string,method?:string,body?:any)=>{
+    reads.push(path);
+    if(path==='/works/10')return work;
+    assert.equal(method,'POST');
+    assert.deepEqual(JSON.parse(JSON.stringify(body)),{items:[{cardId:'10',productId:'102'}]});
+    if(oldServer)throw Object.assign(Error('not_found'),{status:404});
+    return {items:[{cardId:'10',productId:'102',productNo:'G0008-2-F001',thumbnail:'/second-main?size=thumb'}]};
+   }
   }
  });
  const page={...registration,data:{...registration.data,tab:'bag',active:true},
@@ -1197,10 +1364,15 @@ test('native booklet restores the second color’s own photo when the first colo
  page.setBag([second]);
  await page.loadBagThumbnails();
  const expected='https://gallery.example/second-main?size=thumb';
- assert.deepEqual(reads,['/works/10']);
+ assert.deepEqual(reads,['/work-thumbnails']);
  assert.equal(page.data.bagGroups[0].colors[0].thumbnail,expected);
  assert.equal(stored.get('fabric.gallery.bag')[0].thumbnail,expected);
  assert.equal(stored.get('fabric.gallery.submission'),draft);
+ oldServer=true;
+ page.setBag([second]);
+ await page.loadBagThumbnails();
+ assert.deepEqual(reads,['/work-thumbnails','/work-thumbnails','/works/10']);
+ assert.equal(page.data.bags[0].thumbnail,expected);
  page.setBag([]);
  page.addColors(work,[colors[1]]);
  assert.equal(page.data.bags.length,1);

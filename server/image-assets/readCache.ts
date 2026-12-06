@@ -6,7 +6,7 @@ export function createImageReadCache<T>(
  const pending=new Map<string,Promise<T>>();
  let bytes=0;
 
- return async function read(key:string,load:()=>Promise<T>):Promise<T>{
+ function get(key:string):T|undefined{
   const cached=cache.get(key);
   if(cached){
    cache.delete(key);
@@ -16,6 +16,11 @@ export function createImageReadCache<T>(
    }
    bytes-=cached.size;
   }
+ }
+
+ async function read(key:string,load:()=>Promise<T>):Promise<T>{
+  const cached=get(key);
+  if(cached!==undefined)return cached;
   const existing=pending.get(key);
   if(existing)return existing;
 
@@ -36,4 +41,5 @@ export function createImageReadCache<T>(
    return value;
   }finally{pending.delete(key);}
  };
+ return Object.assign(read,{get});
 }

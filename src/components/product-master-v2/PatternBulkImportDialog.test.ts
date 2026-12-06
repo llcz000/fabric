@@ -13,20 +13,30 @@ after(()=>{channels.forEach(c=>{c.port1.close();c.port2.close();});globalThis.Me
 function deferred<T>(){let resolve!:(value:T)=>void;const promise=new Promise<T>(done=>{resolve=done;});return {promise,resolve};}
 
 async function withDialog(run:(ui:{renderer:ReactTestRenderer;registry:LeaveRegistry;select(names:string[]):Promise<void>;selectFiles(files:File[],folder?:boolean):Promise<void>;start():Promise<void>;unmount():Promise<void>;closed():number;imported():number;nativeOpened():number})=>Promise<void>,options:{upload?:(file:File)=>Promise<string>;api?:typeof fetch;directorySupported?:boolean}={}){
- const priorDocument=Object.getOwnPropertyDescriptor(globalThis,'document');
- Object.defineProperty(globalThis,'document',{value:{activeElement:null,createElement:()=>options.directorySupported===false?{}:{webkitdirectory:false}},configurable:true});
- const prior=Object.getOwnPropertyDescriptor(globalThis,'IS_REACT_ACT_ENVIRONMENT');
- Object.defineProperty(globalThis,'IS_REACT_ACT_ENVIRONMENT',{value:true,configurable:true});
+ const globals={document:{activeElement:null,createElement:()=>options.directorySupported===false?{}:{webkitdirectory:false}},
+  HTMLElement:class TestHTMLElement{},IS_REACT_ACT_ENVIRONMENT:true};
+ const priorGlobals=Object.keys(globals).map(key=>[key,Object.getOwnPropertyDescriptor(globalThis,key)] as const);
+ for(const [key,value] of Object.entries(globals))Object.defineProperty(globalThis,key,{value,configurable:true});
+ const apiFetch:typeof fetch=async(input,init)=>{
+  if(input==='/api/v2/pattern-catalog/import-preview')return Response.json({items:[]});
+  assert.equal(input,'/api/v2/pattern-catalog/import');
+  return options.api?options.api(input,init):Response.json({},{status:201});
+ };
  const registry:LeaveRegistry={current:new Map()};let renderer!:ReactTestRenderer,mounted=true,closed=0,imported=0,nativeOpened=0;
  try{
-  await act(async()=>{renderer=create(React.createElement(V2LeaveContext.Provider,{value:registry},React.createElement(PatternBulkImportDialog,{apiFetch:options.api??(async()=>Response.json({},{status:201})),onUpload:options.upload??(async()=>imageId),onClose:()=>{closed++;},onImported:count=>{imported+=count;}})),{createNodeMock:element=>element.type==='dialog'?{showModal(){nativeOpened++;},close(){}}:null});});
+  await act(async()=>{renderer=create(React.createElement(V2LeaveContext.Provider,{value:registry},React.createElement(PatternBulkImportDialog,{apiFetch,onUpload:options.upload??(async()=>imageId),onClose:()=>{closed++;},onImported:count=>{imported+=count;}})),{createNodeMock:element=>element.type==='dialog'?{showModal(){nativeOpened++;},close(){}}:null});});
   const unmount=async()=>{if(mounted){await act(async()=>renderer.unmount());mounted=false;}};
   const selectFiles=async(files:File[],folder=false)=>{await act(async()=>renderer.root.findAllByType('input')[folder?1:0].props.onChange({target:{files,value:'selected'}}));};
   await run({renderer,registry,select:async names=>selectFiles(names.map(file)),selectFiles,start:()=>renderer.root.findAllByType('button').find(node=>String(node.props.children).includes('开始导入'))!.props.onClick(),unmount,closed:()=>closed,imported:()=>imported,nativeOpened:()=>nativeOpened});
- }finally{if(mounted)await act(async()=>renderer.unmount());if(priorDocument)Object.defineProperty(globalThis,'document',priorDocument);else Reflect.deleteProperty(globalThis,'document');if(prior)Object.defineProperty(globalThis,'IS_REACT_ACT_ENVIRONMENT',prior);else Reflect.deleteProperty(globalThis,'IS_REACT_ACT_ENVIRONMENT');}
+ }finally{
+  try{if(mounted&&renderer)await act(async()=>renderer.unmount());}
+  finally{for(const [key,descriptor] of priorGlobals){
+   if(descriptor)Object.defineProperty(globalThis,key,descriptor);else Reflect.deleteProperty(globalThis,key);
+  }}
+ }
 }
 
-test('failed explicit number does not block other numbers; retry requires reselecting files',async()=>{
+test('failed explicit number does not block other numbers; reselecting starts a new batch',async()=>{
  const uploaded:string[]=[],saved:string[]=[];let fail=true;
  await withDialog(async ui=>{
   await ui.select(['G0008-2.jpg','H0001-1.jpg','G0008-1.jpg']);
@@ -123,7 +133,7 @@ test('explicit file and folder pickers replace a batch, retain cancellation and 
   assert.match(JSON.stringify(ui.renderer.toJSON()),/batch\/G9999-8\/deep\/H0001-2.jpg/);
   await ui.selectFiles([]);await act(async()=>{await ui.start();});
   assert.deepEqual(uploaded,['H0001-2.jpg']);
-  assert.deepEqual(writes,[{masterNo:'H0001',colorwayNo:2,patternImageAssetId:imageId}]);
+  assert.deepEqual(writes,[{masterNo:'H0001',colorwayNo:2,patternImageAssetId:imageId,expectedColorway:null}]);
   assert.match(JSON.stringify(ui.renderer.toJSON()),/batch\/G9999-8\/deep\/H0001-2.jpg/);
  },{upload:async f=>{uploaded.push(f.name);return imageId;},api:async(_url,init)=>{writes.push(JSON.parse(String(init?.body)));return Response.json({},{status:201});}});
 });

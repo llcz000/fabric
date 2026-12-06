@@ -1,7 +1,9 @@
 const {request,privateRequest,media}=require('../../lib/transport');
 const {message}=require('./feedback');
 const {bagKey,emptyProfile,formFields}=require('./selection');
+const orderSummary=order=>({id:order.id,date:order.date,count:order.count??order.items?.length??0,prepared:Boolean(order.prepared||order.started)});
 module.exports={
+ orderSummary,
  async loadMine(){
   const version=(this.mineVersion||0)+1;this.mineVersion=version;
   this.historyVersion=(this.historyVersion||0)+1;
@@ -44,10 +46,10 @@ module.exports={
   const page=append?this.historyPage+1:1;
   this.setData({historyLoading:true,historyError:'',historyAppendFailed:false});
   try{
-   const result=await privateRequest('/selections?page='+page);
+   const result=await privateRequest('/selections?page='+page+'&view=summary');
    if(!current())return;
    this.historyPage=page;
-   this.setData({orderHistory:(append?this.data.orderHistory:[]).concat(result.items),historyMore:result.more,historyLoaded:true});
+   this.setData({orderHistory:(append?this.data.orderHistory:[]).concat(result.items.map(orderSummary)),historyMore:result.more,historyLoaded:true});
   }catch(error){if(current())this.setData({historyError:message(error),historyAppendFailed:append});}
   finally{if(current())this.setData({historyLoading:false});}
  },
@@ -62,7 +64,7 @@ module.exports={
  },
  async showOrder(order){
   const version=(this.orderVersion||0)+1;this.orderVersion=version;
-  const summary={...order,items:order.items.map(item=>({...item,thumbnail:''}))};
+  const summary={...order,items:[]};
   this.setData({panel:'order',order:summary,orderLoading:true,orderError:'',errorPhotos:{}});
   wx.pageScrollTo({scrollTop:0,duration:0});
   try{

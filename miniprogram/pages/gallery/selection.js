@@ -1,4 +1,4 @@
-const {request,privateRequest,restore}=require('../../lib/transport');
+const {request,privateRequest,restore,media,storageKey}=require('../../lib/transport');
 const {message}=require('./feedback');
 const {sampleThumbnail}=require('./media');
 let visibleGalleryPage;
@@ -13,10 +13,27 @@ const formFields=[
  {key:'brand',label:'品牌名称',limit:80},
  {key:'priceBand',label:'偏好面料价格段',placeholder:'如 30–50 元/米',limit:80}
 ];
-const bagKey='fabric.gallery.bag';
-const draftKey='fabric.gallery.submission';
+const bagKey=storageKey('fabric.gallery.bag');
+const draftKey=storageKey('fabric.gallery.submission');
 const localKey=()=>Date.now().toString(36)+'-'+Math.random().toString(36).slice(2)+'-'+Math.random().toString(36).slice(2);
 const selectionKey=item=>item.selectionKey||item.productId;
+const bagPhotoKey=item=>item.cardId+':'+item.productId;
+async function bagThumbnails(items){
+ try{
+  const result=await request('/work-thumbnails','POST',{items:items.map(({cardId,productId})=>({cardId,productId}))});
+  return result.items.map(item=>({...item,thumbnail:media(item.thumbnail)}));
+ }catch(error){
+  if(![404,405,410].includes(error.status))throw error;
+  const cards=[...new Set(items.map(item=>item.cardId))];
+  const legacy=await Promise.all(cards.map(async cardId=>{
+   try{
+    const work=await request('/works/'+cardId);
+    return work.colors.map(color=>({cardId,productId:color.id,productNo:color.productNo,thumbnail:sampleThumbnail(color)}));
+   }catch{return [];}
+  }));
+  return legacy.flat();
+ }
+}
 function pendingSelection(){
  const draft=wx.getStorageSync(draftKey);
  if(!draft?.requestId)return null;
@@ -84,32 +101,39 @@ const selection={
  async loadBagThumbnails(){
   const editId=this.data.editId;
   const needsThumbnail=item=>item.cardId&&!item.unavailable&&(!item.thumbnail||this.data.errorPhotos[item.thumbnail]);
-  const pending=new Set(this.data.bags.filter(needsThumbnail).map(item=>item.cardId));
   const loading=this.bagPhotoLoads??=new Set();
-  await Promise.all([...pending].map(async cardId=>{
-   if(loading.has(cardId))return;
-   loading.add(cardId);
+  const pending=this.data.bags.filter(item=>needsThumbnail(item)&&!loading.has(bagPhotoKey(item)));
+  const active=()=>!this.unloaded&&this.data.tab==='bag'&&!this.data.panel&&this.data.editId===editId;
+  for(let offset=0;offset<pending.length&&active();offset+=40){
+   const outstanding=new Set(this.data.bags.filter(needsThumbnail).map(bagPhotoKey));
+   const items=pending.slice(offset,offset+40).filter(item=>{
+    const key=bagPhotoKey(item);
+    return outstanding.has(key)&&!loading.has(key);
+   });
+   if(!items.length)continue;
+   const keys=new Set(items.map(bagPhotoKey));
+   for(const key of keys)loading.add(key);
    try{
-    const work=await request('/works/'+cardId);
-    if(this.unloaded||this.data.tab!=='bag'||this.data.panel||this.data.editId!==editId)return;
-    const colors=new Map(work.colors.map(color=>[color.id,color]));
+    const photos=await bagThumbnails(items);
+    if(!active())return;
+    const byProduct=new Map(photos.map(item=>[bagPhotoKey(item),item]));
     const errors={...this.data.errorPhotos};
     let updated=false;
     const bags=this.data.bags.map(item=>{
-     if(item.cardId!==cardId||!needsThumbnail(item))return item;
-     const color=colors.get(item.productId);
-     const thumbnail=color&&sampleThumbnail(color);
-     if(!thumbnail)return item;
+     const key=bagPhotoKey(item);
+     if(!keys.has(key)||!needsThumbnail(item))return item;
+     const photo=byProduct.get(key);
+     if(!photo?.thumbnail)return item;
      if(item.thumbnail)delete errors[item.thumbnail];
      updated=true;
-     return {...item,productNo:color.productNo||item.productNo||'',thumbnail};
+     return {...item,productNo:photo.productNo||item.productNo||'',thumbnail:photo.thumbnail};
     });
     if(updated){
      this.setData({errorPhotos:errors});
      if(this.data.active)this.saveBag(bags);else this.setBag(bags);
     }
-   }catch{}finally{loading.delete(cardId);}
-  }));
+   }catch{}finally{for(const key of keys)loading.delete(key);}
+  }
  },
  openSample(event){
   const {id}=event.currentTarget.dataset;

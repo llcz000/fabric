@@ -135,7 +135,7 @@ module.exports=function createGalleryPage(route){
   this.returningFromBrowse=true;
   const path=browseRoutes[view]||'gallery';
   wx.navigateTo({url:'/pages/'+path+'/index?browse='+key,events:{bagChanged:bags=>this.syncBrowseBag(bags),orderChanged:order=>{
-   this.setData({orderHistory:this.data.orderHistory.map(item=>item.id===order.id?order:item)});
+   this.setData({orderHistory:this.data.orderHistory.map(item=>item.id===order.id?this.orderSummary(order):item)});
   }},
    fail:()=>{
     pendingBrowsePages.delete(key);

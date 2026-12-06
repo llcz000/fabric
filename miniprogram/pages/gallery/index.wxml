@@ -282,7 +282,7 @@
   <button wx:if="{{mineLoadError}}" class="outline" bindtap="loadMine">{{mineLoadError}} · 重试</button>
   <button wx:elif="{{!mineReady && !mineLoading}}" class="outline mine-login" bindtap="openMineLogin">登录后查看选样</button>
   <button wx:for="{{orderHistory}}" wx:key="id" class="line line--button" data-id="{{item.id}}" bindtap="openOrder">
-   <view class="line-main">选样单 {{item.id}}<text class="caption">{{item.date}} · {{item.items.length}} 个作品</text></view><text>{{item.started || item.prepared ? '已备样' : '已提交'}} ›</text>
+   <view class="line-main">选样单 {{item.id}}<text class="caption">{{item.date}} · {{item.count}} 个作品</text></view><text>{{item.prepared ? '已备样' : '已提交'}} ›</text>
   </button>
   <text class="status" wx:if="{{mineLoading || historyLoading}}" role="status">正在加载选样…</text>
   <button class="outline" wx:elif="{{historyError}}" bindtap="retryHistory">{{historyError}} · 重试</button>
@@ -403,13 +403,16 @@
    <view class="heading">选样单 {{order.id}}</view>
    <view class="order-meta"><text>{{order.date}}</text><text>{{order.started || order.prepared ? '已备样' : '已提交'}}</text></view>
   </view>
+  <text wx:if="{{orderLoading}}" class="status" role="status">正在加载选样单…</text>
+  <view wx:elif="{{orderError}}"><text class="status error">{{orderError}}</text><button class="outline" bindtap="retryOrder">重新加载</button></view>
+  <block wx:else>
   <view class="order-works">
    <view class="subheading">已选作品</view>
    <view class="order-work" wx:for="{{order.items}}" wx:key="productId">
     <view class="order-thumb">
      <image wx:if="{{item.thumbnail && !errorPhotos[item.thumbnail]}}" src="{{item.thumbnail}}" data-src="{{item.thumbnail}}" mode="aspectFill" binderror="imageError" lazy-load="{{index >= 4}}" aria-hidden="true"/>
      <button wx:elif="{{item.thumbnail}}" class="order-thumb-retry" data-src="{{item.thumbnail}}" bindtap="retryImage" aria-label="重新加载 {{item.productNo || item.cardNo}} 缩略图">重试图片</button>
-     <text wx:else>{{orderLoading ? '加载中' : (orderError ? '待加载' : '暂无图片')}}</text>
+     <text wx:else>暂无图片</text>
     </view>
     <view class="line-main"><text>{{item.cardNo ? item.cardNo + ' · ' : ''}}{{item.fabricName}}</text><text class="caption">{{item.productNo || item.patternNo + '-' + item.colorNo}}</text></view>
    </view>
@@ -419,12 +422,12 @@
    <view class="order-recipient-line"><text>{{order.profile.contact}}</text><text>{{order.profile.phone}}</text></view>
    <text class="order-address">{{order.profile.address}}</text>
   </view>
-  <view wx:if="{{orderError}}"><text class="status error">{{orderError}}</text><button class="outline" bindtap="retryOrder">重新加载</button></view>
-  <block wx:elif="{{!order.started && !order.prepared}}">
+  <block wx:if="{{!order.started && !order.prepared}}">
    <text class="order-note">备样前，想换作品或改收货信息都可以。</text>
-   <button class="primary order-action" bindtap="editOrder" disabled="{{orderLoading}}">调整选样或收货信息</button>
+   <button class="primary order-action" bindtap="editOrder">调整选样或收货信息</button>
   </block>
   <text wx:else class="order-note">样布已经备好啦。如需调整，欢迎联系我们。</text>
+  </block>
  </view>
 </view>
 

@@ -182,6 +182,13 @@ export function createMiniappOrders(pool:SamplePool,assignee:string){
    const rows=await fetchRows(db,'SELECT '+orderColumns+orderFrom+' WHERE o.account_id=? ORDER BY s.id DESC LIMIT 21 OFFSET ?',[accountId,(page-1)*20]);
    return {items:await currentOrders(db,rows.slice(0,20)),more:rows.length>20};
   },
+  async historySummary(db:Pick<SampleTx,'query'>,accountId:string,page:number){
+   const rows=await fetchRows(db,`SELECT CAST(s.id AS CHAR) AS id,UNIX_TIMESTAMP(s.created_at)*1000 AS created_at_ms,
+    o.started_at,(SELECT COUNT(*) FROM customer_sample_items i WHERE i.session_id=o.session_id AND i.removed_at IS NULL) AS item_count
+    ${orderFrom} WHERE o.account_id=? ORDER BY o.session_id DESC LIMIT 21 OFFSET ?`,[accountId,(page-1)*20]);
+   return {items:rows.slice(0,20).map(row=>({id:String(row.id),date:shanghaiToday(new Date(Number(row.created_at_ms))),
+    count:Number(row.item_count),prepared:row.started_at!=null})),more:rows.length>20};
+  },
   async detail(db:Pick<SampleTx,'query'>,accountId:string,id:string){
    const rows=await fetchRows(db,'SELECT '+orderColumns+orderFrom+' WHERE o.account_id=? AND s.id=?',[accountId,id]);
    const [order]=await currentOrders(db,rows);

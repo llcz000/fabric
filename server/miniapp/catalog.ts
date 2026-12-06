@@ -1,4 +1,4 @@
-import {createHmac, timingSafeEqual} from 'node:crypto';
+import {miniappSigner,type MiniappSigningKeys} from './signing';
 import {z} from 'zod';
 import type {SampleTx} from '../customer-samples/scanRepository';
 
@@ -93,15 +93,11 @@ export async function featuredCandidates(db:Db,masterId:string,featuredProductId
 
 export type MiniappMediaKind='theme'|'work'|'cover';
 
-export function createMiniappCatalog(db:Db, key:Buffer) {
- const mac=(scope:string)=>createHmac('sha256',key).update('fabric:miniapp:media:'+scope).digest('base64url');
- function verify(scope:string, signature:string){
-  if(typeof signature!=='string'||!/^[A-Za-z0-9_-]{43}$/.test(signature))return false;
-  return timingSafeEqual(Buffer.from(signature),Buffer.from(mac(scope)));
- }
+export function createMiniappCatalog(db:Db, key:Buffer|MiniappSigningKeys) {
+ const signer=miniappSigner('media',key);
  const mediaUrl=(kind:MiniappMediaKind,id:string,imageId?:string)=>{
   const scope=imageId ? kind+'/'+id+'/'+imageId : kind+'/'+id;
-  return '/media/'+scope+'/'+mac(scope);
+  return '/media/'+scope+'/'+signer.sign(scope);
  };
  const summaries=(values:Row[])=>values.map(row=>({
   id:String(row.id),themeId:String(row.theme_id),patternNo:String(row.master_no),cardNo:String(row.card_no),
@@ -119,19 +115,18 @@ export function createMiniappCatalog(db:Db, key:Buffer) {
  return {
   workPhoto:(cardId:string,imageId:string,kind:'work'|'cover'='work')=>mediaUrl(kind,cardId,imageId),
   async selectionThumbnails(items:{productId:string;cardId:string}[]){
-   const ids=[...new Set(items.filter(item=>item.cardId).map(item=>item.productId))];
-   if(!ids.length)return new Map<string,string>();
-   const rows=await fetchRows(db,`SELECT CAST(p.id AS CHAR) AS product_id,CAST(sc.id AS CHAR) AS card_id,
+   const pairs=items.filter(item=>item.cardId);
+   if(!pairs.length)return [];
+   const rows=await fetchRows(db,`SELECT CAST(p.id AS CHAR) AS product_id,CAST(sc.id AS CHAR) AS card_id,p.product_no,
     CAST((SELECT i.id FROM v2_product_image_assets i ${validVariant}
       WHERE i.product_id=p.id AND i.deleted_at IS NULL AND i.role IN ('fabric_display','detail','ai_effect')
       ORDER BY CASE i.role WHEN 'fabric_display' THEN 0 WHEN 'detail' THEN 1 ELSE 2 END,i.sort_order,i.id LIMIT 1) AS CHAR) AS image_id
     ${publicExhibits}
     JOIN pattern_colorways cw ON cw.master_id=m.id AND cw.is_active=1
     JOIN v2_products p ON p.pattern_colorway_id=cw.id AND p.fabric_id=f.id AND p.is_active=1
-    WHERE p.id IN (${ids.map(()=>'?').join(',')})`,ids);
-   const cards=new Map(items.map(item=>[item.productId,item.cardId]));
-   return new Map(rows.filter(row=>row.image_id&&cards.get(String(row.product_id))===String(row.card_id))
-    .map(row=>[String(row.product_id),mediaUrl('work',String(row.card_id),String(row.image_id))+'?size=thumb']));
+    WHERE (sc.id,p.id) IN (${pairs.map(()=>'(?,?)').join(',')}) ORDER BY p.id,sc.id`,pairs.flatMap(item=>[item.cardId,item.productId]));
+   return rows.filter(row=>row.image_id).map(row=>({cardId:String(row.card_id),productId:String(row.product_id),
+    productNo:String(row.product_no),thumbnail:mediaUrl('work',String(row.card_id),String(row.image_id))+'?size=thumb'}));
   },
   async home(){
    const [themes,limit]=await Promise.all([
@@ -234,20 +229,24 @@ export function createMiniappCatalog(db:Db, key:Buffer) {
    });
    return {items,more:values.length>pageSize};
   },
-  async media(kind:MiniappMediaKind,id:string,sig:string,imageId?:string){
+  async media(kind:MiniappMediaKind,id:string,sig:string,imageId?:string,thumbnail=false){
    const scope=imageId?kind+'/'+id+'/'+imageId:kind+'/'+id;
-   if(!verify(scope,sig))return null;
+   if(!signer.verify(scope,sig))return null;
    const values=kind==='theme'
-    ?await fetchRows(db,`SELECT a.id AS asset_id FROM miniapp_themes t JOIN image_assets a ON a.id=t.cover_asset_id AND a.status='ready'
+    ?await fetchRows(db,`SELECT a.id AS asset_id,v.object_key AS display_key FROM miniapp_themes t JOIN image_assets a ON a.id=t.cover_asset_id AND a.status='ready'
       JOIN image_asset_variants v ON v.asset_id=a.id AND v.variant='display'
         AND v.byte_size BETWEEN 1 AND 5242880 AND v.mime IN ('image/webp','image/jpeg','image/png')
       WHERE t.id=? AND t.is_active=1`,[id])
-    :await fetchRows(db,`SELECT i.asset_id ${publicExhibits}
+    :await fetchRows(db,`SELECT i.asset_id,v.object_key AS display_key${thumbnail?',thumb.object_key AS thumb_key':''} ${publicExhibits}
       JOIN pattern_colorways cw ON cw.master_id=m.id AND cw.is_active=1
       JOIN v2_products p ON p.fabric_id=f.id AND p.pattern_colorway_id=cw.id AND p.is_active=1
       JOIN v2_product_image_assets i ON i.product_id=p.id AND i.deleted_at IS NULL AND i.role IN ('fabric_display','detail','ai_effect')
-      ${validVariant} WHERE sc.id=? AND i.id=?`,[id,imageId]);
-   return values[0]?.asset_id?String(values[0].asset_id):null;
+      ${validVariant} ${thumbnail?"LEFT JOIN image_asset_variants thumb ON thumb.asset_id=a.id AND thumb.variant='thumbnail'":''}
+      WHERE sc.id=? AND i.id=?`,[id,imageId]);
+   const [source]=values;
+   if(!source?.asset_id)return null;
+   const assetId=String(source.asset_id);
+   return {assetId,revision:JSON.stringify([assetId,source.display_key,source.thumb_key])};
   }
  };
 }

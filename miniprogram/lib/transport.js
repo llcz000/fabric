@@ -1,12 +1,37 @@
-const base='https://grandtex.vip/api/public/miniapp';
-const loginKey='fabric.gallery.account';
+const {candidateApi}=require('./environment');
+const production='https://grandtex.vip/api/public/miniapp';
+const version=wx.getAccountInfoSync?.()?.miniProgram?.envVersion;
+const candidateHost=/^https:\/\/([a-z0-9.-]+)(?::\d+)?\/api\/public\/miniapp$/i.exec(candidateApi)?.[1]?.toLowerCase();
+const localTool=version==='develop'&&/^http:\/\/(?:localhost|127\.0\.0\.1):\d+\/api\/public\/miniapp$/.test(candidateApi);
+const candidateAllowed=localTool||candidateHost&&!['grandtex.vip','www.grandtex.vip','124.223.97.60'].includes(candidateHost.replace(/\.$/,''));
+const base=version==='release'?production:(version==='develop'||version==='trial')&&candidateAllowed?candidateApi:'';
+const storageKey=key=>version==='release'?key:key+'.candidate.'+version+'.'+base;
+const loginKey=storageKey('fabric.gallery.account');
 let token='';
 let restoring;
-function request(path,method='GET',data,authenticated=false) {
+let candidateCheck;
+function verifyCandidate(){
+ if(!base)return Promise.reject(new Error('candidate_unconfigured'));
+ if(version==='release')return Promise.resolve();
+ if(!candidateCheck)candidateCheck=new Promise((resolve,reject)=>wx.request({
+  url:base+'/candidate-status',method:'GET',timeout:12000,header:{'X-Fabric-Miniapp-Candidate':'1'},
+  success(response){
+   if(response.statusCode===200&&response.data?.candidate===true)resolve();
+   else reject(new Error('candidate_unconfigured'));
+  },
+  fail(){reject(new Error('network'));}
+ })).catch(error=>{candidateCheck=null;throw error;});
+ return candidateCheck;
+}
+async function request(path,method='GET',data,authenticated=false) {
+ await verifyCandidate();
  const sentToken=authenticated?token:'';
+ const header={};
+ if(authenticated)header.Authorization='Bearer '+sentToken;
+ if(version!=='release')header['X-Fabric-Miniapp-Candidate']='1';
  return new Promise((resolve,reject)=>wx.request({
   url:base+path,method,data,timeout:12000,
-  header:authenticated?{Authorization:'Bearer '+sentToken}:{},
+  header,
   success(response){
    if(response.statusCode>=200&&response.statusCode<300){resolve(response.data);return;}
    if(path==='/home'&&(response.statusCode===404||response.statusCode===410)){
@@ -20,10 +45,10 @@ function request(path,method='GET',data,authenticated=false) {
 }
 function restore() {
  if(restoring)return restoring;
- restoring=new Promise((resolve,reject)=>wx.login({
+ restoring=verifyCandidate().then(()=>new Promise((resolve,reject)=>wx.login({
   success(result){if(result.code)resolve(result.code);else reject(new Error('login_required'));},
   fail(){reject(new Error('network'));}
- })).then(code=>request('/login','POST',{code})).then(result=>{
+ }))).then(code=>request('/login','POST',{code})).then(result=>{
   token=result.token;
   wx.setStorageSync(loginKey,true);
  }).catch(error=>{if(error.message==='login_required')wx.removeStorageSync(loginKey);throw error;}).finally(()=>{restoring=null;});
@@ -34,5 +59,8 @@ async function privateRequest(path,method,data){
  try{return await request(path,method,data,true);}
  catch(error){if(error.status!==401)throw error;if(!token)await restore();return request(path,method,data,true);}
 }
-function media(path){return path?base+path:'';}
-module.exports={request,privateRequest,restore,media};
+function media(path){
+ if(!base||!path)return '';
+ return base+path+(version==='release'?'':(path.includes('?')?'&':'?')+'fabric_candidate=1');
+}
+module.exports={request,privateRequest,restore,media,storageKey};

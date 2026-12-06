@@ -1,4 +1,4 @@
-import {createHmac,timingSafeEqual} from 'node:crypto';
+import {createHmac} from 'node:crypto';
 import {Router,json,type Request,type Response,type RequestHandler} from 'express';
 import rateLimit from 'express-rate-limit';
 import {z} from 'zod';
@@ -13,9 +13,12 @@ import {createMiniappCatalog,featuredCandidates,featuredCandidateJoins,featuredL
 import {createMiniappOrders,editInput,matchInput,miniappError,MiniappError,profileInput,startInput,submitInput} from './orders';
 import {createMiniappSpotlights,spotlightInput} from './spotlights';
 import {createWorkImages} from './workImages';
+import {miniappSigner,type MiniappSigningKeys} from './signing';
 import {CONTACT_COMPANY_IMAGE_ROLES} from '../../src/lib/companyImageRoles';
 
 const pageInput=z.coerce.number().int().min(1).max(500).default(1);
+const historyInput=z.object({page:pageInput,view:z.literal('summary').optional()});
+const thumbnailInput=z.object({items:z.array(z.object({cardId:stableId,productId:stableId}).strict()).min(1).max(40)}).strict();
 const coverInput=z.object({id:stableId.optional(),title:z.string().trim().min(1).max(80),description:z.string().trim().max(160).default(''),coverAssetId:z.string().uuid(),sortOrder:z.number().int().min(0).max(10000),active:z.boolean()}).strict();
 const patternThemeInput=z.object({themeId:stableId.nullable()}).strict();
 const patternThemeChanges=z.array(patternThemeInput.extend({masterId:stableId,expectedThemeId:stableId.nullable()}))
@@ -29,7 +32,8 @@ const featuredOrderInput=z.object({productIds:orderIds,expectedOrder:orderIds,
 const featureLimit=z.object({featuredLimit:limitValue}).strict();
 const wxaResponse=z.object({openid:z.string().min(1).max(128)});
 type Options={db:Pick<SampleTx,'query'>;pool:SamplePool;assetService:Pick<ImageAssetService,'readContent'>;
- authenticate:RequestHandler;key:Buffer;appId:string;appSecret:string;assignee:string;fetch?:typeof fetch};
+ authenticate:RequestHandler;key:Buffer;sessionSigning?:MiniappSigningKeys;mediaSigning?:MiniappSigningKeys;
+ candidate?:boolean;appId:string;appSecret:string;assignee:string;fetch?:typeof fetch};
 const endpoint=(handler:(req:Request,res:Response)=>Promise<void>):RequestHandler=>(req,res)=>{
  void handler(req,res).catch(error=>{
   if(res.headersSent){res.end();return;}
@@ -42,18 +46,18 @@ function parse<T>(schema:z.ZodType<T>,value:unknown):T{
  if(!result.success)throw new MiniappError(400,'invalid_input');
  return result.data;
 }
-export function createMiniappAuth(key:Buffer,clock=()=>Date.now()){
- const mac=(body:string)=>createHmac('sha256',key).update('fabric:miniapp:account:'+body).digest('base64url');
+export function createMiniappAuth(identityKey:Buffer,clock=Date.now,sessionSigning:Buffer|MiniappSigningKeys=identityKey){
+ const signer=miniappSigner('account',sessionSigning,clock);
  return {
-  ownerKey:(openid:string)=>createHmac('sha256',key).update('fabric:miniapp:openid:'+openid).digest('hex'),
+  ownerKey:(openid:string)=>createHmac('sha256',identityKey).update('fabric:miniapp:openid:'+openid).digest('hex'),
   issue:(id:string)=>{
    const body=id+'.'+Math.floor(clock()/1000+7*24*3600);
-   return body+'.'+mac(body);
+   return body+'.'+signer.sign(body);
   },
   verify:(header:string|undefined)=>{
    const match=header?.match(/^Bearer ([1-9][0-9]{0,19})\.([0-9]{10,12})\.([A-Za-z0-9_-]{43})$/);
    if(!match||Number(match[2])*1000<=clock()||!stableId.safeParse(match[1]).success
-    ||!timingSafeEqual(Buffer.from(match[3]),Buffer.from(mac(match[1]+'.'+match[2]))))
+    ||!signer.verify(match[1]+'.'+match[2],match[3]))
     throw new MiniappError(401,'login_required');
    return match[1];
   }
@@ -61,7 +65,8 @@ export function createMiniappAuth(key:Buffer,clock=()=>Date.now()){
 }
 export function createMiniappRouters(options:Options){
  const {db,pool,assetService,authenticate,key,assignee}=options;
- const catalog=createMiniappCatalog(db,key),orders=createMiniappOrders(pool,assignee),auth=createMiniappAuth(key);
+ const catalog=createMiniappCatalog(db,options.mediaSigning??key),orders=createMiniappOrders(pool,assignee);
+ const auth=createMiniappAuth(key,Date.now,options.sessionSigning);
  const spotlights=createMiniappSpotlights(catalog.workPhoto);
  const publicRoutes=Router(),staffRoutes=Router();
  const noStore:RequestHandler=(_req,res,next)=>{res.set('Cache-Control','no-store');next();};
@@ -73,26 +78,37 @@ export function createMiniappRouters(options:Options){
  const photo=(kind:MiniappMediaKind)=>endpoint(async(req,res)=>{
   const id=validId(req.params.id);
   const imageId=kind==='theme'?undefined:validId(req.params.imageId);
-  const assetId=await catalog.media(kind,id,req.params.sig,imageId);
-  if(!assetId)throw new MiniappError(404,'not_found');
   const requestedSize=req.query.size;
   const size=kind!=='work'?kind:
    requestedSize==='thumb'||requestedSize==='view'||requestedSize==='detail-thumb'?requestedSize:'detail';
+  const thumbnail=size==='thumb';
+  const authorize=()=>catalog.media(kind,id,req.params.sig,imageId,thumbnail);
+  const source=await authorize();
+  if(!source)throw new MiniappError(404,'not_found');
+  const {assetId,revision}=source;
   const readPhoto=async()=>{
-   const thumbnail=kind==='work'&&size==='thumb';
    const image=await assetService.readContent(assetId,thumbnail?'thumbnail':'display','public-card-display')
     .catch(error=>{if(!thumbnail)throw error;return assetService.readContent(assetId,'display','public-card-display');});
    if(!['image/webp','image/png','image/jpeg'].includes(image.mime)||image.byteSize>5242880)throw new MiniappError(404,'not_found');
    return image.body;
   };
-  let body:Buffer;
-  try{body=await workImage(assetId,size,readPhoto);}
-  catch{throw new MiniappError(404,'not_found');}
-  if(await catalog.media(kind,id,req.params.sig,imageId)!==assetId)throw new MiniappError(404,'not_found');
-  if(kind!=='work')res.set('Cache-Control','private, no-cache');
+  let body=workImage.get(revision,size);
+  if(!body){
+   try{body=await workImage(revision,size,readPhoto);}
+   catch{throw new MiniappError(404,'not_found');}
+   if((await authorize())?.revision!==revision)throw new MiniappError(404,'not_found');
+  }
+  res.set('Cache-Control','private, no-cache');
   res.type('image/webp').send(body);
  });
  publicRoutes.use(noStore);
+ publicRoutes.use((req,res,next)=>{
+  if((req.get('X-Fabric-Miniapp-Candidate')==='1'||req.query.fabric_candidate==='1')&&!options.candidate){
+   res.status(403).json({error:'candidate_unconfigured'});return;
+  }
+  next();
+ });
+ if(options.candidate)publicRoutes.get('/candidate-status',(_req,res)=>{res.json({candidate:true});});
  const contactCodeRoles={wechat:CONTACT_COMPANY_IMAGE_ROLES[0],xiaohongshu:CONTACT_COMPANY_IMAGE_ROLES[1]} as const;
  const contactCodes=()=>fetchRows(db,`SELECT i.role,i.asset_id FROM company_image_assets i
   JOIN image_assets a ON a.id=i.asset_id AND a.status='ready' AND a.purpose='company_qr'
@@ -127,6 +143,10 @@ export function createMiniappRouters(options:Options){
   res.json(await catalog.fabrics(q,page));
  }));
  publicRoutes.get('/works',endpoint(async(req,res)=>{res.json(await catalog.list(parse(listInput,req.query)));}));
+ publicRoutes.post('/work-thumbnails',accountBody,endpoint(async(req,res)=>{
+  const {items}=parse(thumbnailInput,req.body);
+  res.json({items:await catalog.selectionThumbnails(items)});
+ }));
  publicRoutes.get('/works/:id/bottoms',endpoint(async(req,res)=>{
   const view=parse(z.enum(['display','detail']).optional(),req.query.view);
   const payload=await catalog.otherFabrics(validId(req.params.id),validId(req.query.product),parse(pageInput,req.query.page),view);
@@ -158,10 +178,13 @@ export function createMiniappRouters(options:Options){
  }));
  publicRoutes.get('/profile',endpoint(async(req,res)=>{res.json(await orders.profile(db,customer(req)));}));
  publicRoutes.put('/profile',accountBody,endpoint(async(req,res)=>{res.json(await orders.saveProfile(customer(req),parse(profileInput,req.body)));}));
- publicRoutes.get('/selections',endpoint(async(req,res)=>{res.json(await orders.history(db,customer(req),parse(pageInput,req.query.page)));}));
+ publicRoutes.get('/selections',endpoint(async(req,res)=>{
+  const account=customer(req),{page,view}=parse(historyInput,req.query);
+  res.json(await (view==='summary'?orders.historySummary(db,account,page):orders.history(db,account,page)));
+ }));
  publicRoutes.get('/selections/:id',endpoint(async(req,res)=>{
   const order=await orders.detail(db,customer(req),validId(req.params.id));
-  const thumbnails=await catalog.selectionThumbnails(order.items);
+  const thumbnails=new Map((await catalog.selectionThumbnails(order.items)).map(item=>[item.productId,item.thumbnail]));
   res.json({...order,items:order.items.map(item=>({...item,thumbnail:thumbnails.get(item.productId)??null}))});
  }));
  publicRoutes.post('/selections',accountBody,endpoint(async(req,res)=>{res.status(201).json(await orders.submit(customer(req),parse(submitInput,req.body)));}));
@@ -405,8 +428,27 @@ async function writePatternTheme(tx:SampleTx,masterId:string,themeId:string|null
 
 export function miniappConfig(env:NodeJS.ProcessEnv){
  if(env.FABRIC_MINIAPP_ENABLED!=='true')return null;
- const {FABRIC_MINIAPP_APP_ID: appId,FABRIC_MINIAPP_APP_SECRET:appSecret,FABRIC_MINIAPP_KEY:key,FABRIC_MINIAPP_STAFF_ID:assignee}=env;
- if(!appId||!/^wx[0-9a-z]{16}$/i.test(appId)||!appSecret||!key||!/^[0-9a-f]{64}$/i.test(key)||/^0+$/.test(key)||!stableId.safeParse(assignee).success)
-  throw Error('Miniapp configuration incomplete');
- return {appId,appSecret,key:Buffer.from(key,'hex'),assignee:assignee!};
+ const {FABRIC_MINIAPP_APP_ID:appId,FABRIC_MINIAPP_APP_SECRET:appSecret,FABRIC_MINIAPP_KEY:legacyKey,
+  FABRIC_MINIAPP_IDENTITY_KEY:identityKey,FABRIC_MINIAPP_STAFF_ID:assignee,FABRIC_MINIAPP_PREVIOUS_KEYS_UNTIL:deadline}=env;
+ const invalid=()=>Error('Miniapp configuration incomplete or inconsistent');
+ const readKey=(value:string|undefined)=>{
+  if(!value||!/^[0-9a-f]{64}$/i.test(value)||/^0+$/.test(value))throw invalid();
+  return Buffer.from(value,'hex');
+ };
+ if(!appId||!/^wx[0-9a-z]{16}$/i.test(appId)||!appSecret||!stableId.safeParse(assignee).success)throw invalid();
+ const key=readKey(identityKey??legacyKey);
+ if(legacyKey!==undefined&&!readKey(legacyKey).equals(key))throw invalid();
+ const until=deadline?Date.parse(deadline):NaN;
+ if(deadline!==undefined&&(!Number.isFinite(until)||new Date(until).toISOString()!==deadline))throw invalid();
+ const signing=(name:'SESSION'|'MEDIA'):MiniappSigningKeys=>{
+  const active=env[`FABRIC_MINIAPP_${name}_KEY`];
+  const previous=env[`FABRIC_MINIAPP_${name}_PREVIOUS_KEY`];
+  const current=active===undefined?key:readKey(active);
+  if(previous===undefined)return {current};
+  const previousKey=readKey(previous);
+  if(!Number.isFinite(until)||previousKey.equals(current))throw invalid();
+  return {current,previous:{key:previousKey,until}};
+ };
+ return {appId,appSecret,key,assignee:assignee!,sessionSigning:signing('SESSION'),mediaSigning:signing('MEDIA'),
+  candidate:env.FABRIC_MINIAPP_CANDIDATE==='true'};
 }
