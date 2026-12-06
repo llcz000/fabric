@@ -12,7 +12,6 @@ const detailOpenDuration=320;
 const detailCloseDuration=260;
 const detailPaintBuffer=24;
 const autoplayDelay=4400;
-const motionKey='fabric.gallery.reduceMotion';
 const pendingBrowsePages=new Map();
 let browsePageSequence=0;
 function drawerColorView(work,index,bags,previousKind){
@@ -73,7 +72,7 @@ module.exports=function createGalleryPage(route){
   pageRoute:route,
   tab:'home',panel:'',browsePage:'',tabPage:false,
   nav:[{id:'home',name:'发现'},{id:'works',name:'作品集'},{id:'bag',name:'选样册'},{id:'mine',name:'我的'}],
-  featured:[],featuredCoverRatios:{},themes:[],themeSlide:0,spotlight:null,spotlightCue:false,comparison:null,current:0,featuredCards:[],drawer:null,drawerVisible:false,visible:false,active:false,autoplayPaused:false,reduceMotion:false,
+  featured:[],featuredCoverRatios:{},themes:[],themeSlide:0,spotlight:null,spotlightCue:false,comparison:null,current:0,featuredCards:[],drawer:null,drawerVisible:false,visible:false,active:false,autoplayPaused:false,
  subjects:[],q:'',searchTerm:'',worksSearchFocused:false,themeSearchOpen:false,theme:'',themeTitle:'',fabricTitle:'',filters:emptyFilters(),filterCount:0,filtersOpen:false,filtersVisible:false,showThemeWall:true,works:[],more:false,listLoaded:false,loading:false,
  profile:{...emptyProfile},formFields,bags:[],bagGroups:[],bagProducts:{},removePrompt:null,error:'',orderHistory:[],historyMore:false,errorPhotos:{}
  },
@@ -99,7 +98,7 @@ module.exports=function createGalleryPage(route){
   this.selectionShown();
   const returning=this.returningFromBrowse;
   this.returningFromBrowse=false;
-  this.setData({active:true,reduceMotion:wx.getStorageSync(motionKey)===true});this.autoplay();
+  this.setData({active:true});this.autoplay();
   if(this.data.tab==='home'&&!this.data.browsePage&&!returning)void this.loadHome();
   if(this.data.tab==='bag'&&!this.data.panel)void this.loadBagThumbnails();
   if(this.reloadMineOnShow&&this.data.tab==='mine'&&!this.data.panel)void this.loadMine();
@@ -232,7 +231,7 @@ module.exports=function createGalleryPage(route){
  locateTheme(event){
   const index=this.data.themes.findIndex(theme=>theme.id===event.currentTarget.dataset.id);
   if(index<0)return;
-  this.setData({themeSlide:index},()=>wx.pageScrollTo({selector:'#home-theme-heading',duration:this.data.reduceMotion?0:320}));
+  this.setData({themeSlide:index},()=>wx.pageScrollTo({selector:'#home-theme-heading',duration:320}));
  },
  openTheme(event){
   const {id,title}=event.currentTarget.dataset;
@@ -268,7 +267,7 @@ module.exports=function createGalleryPage(route){
  autoplay(){
   clearTimeout(this.autoplayTimer);
   if(this.data.tab!=='home'||!this.data.active||!this.data.visible||this.data.drawer||this.data.panel||
-   this.data.autoplayPaused||this.data.reduceMotion||this.gesture||this.carouselTurn||this.data.featured.length<2)return;
+   this.data.autoplayPaused||this.gesture||this.carouselTurn||this.data.featured.length<2)return;
   this.autoplayTimer=setTimeout(()=>{
    const direction=this.data.featured.length===2&&this.data.current===1?-1:1;
    this.turnCarousel(direction);
@@ -312,7 +311,6 @@ module.exports=function createGalleryPage(route){
   const target=nextPosition(anchor,direction,length);
   this.carouselTurn={target};
   this.setData({current:cardIndex(target,length)});
-  if(this.data.reduceMotion){this.finishCarouselTurn();return;}
   this.paintCarousel(anchor,target,true);
   this.autoplay();
   this.carouselTimer=setTimeout(()=>this.finishCarouselTurn(),turnDuration+35);
@@ -359,12 +357,6 @@ module.exports=function createGalleryPage(route){
   this.setData({autoplayPaused:!this.data.autoplayPaused});
   this.autoplay();
  },
- toggleReducedMotion(){
-  const reduceMotion=!this.data.reduceMotion;
-  wx.setStorageSync(motionKey,reduceMotion);
-  this.setData({reduceMotion});
-  if(reduceMotion)this.stopCarousel();else this.autoplay();
- },
  async openFeatured(event){
   if(Date.now()<(this.ignoreTapUntil||0)||this.data.drawer)return;
   const index=Number(event.currentTarget.dataset.index);
@@ -381,7 +373,7 @@ module.exports=function createGalleryPage(route){
      this.setData({drawer:this.pendingDrawer});
      this.pendingDrawer=null;
     }
-   },this.data.reduceMotion?0:detailOpenDuration+detailPaintBuffer);
+   },detailOpenDuration+detailPaintBuffer);
   });
   if(index!==this.data.current){
    const offset=Number(event.currentTarget.dataset.slot)-(this.featuredCenter??this.data.current);
@@ -482,7 +474,7 @@ module.exports=function createGalleryPage(route){
     this.drawerExit=null;
     this.setData({drawer:null});
     this.autoplay();
-   },this.data.reduceMotion?0:detailCloseDuration+detailPaintBuffer);
+   },detailCloseDuration+detailPaintBuffer);
   });
  },
  drawerSample(){
@@ -495,12 +487,12 @@ module.exports=function createGalleryPage(route){
   const current=this.data.spotlight;
   if(!current)return;
   if(current.members[index])this.setData({'spotlight.selected':Number(index)});
-  if(current.members[current.selected].slides[slide])this.setData({'spotlight.slideIndex':Number(slide),...(this.data.reduceMotion?{'spotlight.frameIndex':Number(slide)}:{})});
+  if(current.members[current.selected].slides[slide])this.setData({'spotlight.slideIndex':Number(slide)});
  },
  spotlightSlide(event){
   const {current,source}=event.detail;
   const story=this.data.spotlight;
-  if(source==='touch'&&story?.members[story.selected].slides[current])this.setData({'spotlight.slideIndex':current,...(this.data.reduceMotion?{'spotlight.frameIndex':current}:{})});
+  if(source==='touch'&&story?.members[story.selected].slides[current])this.setData({'spotlight.slideIndex':current});
  },
  spotlightSettled(event){
   const current=event.detail.current;

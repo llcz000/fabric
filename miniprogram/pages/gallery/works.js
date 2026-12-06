@@ -25,7 +25,7 @@ const works={
  },
  openFilters(){
   if(this.data.filtersOpen)return;
-  this.setData({filtersOpen:true,filtersVisible:false,fabricQuery:'',fabricOptions:[],fabricsMore:false},()=>{
+  this.setData({filtersOpen:true,filtersVisible:false,worksSearchFocused:false,fabricQuery:'',fabricOptions:[],fabricsMore:false},()=>{
    this.filterEnter=setTimeout(()=>{if(!this.filterExit)this.setData({filtersVisible:true});},24);
   });
   this.setFilterDraft(this.data.filters);
@@ -44,9 +44,13 @@ const works={
    this.setData({filtersOpen:false,fabricsLoading:false},()=>{
     if(apply&&this.data.tab==='works'&&!this.data.panel)this.showFilterResults(draftFilters,draftCount);
    });
-  },this.data.reduceMotion?0:drawerDuration);
+  },drawerDuration);
  },
  showFilterResults(filters,filterCount){
+  if(this.data.theme){
+   this.setData({filters,filterCount});
+   return this.applySearch();
+  }
   const {q,editId,browsePage}=this.data;
   const searchTerm=q.trim();
   if(!searchTerm&&!filterCount){this.openWorksHome();return;}

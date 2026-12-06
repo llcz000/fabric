@@ -1497,16 +1497,20 @@ test('native discovery search focuses a clean works search and reuses the public
  assert.equal(page.data.worksSearchFocused,false);
 });
 
-test('AC-180: theme search retains the current theme for results, pagination and clearing',async()=>{
+test('AC-180: theme search retains the current theme for filtering, pagination and clearing',async()=>{
  let registration:any;
  const paths:string[]=[];
+ let finishDrawer:(()=>void)|undefined;
  registerGallery({
-  wx:{pageScrollTo(){}},clearTimeout,Page(page:unknown){registration=page;},
+  wx:{pageScrollTo(){},navigateTo(){assert.fail('theme filters stay on their original page');}},clearTimeout,
+  setTimeout(callback:()=>void){finishDrawer=callback;return 1;},Page(page:unknown){registration=page;},
   require:(id:string)=>id.endsWith('gallery-carousel')?carousel:{media:(src:string)=>src,request:async(path:string)=>{
+   if(path==='/tags')return [];
+   if(path.startsWith('/fabrics?'))return {items:[],more:false};
    paths.push(path);return {items:[{id:String(paths.length),cover:'/cover'}],more:true};
   }}
  });
- const page={...registration,data:{...registration.data},setData(patch:object){Object.assign(this.data,patch);}};
+ const page={...registration,data:{...registration.data},setData(patch:object,done?:()=>void){Object.assign(this.data,patch);done?.();}};
  await page.showBrowseList({theme:'15',themeTitle:'田园碎花'});
  page.toggleThemeSearch();
  assert.equal(page.data.themeSearchOpen,true);
@@ -1515,6 +1519,20 @@ test('AC-180: theme search retains the current theme for results, pagination and
  await page.search();
  assert.equal(page.data.themeTitle,'田园碎花');
  assert.equal(page.data.worksSearchFocused,false);
+ page.openFilters();
+ assert.equal(page.data.filtersOpen,true);
+ page.setFilterDraft({tags:{'21':'油画花卉'},fabrics:{'45':'真丝双绉'}});
+ page.closeFilters();finishDrawer?.();
+ assert.equal(page.data.filterCount,0);
+ assert.equal(page.data.works.length,1);
+ assert.equal(paths.length,2);
+ page.openFilters();
+ page.setFilterDraft({tags:{'21':'油画花卉'},fabrics:{'45':'真丝双绉'}});
+ page.applyFilters();finishDrawer?.();
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(page.data.themeSearchOpen,true);
+ assert.equal(page.data.filterCount,2);
+ assert.equal(page.data.themeTitle,'田园碎花');
  await page.loadWorks(true);
  assert.equal(page.data.works.length,2);
  page.searchInput({detail:{value:'未提交'}});
@@ -1527,7 +1545,15 @@ test('AC-180: theme search retains the current theme for results, pagination and
  assert.equal(page.data.theme,'15');
  assert.equal(page.data.works.length,1);
  assert.deepEqual(paths,['/works?page=1&q=&theme=15','/works?page=1&q=%E7%9C%9F%E4%B8%9D&theme=15',
-  '/works?page=2&q=%E7%9C%9F%E4%B8%9D&theme=15','/works?page=1&q=&theme=15']);
+  '/works?page=1&q=%E7%9C%9F%E4%B8%9D&theme=15&tags=21&fabrics=45',
+  '/works?page=2&q=%E7%9C%9F%E4%B8%9D&theme=15&tags=21&fabrics=45','/works?page=1&q=&theme=15&tags=21&fabrics=45']);
+ page.openFilters();
+ page.resetFilters();
+ page.applyFilters();finishDrawer?.();
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(page.data.filterCount,0);
+ assert.equal(page.data.theme,'15');
+ assert.equal(paths.at(-1),'/works?page=1&q=&theme=15');
 });
 
 test('a single featured tap opens the image sheet, pauses autoplay, and keeps the centered artwork',async()=>{
@@ -1976,28 +2002,38 @@ test('AC-181: fabric spotlight syncs native swipes with tabs and opens the featu
 
 test('AC-182: native browsing and order detail have registered page entries',()=>{
  const {pages}=JSON.parse(readFileSync('miniprogram/app.json','utf8'));
+ assert.equal(pages[0],'pages/gallery/index');
  for(const path of ['pages/works/index','pages/work/index','pages/bottoms/index','pages/selection-order/index']){
   assert.ok(pages.includes(path),path);
   for(const extension of ['js','json','wxml','wxss'])assert.ok(readFileSync(`miniprogram/${path}.${extension}`,'utf8').trim());
  }
 });
 
-test('AC-180: reduced motion stops autoplay while leaving manual browsing enabled',()=>{
- const records=new Map<string,unknown>();
- const timers:number[]=[];
+test('AC-180: featured autoplay and its transition work with a legacy motion preference',()=>{
+ const timers=new Map<number,()=>void>();
  let page:any;
- registerGallery({wx:{getStorageSync:(key:string)=>records.get(key),setStorageSync:(key:string,value:unknown)=>records.set(key,value)},
-  setTimeout:(_task:()=>void,delay:number)=>{timers.push(delay);return timers.length;},clearTimeout(){},
+ registerGallery({wx:{getStorageSync:(key:string)=>key==='fabric.gallery.reduceMotion'?true:undefined},
+  setTimeout:(task:()=>void,delay:number)=>{timers.set(delay,task);return delay;},
+  clearTimeout:(delay:number)=>timers.delete(delay),
   require:(id:string)=>id.endsWith('gallery-carousel')?carousel:{media:(src:string)=>src},Page(value:unknown){page=value;}});
  page.setData=function(patch:object){Object.assign(this.data,patch);};
- Object.assign(page.data,{tab:'home',active:true,visible:true,featured:[{id:'12'},{id:'13'},{id:'14'}]});
- page.toggleReducedMotion();
- assert.equal(records.get('fabric.gallery.reduceMotion'),true);
- page.autoplay();page.turnCarousel(1);
- assert.equal(timers.length,0);
+ page.selectionShown=()=>{};
+ page.loadHome=()=>{};
+ Object.assign(page.data,{visible:true,featured:[{id:'12'},{id:'13'},{id:'14'}]});
+ page.onShow();
+ assert.deepEqual([...timers.keys()],[4400]);
+ timers.get(4400)!();
  assert.equal(page.data.current,1);
- page.toggleReducedMotion();
- assert.deepEqual(timers,[4400]);
+ assert.equal(page.data.featuredMoving,true);
+ assert.deepEqual([...timers.keys()],[495]);
+ timers.get(495)!();
+ assert.equal(page.data.featuredMoving,false);
+ assert.deepEqual([...timers.keys()],[4400]);
+ page.toggleAutoplay();
+ assert.deepEqual([...timers.keys()],[]);
+ page.turnCarousel(1);
+ assert.equal(page.data.featuredMoving,true,'pausing autoplay keeps swipe transitions');
+ assert.equal(page.data.current,2);
 });
 
 test('native bottom navigation opens immediately and hands rapid taps to the page already opening',()=>{
@@ -2036,7 +2072,6 @@ test('native bottom navigation opens immediately and hands rapid taps to the pag
  assert.equal(browse.data.tab,'bag','the source keeps its own selected tab while returning');
  pops[0].fail();
  assert.equal(browse.data.tab,'bag');
- browse.setData({reduceMotion:true});
  select(browse,'home');
  assert.equal(pops.length,2,'retries after a failed native pop');
 });
