@@ -41,6 +41,25 @@ test('旧展示组只需选图，失败可重试并恢复已选图片',async({pa
  for(const [index,name] of names.entries())await expect(selected.nth(index)).toHaveAccessibleName(name);
 });
 
+// AC-181
+test('miniapp live spotlight explains the effect of saving',async({page})=>{
+ await page.goto(preview+'&view=featured&spotlightDeck=1');
+ await page.getByRole('button',{name:'面料近观',exact:true}).click();
+ const section=page.getByRole('region',{name:'面料近观'});
+ await section.getByRole('combobox',{name:'首页展示组'}).selectOption('1');
+ await expect(section.getByRole('status')).toContainText('首页展示已更新');
+ await section.getByRole('combobox',{name:'编辑展示组'}).selectOption('1');
+ const save=section.getByRole('button',{name:'保存展示组'});
+ await expect(save).toHaveAccessibleDescription('此展示组正在首页展示，保存后客户即可看到更新。');
+ for(const width of [1440,360]){
+  await page.setViewportSize({width,height:850});
+  await save.scrollIntoViewIfNeeded();
+  await page.screenshot({path:`artifacts/miniapp-boundaries/live-spotlight-${width}.png`});
+ }
+ await save.click();
+ await expect(section.getByRole('status')).toContainText('已保存并更新首页展示');
+});
+
 // AC-178
 test('列表批量编辑展出主题，跨页保留草稿，保存后停留在当前滚动位置',async({page})=>{
  await page.goto(preview+'&view=pattern&manyPatterns=1&failThemeBatch=1');

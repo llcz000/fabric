@@ -14,7 +14,7 @@ const errors:Record<string,string>={
  theme_unavailable:'主题已下架，请重新选择。',
  pattern_theme_conflict:'有花型或主题归属已变更，请取消后重新编辑。',
  featured_product_unavailable:'这个产品已不可用于精选，请刷新后重新选择。',
- customer_name_taken:'已有同名客户，请搜索并关联原客户档案。',
+ customer_name_taken:'已有同名客户档案。请重新核对，或请管理员处理。',
  selection_conflict:'选样单已更新，重新读取后请核对最新清单。',
  match_customer:'请先确认客户归属。',
  contact_unavailable:'联系人已变更，请重新选择。',
@@ -69,7 +69,8 @@ export function WorkspaceDialog({title,onClose,busy,children,footer,fallbackFocu
 }
 type Todo={id:string;date:string;profile:{company:string;contact:string;phone:string;address:string;brand:string;priceBand:string};
  items:{productId:string;patternNo:string;colorNo:number;fabricName:string}[];needsMatch:boolean;revision:number;selectionVersion:string};
-type CustomerSearch={status:'loading'|'failed'}|{status:'done';items:CustomerDTO[];total:number;submittedNameMatch:boolean|null};
+type NameStatus='available'|'editable'|'restricted';
+type CustomerSearch={status:'loading'|'failed'}|{status:'done';items:CustomerDTO[];total:number;nameStatus:NameStatus};
 type Association={company:string;contact:string};
 type MatchReceipt={revision:number;association:Association};
 type MatchAction={label:string;summary:string;payload:{customerId?:string;contactId?:string}};
@@ -94,21 +95,29 @@ export function MiniappTodo({apiFetch,onOpen}:{apiFetch:typeof fetch;onOpen?:(id
  const [keyword,setKeyword]=useState(''),[customerSearch,setCustomerSearch]=useState<CustomerSearch|null>(null);
  const [customerId,setCustomerId]=useState(''),[contactId,setContactId]=useState('');
  const searchRequest=useRef<AbortController|null>(null);
- const submittedNameMatch=useRef<boolean|null>(null);
+ const todoRequest=useRef<AbortController|null>(null);
  const todoTrigger=useRef<HTMLButtonElement>(null),prepareButton=useRef<HTMLButtonElement>(null);
  const [open,setOpen]=useState(false),[more,setMore]=useState(false),[page,setPage]=useState(1);
+ const [loading,setLoading]=useState(true),[retryPage,setRetryPage]=useState(1);
 
- async function refresh(requestedPage=1,signal?:AbortSignal,updateActive=false){
-  const data=await loadMiniapp<{items:Todo[];more:boolean}>(apiFetch,'/todo?page='+requestedPage,undefined,signal);
-  if(signal?.aborted)return;
-  setItems(data.items);setMore(data.more);setPage(requestedPage);
-  if(updateActive)setActive(before=>before?data.items.find(item=>item.id===before.id)??null:null);
+ async function refresh(requestedPage=1,updateActive=false){
+  todoRequest.current?.abort();
+  const control=new AbortController();todoRequest.current=control;
+  setLoading(true);setError('');setRetryPage(requestedPage);
+  try{
+   const data=await loadMiniapp<{items:Todo[];more:boolean}>(apiFetch,'/todo?page='+requestedPage,undefined,control.signal);
+   if(control.signal.aborted)return;
+   setItems(data.items);setMore(data.more);setPage(requestedPage);
+   if(updateActive)setActive(before=>before?data.items.find(item=>item.id===before.id)??null:null);
+  }catch(error){
+   if(control.signal.aborted)return;
+   if(updateActive)setDetailError(explain(error));else setError(explain(error));
+  }finally{if(!control.signal.aborted)setLoading(false);}
  }
  useEffect(()=>{
   if(!enabled)return;
-  const control=new AbortController();
-  void refresh(1,control.signal).catch(error=>{if(!control.signal.aborted)setError(explain(error));});
-  return ()=>control.abort();
+  void refresh(1);
+  return ()=>todoRequest.current?.abort();
  },[enabled,apiFetch]);
  useEffect(()=>()=>searchRequest.current?.abort(),[]);
  useEffect(()=>{if(association&&!busy)prepareButton.current?.focus();},[association,busy]);
@@ -118,31 +127,27 @@ export function MiniappTodo({apiFetch,onOpen}:{apiFetch:typeof fetch;onOpen?:(id
   setCustomerSearch(null);setCustomerId('');setContactId('');setDetailError('');
  }
  function closeOrder(){resetSearch();setActive(null);setAssociation(null);}
- async function search(value:string,submittedCompany:string){
+ async function search(value:string,order:Todo){
   resetSearch();
   const query=value.trim();
   if(!query)return;
   const request=new AbortController();
   searchRequest.current=request;
   setCustomerSearch({status:'loading'});
-  const list=(text:string)=>api.list({query:text,preferExactName:true,editableOnly:true},request.signal);
   try{
-   const isSubmittedName=query===submittedCompany.trim();
-   const [data,original]=await Promise.all([
-    list(query),
-    !isSubmittedName&&submittedNameMatch.current===null?list(submittedCompany).catch(()=>null):null
+   const [data,match]=await Promise.all([
+    api.list({query,preferExactName:true,editableOnly:true},request.signal),
+    loadMiniapp<{nameStatus:NameStatus}>(apiFetch,'/todo/'+order.id+'/customer-match',undefined,request.signal)
    ]);
    if(request.signal.aborted)return;
-   if(isSubmittedName)submittedNameMatch.current=data.exactNameMatch===true;
-   else if(original)submittedNameMatch.current=original.exactNameMatch===true;
-   setCustomerSearch({status:'done',items:data.items,total:data.total,submittedNameMatch:submittedNameMatch.current});
+   setCustomerSearch({status:'done',items:data.items,total:data.total,nameStatus:match.nameStatus});
   }catch{
    if(!request.signal.aborted)setCustomerSearch({status:'failed'});
   }
  }
  function openOrder(order:Todo){
-  resetSearch();setAssociation(null);setActive(order);setKeyword(order.profile.company);submittedNameMatch.current=null;
-  if(order.needsMatch)void search(order.profile.company,order.profile.company);
+  resetSearch();setAssociation(null);setActive(order);setKeyword(order.profile.company);
+  if(order.needsMatch)void search(order.profile.company,order);
  }
  function selectCustomer(id:string){
   setCustomerId(id);setContactId('');setDetailError('');
@@ -158,22 +163,22 @@ export function MiniappTodo({apiFetch,onOpen}:{apiFetch:typeof fetch;onOpen?:(id
     setAssociation(result.association);
     setItems(before=>before.map(item=>item.id===matched.id?matched:item));
     setActive(matched);
+    void refresh(page);
    }else{
     await loadMiniapp(apiFetch,path,{revision:active.revision,selectionVersion:active.selectionVersion});
     setItems(before=>before.filter(item=>item.id!==active.id));
     closeOrder();
     if(onOpen)onOpen(active.id);
-    void refresh(page).catch(error=>setError(explain(error)));
+    void refresh(page);
    }
   }catch(error){setDetailError(explain(error));}
   finally{setBusy(false);}
  }
  async function reloadOrder(){
-  setBusy(true);
+  setBusy(true);setDetailError('');
   try{
-   await refresh(page,undefined,true);
-   setDetailError('');
-  }catch(error){setDetailError(explain(error));}
+   await refresh(page,true);
+  }
   finally{setBusy(false);}
  }
  if(!enabled)return null;
@@ -183,7 +188,7 @@ export function MiniappTodo({apiFetch,onOpen}:{apiFetch:typeof fetch;onOpen?:(id
  const searchFailed=customerSearch?.status==='failed';
  const submitted=active?.profile;
  const customer=results?.items.find(candidate=>candidate.id===customerId);
- const canCreate=results?.submittedNameMatch===false;
+ const canCreate=results?.nameStatus==='available';
  const creatingCustomer=canCreate&&(results.total===0||customerId===newRecord);
  const contacts=customer&&submitted?customer.profile.contacts.filter((person):person is CustomerContact&{id:string}=>Boolean(person.id))
   .sort((left,right)=>Number(recommended(right,submitted))-Number(recommended(left,submitted))):[];
@@ -203,13 +208,14 @@ export function MiniappTodo({apiFetch,onOpen}:{apiFetch:typeof fetch;onOpen?:(id
 
  return <>
   <div className="space-y-2 rounded-lg border border-slate-200 bg-white p-2">
-   <div className="flex flex-wrap items-center justify-between gap-2"><button ref={todoTrigger} className={button} aria-expanded={open} onClick={()=>{setOpen(!open);if(!open)void refresh(1).catch(error=>setError(explain(error)));}}>小程序待办{items.length?' · '+items.length+(more?'+':''):''}</button>
-    {open&&error?<button className={button} onClick={()=>void refresh(1).then(()=>setError('')).catch(error=>setError(explain(error)))}>重试读取</button>:null}</div>
+   <div className="flex flex-wrap items-center justify-between gap-2"><button ref={todoTrigger} className={button} aria-expanded={open} onClick={()=>{setOpen(!open);if(!open&&!loading)void refresh(1);}}>小程序待办{items.length?' · '+items.length+(more?'+':''):''}</button>
+    {open&&error?<button className={button} onClick={()=>void refresh(retryPage)}>重试读取</button>:null}</div>
+   {open&&loading&&<p role="status" className="text-sm text-slate-600">正在读取待办…</p>}
    {open&&items.map(order=><button key={order.id} className={button+' w-full justify-start whitespace-normal text-left'} onClick={()=>openOrder(order)}>{order.profile.company} · {order.profile.contact} · {order.items.length} 色{order.needsMatch?' · 待核对客户':''}</button>)}
-   {open&&!items.length&&!error?<p className="text-sm text-slate-600">暂无待办</p>:null}
+   {open&&!loading&&!items.length&&!error?<p className="text-sm text-slate-600">暂无待办</p>:null}
    {open&&(page>1||more)&&<div className="flex justify-end gap-2">
-    <button className={button} disabled={page===1} onClick={()=>void refresh(page-1).catch(error=>setError(explain(error)))}>上一页</button>
-    <button className={button} disabled={!more} onClick={()=>void refresh(page+1).catch(error=>setError(explain(error)))}>下一页</button>
+    <button className={button} disabled={loading||page===1} onClick={()=>void refresh(page-1)}>上一页</button>
+    <button className={button} disabled={loading||!more} onClick={()=>void refresh(page+1)}>下一页</button>
    </div>}
    {!active&&error?<p role="alert" className="text-sm text-rose-700">{error}</p>:null}
   </div>
@@ -246,7 +252,7 @@ export function MiniappTodo({apiFetch,onOpen}:{apiFetch:typeof fetch;onOpen?:(id
     </section>
     {active.needsMatch?<section aria-labelledby="miniapp-match-heading" className="min-w-0 space-y-3">
      <h3 id="miniapp-match-heading">客户档案匹配</h3>
-     <form className="miniapp-review-search space-y-1" onSubmit={event=>{event.preventDefault();if(!busy&&!searching)void search(keyword,submitted.company);}}>
+     <form className="miniapp-review-search space-y-1" onSubmit={event=>{event.preventDefault();if(!busy&&!searching)void search(keyword,active);}}>
       <label htmlFor="miniapp-customer-search" className="font-medium">搜索客户</label>
       <div className="flex items-center gap-2">
        <input id="miniapp-customer-search" type="search" value={keyword} maxLength={160} disabled={busy}
@@ -258,7 +264,7 @@ export function MiniappTodo({apiFetch,onOpen}:{apiFetch:typeof fetch;onOpen?:(id
       <div className="flex flex-wrap items-center justify-between gap-x-2">
        <p id="miniapp-search-status" role={searchFailed?'alert':'status'} className={searchFailed?'miniapp-review-error':'miniapp-review-muted'}>{searchFailed?'客户搜索失败，请重试。':searchMessage}</p>
        {submitted.phone&&keyword!==submitted.phone&&<button type="button" className="v2-business-button-quiet v2-business-touch"
-        disabled={busy} onClick={()=>{setKeyword(submitted.phone);void search(submitted.phone,submitted.company);}}>按提交手机号查</button>}
+        disabled={busy} onClick={()=>{setKeyword(submitted.phone);void search(submitted.phone,active);}}>按提交手机号查</button>}
       </div>
      </form>
      {results&&results.items.length>0&&<fieldset className="min-w-0 space-y-2" disabled={busy}>
@@ -284,9 +290,9 @@ export function MiniappTodo({apiFetch,onOpen}:{apiFetch:typeof fetch;onOpen?:(id
        <span>按提交资料新建客户</span>
       </label>}
      </fieldset>}
-     {results?.total===0&&results.submittedNameMatch===true&&<button className={button} type="button" disabled={busy}
-      onClick={()=>{setKeyword(submitted.company);void search(submitted.company,submitted.company);}}>查看同名客户</button>}
-     {results?.submittedNameMatch===null&&<p className="miniapp-review-muted">暂未核对同名客户，按提交公司名称重新搜索后可新建。</p>}
+     {results?.total===0&&results.nameStatus==='editable'&&<button className={button} type="button" disabled={busy}
+      onClick={()=>{setKeyword(submitted.company);void search(submitted.company,active);}}>查看同名客户</button>}
+     {results?.nameStatus==='restricted'&&<p className="miniapp-review-muted" role="note">提交的公司已有同名档案，当前账号无权关联。请联系管理员或客户负责人处理。</p>}
      {creatingCustomer&&<p className="miniapp-review-muted">{submitted.company} / {submitted.contact} / {submitted.phone}</p>}
      {customer&&<fieldset className="min-w-0 space-y-2" disabled={busy}>
       <legend className="mb-1 font-semibold">选择联系人</legend>

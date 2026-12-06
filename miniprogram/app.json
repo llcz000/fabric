@@ -1,6 +1,10 @@
 {
   "pages": [
-    "pages/gallery/index"
+    "pages/gallery/index",
+    "pages/works/index",
+    "pages/work/index",
+    "pages/bottoms/index",
+    "pages/selection-order/index"
   ],
   "window": {
     "navigationBarTitleText": "歌朗印花面料展厅",

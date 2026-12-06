@@ -8,7 +8,7 @@ import type {AppPrincipal} from './types';
  * Admin-only optional router, mount beside V2 auth ONLY after safe cutover.
  * Never attaches to legacy server.ts, never accepts actor/role via headers.
  */
-export function createV2MemberRouter(database:AccessDatabase,pool:MemberTransactionPool):Router{
+export function createV2MemberRouter(database:AccessDatabase,pool:MemberTransactionPool,miniappAssignee?:string):Router{
  const router=Router();
  router.use(json({limit:'16kb'}));
  router.use((_req,res,next)=>{res.setHeader('Cache-Control','no-store');next();});
@@ -38,7 +38,7 @@ export function createV2MemberRouter(database:AccessDatabase,pool:MemberTransact
  router.patch('/members/:id',async(req,res)=>{
   const actor=res.locals.principal as AppPrincipal;
   try{
-   await changeMember(pool,actor,String(req.params.id),req.body);
+   await changeMember(pool,actor,String(req.params.id),req.body,miniappAssignee);
    res.json({success:true});
   }catch(error){respondError(res,error);}
  });

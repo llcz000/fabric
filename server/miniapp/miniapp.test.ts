@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {DatabaseSync,type SQLInputValue} from 'node:sqlite';
 import {readFileSync} from 'node:fs';
+import {posix} from 'node:path';
 import {createHash} from 'node:crypto';
 import {runInNewContext} from 'node:vm';
 import {SaxesParser} from 'saxes';
@@ -24,6 +25,24 @@ const key=Buffer.alloc(32,7);
 const carouselModule={exports:{} as Record<string,(...args:any[])=>any>};
 runInNewContext(readFileSync('miniprogram/lib/gallery-carousel.js','utf8'),{module:carouselModule});
 const carousel=carouselModule.exports;
+const galleryEntry='miniprogram/pages/gallery/index.js';
+function registerGallery(scope:Record<string,any>){
+ const cache=new Map<string,{exports:any}>();
+ function execute(file:string,register?: (page:any)=>void){
+  const cached=cache.get(file);
+  if(!register&&cached)return cached.exports;
+  const module={exports:{}};
+  runInNewContext(readFileSync(file,'utf8'),{...scope,module,Page:register,require:(id:string)=>{
+   const target=posix.join(posix.dirname(file),id)+'.js';
+   return /\/(transport|gallery-carousel)\.js$/.test(target)?scope.require(id):execute(target);
+  }});
+  if(!register)cache.set(file,module);
+  return module.exports;
+ }
+ const mount=(file:string,register:(page:any)=>void)=>execute(file,register);
+ mount(galleryEntry,scope.Page);
+ return mount;
+}
 const profile={company:'测试织造',contact:'林女士',phone:'13800138000',address:'杭州测试路 16 号',brand:'',priceBand:''};
 function fixture(){
  const db=new DatabaseSync(':memory:');
@@ -452,6 +471,20 @@ test('AC-182: retained picks can be edited and prepared after leaving the public
  }finally{f.db.close();}
 });
 
+test('AC-182: same-name check is limited to the assigned order and discloses no foreign customer data',async()=>{
+ const f=fixture();
+ try{
+  const orders=createMiniappOrders(f.pool,'3');
+  const {id}=await orders.submit('1',{requestId:'match-name-check-123',profile,productIds:['101']});
+  assert.deepEqual(await orders.customerMatch(staff,id),{nameStatus:'available'});
+  f.db.prepare('INSERT INTO customers(id,display_name,profile_json,owner_user_id,created_by_user_id) VALUES (9,?,?,9,9)').run(profile.company,'{}');
+  assert.deepEqual(await orders.customerMatch(staff,id),{nameStatus:'restricted'});
+  await assert.rejects(orders.customerMatch({...staff,userId:'9',sessionId:'9'},id),{message:'not_found'});
+  f.db.exec("INSERT INTO customer_access VALUES (9,3,'edit')");
+  assert.deepEqual(await orders.customerMatch(staff,id),{nameStatus:'editable'});
+ }finally{f.db.close();}
+});
+
 test('invalidated colors and downstream write failures leave no partial selection or profile',async()=>{
  const f=fixture();
  try{
@@ -522,6 +555,15 @@ test('first customer confirmation checks the assignee, then binds the selected c
   assert.match(String(f.db.prepare('SELECT contact_id FROM customer_sample_sessions').get()?.contact_id),/^[0-9a-f]{32}$/);
   assert.equal(f.db.prepare('SELECT COUNT(*) AS n FROM customer_session_links').get()?.n,1);
   assert.equal((await orders.history(f,'1',1)).items[0].needsMatch,false);
+  const linked=await orders.detail(f,'1',id);
+  await orders.edit('1',id,{revision:linked.revision,selectionVersion:linked.selectionVersion,address:profile.address,contact:'新收件人',productIds:['101']});
+  assert.equal((await orders.detail(f,'1',id)).profile.contact,'新收件人');
+  assert.equal(f.db.prepare('SELECT contact_name FROM customer_sample_sessions WHERE id=?').get(id)?.contact_name,profile.contact);
+  f.db.prepare('UPDATE customer_sample_sessions SET contact_id=NULL,contact_name=NULL WHERE id=?').run(id);
+  const noContact=await orders.detail(f,'1',id);
+  await orders.edit('1',id,{revision:noContact.revision,selectionVersion:noContact.selectionVersion,address:profile.address,contact:'另一个收件人',productIds:['101']});
+  assert.equal((await orders.detail(f,'1',id)).profile.contact,'另一个收件人');
+  assert.equal(f.db.prepare('SELECT contact_name FROM customer_sample_sessions WHERE id=?').get(id)?.contact_name,null);
   const second=await orders.submit('1',{...input,requestId:'second-customer-123456',profile:{...profile,contact:'陈女士'}});
   assert.notEqual(id,second.id);
   assert.equal((await orders.history(f,'1',1)).items[0].needsMatch,true);
@@ -570,9 +612,11 @@ test('a verified WeChat account keeps using the same contact in a pre-existing c
   const contactId=hydrateContactIds(existing,'20').contacts[0].id!;
   const input={requestId:'legacy-customer-first-01',profile,productIds:['101']};
   const first=await orders.submit('1',input);
+  f.db.prepare('INSERT INTO customer_session_links(session_id,customer_id,linked_by_user_id,row_version) VALUES (?,NULL,3,2)').run(first.id);
   assert.deepEqual(await orders.confirmCustomer(staff,first.id,{revision:1,customerId:'20',contactId}),{
    id:first.id,revision:2,association:{company:existing.displayName,contact:profile.contact}
   });
+  assert.equal(f.db.prepare('SELECT row_version FROM customer_session_links WHERE session_id=?').get(first.id)?.row_version,3);
   const second=await orders.submit('1',{...input,requestId:'legacy-customer-repeat-02'});
   assert.notEqual(first.id,second.id);
   assert.equal((await orders.history(f,'1',1)).items[0].needsMatch,false);
@@ -719,23 +763,21 @@ test('native gallery distinguishes an undeployed home endpoint from a network er
  runInNewContext(transport,{wx,module});
  await assert.rejects(module.exports.request('/home'),{message:'gallery_unavailable',status:410});
  await assert.rejects(module.exports.request('/works'),{message:'Legacy endpoint disabled during V2 cutover',status:410});
- const source=readFileSync('miniprogram/pages/gallery/index.js','utf8');
  let registration:any;
- runInNewContext(source,{wx,require:(id:string)=>id.endsWith('gallery-carousel')?carousel:module.exports,Page(page:unknown){registration=page;}});
+ registerGallery({wx,require:(id:string)=>id.endsWith('gallery-carousel')?carousel:module.exports,Page(page:unknown){registration=page;}});
  const page={...registration,data:{...registration.data},setData(patch:object){Object.assign(this.data,patch);}};
  await page.loadHome();
  assert.equal(page.data.error,'展厅暂未开放，请稍后再来');
 });
 
 test('native gallery keeps the first login and form in sequence and carries only explicitly picked colors',async()=>{
- const source=readFileSync('miniprogram/pages/gallery/index.js','utf8');
  let registration:any;
  const calls:unknown[]=[];
  const store=new Map();
  const wx={getStorageSync:(k:string)=>store.get(k),setStorageSync:(k:string,v:unknown)=>store.set(k,v),
   removeStorageSync:(k:string)=>store.delete(k),pageScrollTo(){},showToast(){}};
  let active=false;
- runInNewContext(source,{wx,Page(page:unknown){registration=page;},require:(id:string)=>id.endsWith('gallery-carousel')?carousel:({
+ registerGallery({wx,Page(page:unknown){registration=page;},require:(id:string)=>id.endsWith('gallery-carousel')?carousel:({
   restore:async()=>{active=true;},
   privateRequest:async(path:string,method?:string,body?:unknown)=>{
    if(!active)throw Error('login_required');
@@ -787,7 +829,7 @@ function nativeSelectionPage(transport:object,store=new Map<string,any>(),contex
   let registration:any;
   const wx={getStorageSync:(key:string)=>store.get(key),setStorageSync:(key:string,value:unknown)=>store.set(key,value),
    removeStorageSync:(key:string)=>store.delete(key),pageScrollTo(){},showToast(){}};
-  runInNewContext(readFileSync('miniprogram/pages/gallery/index.js','utf8'),{wx,Page(page:unknown){registration=page;},
+  registerGallery({wx,Page(page:unknown){registration=page;},
    clearTimeout,require:(id:string)=>id.endsWith('gallery-carousel')?carousel:{media:(src:string)=>src,...transport}});
   const makePage=()=>({...registration,data:{...registration.data},setData(patch:object){Object.assign(this.data,patch);}});
   if(context)context.makePage=makePage;
@@ -969,7 +1011,7 @@ test('AC-182: retries the failed work page with the same scope and keeps existin
 test('native image preview keeps gallery browsing and disables the long-press menu',()=>{
  let registration:any;
  const previews:unknown[]=[];
- runInNewContext(readFileSync('miniprogram/pages/gallery/index.js','utf8'),{
+ registerGallery({
   wx:{previewImage(options:unknown){previews.push(options);}},
   Page(page:unknown){registration=page;},
   require:(id:string)=>id.endsWith('gallery-carousel')?carousel:{}
@@ -991,7 +1033,7 @@ test('native history opens a distinct order page, retries thumbnails, and restor
  let nextPage:any;
  let backCount=0;
  let openerEvents:Record<string,(value:any)=>void>;
- runInNewContext(readFileSync('miniprogram/pages/gallery/index.js','utf8'),{
+ registerGallery({
   wx:{getStorageSync:()=>savedBag,pageScrollTo(){},showToast(){},setNavigationBarTitle(){},
    navigateTo(opts:any){nextPage=opts;},navigateBack(){backCount++;}},clearTimeout,
   Page(page:unknown){registration=page;},
@@ -1015,7 +1057,7 @@ test('native history opens a distinct order page, retries thumbnails, and restor
  const mine=makePage({tab:'mine',orderHistory:[order]});
  mine.onPageScroll({scrollTop:480});
  mine.openOrder({currentTarget:{dataset:{id:'41'}}});
- assert.match(nextPage.url,/^\/pages\/gallery\/index\?browse=/);
+ assert.match(nextPage.url,/^\/pages\/selection-order\/index\?browse=/);
  assert.equal(mine.data.panel,'');
  openerEvents=nextPage.events;
  const page=makePage();
@@ -1069,7 +1111,7 @@ test('native sample photos open the exact color and return to the selection book
   {id:'102',no:2,available:true,display:['second-color'],detail:[],effect:[]}
  ];
  let work={id:'10',cover:'cover',colors};
- runInNewContext(readFileSync('miniprogram/pages/gallery/index.js','utf8'),{
+ registerGallery({
   wx:{
    navigateTo(opts:any){navigation=opts;},
    navigateBack(){backCount++;},
@@ -1143,7 +1185,7 @@ test('native booklet restores the second color’s own photo when the first colo
  const second={cardId:'10',productId:'102',thumbnail:''};
  const stored=new Map<string,any>([['fabric.gallery.bag',[second]],['fabric.gallery.submission',draft]]);
  const reads:string[]=[];
- runInNewContext(readFileSync('miniprogram/pages/gallery/index.js','utf8'),{
+ registerGallery({
   wx:{setStorageSync:(key:string,value:unknown)=>stored.set(key,value),removeStorageSync:(key:string)=>stored.delete(key),showToast(){}},
   Page(page:unknown){registration=page;},
   require:(id:string)=>id.endsWith('gallery-carousel')?carousel:{
@@ -1216,7 +1258,7 @@ test('native featured keeps loaded images mounted across loops and bounds the la
 
 test('native featured uses the dimensions of each loaded cover without restarting the carousel',()=>{
  let registration:any;
- runInNewContext(readFileSync('miniprogram/pages/gallery/index.js','utf8'),{
+ registerGallery({
   Page(page:unknown){registration=page;},
   require:(id:string)=>id.endsWith('gallery-carousel')?carousel:{}
  });
@@ -1239,7 +1281,7 @@ test('native discovery search focuses a clean works search and reuses the public
  let registration:any;
  let navigation:any;
  const paths:string[]=[];
- runInNewContext(readFileSync('miniprogram/pages/gallery/index.js','utf8'),{
+ registerGallery({
   wx:{pageScrollTo(){},getStorageSync(){return [];},navigateTo(options:any){navigation=options;}},clearTimeout,
   Page(page:unknown){registration=page;},
   require:(id:string)=>id.endsWith('gallery-carousel')?carousel:{
@@ -1276,7 +1318,7 @@ test('native discovery search focuses a clean works search and reuses the public
 test('AC-180: theme search retains the current theme for results, pagination and clearing',async()=>{
  let registration:any;
  const paths:string[]=[];
- runInNewContext(readFileSync('miniprogram/pages/gallery/index.js','utf8'),{
+ registerGallery({
   wx:{pageScrollTo(){}},clearTimeout,Page(page:unknown){registration=page;},
   require:(id:string)=>id.endsWith('gallery-carousel')?carousel:{media:(src:string)=>src,request:async(path:string)=>{
    paths.push(path);return {items:[{id:String(paths.length),cover:'/cover'}],more:true};
@@ -1311,7 +1353,7 @@ test('a single featured tap opens the image sheet, pauses autoplay, and keeps th
  let failFabric=true;
  let nextTimer=0;
  const timers=new Map<number,()=>void>();
- runInNewContext(readFileSync('miniprogram/pages/gallery/index.js','utf8'),{
+ registerGallery({
   wx:{setStorageSync(){},removeStorageSync(){},showToast(){}},Page(page:unknown){registration=page;},
   require:(id:string)=>id.endsWith('gallery-carousel')?carousel:{
    media:(path:string)=>path,request:async(path:string)=>{
@@ -1433,7 +1475,7 @@ test('a single featured tap opens the image sheet, pauses autoplay, and keeps th
 
 test('tapping an adjacent featured work previews that work immediately and centers it for the return',async()=>{
  let registration:any;
- runInNewContext(readFileSync('miniprogram/pages/gallery/index.js','utf8'),{
+ registerGallery({
   wx:{},Page(page:unknown){registration=page;},
   require:(id:string)=>id.endsWith('gallery-carousel')?carousel:{
    media:(path:string)=>path,request:async()=>({id:'3',colors:[{display:['cover'],detail:['detail'],effect:[]}]})
@@ -1452,7 +1494,7 @@ test('tapping an adjacent featured work previews that work immediately and cente
 test('native theme index locates later covers and stays in sync with a swipe',()=>{
  let registration:any;
  const scrolls:unknown[]=[];
- runInNewContext(readFileSync('miniprogram/pages/gallery/index.js','utf8'),{
+ registerGallery({
   wx:{pageScrollTo(options:unknown){scrolls.push(options);}},
   Page(page:unknown){registration=page;},
   require:(id:string)=>id.endsWith('gallery-carousel')?carousel:{}
@@ -1494,16 +1536,18 @@ test('native browse pages pop one level without rebuilding the list or losing se
   showToast(options:{title:string}){toast=options.title;},pageScrollTo(){},
   navigateTo(options:any){
    const url=new URL(options.url,'https://fabric.invalid');
-   assert.equal(url.pathname,'/pages/gallery/index');
+   assert.match(url.pathname,/^\/pages\/(gallery|works|work|bottoms)\/index$/);
    if(failNextNavigation){options.fail();options.complete();failNextNavigation=false;return;}
    stack.at(-1).onHide();
-   const child=createPage(options.events);stack.push(child);
+   const previous=registration;
+   mount('miniprogram'+url.pathname+'.js',page=>{registration=page;});
+   const child=createPage(options.events);registration=previous;stack.push(child);
    pending=Promise.resolve(child.onLoad(Object.fromEntries(url.searchParams)));
    child.onShow();options.success?.();options.complete?.();
   },
   navigateBack({delta}:{delta:number}){assert.equal(delta,1);systemBack();}
  };
- runInNewContext(readFileSync('miniprogram/pages/gallery/index.js','utf8'),{
+ const mount=registerGallery({
   wx,clearTimeout,Page(page:unknown){registration=page;},
   require:(id:string)=>id.endsWith('gallery-carousel')?carousel:{media:(src:string)=>src,request:async(path:string)=>{
    paths.push(path);
@@ -1587,7 +1631,7 @@ test('native filter results preserve their opener and can be refined within the 
  const backs:number[]=[];
  const wx={getStorageSync(){return [];},navigateTo(options:any){navigation=options;options.complete();},
   navigateBack({delta}:{delta:number}){backs.push(delta);},pageScrollTo(){}};
- runInNewContext(readFileSync('miniprogram/pages/gallery/index.js','utf8'),{
+ registerGallery({
   wx,clearTimeout,setTimeout(callback:()=>void){closeDrawer=callback;return 1;},
   Page(page:unknown){registration=page;},
   require:(id:string)=>id.endsWith('gallery-carousel')?carousel:{media:(src:string)=>src,request:async(path:string)=>{
@@ -1603,7 +1647,7 @@ test('native filter results preserve their opener and can be refined within the 
  root.scrollTop=480;
  root.setFilterDraft({tags:{'21':'油画花卉'},fabrics:{'45':'真丝双绉'}});
  root.applyFilters();closeDrawer?.();
- assert.match(navigation?.url??'',/\/pages\/gallery\/index\?browse=/);
+ assert.match(navigation?.url??'',/\/pages\/works\/index\?browse=/);
  assert.equal(root.data.filtersOpen,false);
  assert.equal(root.data.filterCount,0);assert.equal(root.data.works[0].id,'old');
  assert.equal(root.scrollTop,480);assert.deepEqual(paths,[]);
@@ -1647,7 +1691,7 @@ test('AC-181: fabric spotlight syncs native swipes with tabs and opens the featu
   photos:{display:'/large',detail:'/detail'},covers:{display:'/cover-large',detail:'/cover-detail'}};
  let spotlight:any={mode:'recommend',title:'褶皱里的微光｜金银丝人丝顺纡绉',note:'细闪藏在绉纹里。垂下时褶线柔和。',members:[member]};
  const paths:string[]=[];
- runInNewContext(readFileSync('miniprogram/pages/gallery/index.js','utf8'),{
+ registerGallery({
   wx:{getStorageSync(){return [];},pageScrollTo(){},previewImage(options:any){preview=options;},
    navigateTo(options:any){navigation=options;options.complete();}},
   clearTimeout,Page(page:unknown){registration=page;},
@@ -1741,16 +1785,43 @@ test('AC-181: fabric spotlight syncs native swipes with tabs and opens the featu
  assert.deepEqual(Array.from(preview.urls),['/detail','/weave','/large','/look']);
 });
 
+test('AC-182: native browsing and order detail have registered page entries',()=>{
+ const {pages}=JSON.parse(readFileSync('miniprogram/app.json','utf8'));
+ for(const path of ['pages/works/index','pages/work/index','pages/bottoms/index','pages/selection-order/index']){
+  assert.ok(pages.includes(path),path);
+  for(const extension of ['js','json','wxml','wxss'])assert.ok(readFileSync(`miniprogram/${path}.${extension}`,'utf8').trim());
+ }
+});
+
+test('AC-180: reduced motion stops autoplay while leaving manual browsing enabled',()=>{
+ const records=new Map<string,unknown>();
+ const timers:number[]=[];
+ let page:any;
+ registerGallery({wx:{getStorageSync:(key:string)=>records.get(key),setStorageSync:(key:string,value:unknown)=>records.set(key,value)},
+  setTimeout:(_task:()=>void,delay:number)=>{timers.push(delay);return timers.length;},clearTimeout(){},
+  require:(id:string)=>id.endsWith('gallery-carousel')?carousel:{media:(src:string)=>src},Page(value:unknown){page=value;}});
+ page.setData=function(patch:object){Object.assign(this.data,patch);};
+ Object.assign(page.data,{tab:'home',active:true,visible:true,featured:[{id:'12'},{id:'13'},{id:'14'}]});
+ page.toggleReducedMotion();
+ assert.equal(records.get('fabric.gallery.reduceMotion'),true);
+ page.autoplay();page.turnCarousel(1);
+ assert.equal(timers.length,0);
+ assert.equal(page.data.current,1);
+ page.toggleReducedMotion();
+ assert.deepEqual(timers,[4400]);
+});
+
 test('native gallery WXML has matching tags and references registered event handlers',()=>{
  const wxml=readFileSync('miniprogram/pages/gallery/index.wxml','utf8');
- const script=readFileSync('miniprogram/pages/gallery/index.js','utf8');
+ let registration:any;
+ registerGallery({require:()=>({}),Page(page:unknown){registration=page;}});
  const markup=wxml.replace(/\{\{[\s\S]*?\}\}/g,'EXPRESSION').replace(/\s+(lazy-load|scroll-x|auto-height)(?=[\s/>])/g,' $1="true"')
   .replace(/\s+(wx:(?:else))(?=[\s/>])/g,' $1="true"');
  const parser=new SaxesParser();
  const names=new Set<string>();
  parser.on('opentag',node=>{for(const [attribute,value] of Object.entries(node.attributes))if(/^(?:bind|catch)[a-z]+$/.test(attribute))names.add(String(value));});
  parser.write('<root>'+markup+'</root>').close();
- for(const name of names)assert.match(script,new RegExp('\\b'+name+'\\s*\\('));
+ for(const name of names)assert.equal(typeof registration[name],'function',name);
  assert.match(wxml,/wx:for="{{works}}"/);
  assert.match(wxml,/wx:for="{{featuredCards}}"/);
  assert.doesNotMatch(wxml,/featured-caption|featured-number/);
@@ -1758,7 +1829,7 @@ test('native gallery WXML has matching tags and references registered event hand
  assert.match(wxml,/<swiper class="theme-spread"/);
  assert.match(wxml,/<swiper class="spotlight-gallery"[^>]+bindchange="spotlightSlide"/);
  assert.doesNotMatch(wxml,/spotlight-(?:backdrop|count)/);
- assert.match(readFileSync('miniprogram/pages/gallery/index.wxss','utf8'),/\.spotlight-image\{[^}]*border:1px solid #fff/);
+ assert.match(readFileSync('miniprogram/pages/gallery/index.wxss','utf8'),/\.spotlight-image\{[^}]*border:1px solid var\(--gallery-photo-border\)/);
  assert.ok(wxml.indexOf('class="spotlight-gallery"')<wxml.indexOf('class="spotlight-heading"'));
  assert.match(wxml,/bindtap="openSpotlightWork">查看这款印花<\/button>/);
  assert.match(wxml,/hover-class="theme-tile--pressed"/);

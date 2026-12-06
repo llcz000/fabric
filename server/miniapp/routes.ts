@@ -13,7 +13,6 @@ import {createMiniappCatalog,featuredCandidates,featuredCandidateJoins,featuredL
 import {createMiniappOrders,editInput,matchInput,miniappError,MiniappError,profileInput,startInput,submitInput} from './orders';
 import {createMiniappSpotlights,spotlightInput} from './spotlights';
 import {createWorkImages} from './workImages';
-import {verifyMiniappTables} from './schemaContract';
 import {CONTACT_COMPANY_IMAGE_ROLES} from '../../src/lib/companyImageRoles';
 
 const pageInput=z.coerce.number().int().min(1).max(500).default(1);
@@ -202,6 +201,7 @@ export function createMiniappRouters(options:Options){
  }));
  staffRoutes.use(accountBody);
  staffRoutes.get('/todo',endpoint(async(req,res)=>{res.json(await orders.todos(db,actor(res),parse(pageInput,req.query.page)));}));
+ staffRoutes.get('/todo/:id/customer-match',endpoint(async(req,res)=>{res.json(await orders.customerMatch(actor(res),validId(req.params.id)));}));
  staffRoutes.get('/order/:id/shipping',endpoint(async(req,res)=>{res.json(await orders.shipping(actor(res),validId(req.params.id)));}));
  staffRoutes.put('/order/:id/shipping',endpoint(async(req,res)=>{
   const address=parse(z.object({value:profileInput.shape.address,revision:z.number().int().positive()}).strict(),req.body);
@@ -409,10 +409,4 @@ export function miniappConfig(env:NodeJS.ProcessEnv){
  if(!appId||!/^wx[0-9a-z]{16}$/i.test(appId)||!appSecret||!key||!/^[0-9a-f]{64}$/i.test(key)||/^0+$/.test(key)||!stableId.safeParse(assignee).success)
   throw Error('Miniapp configuration incomplete');
  return {appId,appSecret,key:Buffer.from(key,'hex'),assignee:assignee!};
-}
-
-export async function requireMiniappSchema(db:Options['db'],assignee:string){
- await verifyMiniappTables(db);
- const [staff]=await fetchRows(db,"SELECT id FROM v2_access_users WHERE id=? AND is_active=1 AND role IN ('sales','admin')",[assignee]);
- if(!staff)throw Error('Miniapp staff account unavailable');
 }

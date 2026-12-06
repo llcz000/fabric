@@ -120,6 +120,41 @@ test('miniapp preparation names unavailable products and leaves the order open f
  }
 });
 
+// AC-182
+test('miniapp restricted same-name customer explains who can help and cannot be duplicated',async({page})=>{
+ for(const width of [1440,360]){
+  await page.setViewportSize({width,height:900});await page.goto(entry+'&miniappMatch&miniappRestricted');
+  await page.getByRole('button',{name:/^小程序待办/}).click();
+  await page.getByRole('button',{name:/云间服饰.*待核对客户/}).click();
+  const dialog=page.getByRole('dialog',{name:'小程序选样单 111'});
+  await expect(dialog.getByRole('note')).toContainText('请联系管理员或客户负责人处理');
+  await expect(dialog.getByRole('radio',{name:'按提交资料新建客户'})).toHaveCount(0);
+  await expect(dialog.getByRole('button',{name:'确认关联'})).toBeDisabled();
+  const candidate=dialog.getByRole('radio',{name:/杭州云间服饰有限公司/});
+  await candidate.check();
+  await expect(dialog.getByRole('radio',{name:/周女士.*推荐关联/})).not.toBeChecked();
+  await page.screenshot({path:`artifacts/miniapp-boundaries/customer-match-${width}.png`});
+  await dialog.getByRole('searchbox').press('Escape');
+  await expect(dialog).toHaveCount(0);
+ }
+});
+
+// AC-182
+test('miniapp todo waits for data and retries the failed page without replacing the current list',async({page})=>{
+ await page.goto(entry+'&miniappMatch&miniappPaged');
+ await page.getByRole('button',{name:/^小程序待办/}).click();
+ await expect(page.getByRole('status')).toContainText('正在读取待办');
+ await expect(page.getByText('暂无待办')).toHaveCount(0);
+ const first=page.getByRole('button',{name:/云间服饰.*待核对客户/});
+ await expect(first).toBeVisible();
+ await page.getByRole('button',{name:'下一页'}).click();
+ await expect(page.getByRole('button',{name:'重试读取'})).toBeVisible();
+ await expect(first).toBeVisible();
+ await page.getByRole('button',{name:'重试读取'}).click();
+ await expect(page.getByRole('button',{name:/第二页待办/})).toBeVisible();
+ await expect(first).toHaveCount(0);
+});
+
 test('miniapp customer review can create a customer from the submission after an empty search',async({page})=>{
  await page.setViewportSize({width:360,height:800});
  await page.goto(entry+'&miniappMatch');await page.getByRole('button',{name:/^小程序待办/}).click();

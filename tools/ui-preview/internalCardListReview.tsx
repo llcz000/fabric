@@ -48,6 +48,7 @@ const featuredFor=(id:string)=>products.find(product=>product.masterId===id&&ord
 let failFeatured=params.has('failFeatured');
 let failThemeBatch=params.has('failThemeBatch');
 let failSpotlightSave=params.has('failSpotlightSave');
+let activeSpotlightId:string|null=null;
 const spotlightProducts=[{id:'100',number:'G0886-1-F018',fabricName:'轻薄雪纺'}];
 const spotlightPhotos=(['detail','detail','display','effect'] as const).map((kind,index)=>({
  id:String(11+index),kind,assetId:'dddddddd-4444-4444-8444-'+String(11+index).padStart(12,'0'),
@@ -101,7 +102,13 @@ const fakeFetch=(async(input:RequestInfo|URL,init?:RequestInit)=>{
     else spotlightGroups[entry]={...config,id};
     return Response.json({saved:true});
    }
-   return Response.json({activeId:null,groups:spotlightGroups});
+   return Response.json({activeId:activeSpotlightId,groups:spotlightGroups});
+  }
+  if(url.pathname==='/api/v2/miniapp/spotlights/selection'&&init?.method==='PUT'){
+   const {id}=JSON.parse(String(init.body));
+   if(id!==null&&!spotlightGroups.some(group=>group.id===id))return Response.json({error:'spotlight_unavailable'},{status:409});
+   activeSpotlightId=id;
+   return Response.json({saved:true});
   }
   if(url.pathname==='/api/v2/miniapp/spotlights/products')return Response.json(spotlightProducts);
   if(url.pathname==='/api/v2/miniapp/spotlights/products/100')return Response.json(spotlightPhotos);

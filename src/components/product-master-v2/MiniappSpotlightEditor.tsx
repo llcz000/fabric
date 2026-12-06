@@ -129,6 +129,7 @@ export function MiniappSpotlightEditor({request,apiFetch,onBusyChange}:{request:
  const [first,second]=draft.members;
  const hasPhotos=draft.members.every(member=>member.productId&&member.slides.some(slide=>slide.kind!=='effect'));
  const matched=!second||fabricKinds.every(({key})=>first.slides.some(slide=>slide.kind===key)===second.slides.some(slide=>slide.kind===key));
+ const editingPublished=Boolean(id&&id===settings?.activeId);
  const label=(group:Group)=>group.title||(group.mode==='compare'?'同一花型，两种底布':'面料推荐')+' #'+group.id;
  return <section aria-label="面料近观" className="space-y-4">
   <div className="space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-3">
@@ -160,8 +161,9 @@ export function MiniappSpotlightEditor({request,apiFetch,onBusyChange}:{request:
     }}/>)}
   </div>
   {!matched&&<p className="text-sm text-slate-600">请选择两边对应的整体图或细节图。</p>}
-  <button type="button" className={primary} disabled={!settings||busy||!hasPhotos||!matched}
-   onClick={()=>void write('/spotlights',{...(id?{id}:{}),config:draft},'展示组已保存')}>保存展示组</button>
+  {editingPublished&&<p id="spotlight-live-note" className="text-sm text-slate-600">此展示组正在首页展示，保存后客户即可看到更新。</p>}
+  <button type="button" className={primary} disabled={!settings||busy||!hasPhotos||!matched} aria-describedby={editingPublished?'spotlight-live-note':undefined}
+   onClick={()=>void write('/spotlights',{...(id?{id}:{}),config:draft},editingPublished?'已保存并更新首页展示':'展示组已保存')}>保存展示组</button>
   {error?<p role="alert" className="text-sm text-rose-700">{error}</p>:notice&&<p role="status" className="text-sm text-emerald-700">{notice}</p>}
  </section>;
 }

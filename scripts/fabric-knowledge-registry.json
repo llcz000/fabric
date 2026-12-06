@@ -195,7 +195,7 @@
       "id": "miniapp",
       "name": "微信小程序展厅",
       "req": ["MINIAPP-*"],
-      "source": ["miniprogram/pages/gallery", "miniprogram/pages/gallery/index.wxml", "miniprogram/pages/gallery/index.wxss", "miniprogram/lib", "server/miniapp", "server/miniapp/curationSchema.sql", "src/components/product-master-v2/MiniappWorkspace.tsx", "src/components/product-master-v2/miniappCustomerReview.css", "src/components/product-master-v2/MiniappSpotlightEditor.tsx", "src/components/product-master-v2/MiniappExhibition.tsx", "src/components/product-master-v2/PatternExhibitionDialog.tsx"],
+      "source": ["miniprogram/app.json", "miniprogram/app.wxss", "miniprogram/pages/gallery", "miniprogram/pages/works", "miniprogram/pages/work", "miniprogram/pages/bottoms", "miniprogram/pages/selection-order", "miniprogram/lib", "server/miniapp", "server/miniapp/curationSchema.sql", "src/components/product-master-v2/MiniappWorkspace.tsx", "src/components/product-master-v2/miniappCustomerReview.css", "src/components/product-master-v2/MiniappSpotlightEditor.tsx", "src/components/product-master-v2/MiniappExhibition.tsx", "src/components/product-master-v2/PatternExhibitionDialog.tsx"],
       "docs": ["docs/project/数据与API.md"]
     },
     {

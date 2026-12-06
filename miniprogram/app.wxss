@@ -1,6 +1,7 @@
 /* Hallmark v2 · Atelier · Fabric mobile gallery */
 /* The textile carries the colour; labels belong to the print, and controls use slate. */
 page{
+ --gallery-photo-border:#fff;
  --paper:#f7f4ec;
  --paper-warm:#eee9de;
  --print:#fbf7ee;

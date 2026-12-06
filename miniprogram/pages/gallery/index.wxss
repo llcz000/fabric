@@ -79,7 +79,7 @@
 .spotlight-stage{position:relative;width:100%;padding-top:calc(var(--spotlight-frame-ratio)*1%);overflow:hidden;background:var(--paper)}
 .spotlight-gallery{position:absolute;inset:0;width:100%;height:100%}
 .spotlight-photo{position:relative;width:100%;height:100%;display:flex;align-items:center;justify-content:center}
-.spotlight-image{position:relative;box-sizing:border-box;width:100%;height:100%;border:1px solid #fff;
+.spotlight-image{position:relative;box-sizing:border-box;width:100%;height:100%;border:1px solid var(--gallery-photo-border);
  max-width:calc(100% * var(--spotlight-frame-ratio) / var(--spotlight-image-ratio,var(--spotlight-frame-ratio)));
  max-height:calc(100% * var(--spotlight-image-ratio,var(--spotlight-frame-ratio)) / var(--spotlight-frame-ratio))}
 .spotlight-views{display:flex;margin-top:6rpx}
@@ -349,3 +349,5 @@
 @media (prefers-reduced-motion:reduce){
  .carousel--moving .carousel-card,.featured-frame,.theme-tile-cover,.collection-cover,.work-drawer,.work-scrim,.work-detail-drawer.work-drawer--visible,.work-detail-scrim.work-scrim--visible{transition:none}
 }
+.reduce-motion .carousel-card,.reduce-motion .featured-frame,.reduce-motion .theme-tile-cover,.reduce-motion .collection-cover,.reduce-motion .work-drawer,.reduce-motion .work-scrim{transition:none}
+.reduce-motion .spotlight-arrow--cue,.reduce-motion .theme-search-panel{animation:none}

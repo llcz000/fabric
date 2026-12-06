@@ -19,7 +19,8 @@ import {createV2ProductionHttpApp} from './v2ProductionHttp';
 import {requireV2Principal} from '../access/middleware';
 import type {AppPrincipal} from '../access/types';
 import type {Pool} from '../order-v2/lines';
-import {createMiniappRouters,miniappConfig,requireMiniappSchema} from '../miniapp/routes';
+import {createMiniappRouters,miniappConfig} from '../miniapp/routes';
+import {verifyMiniappTables} from '../miniapp/schemaContract';
 import {createImageAssetRuntime} from '../image-assets/runtime';
 import {startV2ImageProcessor} from './v2ImageProcessor';
 import {createImageAssetRouter} from '../image-assets/routes';
@@ -37,7 +38,7 @@ import {verifyV2DocumentAuditSchema} from '../order-v2/documentAuditSchema';
 import {createPatternShareRuntime} from '../customer-share/patternShareRuntime';
 import {verifySessionLifecycleSchema} from '../customer-samples/sessionLifecycleSchema';
 
-export async function createV2ProductionRouter(pool:Pool,target:V2ProductionTarget,output?:V2DocumentOutputDependencies){
+export async function createV2ProductionRouter(pool:Pool,target:V2ProductionTarget,output?:V2DocumentOutputDependencies,miniappAssignee?:string){
  const baseDb=createPinnedV2Database(pool,target);
  let db=baseDb;
  // This is SELECT only. No bootstrap, automatic ALTER, guessed owner or JSON fallback.
@@ -54,12 +55,13 @@ export async function createV2ProductionRouter(pool:Pool,target:V2ProductionTarg
  await verifyModelGallerySchema(db);
  await verifyPatternNumberReuseSchema(db,true);
  const customers=await prepareCustomerRuntime(baseDb,target);db=customers.pool;
- const routes=createV2BusinessRoutes(db,db,output,{unavailable:customers.unavailable});
+ const routes=createV2BusinessRoutes(db,db,output,{unavailable:customers.unavailable,miniappAssignee});
  return {routes,db};
 }
 
 export async function startV2ProductionServer(){
  const target=resolveV2ProductionTarget(process.env);if(!target)throw Error('V2 production target required');
+ const miniapp=miniappConfig(process.env);
  if(process.env.ASSET_STORAGE_PROVIDER!=='cos'||process.env.IMAGE_ASSETS_ENABLED!=='true')throw Error('V2 production requires configured private COS');
  const pool=mysql.createPool({host:process.env.DB_HOST??'localhost',port:Number(process.env.DB_PORT??3306),
   user:process.env.DB_USER,password:process.env.DB_PASSWORD,database:target.database,connectionLimit:10,
@@ -75,15 +77,14 @@ export async function startV2ProductionServer(){
     }
     return images;
    }
-  });
+  },miniapp?.assignee);
   const assets=createImageAssetRuntime({env:{...process.env,COMPANY_IMAGE_ASSETS_ENABLED:'true',PRODUCT_IMAGE_ASSETS_ENABLED:'true'},mysqlPool:db});
   if(!assets.service||!assets.worker)throw Error('V2 media unavailable');
   const extras=Router(),authenticate=requireV2Principal(db);
-  const miniapp=miniappConfig(process.env);
   routes.get('/miniapp-capability',authenticate,(_req,res)=>{res.json({enabled:Boolean(miniapp)});});
   if(miniapp){
    if(!db.customerProfilesEnabled)throw Error('Miniapp requires customer profiles');
-   await requireMiniappSchema(db,miniapp.assignee);
+   await verifyMiniappTables(db);
    const miniappRouters=createMiniappRouters({...miniapp,db,pool:db,authenticate,assetService:assets.service});
    extras.use('/api/public/miniapp',miniappRouters.publicRoutes);
    routes.use('/miniapp',miniappRouters.staffRoutes);

@@ -20,6 +20,8 @@ const customer={id:'2',profile,canEdit:true,archived:false,ownerUserId:'1',rowVe
 const miniappMatch=location.search.includes('miniappMatch');
 const miniappExact=location.search.includes('miniappExact');
 let miniappUnavailable=location.search.includes('miniappUnavailable');
+const miniappPaged=location.search.includes('miniappPaged');
+let failMiniappSecondPage=miniappPaged;
 const miniappOrder={id:'111',profile:{company:'云间服饰',contact:'周女士',phone:'13800138000',address:'杭州市示例路 10 号',brand:'',priceBand:''},
  items:[{productId:'100',patternNo:'G0886',colorNo:2,fabricName:'轻薄印花雪纺'}],needsMatch:true,revision:1,selectionVersion:'a'.repeat(64)};
 const miniappCustomer={...customer,profile:{...profile,displayName:'杭州云间服饰有限公司',contacts:[{id:'sample-contact',name:'周女士',phone:'13800138000',wechat:null}]}};
@@ -57,7 +59,15 @@ const fakeFetch:typeof fetch=async(input,init)=>{
  const group=groups.find(g=>g.session.id===(body.sessionId??path.match(/\/sessions\/(\d+)/)?.[1]))??groups.at(-1);
  const card=cards.find(c=>c.id===body.cardId);
  if(path==='/api/v2/miniapp-capability')return response({enabled:miniappMatch});
- if(miniappMatch&&path==='/api/v2/miniapp/todo')return response({items:miniappPrepares.length?[]:[miniappOrder],more:false});
+ if(miniappMatch&&path==='/api/v2/miniapp/todo'){
+  if(miniappPaged&&url.searchParams.get('page')==='2'){
+   if(failMiniappSecondPage){failMiniappSecondPage=false;return response({},503);}
+   return response({items:[{...miniappOrder,id:'112',profile:{...miniappOrder.profile,company:'第二页待办'}}],more:false});
+  }
+  if(miniappPaged)await new Promise(resolve=>setTimeout(resolve,300));
+  return response({items:miniappPrepares.length?[]:[miniappOrder],more:miniappPaged});
+ }
+ if(miniappMatch&&path==='/api/v2/miniapp/todo/111/customer-match')return response({nameStatus:location.search.includes('miniappRestricted')?'restricted':miniappExact?'editable':'available'});
  if(miniappMatch&&path==='/api/v2/miniapp/todo/111/customer'){
   miniappMatches.push(body);miniappOrder.needsMatch=false;miniappOrder.revision++;
   const company=[miniappCustomer,miniappSimilar,miniappSameName].find(item=>item.id===body.customerId)?.profile.displayName??miniappOrder.profile.company;

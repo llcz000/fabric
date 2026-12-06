@@ -54,6 +54,14 @@ function unmatchedTodoScope(actor:AppPrincipal){
  return {sql:`EXISTS (SELECT 1 FROM customer_sample_session_access a
   WHERE a.session_id=s.id AND a.user_id=? AND a.can_manage=1)`,args:[actor.userId]};
 }
+async function unmatchedOrder(tx:SampleTx,actor:AppPrincipal,id:string){
+ const scope=unmatchedTodoScope(actor);
+ const [order]=await fetchRows(tx,'SELECT o.account_id,o.contact,CAST(s.created_by_user_id AS CHAR) AS assignee'+orderFrom+`
+  LEFT JOIN customer_session_links l ON l.session_id=s.id
+  WHERE o.session_id=? AND o.needs_match=1 AND l.customer_id IS NULL AND ${scope.sql}`,[id,...scope.args]);
+ if(!order)throw new MiniappError(404,'not_found');
+ return order;
+}
 
 async function selectionItems(db:Pick<SampleTx,'query'>,ids:string[],lock=false){
  const entries=await fetchRows(db,`SELECT CAST(i.session_id AS CHAR) AS session_id,CAST(p.id AS CHAR) AS product_id,
@@ -243,7 +251,10 @@ export function createMiniappOrders(pool:SamplePool,assignee:string){
      selection=retained.filter(item=>item!==undefined).concat(added);
      await replaceSelection(tx,id,String(session.created_by_user_id),selection);
     }
-    if(profile.contact!==previous.contact)await tx.query('UPDATE customer_sample_sessions SET contact_name=? WHERE id=?',[profile.contact,id]);
+    if(profile.contact!==previous.contact){
+     const [linked]=await fetchRows(tx,'SELECT customer_id FROM customer_session_links WHERE session_id=? FOR SHARE',[id]);
+     if(linked?.customer_id==null)await tx.query('UPDATE customer_sample_sessions SET contact_name=? WHERE id=?',[profile.contact,id]);
+    }
     await tx.query('UPDATE miniapp_orders SET contact=?,selection=?,revision=revision+1 WHERE session_id=?',
      [JSON.stringify(profile),JSON.stringify(selection),id]);
     return {id,revision:input.revision+1};
@@ -259,14 +270,21 @@ export function createMiniappOrders(pool:SamplePool,assignee:string){
     ORDER BY s.id DESC LIMIT 21 OFFSET ?`,[...unmatched.args,...scope.args,(page-1)*20]);
    return {items:await currentOrders(db,rows.slice(0,20)),more:rows.length>20};
   },
+  async customerMatch(actor:AppPrincipal,id:string){
+   return inTransaction(pool,async tx=>{
+    await lockSelectionIdentity(tx,actor);
+    const order=await unmatchedOrder(tx,actor,id);
+    const scope=customerScope(actor,'c',true);
+    const [match]=await fetchRows(tx,`SELECT MAX(CASE WHEN ${scope.sql} THEN 1 ELSE 0 END) AS editable
+     FROM customers c WHERE c.display_name=? AND c.archived_at IS NULL AND JSON_EXTRACT(c.profile_json,'$.deletedAt') IS NULL`,
+    [...scope.args,json<Profile>(order.contact).company]);
+    return {nameStatus:match?.editable==null?'available':Number(match.editable)===1?'editable':'restricted'};
+   });
+  },
   async confirmCustomer(actor:AppPrincipal,id:string,input:z.infer<typeof matchInput>){
    return inTransaction(pool,async tx=>{
     await lockSelectionIdentity(tx,actor);
-    const unmatched=unmatchedTodoScope(actor);
-    const [initial]=await fetchRows(tx,'SELECT o.account_id,o.contact,CAST(s.created_by_user_id AS CHAR) AS assignee'+orderFrom+`
-     LEFT JOIN customer_session_links l ON l.session_id=s.id
-     WHERE o.session_id=? AND o.needs_match=1 AND l.customer_id IS NULL AND ${unmatched.sql}`,[id,...unmatched.args]);
-    if(!initial)throw new MiniappError(404,'not_found');
+    const initial=await unmatchedOrder(tx,actor,id);
     await fetchRows(tx,'SELECT id FROM miniapp_accounts WHERE id=? FOR UPDATE',[initial.account_id]);
     const profile=json<Profile>(initial.contact);
     const newContact={name:profile.contact,phone:profile.phone,wechat:null,address:profile.address.length<=100?profile.address:null};
@@ -293,7 +311,8 @@ export function createMiniappOrders(pool:SamplePool,assignee:string){
      known=identifiedContactChoices(dto.profile)[0];
     }
     if(!known)throw new MiniappError(409,'contact_unavailable');
-    await tx.query('INSERT INTO customer_session_links(session_id,customer_id,linked_by_user_id) VALUES (?,?,?)',[id,customerId,actor.userId]);
+    if(linked)await tx.query('UPDATE customer_session_links SET customer_id=?,linked_by_user_id=?,row_version=row_version+1 WHERE session_id=?',[customerId,actor.userId,id]);
+    else await tx.query('INSERT INTO customer_session_links(session_id,customer_id,linked_by_user_id) VALUES (?,?,?)',[id,customerId,actor.userId]);
     await tx.query('UPDATE customer_sample_sessions SET contact_id=?,contact_name=? WHERE id=?',[known.id,known.name,id]);
     await tx.query('UPDATE miniapp_accounts SET customer_id=?,contact_id=?,confirmed_key=? WHERE id=?',[customerId,known.id,matchKey(profile),initial.account_id]);
     await tx.query('INSERT INTO customer_profile_events(customer_id,actor_user_id,event_type,detail_json) VALUES (?,?,?,?)',

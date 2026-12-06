@@ -114,6 +114,14 @@ test('P2-3 final admin may neither be disabled nor demoted',async()=>{
  assert.equal(db.rolled,2);
  assert(db.queries.filter(q=>q.sql.includes('FOR UPDATE')).length>=3);
 });
+test('the configured miniapp selection owner must be reassigned before deactivation',async()=>{
+ const db=new Fixture();
+ await assert.rejects(changeMember(db,admin,'3',{isActive:false},'3'),/先改派小程序选样负责人/);
+ assert.equal(db.users.get('3')?.active,true);
+ await changeMember(db,admin,'3',{isActive:false},'2');
+ assert.equal(db.users.get('3')?.active,false);
+});
+
 test('AUTH role change and deactivation revoke sessions while retired grant patches are refused',async()=>{
  const db=new Fixture();
  await denial(changeMember(db,admin,'3',{canManageOwnOrders:true} as never),400);

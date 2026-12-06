@@ -112,7 +112,7 @@ export async function createMember(pool:MemberTransactionPool,actor:AppPrincipal
  }
 }
 
-export async function changeMember(pool:MemberTransactionPool,actor:AppPrincipal,id:string,patch:MemberPatch):Promise<void>{
+export async function changeMember(pool:MemberTransactionPool,actor:AppPrincipal,id:string,patch:MemberPatch,miniappAssignee?:string):Promise<void>{
  if(actor?.role!=='admin')throw new MemberAccessError(403,'Forbidden');
  if(!userIdOk(id)||!patch||typeof patch!=='object'||Array.isArray(patch)||
   !Object.keys(patch).length||Object.keys(patch).some(key=>!['role','isActive','username','displayName'].includes(key))||
@@ -124,6 +124,7 @@ export async function changeMember(pool:MemberTransactionPool,actor:AppPrincipal
  try{await withTx(pool,async db=>{
   const activeAdmins=await authorizeAndLockAdmins(db,actor);
   const target=await lockTarget(db,id);
+  if(patch.isActive===false&&id===miniappAssignee)throw new MemberAccessError(409,'请先改派小程序选样负责人，再停用该成员。');
   if(patch.username!==undefined&&patch.displayName!==undefined)await db.query('UPDATE v2_access_users SET username=?,username_normalized=?,display_name=? WHERE id=?',[patch.username,patch.username.toLowerCase(),patch.displayName.trim(),id]);
   const newRole=patch.role??target.role;
   const newActive=patch.isActive??target.active;

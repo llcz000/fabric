@@ -7,7 +7,7 @@
   </view>
   <block wx:if="{{story.kinds.length}}">
    <view class="spotlight-stage" style="--spotlight-frame-ratio:{{story.members[story.selected].slides[story.frameIndex].ratio || 116}}">
-   <swiper class="spotlight-gallery" current="{{story.slideIndex}}" duration="220" bindchange="spotlightSlide" bindanimationfinish="spotlightSettled">
+   <swiper class="spotlight-gallery" current="{{story.slideIndex}}" duration="{{reduceMotion ? 0 : 220}}" bindchange="spotlightSlide" bindanimationfinish="spotlightSettled">
     <swiper-item wx:for="{{story.members[story.selected].slides}}" wx:key="id">
      <view class="spotlight-photo" wx:if="{{index === story.frameIndex || (index >= story.slideIndex-1 && index <= story.slideIndex+1)}}">
       <block wx:if="{{!errorPhotos[item.cover]}}">
@@ -69,8 +69,9 @@
  </view>
 </template>
 
+<view class="{{reduceMotion ? 'reduce-motion' : ''}}">
 <view class="screen {{panel || tab === 'home' ? '' : 'screen--spaced'}} {{panel === 'contact' ? 'screen--contact' : ''}}" aria-hidden="{{!!receipt}}">
- <view class="home-discovery" hidden="{{tab !== 'home' || panel}}">
+ <view wx:if="{{pageRoute === 'gallery'}}" class="home-discovery" hidden="{{tab !== 'home' || panel}}">
   <button class="home-search-trigger" catchtap="openDiscoverySearch" aria-label="搜索作品" aria-hidden="{{!!drawer}}"
     hover-class="home-search-trigger--pressed" hover-start-time="0" hover-stay-time="90">
    <view class="home-search-icon" aria-hidden="true"><image src="/assets/search.png" mode="aspectFit"/></view>
@@ -96,7 +97,7 @@
     </view>
    </view>
    <view class="stage-controls">
-    <button wx:if="{{featured.length > 1}}" class="motion-toggle" catchtap="toggleAutoplay" aria-hidden="{{!!drawer}}" aria-label="{{autoplayPaused ? '播放精选轮播' : '暂停精选轮播'}}">
+    <button wx:if="{{featured.length > 1 && !reduceMotion}}" class="motion-toggle" catchtap="toggleAutoplay" aria-hidden="{{!!drawer}}" aria-label="{{autoplayPaused ? '播放精选轮播' : '暂停精选轮播'}}">
      <view class="motion-symbol {{autoplayPaused ? 'motion-symbol--play' : ''}}" aria-hidden="true"></view>
     </button>
    </view>
@@ -108,7 +109,7 @@
     <text class="theme-progress" aria-label="第 {{themeSlide + 1}} 个主题，共 {{themes.length}} 个">{{themeSlide + 1}} / {{themes.length}}</text>
    </view>
    <swiper class="theme-spread" wx:if="{{themes.length}}" current="{{themeSlide}}" bindchange="themeChanged"
-    next-margin="{{themes.length>1 ? '104rpx' : '0'}}" duration="340" skip-hidden-item-layout="{{true}}">
+    next-margin="{{themes.length>1 ? '104rpx' : '0'}}" duration="{{reduceMotion ? 0 : 340}}" skip-hidden-item-layout="{{true}}">
     <swiper-item wx:for="{{themes}}" wx:key="id">
      <view class="theme-spread-page">
       <button class="theme-tile {{themeSlide === index ? 'theme-tile--current' : ''}}" style="{{item.paletteStyle}}" hover-class="theme-tile--pressed"
@@ -135,7 +136,7 @@
      </button>
     </view>
    </view>
-   <template wx:if="{{spotlight}}" is="fabricSpotlight" data="{{story:spotlight,cue:spotlightCue,errorPhotos:errorPhotos,bagProducts:bagProducts}}" />
+   <template wx:if="{{spotlight}}" is="fabricSpotlight" data="{{story:spotlight,cue:spotlightCue,reduceMotion:reduceMotion,errorPhotos:errorPhotos,bagProducts:bagProducts}}" />
    <text class="status" wx:if="{{error}}">{{error}}</text>
    <button class="outline" wx:if="{{error}}" bindtap="loadHome">重新加载</button>
   </view>
@@ -212,6 +213,7 @@
    <text class="bag-empty-note">遇到喜欢的印花，就在作品详情里选个配色，放进选样册。</text>
    <button class="outline bag-empty-action" data-tab="works" bindtap="showTab">浏览作品集</button>
   </view>
+  <text wx:if="{{bags.length}}" class="caption">长按配色图可移除</text>
   <view class="pattern" wx:for="{{bagGroups}}" wx:key="id" wx:for-item="group">
    <view class="subheading">{{group.cardNo}} · {{group.fabricName}}</view>
    <view class="sample-colors">
@@ -222,6 +224,7 @@
       <text wx:else>{{item.unavailable ? '已下架' : '查看详情'}}</text>
      </button>
      <text class="caption" wx:if="{{item.unavailable && item.thumbnail && !errorPhotos[item.thumbnail]}}">已下架</text>
+     <button wx:if="{{item.thumbnail && errorPhotos[item.thumbnail] && !item.unavailable}}" class="link" data-src="{{item.thumbnail}}" bindtap="retryImage">重试图片</button>
      <button class="sample-remove-trigger" data-id="{{item.productId}}" bindtap="askRemoveSample"
       aria-label="移除配色 {{item.productNo || item.cardNo}}" aria-expanded="{{removePrompt.id === item.productId}}">
       <view class="sample-remove-mark" id="sample-remove-{{item.productId}}" aria-hidden="true"></view>
@@ -273,6 +276,7 @@
    <block wx:elif="{{companyContactError}}"><text class="status error">{{companyContactError}}</text><button class="outline" bindtap="loadCompanyContact">重新加载</button></block>
   </view>
   <button class="line line--button" wx:if="{{mineReady}}" bindtap="editProfile"><view class="line-main">我的联系信息<text class="caption">{{profile.company || '填写联系信息'}}</text></view><text aria-hidden="true">›</text></button>
+  <button class="line line--button" bindtap="toggleReducedMotion" aria-pressed="{{reduceMotion}}"><text>减少动效</text><text>{{reduceMotion ? '已开启' : '已关闭'}}</text></button>
   <view class="subheading">历史选样</view>
   <text class="status" wx:if="{{historyLoaded && !orderHistory.length && !historyError}}">你提交的选样单会显示在这里。</text>
   <button wx:if="{{mineLoadError}}" class="outline" bindtap="loadMine">{{mineLoadError}} · 重试</button>
@@ -351,6 +355,11 @@
    <button class="link" bindtap="retryComparison">重新加载</button>
   </view>
   <button wx:elif="{{comparison.more && !comparison.loading}}" class="link compare-entry" bindtap="moreComparison">查看更多底布</button>
+ </view>
+
+ <view wx:if="{{panel === 'missingRoute'}}" class="panel">
+  <text class="status">这个页面已关闭，请返回后重新打开。</text>
+  <button class="outline" bindtap="returnDiscovery">返回</button>
  </view>
 
  <view wx:if="{{panel === 'login'}}" class="panel">
@@ -449,8 +458,8 @@
  </button>
 </view>
 
-<button class="scrim work-scrim work-detail-scrim {{drawerVisible ? 'work-scrim--visible' : ''}} {{!drawer ? 'work-detail-idle' : ''}}" bindtap="closeDrawer" catchtouchmove="blockDrawerScroll" aria-hidden="{{!drawer}}" aria-label="关闭作品"></button>
-<view class="drawer work-drawer work-detail-drawer {{drawerVisible ? 'work-drawer--visible' : ''}} {{drawerTall ? 'drawer--tall' : ''}} {{!drawer ? 'work-detail-idle' : ''}}" aria-hidden="{{!drawer}}">
+<button wx:if="{{pageRoute === 'gallery'}}" class="scrim work-scrim work-detail-scrim {{drawerVisible ? 'work-scrim--visible' : ''}} {{!drawer ? 'work-detail-idle' : ''}}" bindtap="closeDrawer" catchtouchmove="blockDrawerScroll" aria-hidden="{{!drawer}}" aria-label="关闭作品"></button>
+<view wx:if="{{pageRoute === 'gallery'}}" class="drawer work-drawer work-detail-drawer {{drawerVisible ? 'work-drawer--visible' : ''}} {{drawerTall ? 'drawer--tall' : ''}} {{!drawer ? 'work-detail-idle' : ''}}" aria-hidden="{{!drawer}}">
  <block wx:if="{{drawer}}">
   <button class="handle" bindtap="drawerSize" bindtouchstart="drawerTouch" bindtouchend="drawerRelease" aria-label="{{drawerTall ? '收起作品抽屉' : '展开作品抽屉'}}"><view></view></button>
   <view class="drawer-header">
@@ -493,7 +502,7 @@
      <button wx:for="{{drawer.categories}}" wx:key="key" class="drawer-category {{drawer.kind === item.key ? 'drawer-category--active' : ''}}" data-key="{{item.key}}" aria-pressed="{{drawer.kind === item.key}}" bindtap="drawerKind">{{item.title}}</button>
      <text class="drawer-count" wx:if="{{drawer.images.length > 1}}">{{drawer.imageIndex + 1}} / {{drawer.images.length}}</text>
     </view>
-    <swiper wx:if="{{drawer.images.length}}" class="drawer-gallery" current="{{drawer.slideIndex}}" data-color="{{drawer.color.id}}" duration="220" skip-hidden-item-layout="{{true}}" bindchange="drawerSlide">
+    <swiper wx:if="{{drawer.images.length}}" class="drawer-gallery" current="{{drawer.slideIndex}}" data-color="{{drawer.color.id}}" duration="{{reduceMotion ? 0 : 220}}" skip-hidden-item-layout="{{true}}" bindchange="drawerSlide">
      <swiper-item wx:for="{{drawer.slides}}" wx:key="key">
       <image wx:if="{{!errorPhotos[item.preview] && index >= drawer.slideIndex - 1 && index <= drawer.slideIndex + 1}}" class="drawer-image" src="{{item.preview}}" data-src="{{item.preview}}" data-preview="{{item.url}}" data-images="{{drawer.images}}" bindtap="imagePreview" binderror="imageError" mode="aspectFit"/>
       <button wx:elif="{{errorPhotos[item.preview]}}" class="outline drawer-retry" data-src="{{item.preview}}" bindtap="retryImage">图片加载失败，重试</button>
@@ -548,3 +557,4 @@
   </view>
  </view>
 </block>
+</view>
