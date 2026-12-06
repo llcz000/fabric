@@ -98,6 +98,28 @@ test('miniapp customer review compares candidates and requires an explicit conta
  expect(pageErrors).toEqual([]);
 });
 
+// AC-182
+test('miniapp preparation names unavailable products and leaves the order open for retry',async({page})=>{
+ for(const width of [1440,360]){
+  await page.setViewportSize({width,height:900});await page.goto(entry+'&miniappMatch&miniappUnavailable');
+  await page.getByRole('button',{name:/^小程序待办/}).click();
+  await page.getByRole('button',{name:/云间服饰.*待核对客户/}).click();
+  const dialog=page.getByRole('dialog',{name:'小程序选样单 111'});
+  await dialog.getByRole('radio',{name:/杭州云间服饰有限公司/}).check();
+  await dialog.getByRole('radio',{name:/周女士.*推荐关联/}).check();
+  await dialog.getByRole('button',{name:'关联现有联系人'}).click();
+  const prepare=dialog.getByRole('button',{name:'备样',exact:true});
+  await prepare.click();
+  await expect(dialog.getByRole('alert')).toContainText('G0886-2-F018');
+  await expect(prepare).toBeEnabled();
+  expect(await page.evaluate(()=>(window as any).scanSelectionFixture.miniappPrepares)).toEqual([]);
+  await page.screenshot({path:`artifacts/miniapp-selection-stability/staff-${width}.png`});
+  await prepare.click();
+  await expect(dialog).toHaveCount(0);
+  expect(await page.evaluate(()=>(window as any).scanSelectionFixture.miniappPrepares)).toHaveLength(1);
+ }
+});
+
 test('miniapp customer review can create a customer from the submission after an empty search',async({page})=>{
  await page.setViewportSize({width:360,height:800});
  await page.goto(entry+'&miniappMatch');await page.getByRole('button',{name:/^小程序待办/}).click();

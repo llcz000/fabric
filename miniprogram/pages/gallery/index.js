@@ -10,6 +10,9 @@ const fabricSearchDelay=250;
 const autoplayDelay=4400;
 const pendingBrowsePages=new Map();
 let browsePageSequence=0;
+let visibleGalleryPage;
+let sendingSelection=false;
+let queuedSelectionReceipt;
 const emptyProfile={company:'',contact:'',phone:'',address:'',brand:'',priceBand:''};
 const formFields=[
  {key:'company',label:'公司名称',placeholder:'填写公司全称',required:true,limit:160},
@@ -24,9 +27,23 @@ const imageKinds=[{key:'display',title:'面料大图'},{key:'detail',title:'面�
 const spotlightKinds=[imageKinds[1],imageKinds[0],effectKind];
 const bagKey='fabric.gallery.bag';
 const draftKey='fabric.gallery.submission';
+const localKey=()=>Date.now().toString(36)+'-'+Math.random().toString(36).slice(2)+'-'+Math.random().toString(36).slice(2);
+const selectionKey=item=>item.selectionKey||item.productId;
+function pendingSelection(){
+ const draft=wx.getStorageSync(draftKey);
+ if(!draft?.requestId)return null;
+ if(Array.isArray(draft.entries))return draft;
+ try{
+  const ids=JSON.parse(draft.signature);
+  if(Array.isArray(ids)&&ids.length&&ids.every(id=>typeof id==='string'&&/^[1-9][0-9]{0,19}$/.test(id))){
+   return {requestId:draft.requestId,entries:ids.map(productId=>({productId,key:productId}))};
+  }
+ }catch{}
+ return null;
+}
 const label={
  gallery_unavailable:'展厅暂未开放，请稍后再来',
- network:'网络连接失败，请重试',login_required:'请先用微信登录',unavailable_colors:'部分配色已下架，请核对后继续',
+ network:'网络连接失败，请重试',login_required:'请先用微信登录',login_unavailable:'微信登录暂不可用，请重试',unavailable_colors:'部分配色已下架，请核对后继续',
  invalid_input:'请检查公司名称、联系人、手机号和收货地址',preparation_started:'样布已经备好啦。如需调整，请联系我们。',
  selection_conflict:'这张选样单刚有更新，请重新打开后再调整。',submission_conflict:'该次提交已发生变化，请先在历史选样中核对',
  not_found:'当前作品已下架',sample_color_unavailable:'此配色已下架',staff_unavailable:'选样暂不可提交，请稍后重试'
@@ -137,15 +154,36 @@ Page({
   wx.nextTick(()=>this.observer.relativeToViewport().observe('#featured-stage',entry=>{this.setData({visible:entry.intersectionRatio>.25});this.autoplay();}));
  },
  onShow(){
+  this.hidden=false;
+  visibleGalleryPage=this;
+  if(!this.data.editId){
+   const saved=wx.getStorageSync(bagKey);
+   if(Array.isArray(saved))this.syncBrowseBag(saved);
+   this.setData({pendingCount:pendingSelection()?.entries?.length||0});
+  }
+  const receipt=this.deferredReceipt;
+  this.deferredReceipt=null;
+  if(receipt?.current())this.showSubmissionReceipt(receipt.id,receipt.recovered);
+  else this.showQueuedSubmissionReceipt();
   const returning=this.returningFromBrowse;
   this.returningFromBrowse=false;
   this.setData({active:true});this.autoplay();
   if(this.data.tab==='home'&&!this.data.browsePage&&!returning)void this.loadHome();
   if(this.data.tab==='bag'&&!this.data.panel)void this.loadBagThumbnails();
+  if(this.reloadMineOnShow&&this.data.tab==='mine'&&!this.data.panel)void this.loadMine();
+  this.reloadMineOnShow=false;
  },
- onHide(){this.setData({active:false});this.stopCarousel();},
+ onHide(){
+  this.hidden=true;
+  this.contactReadVersion=(this.contactReadVersion||0)+1;
+  this.reloadMineOnShow=this.data.mineLoading&&!this.data.mineReady;
+  if(visibleGalleryPage===this)visibleGalleryPage=null;
+  this.setData({active:false,checkingContact:false});
+  this.stopCarousel();
+ },
  onUnload(){
   this.unloaded=true;
+  if(visibleGalleryPage===this)visibleGalleryPage=null;
   this.observer&&this.observer.disconnect();this.stopCarousel();
   this.spotlightObserver?.disconnect();
   clearTimeout(this.drawerEnter);clearTimeout(this.drawerExit);
@@ -195,6 +233,7 @@ Page({
  showTab(event){this.activateTab(event.currentTarget.dataset.tab);},
  openDiscoverySearch(){this.activateTab('works',true);},
  activateTab(tab,worksSearchFocused=false){
+  this.navigationVersion=(this.navigationVersion||0)+1;
   if(this.data.tabPage&&tab==='home'){wx.navigateBack({delta:1});return;}
   if(!this.data.tabPage&&!this.data.browsePage&&tab!=='home'){
    this.openBrowsePage('tab',{tab,worksSearchFocused,themes:this.data.themes});
@@ -203,11 +242,11 @@ Page({
   this.dismissRemovePrompt();
   this.stopCarousel();
   if(this.data.filtersOpen)this.closeFilters();
-  this.setData({tab,panel:'',drawer:null,receipt:null,companyContactOpen:false,worksSearchFocused,error:''});
+  this.setData({tab,panel:'',drawer:null,receipt:null,companyContactOpen:false,worksSearchFocused,error:'',checkingContact:false});
   this.autoplay();
   if(tab==='home')void this.loadHome();
   if(tab==='works')this.openWorksHome();
-  if(tab==='bag')void this.loadBagThumbnails();
+  if(tab==='bag'){this.showQueuedSubmissionReceipt();void this.loadBagThumbnails();}
   if(tab==='mine')void this.loadMine();
   wx.pageScrollTo({scrollTop:0,duration:0});
  },
@@ -230,7 +269,7 @@ Page({
    this.autoplay();
   }catch(error){this.setData({error:message(error)});}
  },
- resetSearch(){this.setData({theme:'',themeTitle:'',themeSearchOpen:false,fabricTitle:'',q:'',searchTerm:'',filters:emptyFilters(),filterCount:0,works:[],more:false,listLoaded:false});},
+ resetSearch(){this.setData({theme:'',themeTitle:'',themeSearchOpen:false,fabricTitle:'',q:'',searchTerm:'',filters:emptyFilters(),filterCount:0,works:[],more:false,listLoaded:false,worksError:'',worksAppendFailed:false});},
  openWorksHome(){
   this.listVersion=(this.listVersion||0)+1;
   this.resetSearch();
@@ -386,13 +425,13 @@ Page({
   this.setData({searchTerm,theme:'',themeTitle:''});
   return this.loadWorks(false);
  },
- retryWorks(){void this.loadWorks(false);},
+ retryWorks(){return this.loadWorks(Boolean(this.data.worksAppendFailed));},
  async loadWorks(append){
   if(append&&this.data.loading)return;
   const version=(this.listVersion||0)+1;this.listVersion=version;
   const page=append?this.pageNumber+1:1;
   if(!append)this.setData({showThemeWall:false,works:[],more:false,listLoaded:false});
-  this.setData({loading:true,error:''});
+  this.setData({loading:true,worksError:'',worksAppendFailed:false});
   try{
    const tags=Object.keys(this.data.filters.tags);
    const theme=this.data.theme?'&theme='+this.data.theme:'';
@@ -402,13 +441,13 @@ Page({
    if(version!==this.listVersion)return;
    this.pageNumber=page;
    this.setData({works:(append?this.data.works:[]).concat(result.items.map(enrich)),more:result.more,listLoaded:true});
-  }catch(error){if(version===this.listVersion)this.setData({error:message(error)});}
+  }catch(error){if(version===this.listVersion)this.setData({worksError:message(error),worksAppendFailed:append});}
   finally{if(version===this.listVersion)this.setData({loading:false});}
  },
  onReachBottom(){
   if(this.data.panel||this.data.drawer||this.data.filtersOpen)return;
-  if(this.data.tab==='works'&&this.data.more)void this.loadWorks(true);
-  if(this.data.tab==='mine'&&!this.data.panel&&this.data.historyMore&&!this.historyLoading)void this.loadHistory(true);
+  if(this.data.tab==='works'&&this.data.more&&!this.data.worksError)void this.loadWorks(true);
+  if(this.data.tab==='mine'&&this.data.historyMore&&!this.data.historyError)void this.loadHistory(true);
  },
  autoplay(){
   clearTimeout(this.autoplayTimer);
@@ -733,8 +772,9 @@ Page({
  retryDetail(){return this.loadDetail(this.data.requestedWork,this.data.requestedProduct);},
  onPageScroll(event){this.scrollTop=event.scrollTop;},
  back(){
+  this.navigationVersion=(this.navigationVersion||0)+1;
   if(this.data.browsePage){wx.navigateBack({delta:1});return;}
-  this.setData({panel:'',error:''},()=>{
+  this.setData({panel:'',error:'',checkingContact:false},()=>{
    wx.pageScrollTo({scrollTop:0,duration:0});
   });
   this.autoplay();
@@ -761,20 +801,17 @@ Page({
   this.setData({errorPhotos:errors});
  },
  addColors(work,colors){
-  const picks=colors.map(color=>({
+  const picks=colors.filter(color=>!this.data.bagProducts[color.id]).map(color=>({
    productId:color.id,cardId:work.id,cardNo:work.cardNo,patternNo:work.patternNo,fabricName:work.fabricName,colorNo:color.no,
-   productNo:color.productNo||'',thumbnail:sampleThumbnail(color)
+   productNo:color.productNo||'',thumbnail:sampleThumbnail(color),selectionKey:localKey()
   }));
   if(!picks.length)return;
   const final=[...new Map([...this.data.bags,...picks].map(item=>[item.productId,item])).values()];
   this.saveBag(final);
   wx.showToast({title:'已加入选样册',icon:'success'});
  },
- saveBag(bags,selectionChanged=true){
-  if(!this.data.editId){
-   wx.setStorageSync(bagKey,bags);
-   if(selectionChanged)wx.removeStorageSync(draftKey);
-  }
+ saveBag(bags){
+  if(!this.data.editId)wx.setStorageSync(bagKey,bags);
   this.syncBrowseBag(bags);
  },
  syncBrowseBag(bags){
@@ -818,7 +855,7 @@ Page({
     });
     if(updated){
      this.setData({errorPhotos:errors});
-     if(this.data.active)this.saveBag(bags,false);else this.setBag(bags);
+     if(this.data.active)this.saveBag(bags);else this.setBag(bags);
     }
    }catch{}finally{loading.delete(cardId);}
   }));
@@ -856,33 +893,50 @@ Page({
   this.dismissRemovePrompt();
   this.saveBag(this.data.bags.filter(item=>item.productId!==id));
  },
+ currentView(){
+  const {tab,panel}=this.data;
+  const version=this.navigationVersion;
+  return (allowHidden=false)=>!this.unloaded&&(allowHidden||!this.hidden)&&this.navigationVersion===version&&this.data.tab===tab&&this.data.panel===panel;
+ },
  async begin(){
-  if(!this.data.bags.length||this.checking)return;
-  this.checking=true;
+  if(this.showQueuedSubmissionReceipt())return;
+  const pendingCount=pendingSelection()?.entries?.length||0;
+  if((!this.data.bags.length&&!pendingCount)||this.data.checkingContact)return;
+  if(sendingSelection){wx.showToast({title:'上次提交正在确认',icon:'none'});return;}
+  const sameView=this.currentView();
+  const version=(this.contactReadVersion||0)+1;this.contactReadVersion=version;
+  const current=()=>sameView()&&this.contactReadVersion===version;
+  this.setData({checkingContact:true,error:'',pendingCount});
   try{
    const profile={...emptyProfile,...await privateRequest('/profile')};
+   if(!current())return;
    const complete=formFields.every(field=>!field.required||String(profile[field.key]||'').trim());
    this.setData({profile,panel:'contact',formPurpose:'submit',contactComplete:complete,
-    contactInvalid:'',contactFocused:'',error:''});
+    contactInvalid:'',contactFocused:'',error:'',checkingContact:false});
    wx.pageScrollTo({scrollTop:0,duration:0});
   }catch(error){
-   if(this.data.panel==='login'){this.setData({error:message(error)});return;}
-   this.setData({panel:'login',formPurpose:'submit',error:''});
-  }finally{this.checking=false;}
+   if(!current())return;
+   this.setData({checkingContact:false});
+   if(error.message==='login_required'&&this.data.panel!=='login'){
+    this.setData({panel:'login',formPurpose:'submit',error:''});return;
+   }
+   this.setData({error:message(error)});
+  }
  },
  async login(){
   if(this.data.submitting)return;
+  const current=this.currentView();
   this.setData({submitting:true,error:''});
   try{
    await restore();
+   if(!current())return;
    if(this.data.formPurpose==='submit')await this.begin();
    else{this.setData({panel:''});await this.loadMine();}
-  }catch(error){this.setData({error:message(error)});}
-  finally{this.setData({submitting:false});}
+  }catch(error){if(current())this.setData({error:message(error)});}
+  finally{if(!this.unloaded)this.setData({submitting:false});}
  },
  updateField(event){
   const {key,editing}=event.currentTarget.dataset;
-  if(!editing&&this.data.profile[key]!==event.detail.value)wx.removeStorageSync(draftKey);
   const correction=this.data.contactInvalid===key?{contactInvalid:'',error:''}:{};
   this.setData({[(editing?'editRecipient.':'profile.')+key]:event.detail.value,...correction});
  },
@@ -902,30 +956,66 @@ Page({
   if(!/^\+?[0-9][0-9 ()-]{5,22}[0-9]$/.test(profile.phone)){this.showContactError('phone','请填写有效手机号');return;}
   if(this.data.contactInvalid)this.setData({contactInvalid:''});
   if(this.data.formPurpose!=='submit'){
+   const current=this.currentView();
    this.setData({submitting:true,error:''});
-   try{await privateRequest('/profile','PUT',profile);this.setData({panel:'',profile});wx.showToast({title:'联系信息已保存',icon:'success'});}
-   catch(error){this.setData({error:message(error)});}
-   finally{this.setData({submitting:false});}
+   try{await privateRequest('/profile','PUT',profile);if(current()){this.setData({panel:'',profile});wx.showToast({title:'联系信息已保存',icon:'success'});}}
+   catch(error){if(current())this.setData({error:message(error)});}
+   finally{if(!this.unloaded)this.setData({submitting:false});}
    return;
   }
   await this.submit(profile);
  },
  async submit(profile){
-  if(this.data.submitting)return;
-  this.setData({submitting:true,error:''});
-  const productIds=this.data.bags.map(item=>item.productId);
-  const signature=JSON.stringify(productIds);
-  let draft=wx.getStorageSync(draftKey);
-  if(!draft||draft.signature!==signature){
-   const requestId=Date.now().toString(36)+'-'+Math.random().toString(36).slice(2)+'-'+Math.random().toString(36).slice(2);
-   draft={signature,requestId};wx.setStorageSync(draftKey,draft);
+  if(this.data.submitting||sendingSelection)return;
+  const current=this.currentView();
+  let draft=pendingSelection();
+  if(!draft?.entries?.length){
+   const entries=this.data.bags.map(item=>({productId:item.productId,key:selectionKey(item)}));
+   if(!entries.length)return;
+   draft={entries,requestId:localKey()};
   }
+  wx.setStorageSync(draftKey,draft);
+  sendingSelection=true;
+  this.setData({submitting:true,error:'',pendingCount:draft.entries.length});
   try{
-   const order=await privateRequest('/selections','POST',{profile,productIds,requestId:draft.requestId});
-   this.saveBag([]);this.setData({panel:'',receipt:order.id});
-   wx.pageScrollTo({scrollTop:0,duration:0});
-  }catch(error){this.selectionError(error);}
-  finally{this.setData({submitting:false});}
+   const order=await privateRequest('/selections','POST',{profile,productIds:draft.entries.map(item=>item.productId),requestId:draft.requestId});
+   this.completeSubmission(draft,order.id,current);
+  }catch(error){
+   if(error.message==='submission_conflict'){
+    this.completeSubmission(draft,error.orderId,current,true);
+   }else{
+    if(['unavailable_colors','invalid_input'].includes(error.message)){
+     wx.removeStorageSync(draftKey);
+     const target=current()?this:visibleGalleryPage;
+     if(target&&!target.data.editId)target.setData({pendingCount:0});
+    }
+    if(current())this.selectionError(error);
+   }
+  }finally{sendingSelection=false;if(!this.unloaded)this.setData({submitting:false});}
+ },
+ completeSubmission(draft,id,current,recovered=false){
+  if(pendingSelection()?.requestId!==draft.requestId)return;
+  const saved=wx.getStorageSync(bagKey);
+  const sent=new Map(draft.entries.map(item=>[item.productId,item.key]));
+  const bags=(Array.isArray(saved)?saved:[]).filter(item=>sent.get(item.productId)!==selectionKey(item));
+  wx.setStorageSync(bagKey,bags);
+  wx.removeStorageSync(draftKey);
+  const target=current()?this:visibleGalleryPage;
+  if(target&&!target.data.editId){target.syncBrowseBag(bags);target.setData({pendingCount:0});}
+  if(current())this.showSubmissionReceipt(id,recovered);
+  else if(current(true))this.deferredReceipt={id,recovered,current};
+  else queuedSelectionReceipt={id,recovered};
+ },
+ showQueuedSubmissionReceipt(){
+  if(!queuedSelectionReceipt||this.data.tab!=='bag'||this.data.panel)return false;
+  const {id,recovered}=queuedSelectionReceipt;
+  this.showSubmissionReceipt(id,recovered);
+  return true;
+ },
+ showSubmissionReceipt(id,recovered){
+  queuedSelectionReceipt=null;
+  this.setData({panel:'',receipt:id||true,receiptRecovered:recovered});
+  wx.pageScrollTo({scrollTop:0,duration:0});
  },
  dismissReceipt(){this.setData({receipt:null});},
  selectionError(error){
@@ -940,15 +1030,17 @@ Page({
  discardUnavailable(){this.saveBag(this.data.bags.filter(item=>!item.unavailable));this.setData({error:''});},
  async loadMine(){
   const version=(this.mineVersion||0)+1;this.mineVersion=version;
-  const current=()=>this.mineVersion===version&&this.data.tab==='mine'&&!this.data.panel;
-  this.setData({mineReady:false,mineLoading:true,error:'',historyMore:false,orderHistory:[]});
+  this.historyVersion=(this.historyVersion||0)+1;
+  const sameView=this.currentView();
+  const current=()=>this.mineVersion===version&&sameView();
+  this.setData({mineReady:false,mineLoading:true,mineLoadError:'',historyMore:false,historyLoaded:false,historyLoading:false,historyError:'',orderHistory:[]});
   try{
    const profile=await privateRequest('/profile');
    if(!current())return;
    this.setData({profile:{...emptyProfile,...profile},mineReady:true});
    await this.loadHistory(false);
-  }catch(error){if(current())this.setData({error:error.message==='login_required'?'':message(error)});}
-  finally{if(this.mineVersion===version)this.setData({mineLoading:false});}
+  }catch(error){if(current())this.setData({mineLoadError:error.message==='login_required'?'':message(error)});}
+  finally{if(!this.unloaded&&this.mineVersion===version)this.setData({mineLoading:false});}
  },
  openMineLogin(){this.setData({panel:'login',formPurpose:'mine',error:''});},
  toggleCompanyContact(){
@@ -971,15 +1063,21 @@ Page({
   }
  },
  async loadHistory(append){
-  this.historyLoading=true;
+  if(append&&this.data.historyLoading)return;
+  const tab=this.data.tab;
+  const version=(this.historyVersion||0)+1;this.historyVersion=version;
+  const current=()=>!this.unloaded&&this.historyVersion===version&&this.data.tab===tab;
   const page=append?this.historyPage+1:1;
+  this.setData({historyLoading:true,historyError:'',historyAppendFailed:false});
   try{
    const result=await privateRequest('/selections?page='+page);
+   if(!current())return;
    this.historyPage=page;
-   this.setData({orderHistory:(append?this.data.orderHistory:[]).concat(result.items),historyMore:result.more});
-  }catch(error){this.setData({error:message(error)});}
-  finally{this.historyLoading=false;}
+   this.setData({orderHistory:(append?this.data.orderHistory:[]).concat(result.items),historyMore:result.more,historyLoaded:true});
+  }catch(error){if(current())this.setData({historyError:message(error),historyAppendFailed:append});}
+  finally{if(current())this.setData({historyLoading:false});}
  },
+ retryHistory(){return this.loadHistory(Boolean(this.data.historyAppendFailed));},
  editProfile(){
   this.setData({panel:'contact',formPurpose:'profile',contactInvalid:'',contactFocused:'',error:''});
   wx.pageScrollTo({scrollTop:0,duration:0});

@@ -35,7 +35,7 @@ const endpoint=(handler:(req:Request,res:Response)=>Promise<void>):RequestHandle
  void handler(req,res).catch(error=>{
   if(res.headersSent){res.end();return;}
   const result=miniappError(error);
-  res.status(result.status).json({error:result.code,...(result.products.length?{productIds:result.products}:{})});
+  res.status(result.status).json({error:result.code,...(result.products.length?{productIds:result.products}:{}),...result.details});
  });
 };
 function parse<T>(schema:z.ZodType<T>,value:unknown):T{

@@ -201,7 +201,7 @@
   <text class="status" wx:if="{{listLoaded && !works.length && !loading}}">{{theme && searchTerm ? '本主题暂无匹配作品' : '暂无符合条件的作品'}}</text>
   </block>
   <button class="outline" wx:if="{{error && showThemeWall}}" bindtap="loadHome">{{error}} · 重试</button>
-  <button class="outline" wx:elif="{{error}}" bindtap="retryWorks">{{error}} · 重试</button>
+  <button class="outline" wx:elif="{{worksError}}" bindtap="retryWorks">{{worksError}} · {{worksAppendFailed ? '重试加载更多' : '重试'}}</button>
  </view>
 
  <view wx:if="{{tab === 'bag' && !panel}}">
@@ -241,7 +241,7 @@
   <text class="status error" wx:if="{{error && (!editId || !contactInvalid)}}">{{error}}</text>
   <view class="actions">
    <button class="outline" wx:if="{{error === '部分配色已下架，请核对后继续'}}" bindtap="discardUnavailable">移除下架配色</button>
-   <button class="primary" wx:if="{{bags.length && !editId}}" bindtap="begin">提交选样</button>
+   <button class="primary" wx:if="{{(bags.length || pendingCount) && !editId}}" bindtap="begin" disabled="{{checkingContact}}" aria-busy="{{checkingContact}}">{{checkingContact ? '正在读取收货信息…' : (pendingCount ? '确认上次提交' : '提交选样')}}</button>
    <button class="primary" wx:if="{{editId}}" disabled="{{!bags.length || submitting}}" bindtap="saveEdit">{{submitting ? '正在保存…' : '保存这次调整'}}</button>
    <button class="outline" wx:if="{{editId}}" disabled="{{submitting}}" bindtap="cancelEdit">暂不调整</button>
   </view>
@@ -274,12 +274,14 @@
   </view>
   <button class="line line--button" wx:if="{{mineReady}}" bindtap="editProfile"><view class="line-main">我的联系信息<text class="caption">{{profile.company || '填写联系信息'}}</text></view><text aria-hidden="true">›</text></button>
   <view class="subheading">历史选样</view>
-  <text class="status" wx:if="{{mineReady && !orderHistory.length}}">你提交的选样单会显示在这里。</text>
-  <button wx:if="{{!mineReady && !mineLoading}}" class="outline mine-login" bindtap="openMineLogin">登录后查看选样</button>
+  <text class="status" wx:if="{{historyLoaded && !orderHistory.length && !historyError}}">你提交的选样单会显示在这里。</text>
+  <button wx:if="{{mineLoadError}}" class="outline" bindtap="loadMine">{{mineLoadError}} · 重试</button>
+  <button wx:elif="{{!mineReady && !mineLoading}}" class="outline mine-login" bindtap="openMineLogin">登录后查看选样</button>
   <button wx:for="{{orderHistory}}" wx:key="id" class="line line--button" data-id="{{item.id}}" bindtap="openOrder">
    <view class="line-main">选样单 {{item.id}}<text class="caption">{{item.date}} · {{item.items.length}} 个作品</text></view><text>{{item.started || item.prepared ? '已备样' : '已提交'}} ›</text>
   </button>
-  <text class="error" wx:if="{{error}}">{{error}}</text>
+  <text class="status" wx:if="{{mineLoading || historyLoading}}" role="status">正在加载选样…</text>
+  <button class="outline" wx:elif="{{historyError}}" bindtap="retryHistory">{{historyError}} · 重试</button>
  </view>
 
  <view wx:if="{{panel === 'detail'}}" class="panel detail">
@@ -363,7 +365,7 @@
   <button class="link back contact-back" bindtap="back">‹ 返回</button>
   <view class="contact-heading">
    <view class="heading" role="heading">{{formPurpose === 'submit' ? (contactComplete ? '核对收货信息' : '填写收货信息') : '联系信息'}}</view>
-   <text wx:if="{{formPurpose === 'submit'}}" class="contact-intro">告诉我们把样布寄到哪里。</text>
+   <text wx:if="{{formPurpose === 'submit'}}" class="contact-intro">{{pendingCount && !submitting ? '上次提交的 ' + pendingCount + ' 个配色待确认。本次先确认这批配色。' : '告诉我们把样布寄到哪里。'}}</text>
   </view>
   <view class="contact-section">
    <view class="contact-section-title"><text>收件资料</text><text class="contact-section-hint">必填</text></view>
@@ -383,7 +385,7 @@
   </view>
   <view class="contact-actions">
    <text class="contact-error" wx:if="{{error && !contactInvalid}}" role="alert">{{error}}</text>
-   <button class="primary contact-submit" bindtap="saveContact" disabled="{{submitting}}" aria-busy="{{submitting}}">{{formPurpose === 'submit' ? (submitting ? '正在提交…' : '提交选样') : (submitting ? '正在保存…' : '保存联系信息')}}</button>
+   <button class="primary contact-submit" bindtap="saveContact" disabled="{{submitting}}" aria-busy="{{submitting}}">{{formPurpose === 'submit' ? (submitting ? '正在提交…' : (pendingCount ? '确认上次提交' : '提交选样')) : (submitting ? '正在保存…' : '保存联系信息')}}</button>
   </view>
  </view>
 
@@ -422,8 +424,8 @@
  <view class="receipt-dialog" role="dialog" aria-modal="true" aria-label="选样已提交">
   <text class="receipt-mark" aria-hidden="true">✓</text>
   <view class="heading receipt-heading">选样已提交</view>
-  <text class="receipt-number">选样单 {{receipt}}</text>
-  <text class="receipt-note">谢谢你的选样！备样进度可随时查看。</text>
+  <text class="receipt-number" wx:if="{{receipt !== true}}">选样单 {{receipt}}</text>
+  <text class="receipt-note">{{receiptRecovered ? '上次选样已提交，收货信息以那张选样单为准。' : '谢谢你的选样！备样进度可随时查看。'}}</text>
   <button class="primary receipt-action" data-tab="mine" bindtap="showTab">查看历史选样</button>
   <button class="link receipt-close" bindtap="dismissReceipt">好的</button>
  </view>

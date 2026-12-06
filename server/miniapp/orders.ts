@@ -31,7 +31,8 @@ type Profile=z.infer<typeof profileInput>;
 type Selected={productId:string;cardId:string;cardNo:string;patternNo:string;fabricName:string;colorNo:number;productNo?:string};
 type Row=Record<string,unknown>;
 export class MiniappError extends Error {
- constructor(readonly status:number, readonly code:string, readonly products:string[]=[]){super(code);}
+ constructor(readonly status:number, readonly code:string, readonly products:string[]=[],
+  readonly details:{productNos?:string[];orderId?:string}={}){super(code);}
 }
 function json<T>(value:unknown):T {return typeof value==='string'?JSON.parse(value):value as T;}
 function digest(value:unknown){return createHash('sha256').update(JSON.stringify(value)).digest('hex');}
@@ -54,15 +55,14 @@ function unmatchedTodoScope(actor:AppPrincipal){
   WHERE a.session_id=s.id AND a.user_id=? AND a.can_manage=1)`,args:[actor.userId]};
 }
 
-async function currentOrders(db:Pick<SampleTx,'query'>,orders:Row[]){
- if(!orders.length)return [];
+async function selectionItems(db:Pick<SampleTx,'query'>,ids:string[],lock=false){
  const entries=await fetchRows(db,`SELECT CAST(i.session_id AS CHAR) AS session_id,CAST(p.id AS CHAR) AS product_id,
   CAST(sc.id AS CHAR) AS card_id,sc.card_no,m.master_no,f.fabric_name,cw.colorway_no,p.product_no
   FROM customer_sample_items i JOIN v2_products p ON p.id=i.product_id
   JOIN pattern_colorways cw ON cw.id=p.pattern_colorway_id JOIN pattern_masters m ON m.id=cw.master_id
   JOIN v2_fabrics f ON f.id=p.fabric_id
   LEFT JOIN sample_cards sc ON sc.master_id=m.id AND sc.fabric_id=f.id AND sc.deleted_at IS NULL AND sc.is_active=1
-  WHERE i.removed_at IS NULL AND i.session_id IN (${orders.map(()=>'?').join(',')}) ORDER BY i.id`,orders.map(row=>row.id));
+  WHERE i.removed_at IS NULL AND i.session_id IN (${ids.map(()=>'?').join(',')}) ORDER BY i.id${lock?' FOR SHARE':''}`,ids);
  const byOrder=new Map<string,Selected[]>();
  for(const row of entries){
   const id=String(row.session_id),items=byOrder.get(id)??[];
@@ -70,6 +70,11 @@ async function currentOrders(db:Pick<SampleTx,'query'>,orders:Row[]){
    patternNo:String(row.master_no),fabricName:String(row.fabric_name),colorNo:Number(row.colorway_no),productNo:String(row.product_no)});
   byOrder.set(id,items);
  }
+ return byOrder;
+}
+async function currentOrders(db:Pick<SampleTx,'query'>,orders:Row[]){
+ if(!orders.length)return [];
+ const byOrder=await selectionItems(db,orders.map(row=>String(row.id)));
  return orders.map(order=>{
   const previous=new Map(json<Selected[]>(order.selection).map(item=>[item.productId,item]));
   const items=(byOrder.get(String(order.id))??[]).map(item=>item.cardId?item:{...item,...previous.get(item.productId)});
@@ -91,18 +96,31 @@ async function inTransaction<T>(pool:SamplePool,run:(tx:SampleTx)=>Promise<T>):P
 }
 async function currentSelection(tx:SampleTx,ids:string[]){
  const rows=await fetchRows(tx,`SELECT CAST(p.id AS CHAR) AS product_id,CAST(sc.id AS CHAR) AS card_id,
-  sc.card_no,m.master_no,f.fabric_name,cw.colorway_no
+  sc.card_no,m.master_no,f.fabric_name,cw.colorway_no,p.product_no
   ${publicExhibits}
   JOIN pattern_colorways cw ON cw.master_id=m.id AND cw.is_active=1
   JOIN v2_products p ON p.pattern_colorway_id=cw.id AND p.fabric_id=f.id AND p.is_active=1 AND p.is_available_for_sampling=1
   WHERE p.id IN (${ids.map(()=>'?').join(',')}) ORDER BY p.id FOR SHARE`,ids);
  const selected:Selected[]=rows.map(row=>({productId:String(row.product_id),cardId:String(row.card_id),
-  cardNo:String(row.card_no),patternNo:String(row.master_no),fabricName:String(row.fabric_name),colorNo:Number(row.colorway_no)}));
+  cardNo:String(row.card_no),patternNo:String(row.master_no),fabricName:String(row.fabric_name),colorNo:Number(row.colorway_no),productNo:String(row.product_no)}));
  const found=new Set(selected.map(item=>item.productId));
  const missing=ids.filter(id=>!found.has(id));
  if(missing.length)throw new MiniappError(409,'unavailable_colors',missing);
  if(selected.length!==ids.length)throw new MiniappError(409,'selection_conflict');
  return selected;
+}
+async function requirePreparableProducts(tx:SampleTx,ids:string[],snapshot:Selected[]){
+ const rows=await fetchRows(tx,`SELECT CAST(id AS CHAR) AS id,product_no,is_active,is_available_for_sampling
+  FROM v2_products WHERE id IN (${ids.map(()=>'?').join(',')}) ORDER BY id FOR SHARE`,ids);
+ const products=new Map(rows.map(row=>[String(row.id),row]));
+ const saved=new Map(snapshot.map(item=>[item.productId,item]));
+ const unavailable=ids.filter(id=>{
+  const product=products.get(id);
+  return Number(product?.is_active)!==1||Number(product?.is_available_for_sampling)!==1;
+ });
+ if(unavailable.length)throw new MiniappError(409,'unavailable_for_preparation',unavailable,{
+  productNos:unavailable.map(id=>String(products.get(id)?.product_no||saved.get(id)?.productNo||id))
+ });
 }
 /** Formal selection and provenance used by the existing card review, Excel and preparation modules. */
 async function replaceSelection(tx:SampleTx,sessionId:string,actorId:string,selected:Selected[]){
@@ -117,13 +135,14 @@ async function replaceSelection(tx:SampleTx,sessionId:string,actorId:string,sele
  }
  for(const item of selected){
   const prior=previous.get(item.productId);
+  if(prior?.removed_at===null)continue;
   if(!prior){
    await tx.query('INSERT INTO customer_sample_items(session_id,product_id,selected_by_user_id) VALUES (?,?,?)',[sessionId,item.productId,actorId]);
   }else if(prior.removed_at!=null){
    await tx.query('UPDATE customer_sample_items SET removed_at=NULL,removed_by_user_id=NULL WHERE session_id=? AND product_id=?',[sessionId,item.productId]);
   }
   await tx.query('INSERT INTO customer_sample_manual_events(session_id,product_id,actor_user_id,action,card_id) VALUES (?,?,?,?,?)',
-   [sessionId,item.productId,actorId,!prior?'added':prior.removed_at!=null?'restored':'already_selected',item.cardId]);
+   [sessionId,item.productId,actorId,prior?'restored':'added',item.cardId]);
   await tx.query('INSERT INTO customer_sample_selected_cards(session_id,card_id) VALUES (?,?) ON DUPLICATE KEY UPDATE id=id',[sessionId,item.cardId]);
  }
 }
@@ -168,7 +187,7 @@ export function createMiniappOrders(pool:SamplePool,assignee:string){
     const submissionHash=digest([input.profile,[...input.productIds].sort()]);
     const [prior]=await fetchRows(tx,'SELECT session_id,submission_hash FROM miniapp_orders WHERE account_id=? AND request_id=?',[accountId,input.requestId]);
     if(prior){
-     if(prior.submission_hash!==submissionHash)throw new MiniappError(409,'submission_conflict');
+     if(prior.submission_hash!==submissionHash)throw new MiniappError(409,'submission_conflict',[],{orderId:String(prior.session_id)});
      return {id:String(prior.session_id)};
     }
     const [staff]=await fetchRows(tx,"SELECT id FROM v2_access_users WHERE id=? AND role IN ('sales','admin') AND is_active=1 FOR SHARE",[assignee]);
@@ -208,7 +227,20 @@ export function createMiniappOrders(pool:SamplePool,assignee:string){
     const profile={...previous,contact:input.contact??previous.contact,phone:input.phone??previous.phone,address:input.address};
     let selection=json<Selected[]>(order.selection);
     if(currentVersion(input.productIds)!==input.selectionVersion){
-     selection=await currentSelection(tx,input.productIds);
+     const existing=new Set(ids);
+     const requested=new Set(input.productIds);
+     const addedIds=input.productIds.filter(productId=>!existing.has(productId));
+     const retainedIds=ids.filter(productId=>requested.has(productId));
+     const snapshots=new Map(selection.map(item=>[item.productId,item]));
+     if(retainedIds.some(productId=>!snapshots.has(productId))){
+      for(const item of (await selectionItems(tx,[id],true)).get(id)??[]){
+       if(!snapshots.has(item.productId))snapshots.set(item.productId,item);
+      }
+     }
+     const retained=retainedIds.map(productId=>snapshots.get(productId));
+     if(retained.some(item=>!item))throw new MiniappError(409,'selection_conflict');
+     const added=addedIds.length?await currentSelection(tx,addedIds):[];
+     selection=retained.filter(item=>item!==undefined).concat(added);
      await replaceSelection(tx,id,String(session.created_by_user_id),selection);
     }
     if(profile.contact!==previous.contact)await tx.query('UPDATE customer_sample_sessions SET contact_name=? WHERE id=?',[profile.contact,id]);
@@ -281,7 +313,7 @@ export function createMiniappOrders(pool:SamplePool,assignee:string){
      throw new MiniappError(409,'selection_conflict');
     if(Number(order.needs_match)===1)throw new MiniappError(409,'match_customer');
     if(!ids.length)throw new MiniappError(409,'empty_selection');
-    await currentSelection(tx,ids);
+    await requirePreparableProducts(tx,ids,json<Selected[]>(order.selection));
     await tx.query('UPDATE miniapp_orders SET started_at=UTC_TIMESTAMP(),revision=revision+1 WHERE session_id=?',[id]);
     return {id};
    });

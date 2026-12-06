@@ -19,11 +19,19 @@ const errors:Record<string,string>={
  match_customer:'请先确认客户归属。',
  contact_unavailable:'联系人已变更，请重新选择。',
  empty_selection:'目前没有选中的配色。',
+ unavailable_for_preparation:'部分货号暂不可备样，请在选样明细核对。',
  unavailable_colors:'部分配色已下架，请在选样明细继续核对这些配色。'
 };
 export async function loadMiniapp<T>(fetcher:typeof fetch,path:string,body?:unknown,signal?:AbortSignal,method='PUT'):Promise<T>{
  const result=await fetcher(base+path,body===undefined?{signal}:{method,signal,headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
- if(!result.ok){const value=await result.json().catch(()=>({}));throw Error(errors[value.error]??'操作未完成，请重试。');}
+ if(!result.ok){
+  const value=await result.json().catch(()=>({}));
+  const productNos=Array.isArray(value.productNos)?value.productNos.filter((item:unknown)=>typeof item==='string'):[];
+  if(value.error==='unavailable_for_preparation'&&productNos.length){
+   throw Error(`货号 ${productNos.join('、')} 暂不可备样，请在选样明细核对。`);
+  }
+  throw Error(errors[value.error]??'操作未完成，请重试。');
+ }
  return result.json();
 }
 function explain(error:unknown){return error instanceof Error?error.message:'操作未完成，请重试。';}

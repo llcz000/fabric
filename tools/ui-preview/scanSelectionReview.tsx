@@ -19,6 +19,7 @@ if(multiContacts){profile.displayName='云间服饰';profile.contacts=[{name:'�
 const customer={id:'2',profile,canEdit:true,archived:false,ownerUserId:'1',rowVersion:'1',canManageAccess:false,access:[]};
 const miniappMatch=location.search.includes('miniappMatch');
 const miniappExact=location.search.includes('miniappExact');
+let miniappUnavailable=location.search.includes('miniappUnavailable');
 const miniappOrder={id:'111',profile:{company:'云间服饰',contact:'周女士',phone:'13800138000',address:'杭州市示例路 10 号',brand:'',priceBand:''},
  items:[{productId:'100',patternNo:'G0886',colorNo:2,fabricName:'轻薄印花雪纺'}],needsMatch:true,revision:1,selectionVersion:'a'.repeat(64)};
 const miniappCustomer={...customer,profile:{...profile,displayName:'杭州云间服饰有限公司',contacts:[{id:'sample-contact',name:'周女士',phone:'13800138000',wechat:null}]}};
@@ -63,6 +64,7 @@ const fakeFetch:typeof fetch=async(input,init)=>{
   return response({id:miniappOrder.id,revision:miniappOrder.revision,association:{company,contact:miniappOrder.profile.contact}});
  }
  if(miniappMatch&&path==='/api/v2/miniapp/todo/111/start'){
+  if(miniappUnavailable){miniappUnavailable=false;return response({error:'unavailable_for_preparation',productIds:['100'],productNos:['G0886-2-F018']},409);}
   miniappPrepares.push(body);
   return response({id:miniappOrder.id});
  }

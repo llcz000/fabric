@@ -393,6 +393,9 @@ test('formal selection writes only chosen colors, rejects a different account an
   const body={requestId:'request-id-12345678',profile,productIds:['101','103']};
   const submit=await orders.submit('1',body);
   assert.deepEqual(await orders.submit('1',body),submit);
+  await assert.rejects(orders.submit('1',{...body,profile:{...profile,address:'另一个地址'}}),{
+   message:'submission_conflict',details:{orderId:submit.id}
+  });
   assert.equal(f.db.prepare('SELECT COUNT(*) AS count FROM customer_sample_sessions').get()?.count,1);
   assert.deepEqual(f.db.prepare('SELECT product_id,card_id FROM customer_sample_manual_events ORDER BY product_id').all().map(row=>[row.product_id,row.card_id]),[[101,10],[103,11]]);
   assert.deepEqual(await orders.history(f,'2',1),{items:[],more:false});
@@ -425,6 +428,27 @@ test('formal selection writes only chosen colors, rejects a different account an
   assert.equal(prepared.prepared,true);
   assert.equal((await orders.shipping(staff,submit.id))?.prepared,true);
   await assert.rejects(orders.edit('1',submit.id,{revision:prepared.revision,selectionVersion:prepared.selectionVersion,address:'已冻结',productIds:['102']}),{message:'preparation_started'});
+ }finally{f.db.close();}
+});
+
+test('AC-182: retained picks can be edited and prepared after leaving the public exhibition',async()=>{
+ const f=fixture();
+ try{
+  const orders=createMiniappOrders(f.pool,'3');
+  const {id}=await orders.submit('1',{requestId:'retained-selection-123',profile,productIds:['101','103']});
+  f.db.exec('UPDATE miniapp_orders SET needs_match=0; UPDATE sample_cards SET is_active=0 WHERE id=11');
+  const initial=await orders.detail(f,'1',id);
+  await orders.edit('1',id,{revision:initial.revision,selectionVersion:initial.selectionVersion,address:'新地址',productIds:['102','103']});
+  const edited=await orders.detail(f,'1',id);
+  assert.deepEqual(edited.items.map(item=>item.productId).sort(),['102','103']);
+  assert.equal(edited.items.find(item=>item.productId==='103')?.cardNo,'G0008-F002');
+  f.db.exec('UPDATE miniapp_themes SET is_active=0; UPDATE v2_products SET is_available_for_sampling=0 WHERE id=103');
+  await assert.rejects(orders.prepare(staff,id,edited),{message:'unavailable_for_preparation',products:['103'],details:{productNos:['G0008-1-F002']}});
+  assert.equal((await orders.detail(f,'1',id)).prepared,false);
+  await assert.rejects(orders.submit('1',{requestId:'new-selection-invalid',profile,productIds:['102']}),{message:'unavailable_colors'});
+  f.db.exec('UPDATE v2_products SET is_available_for_sampling=1 WHERE id=103');
+  await orders.prepare(staff,id,edited);
+  assert.equal((await orders.detail(f,'1',id)).prepared,true);
  }finally{f.db.close();}
 });
 
@@ -749,6 +773,197 @@ test('native gallery keeps the first login and form in sequence and carries only
  assert.equal(page.data.receipt,null);
  assert.equal(store.has('fabric.gallery.submission'),false);
  assert.equal(JSON.stringify(calls).includes('"productIds":["102"]'),true);
+});
+
+function deferred<T>(){
+ let resolve!:(value:T)=>void;
+ let reject!:(reason:unknown)=>void;
+ const promise=new Promise<T>((done,fail)=>{resolve=done;reject=fail;});
+ return {promise,resolve,reject};
+}
+
+function nativeSelectionPage(transport:object,store=new Map<string,any>(),context?:{makePage?:()=>any}){
+ if(!context?.makePage){
+  let registration:any;
+  const wx={getStorageSync:(key:string)=>store.get(key),setStorageSync:(key:string,value:unknown)=>store.set(key,value),
+   removeStorageSync:(key:string)=>store.delete(key),pageScrollTo(){},showToast(){}};
+  runInNewContext(readFileSync('miniprogram/pages/gallery/index.js','utf8'),{wx,Page(page:unknown){registration=page;},
+   clearTimeout,require:(id:string)=>id.endsWith('gallery-carousel')?carousel:{media:(src:string)=>src,...transport}});
+  const makePage=()=>({...registration,data:{...registration.data},setData(patch:object){Object.assign(this.data,patch);}});
+  if(context)context.makePage=makePage;
+  return makePage();
+ }
+ return context.makePage();
+}
+
+test('AC-182: late selection receipt preserves later picks and a re-added color',async()=>{
+ const {promise,resolve}=deferred<{id:string}>();
+ const store=new Map<string,any>(),context={};
+ const first=nativeSelectionPage({privateRequest:()=>promise},store,context);
+ const work={id:'10',cardNo:'G0008-F001',fabricName:'府绸'};
+ const color=(id:string)=>({id,display:[],detail:[],effect:[]});
+ first.addColors(work,[color('101'),color('102')]);
+ const sending=first.submit(profile);
+ first.onUnload();
+ const second=nativeSelectionPage({},store,context);
+ second.data.tab='bag';
+ second.onShow();
+ second.saveBag(second.data.bags.filter((item:{productId:string})=>item.productId!=='101'));
+ second.addColors(work,[color('101'),color('103')]);
+ resolve({id:'41'});
+ await sending;
+ assert.deepEqual(Array.from(store.get('fabric.gallery.bag'),(item:any)=>item.productId),['101','103']);
+ assert.deepEqual(Array.from(second.data.bags,(item:any)=>item.productId),['101','103']);
+ assert.equal(first.data.receipt,undefined);
+ assert.equal(second.data.receipt,undefined);
+ second.onHide();
+ second.onShow();
+ assert.equal(second.data.receipt,'41');
+});
+
+test('AC-182: retries the same unconfirmed batch after the booklet changes',async()=>{
+ const calls:any[]=[];
+ const page=nativeSelectionPage({privateRequest:async(_path:string,_method:string,body:unknown)=>{
+  calls.push(body);
+  if(calls.length===1)throw Error('network');
+  return {id:'41'};
+ }});
+ const work={id:'10',cardNo:'G0008-F001',fabricName:'府绸'};
+ const color=(id:string)=>({id,display:[],detail:[],effect:[]});
+ page.data.tab='bag';page.data.panel='contact';
+ page.addColors(work,[color('101')]);
+ await page.submit(profile);
+ page.addColors(work,[color('102')]);
+ await page.submit(profile);
+ assert.equal(calls[0].requestId,calls[1].requestId);
+ assert.deepEqual(Array.from(calls[1].productIds),['101']);
+ assert.deepEqual(Array.from(page.data.bags,(item:any)=>item.productId),['102']);
+});
+
+test('AC-182: an older pending batch survives an upgrade and an empty booklet',async()=>{
+ const draft={signature:'["101"]',requestId:'old-request-id-1234'};
+ const store=new Map<string,any>([['fabric.gallery.submission',draft],['fabric.gallery.bag',[]]]);
+ const calls:any[]=[];
+ const page=nativeSelectionPage({privateRequest:async(path:string,_method:string,body:unknown)=>{
+  if(path==='/profile')return profile;
+  calls.push(body);
+  return {id:'41'};
+ }},store);
+ page.data.tab='bag';
+ page.onShow();
+ assert.equal(page.data.pendingCount,1);
+ await page.begin();
+ assert.equal(page.data.panel,'contact');
+ await page.submit(profile);
+ assert.equal(calls[0].requestId,draft.requestId);
+ assert.deepEqual(Array.from(calls[0].productIds),['101']);
+ assert.equal(page.data.receipt,'41');
+});
+
+test('AC-182: an older server can confirm a previously submitted request without returning the order number',async()=>{
+ const page=nativeSelectionPage({privateRequest:async()=>{
+  throw Object.assign(Error('submission_conflict'),{status:409});
+ }});
+ page.data.tab='bag';page.data.panel='contact';
+ page.saveBag([{productId:'101'}]);
+ await page.submit(profile);
+ assert.equal(page.data.receipt,true);
+ assert.equal(page.data.receiptRecovered,true);
+ assert.equal(page.data.bags.length,0);
+});
+
+test('AC-182: a pending first submission remains visible after returning to an empty booklet',async()=>{
+ const sending=deferred<never>();
+ const page=nativeSelectionPage({privateRequest:()=>sending.promise});
+ page.data.tab='bag';page.data.panel='contact';
+ page.saveBag([{productId:'101'}]);
+ const awaiting=page.submit(profile);
+ page.back();
+ page.saveBag([]);
+ sending.reject(Error('network'));
+ await awaiting;
+ assert.equal(page.data.bags.length,0);
+ assert.equal(page.data.pendingCount,1);
+ assert.equal(page.data.panel,'');
+});
+
+test('AC-182: discarded profile and history responses cannot change another tab',async()=>{
+ const details=deferred<null>(),history=deferred<never>();
+ const page=nativeSelectionPage({privateRequest:(path:string)=>path==='/profile'?details.promise:history.promise});
+ page.data.tab='bag';page.data.tabPage=true;page.data.themes=[{id:'1'}];
+ page.setBag([{productId:'101'}]);
+ const opening=page.begin();
+ page.activateTab('works');
+ details.resolve(null);
+ await opening;
+ assert.equal(page.data.panel,'');
+ page.data.tab='mine';
+ const loading=page.loadHistory(false);
+ page.activateTab('bag');
+ history.reject(Error('network'));
+ await loading;
+ assert.equal(page.data.error,'');
+ assert.equal(page.data.historyError||'','');
+});
+
+test('AC-182: weak-network profile reads stay in the booklet and can retry',async()=>{
+ let reads=0;
+ const page=nativeSelectionPage({privateRequest:async()=>{
+  if(++reads===1)throw Error('network');
+  return profile;
+ }});
+ page.data.tab='bag';page.setBag([{productId:'101'}]);
+ await page.begin();
+ assert.equal(page.data.panel,'');
+ assert.match(page.data.error,/网络/);
+ await page.begin();
+ assert.equal(page.data.panel,'contact');
+ assert.equal(page.data.error,'');
+});
+
+test('AC-182: returning from contact details leaves history pagination usable',async()=>{
+ const rows=deferred<{items:{id:string}[];more:boolean}>();
+ const page=nativeSelectionPage({privateRequest:()=>rows.promise});
+ page.data.tab='mine';
+ page.data.orderHistory=[{id:'1'}];
+ page.historyPage=1;
+ const loading=page.loadHistory(true);
+ page.editProfile();
+ page.back();
+ rows.resolve({items:[{id:'2'}],more:false});
+ await loading;
+ assert.equal(page.data.historyLoading,false);
+ assert.deepEqual(Array.from(page.data.orderHistory,(item:any)=>item.id),['1','2']);
+});
+
+test('AC-182: a receipt received in the background is shown when its form returns',async()=>{
+ const sending=deferred<{id:string}>();
+ const page=nativeSelectionPage({privateRequest:()=>sending.promise});
+ page.data.tab='bag';page.data.panel='contact';
+ page.saveBag([{productId:'101'}]);
+ const awaiting=page.submit(profile);
+ page.onHide();
+ sending.resolve({id:'41'});
+ await awaiting;
+ assert.equal(page.data.receipt,undefined);
+ page.onShow();
+ assert.equal(page.data.receipt,'41');
+ assert.equal(page.data.bags.length,0);
+});
+
+test('AC-182: retries the failed work page with the same scope and keeps existing results',async()=>{
+ const paths:string[]=[];
+ const page=nativeSelectionPage({request:async(path:string)=>{
+  paths.push(path);
+  if(paths.length===2)throw Error('network');
+  return {items:[{id:String(paths.length)}],more:true};
+ }});
+ await page.showBrowseList({theme:'15',searchTerm:'真丝'});
+ await page.loadWorks(true);
+ await page.retryWorks();
+ assert.deepEqual(paths.map(path=>path.match(/page=(\d+)/)?.[1]),['1','2','2']);
+ assert.ok(paths.every(path=>path.endsWith('&theme=15')));
+ assert.deepEqual(Array.from(page.data.works,(item:any)=>item.id),['1','3']);
 });
 
 test('native image preview keeps gallery browsing and disables the long-press menu',()=>{
