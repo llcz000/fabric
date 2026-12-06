@@ -737,39 +737,49 @@ test('AC-182: history summaries and missing bag photo batches avoid reading full
  }finally{await new Promise<void>(resolve=>server.close(()=>resolve()));f.db.close();}
 });
 
-test('native release uses the public host and candidate builds isolate requests and drafts',async()=>{
+test('native experience and release share the online host; explicit developer candidates stay isolated',async()=>{
  const production='https://grandtex.vip/api/public/miniapp';
  const candidate='https://candidate.example/api/public/miniapp';
  function transport(envVersion:string,candidateApi:string,isIsolated=true){
-  type Transport={restore():Promise<void>;request(path:string):Promise<unknown>;media(path:string):string;storageKey(key:string):string};
-  const module={exports:{} as Transport},urls:string[]=[],headers:Record<string,string>[]=[],storage=new Map();
+  type Transport={restore():Promise<void>;request(path:string):Promise<unknown>;privateRequest(path:string,method?:string,data?:unknown):Promise<unknown>;media(path:string):string;storageKey(key:string):string};
+  const module={exports:{} as Transport},urls:string[]=[],headers:Record<string,string>[]=[],methods:string[]=[],storage=new Map();
   runInNewContext(readFileSync('miniprogram/lib/transport.js','utf8'),{module,require:()=>({candidateApi}),wx:{
    getAccountInfoSync:()=>({miniProgram:{envVersion}}),
    request(options:any){
-    urls.push(options.url);headers.push(options.header);
+    urls.push(options.url);headers.push(options.header);methods.push(options.method);
     const checking=options.url.endsWith('/candidate-status');
     options.success({statusCode:checking&&!isIsolated?404:200,data:checking?{candidate:isIsolated}:{token:'fixture'}});
    },
    login(options:any){options.success({code:'fake'});},setStorageSync:(key:string,value:boolean)=>storage.set(key,value)
   }});
-  return {...module.exports,urls,headers,storage};
+  return {...module.exports,urls,headers,methods,storage};
  }
  const release=transport('release',candidate);
  await release.restore();
  assert.deepEqual(release.urls,[production+'/login']);
  assert.equal(release.storageKey('fabric.gallery.bag'),'fabric.gallery.bag');
- const trial=transport('trial',candidate);
- await trial.restore();
- assert.deepEqual(trial.urls,[candidate+'/candidate-status',candidate+'/login']);
- assert.equal(trial.headers[0]['X-Fabric-Miniapp-Candidate'],'1');
- assert.equal(release.headers[0]['X-Fabric-Miniapp-Candidate'],undefined);
- assert.equal(trial.media('/media/theme/1/signed'),candidate+'/media/theme/1/signed?fabric_candidate=1');
- assert.notEqual(trial.storageKey('fabric.gallery.bag'),release.storageKey('fabric.gallery.bag'));
- assert.notEqual(trial.storageKey('fabric.gallery.bag'),transport('develop',candidate).storageKey('fabric.gallery.bag'));
- const wrongTarget=transport('trial',candidate,false);
+ for(const [version,address] of [['trial',''],['trial',candidate],['develop','']]){
+  const preview=transport(version,address);
+  await preview.request('/home');
+  await preview.restore();
+  await preview.privateRequest('/selections','POST',{productIds:['101']});
+  assert.deepEqual(preview.urls,[production+'/home',production+'/login',production+'/selections']);
+  assert.deepEqual(preview.methods,['GET','POST','POST']);
+  assert.ok(preview.headers.every(header=>!header['X-Fabric-Miniapp-Candidate']));
+  assert.equal(preview.headers[2].Authorization,'Bearer fixture');
+  assert.equal(preview.media('/media/theme/1/signed'),production+'/media/theme/1/signed');
+  assert.equal(preview.storageKey('fabric.gallery.bag'),release.storageKey('fabric.gallery.bag'));
+ }
+ const dev=transport('develop',candidate);
+ await dev.restore();
+ assert.deepEqual(dev.urls,[candidate+'/candidate-status',candidate+'/login']);
+ assert.equal(dev.headers[0]['X-Fabric-Miniapp-Candidate'],'1');
+ assert.equal(dev.media('/media/theme/1/signed'),candidate+'/media/theme/1/signed?fabric_candidate=1');
+ assert.notEqual(dev.storageKey('fabric.gallery.bag'),release.storageKey('fabric.gallery.bag'));
+ const wrongTarget=transport('develop',candidate,false);
  await assert.rejects(wrongTarget.restore(),{message:'candidate_unconfigured'});
  assert.deepEqual(wrongTarget.urls,[candidate+'/candidate-status']);
- for(const address of ['',production,'https://grandtex.vip:443/api/public/miniapp']){
+ for(const address of [production,'https://grandtex.vip:443/api/public/miniapp']){
   const blocked=transport('develop',address);
   await assert.rejects(blocked.request('/home'),{message:'candidate_unconfigured'});
   assert.deepEqual(blocked.urls,[]);

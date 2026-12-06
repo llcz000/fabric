@@ -4,15 +4,16 @@ const version=wx.getAccountInfoSync?.()?.miniProgram?.envVersion;
 const candidateHost=/^https:\/\/([a-z0-9.-]+)(?::\d+)?\/api\/public\/miniapp$/i.exec(candidateApi)?.[1]?.toLowerCase();
 const localTool=version==='develop'&&/^http:\/\/(?:localhost|127\.0\.0\.1):\d+\/api\/public\/miniapp$/.test(candidateApi);
 const candidateAllowed=localTool||candidateHost&&!['grandtex.vip','www.grandtex.vip','124.223.97.60'].includes(candidateHost.replace(/\.$/,''));
-const base=version==='release'?production:(version==='develop'||version==='trial')&&candidateAllowed?candidateApi:'';
-const storageKey=key=>version==='release'?key:key+'.candidate.'+version+'.'+base;
+const usesProduction=version==='release'||version==='trial'||(version==='develop'&&!candidateApi);
+const base=usesProduction?production:version==='develop'&&candidateAllowed?candidateApi:'';
+const storageKey=key=>usesProduction?key:key+'.candidate.'+version+'.'+base;
 const loginKey=storageKey('fabric.gallery.account');
 let token='';
 let restoring;
 let candidateCheck;
 function verifyCandidate(){
  if(!base)return Promise.reject(new Error('candidate_unconfigured'));
- if(version==='release')return Promise.resolve();
+ if(usesProduction)return Promise.resolve();
  if(!candidateCheck)candidateCheck=new Promise((resolve,reject)=>wx.request({
   url:base+'/candidate-status',method:'GET',timeout:12000,header:{'X-Fabric-Miniapp-Candidate':'1'},
   success(response){
@@ -28,7 +29,7 @@ async function request(path,method='GET',data,authenticated=false) {
  const sentToken=authenticated?token:'';
  const header={};
  if(authenticated)header.Authorization='Bearer '+sentToken;
- if(version!=='release')header['X-Fabric-Miniapp-Candidate']='1';
+ if(!usesProduction)header['X-Fabric-Miniapp-Candidate']='1';
  return new Promise((resolve,reject)=>wx.request({
   url:base+path,method,data,timeout:12000,
   header,
@@ -61,6 +62,6 @@ async function privateRequest(path,method,data){
 }
 function media(path){
  if(!base||!path)return '';
- return base+path+(version==='release'?'':(path.includes('?')?'&':'?')+'fabric_candidate=1');
+ return base+path+(usesProduction?'':(path.includes('?')?'&':'?')+'fabric_candidate=1');
 }
 module.exports={request,privateRequest,restore,media,storageKey};
