@@ -737,7 +737,7 @@ test('AC-182: history summaries and missing bag photo batches avoid reading full
  }finally{await new Promise<void>(resolve=>server.close(()=>resolve()));f.db.close();}
 });
 
-test('native experience and release share the online host; explicit developer candidates stay isolated',async()=>{
+test('native developer preview, experience and release share the online host; explicit developer candidates stay isolated',async()=>{
  const production='https://grandtex.vip/api/public/miniapp';
  const candidate='https://candidate.example/api/public/miniapp';
  function transport(envVersion:string,candidateApi:string,isIsolated=true){
@@ -758,7 +758,7 @@ test('native experience and release share the online host; explicit developer ca
  await release.restore();
  assert.deepEqual(release.urls,[production+'/login']);
  assert.equal(release.storageKey('fabric.gallery.bag'),'fabric.gallery.bag');
- for(const [version,address] of [['trial',''],['trial',candidate]]){
+ for(const [version,address] of [['develop',''],['trial',''],['trial',candidate]]){
   const preview=transport(version,address);
   await preview.request('/home');
   await preview.restore();
@@ -784,9 +784,6 @@ test('native experience and release share the online host; explicit developer ca
   await assert.rejects(blocked.request('/home'),{message:'candidate_unconfigured'});
   assert.deepEqual(blocked.urls,[]);
  }
- const noCandidate=transport('develop','');
- await assert.rejects(noCandidate.request('/home'),{message:'candidate_unconfigured'});
- assert.deepEqual(noCandidate.urls,[]);
 });
 
 test('public HTTP exposes only published contact QR codes and never reads private profiles or staff settings',async()=>{
