@@ -1,6 +1,7 @@
 const {request,privateRequest,restore,media,storageKey}=require('../../lib/transport');
 const {message}=require('./feedback');
 const {sampleThumbnail}=require('./media');
+const {MAX_BAG,bagRoom,planSubmission}=require('../../lib/selection-draft');
 let visibleGalleryPage;
 let sendingSelection=false;
 let queuedSelectionReceipt;
@@ -74,9 +75,12 @@ const selection={
    productNo:color.productNo||'',thumbnail:sampleThumbnail(color),selectionKey:localKey()
   }));
   if(!picks.length)return;
-  const final=[...new Map([...this.data.bags,...picks].map(item=>[item.productId,item])).values()];
+  const accepted=picks.slice(0,bagRoom(this.data.bags));
+  if(!accepted.length){wx.showToast({title:'选样册最多 '+MAX_BAG+' 个配色，先提交一部分',icon:'none'});return;}
+  const final=[...new Map([...this.data.bags,...accepted].map(item=>[item.productId,item])).values()];
   this.saveBag(final);
-  wx.showToast({title:'已加入选样册',icon:'success'});
+  if(accepted.length<picks.length)wx.showToast({title:'选样册已满 '+MAX_BAG+' 个，先提交一部分',icon:'none'});
+  else wx.showToast({title:'已加入选样册',icon:'success'});
  },
  saveBag(bags){
   if(!this.data.editId)wx.setStorageSync(bagKey,bags);
@@ -179,12 +183,17 @@ const selection={
   if((!this.data.bags.length&&!pendingCount)||this.data.checkingContact)return;
   if(sendingSelection){wx.showToast({title:'上次提交正在确认',icon:'none'});return;}
   const sameView=this.currentView();
+  const touched=this.touchedProfile;
+  const keepEdits=Boolean(pendingCount&&touched?.size);
   const version=(this.contactReadVersion||0)+1;this.contactReadVersion=version;
   const current=()=>sameView()&&this.contactReadVersion===version;
   this.setData({checkingContact:true,error:'',pendingCount});
   try{
-   const profile={...emptyProfile,...await privateRequest('/profile')};
+   const saved={...emptyProfile,...await privateRequest('/profile')};
    if(!current())return;
+   const profile={...saved};
+   if(keepEdits)for(const key of touched)profile[key]=this.data.profile[key];
+   else this.touchedProfile=new Set();
    const complete=formFields.every(field=>!field.required||String(profile[field.key]||'').trim());
    this.setData({profile,panel:'contact',formPurpose:'submit',contactComplete:complete,
     contactInvalid:'',contactFocused:'',error:'',checkingContact:false});
@@ -213,6 +222,7 @@ const selection={
  updateField(event){
   const {key,editing}=event.currentTarget.dataset;
   const correction=this.data.contactInvalid===key?{contactInvalid:'',error:''}:{};
+  if(!editing){this.touchedProfile??=new Set();this.touchedProfile.add(key);}
   this.setData({[(editing?'editRecipient.':'profile.')+key]:event.detail.value,...correction});
  },
  focusContactField(event){this.setData({contactFocused:event.currentTarget.dataset.key});},
@@ -243,12 +253,15 @@ const selection={
  async submit(profile){
   if(this.data.submitting||sendingSelection)return;
   const current=this.currentView();
-  let draft=pendingSelection();
-  if(!draft?.entries?.length){
-   const entries=this.data.bags.map(item=>({productId:item.productId,key:selectionKey(item)}));
-   if(!entries.length)return;
-   draft={entries,requestId:localKey()};
+  const plan=planSubmission(pendingSelection(),this.data.bags,localKey);
+  if(!plan){
+   wx.removeStorageSync(draftKey);
+   const empty=current()?this:visibleGalleryPage;
+   if(empty&&!empty.data.editId)empty.setData({pendingCount:0});
+   if(current())this.setData({error:'选样册里没有可提交的配色，请重新挑选。'});
+   return;
   }
+  const draft={entries:plan.entries,requestId:plan.requestId};
   wx.setStorageSync(draftKey,draft);
   sendingSelection=true;
   this.setData({submitting:true,error:'',pendingCount:draft.entries.length});
@@ -270,6 +283,7 @@ const selection={
  },
  completeSubmission(draft,id,current,recovered=false){
   if(pendingSelection()?.requestId!==draft.requestId)return;
+  this.touchedProfile=new Set();
   const saved=wx.getStorageSync(bagKey);
   const sent=new Map(draft.entries.map(item=>[item.productId,item.key]));
   const bags=(Array.isArray(saved)?saved:[]).filter(item=>sent.get(item.productId)!==selectionKey(item));

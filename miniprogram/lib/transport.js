@@ -4,8 +4,10 @@ const version=wx.getAccountInfoSync?.()?.miniProgram?.envVersion;
 const candidateHost=/^https:\/\/([a-z0-9.-]+)(?::\d+)?\/api\/public\/miniapp$/i.exec(candidateApi)?.[1]?.toLowerCase();
 const localTool=version==='develop'&&/^http:\/\/(?:localhost|127\.0\.0\.1):\d+\/api\/public\/miniapp$/.test(candidateApi);
 const candidateAllowed=localTool||candidateHost&&!['grandtex.vip','www.grandtex.vip','124.223.97.60'].includes(candidateHost.replace(/\.$/,''));
-const usesProduction=version==='release'||version==='trial'||(version==='develop'&&!candidateApi);
+// 开发版的选样会写进正式待办，所以没有候选接口时宁可打不开，也不能悄悄连生产。
+const usesProduction=version==='release'||version==='trial';
 const base=usesProduction?production:version==='develop'&&candidateAllowed?candidateApi:'';
+if(version==='develop'&&!base)console.warn('[Fabric] 开发版候选接口不可用（未配置或域名不在白名单），已阻止直连生产。运行 node scripts/prepare-miniapp-candidate.mjs <候选域名> 后从 tmp 副本调试。');
 const storageKey=key=>usesProduction?key:key+'.candidate.'+version+'.'+base;
 const loginKey=storageKey('fabric.gallery.account');
 let token='';

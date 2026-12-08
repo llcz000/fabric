@@ -73,7 +73,7 @@ module.exports=function createGalleryPage(route){
   tab:'home',panel:'',browsePage:'',tabPage:false,
   nav:[{id:'home',name:'发现'},{id:'works',name:'作品集'},{id:'bag',name:'选样册'},{id:'mine',name:'我的'}],
   featured:[],featuredCoverRatios:{},themes:[],themeSlide:0,spotlight:null,spotlightCue:false,comparison:null,current:0,featuredCards:[],drawer:null,drawerVisible:false,visible:false,active:false,autoplayPaused:false,
- subjects:[],q:'',searchTerm:'',worksSearchFocused:false,themeSearchOpen:false,theme:'',themeTitle:'',fabricTitle:'',filters:emptyFilters(),filterCount:0,filtersOpen:false,filtersVisible:false,showThemeWall:true,works:[],more:false,listLoaded:false,loading:false,
+ subjects:[],q:'',searchTerm:'',worksSearchFocused:false,themeSearchOpen:false,theme:'',themeTitle:'',fabricTitle:'',filters:emptyFilters(),filterCount:0,filtersOpen:false,filtersVisible:false,showThemeWall:true,works:[],more:false,listLoaded:false,loading:false,homeLoading:false,
  profile:{...emptyProfile},formFields,bags:[],bagGroups:[],bagProducts:{},removePrompt:null,error:'',orderHistory:[],historyMore:false,errorPhotos:{}
  },
  onLoad(options={}){
@@ -197,18 +197,23 @@ module.exports=function createGalleryPage(route){
   }
   this.dismissRemovePrompt();
   this.stopCarousel();
+  if(this.data.tab==='works'&&!this.data.browsePage&&!this.data.showThemeWall)this.saveWorksHome();
   if(this.data.filtersOpen)this.closeFilters();
   this.setData({tab,panel:'',drawer:null,receipt:null,companyContactOpen:false,worksSearchFocused,error:'',checkingContact:false});
   this.autoplay();
-  if(tab==='home')void this.loadHome();
-  if(tab==='works'){this.openWorksHome();return;}
+  if(tab==='home'&&(!this.data.themes.length||Date.now()-(this.homeLoadedAt||0)>60000))void this.loadHome();
+  if(tab==='works'){if(this.restoreWorksHome())return;this.openWorksHome();return;}
   if(tab==='bag'){this.showQueuedSubmissionReceipt();void this.loadBagThumbnails();}
   if(tab==='mine')void this.loadMine();
   wx.pageScrollTo({scrollTop:0,duration:0});
  },
  async loadHome(){
+  const version=(this.homeVersion||0)+1;this.homeVersion=version;
+  const alive=()=>!this.unloaded&&this.homeVersion===version;
+  this.setData({homeLoading:!this.data.themes.length,error:''});
   try{
    const response=await request('/home');
+   if(!alive())return;
    const featured=response.featured.map(enrich);
    const selected=this.data.featured[this.data.current];
    const current=Math.max(0,featured.findIndex(work=>selected&&(work.coverProductId||work.id)===(selected.coverProductId||selected.id)));
@@ -222,8 +227,10 @@ module.exports=function createGalleryPage(route){
    const featuredCoverRatios=Object.fromEntries(Object.entries(this.data.featuredCoverRatios).filter(([cover])=>covers.has(cover)));
    this.setData({featured,featuredCoverRatios,themes,themeSlide,spotlight:spotlightView(response.spotlight),current,error:'',
     featuredCards:featuredLayout(featured,current,current,this.featuredLoaded)},()=>this.watchSpotlightCue());
+   this.homeLoadedAt=Date.now();
    this.autoplay();
-  }catch(error){this.setData({error:message(error)});}
+  }catch(error){if(alive())this.setData({error:message(error)});}
+  finally{if(alive())this.setData({homeLoading:false});}
  },
  themeChanged(event){
   if(event.detail.source==='touch')this.setData({themeSlide:event.detail.current});
@@ -486,8 +493,14 @@ module.exports=function createGalleryPage(route){
   const {index,slide}=event.currentTarget.dataset;
   const current=this.data.spotlight;
   if(!current)return;
-  if(current.members[index])this.setData({'spotlight.selected':Number(index)});
-  if(current.members[current.selected].slides[slide])this.setData({'spotlight.slideIndex':Number(slide)});
+  const memberIndex=index===undefined||index===null||index===''?current.selected:Number(index);
+  const member=current.members[memberIndex];
+  if(!member)return;
+  const requested=Number(slide);
+  const slideIndex=Number.isFinite(requested)&&member.slides[requested]?requested:0;
+  const patch={'spotlight.selected':memberIndex,'spotlight.slideIndex':slideIndex};
+  if(memberIndex!==current.selected)patch['spotlight.frameIndex']=slideIndex;
+  this.setData(patch);
  },
  spotlightSlide(event){
   const {current,source}=event.detail;

@@ -758,7 +758,7 @@ test('native experience and release share the online host; explicit developer ca
  await release.restore();
  assert.deepEqual(release.urls,[production+'/login']);
  assert.equal(release.storageKey('fabric.gallery.bag'),'fabric.gallery.bag');
- for(const [version,address] of [['trial',''],['trial',candidate],['develop','']]){
+ for(const [version,address] of [['trial',''],['trial',candidate]]){
   const preview=transport(version,address);
   await preview.request('/home');
   await preview.restore();
@@ -784,6 +784,9 @@ test('native experience and release share the online host; explicit developer ca
   await assert.rejects(blocked.request('/home'),{message:'candidate_unconfigured'});
   assert.deepEqual(blocked.urls,[]);
  }
+ const noCandidate=transport('develop','');
+ await assert.rejects(noCandidate.request('/home'),{message:'candidate_unconfigured'});
+ assert.deepEqual(noCandidate.urls,[]);
 });
 
 test('public HTTP exposes only published contact QR codes and never reads private profiles or staff settings',async()=>{
@@ -2112,7 +2115,7 @@ test('native gallery WXML has matching tags and references registered event hand
  assert.match(wxml,/bindtap="applyFilters"/);
  assert.doesNotMatch(wxml,/选择对照底布|同一花型，两种底布/);
  assert.doesNotMatch(wxml,/>浏览作品<|全部花型/);
- assert.match(wxml,/\{\{bags\.length\}\} 个作品/);
+ assert.match(wxml,/\{\{bags\.length\}\} 个配色/);
  assert.match(wxml,/data-tab="works" bindtap="showTab">浏览作品集<\/button>/);
  assert.match(wxml,/src="\/assets\/nav-{{item.id}}.png"/);
  assert.doesNotMatch(wxml,/再点看细节/);

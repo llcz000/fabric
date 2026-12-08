@@ -7,6 +7,19 @@ const emptyFilters=()=>({tags:{},fabrics:{}});
 const filterCount=filters=>Object.keys(filters.tags).length+Object.keys(filters.fabrics).length;
 const works={
  resetSearch(){this.setData({theme:'',themeTitle:'',themeSearchOpen:false,fabricTitle:'',q:'',searchTerm:'',filters:emptyFilters(),filterCount:0,works:[],more:false,listLoaded:false,worksError:'',worksAppendFailed:false});},
+ saveWorksHome(){
+  const state={showThemeWall:this.data.showThemeWall};
+  ['theme','themeTitle','themeSearchOpen','fabricTitle','q','searchTerm','filters','filterCount','works','more','listLoaded','worksError','worksAppendFailed'].forEach(key=>{state[key]=this.data[key];});
+  this.worksHomeState=state;
+ },
+ restoreWorksHome(){
+  const state=this.worksHomeState;
+  this.worksHomeState=null;
+  if(!state||state.showThemeWall)return false;
+  this.listVersion=(this.listVersion||0)+1;
+  this.setData({...state,panel:'',drawer:null,error:''});
+  return true;
+ },
  openWorksHome(){
   this.listVersion=(this.listVersion||0)+1;
   this.resetSearch();

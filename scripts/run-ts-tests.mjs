@@ -7,7 +7,7 @@ import { safeTestConcurrency } from './run-ts-test-concurrency.mjs';
 
 const projectRoot = process.cwd();
 const outputParent = path.join(projectRoot, 'tmp');
-const defaultRoots = ['server', 'src', 'scripts'];
+const defaultRoots = ['server', 'src', 'scripts', 'miniprogram'];
 const requestedPaths = process.argv.slice(2);
 
 async function findTestFiles(entry) {
