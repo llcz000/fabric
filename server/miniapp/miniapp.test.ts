@@ -1459,6 +1459,40 @@ test('native featured uses the dimensions of each loaded cover without restartin
  assert.ok(updates.every(update=>Object.keys(update).join(',')==='featuredCoverRatios'));
 });
 
+test('native discovery shares the public gallery through both WeChat menus',()=>{
+ let registration:any;
+ let scene=1047;
+ const menuUpdates:string[]=[];
+ registerGallery({
+  wx:{
+   getEnterOptionsSync:()=>({scene}),
+   showShareMenu:({menus}:{menus:string[]})=>menuUpdates.push('show:'+menus.join(',')),
+   hideShareMenu:({menus}:{menus:string[]})=>menuUpdates.push('hide:'+menus.join(','))
+  },
+  Page(page:unknown){registration=page;},
+  require:(id:string)=>id.endsWith('gallery-carousel')?carousel:{}
+ });
+ const show=(tab='home',tabPage=false)=>registration.onShow.call({
+  data:{tab,tabPage},returningFromBrowse:true,
+  selectionShown(){},setData(){},autoplay(){},loadBagThumbnails(){}
+ });
+ show();
+ show('bag',true);
+ show('mine',true);
+ scene=1154;
+ show();
+ assert.deepEqual(menuUpdates,[
+  'show:shareAppMessage,shareTimeline',
+  'hide:shareAppMessage,shareTimeline',
+  'hide:shareAppMessage,shareTimeline'
+ ]);
+ const friend=registration.onShareAppMessage();
+ const timeline=registration.onShareTimeline();
+ assert.equal(friend.path,'/pages/gallery/index');
+ assert.match(friend.title,/^歌朗印花面料/);
+ assert.deepEqual({...timeline},{title:friend.title,imageUrl:friend.imageUrl});
+});
+
 test('native discovery search focuses a clean works search and reuses the public results',async()=>{
  let registration:any;
  let navigation:any;

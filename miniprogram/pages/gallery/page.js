@@ -12,6 +12,8 @@ const detailOpenDuration=320;
 const detailCloseDuration=260;
 const detailPaintBuffer=24;
 const autoplayDelay=4400;
+const shareMenus=['shareAppMessage','shareTimeline'];
+const discoveryShare={title:'歌朗印花面料｜原创女装印花展厅',imageUrl:'/assets/fabricplay-logo.png'};
 const pendingBrowsePages=new Map();
 let browsePageSequence=0;
 function drawerColorView(work,index,bags,previousKind){
@@ -68,6 +70,10 @@ function spotlightView(value){
 module.exports=function createGalleryPage(route){
  return {
  ...works,...selection,...history,
+ ...(route==='gallery'?{
+  onShareAppMessage(){return {...discoveryShare,path:'/pages/gallery/index'};},
+  onShareTimeline(){return {...discoveryShare};}
+ }:{}),
  data:{
   pageRoute:route,
   tab:'home',panel:'',browsePage:'',tabPage:false,
@@ -96,6 +102,10 @@ module.exports=function createGalleryPage(route){
   this.hidden=false;
   this.tabReturning=false;
   this.selectionShown();
+  if(route==='gallery'&&wx.getEnterOptionsSync?.()?.scene!==1154){
+   if(this.data.tab==='home'&&!this.data.tabPage)wx.showShareMenu?.({menus:shareMenus});
+   else wx.hideShareMenu?.({menus:shareMenus});
+  }
   const returning=this.returningFromBrowse;
   this.returningFromBrowse=false;
   this.setData({active:true});this.autoplay();
