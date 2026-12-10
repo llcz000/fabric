@@ -1459,7 +1459,7 @@ test('native featured uses the dimensions of each loaded cover without restartin
  assert.ok(updates.every(update=>Object.keys(update).join(',')==='featuredCoverRatios'));
 });
 
-test('native discovery shares the public gallery through both WeChat menus',()=>{
+test('native discovery shares the public gallery with a cover sized for each WeChat menu',async()=>{
  let registration:any;
  let scene=1047;
  const menuUpdates:string[]=[];
@@ -1490,7 +1490,11 @@ test('native discovery shares the public gallery through both WeChat menus',()=>
  const timeline=registration.onShareTimeline();
  assert.equal(friend.path,'/pages/gallery/index');
  assert.match(friend.title,/^歌朗印花面料/);
- assert.deepEqual({...timeline},{title:friend.title,imageUrl:friend.imageUrl});
+ assert.equal(timeline.title,friend.title);
+ const chatImage=await sharp(`miniprogram${friend.imageUrl}`).metadata();
+ const timelineImage=await sharp(`miniprogram${timeline.imageUrl}`).metadata();
+ assert.equal(chatImage.width*4,chatImage.height*5,'WeChat chat share cover must be 5:4');
+ assert.equal(timelineImage.width,timelineImage.height,'WeChat Moments cover must be square');
 });
 
 test('native discovery search focuses a clean works search and reuses the public results',async()=>{

@@ -13,7 +13,7 @@ const detailCloseDuration=260;
 const detailPaintBuffer=24;
 const autoplayDelay=4400;
 const shareMenus=['shareAppMessage','shareTimeline'];
-const discoveryShare={title:'歌朗印花面料｜原创女装印花展厅',imageUrl:'/assets/fabricplay-logo.png'};
+const discoveryShareTitle='歌朗印花面料｜原创女装印花展厅';
 const pendingBrowsePages=new Map();
 let browsePageSequence=0;
 function drawerColorView(work,index,bags,previousKind){
@@ -71,8 +71,8 @@ module.exports=function createGalleryPage(route){
  return {
  ...works,...selection,...history,
  ...(route==='gallery'?{
-  onShareAppMessage(){return {...discoveryShare,path:'/pages/gallery/index'};},
-  onShareTimeline(){return {...discoveryShare};}
+  onShareAppMessage(){return {title:discoveryShareTitle,path:'/pages/gallery/index',imageUrl:'/assets/discovery-share-chat.png'};},
+  onShareTimeline(){return {title:discoveryShareTitle,imageUrl:'/assets/discovery-share-timeline.png'};}
  }:{}),
  data:{
   pageRoute:route,
