@@ -44,5 +44,23 @@ function CustomerSummary({value:p,apiFetch}:{value:CustomerProfile;apiFetch:type
 function ActivityBoard({api,customer,onOpenSession,onOpenDocument}:{api:CustomerClient;customer:CustomerDTO;onOpenSession?(id:string):void;onOpenDocument?(id:string):void}){
  const [data,setData]=useState<(Page<CustomerActivity>&{salesAmount:string})|null>(null),[offset,setOffset]=useState(0),[error,setError]=useState(''),[retry,setRetry]=useState(0);
  useEffect(()=>{const c=new AbortController();setData(null);setError('');void api.activity(customer.id,offset,c.signal).then(v=>{if(!c.signal.aborted)setData(v);}).catch(e=>{if(!c.signal.aborted)setError(customerError(e));});return()=>c.abort();},[api,customer.id,offset,retry]);
- return <section className="customer-activity" aria-label="客户业务时间线">{data&&<p className="customer-sales">销售额 <strong>{data.salesAmount}</strong> 元<span>不重复计入定金</span></p>}{error&&<div className="customer-error"><p role="alert">{error}</p><button className={button} onClick={()=>setRetry(n=>n+1)}>重试</button></div>}{!data&&!error&&<p role="status">正在读取业务历史…</p>}<ol>{data?.items.map(item=><li key={item.kind+':'+item.id} className="customer-activity-row"><div><strong>{item.kind==='document'?({sample:'样布码单',bulk:'销售发货码单',deposit:'定金单'}[item.documentType!]):item.kind==='session'?'选样记录':'选样反馈'}</strong><time>{item.occurredOn}</time></div><p>{item.summary}{item.amount!==undefined?' · '+item.amount+' 元':''}</p>{item.kind==='document'?<button className="customer-add" disabled={!onOpenDocument} onClick={()=>onOpenDocument?.(item.id)}>查看原单据</button>:<button className="customer-add" disabled={!onOpenSession} onClick={()=>onOpenSession?.(item.sessionId??item.id)}>查看选样详情</button>}</li>)}</ol>{data&&!data.items.length&&<p className="customer-muted">暂无业务记录。</p>}{data&&<footer className="customer-pager"><span>共 {data.total} 条</span><div><button className={button} disabled={offset===0} onClick={()=>setOffset(n=>Math.max(0,n-20))}>上一页</button><button className={button} disabled={offset+20>=data.total} onClick={()=>setOffset(n=>n+20)}>下一页</button></div></footer>}</section>;
+ const documentLabels={sample:'样布码单',bulk:'销售发货码单',deposit:'定金单'};
+ return <section className="customer-activity" aria-label="客户业务时间线">
+  {data&&<p className="customer-sales">销售额 <strong>{data.salesAmount}</strong> 元<span>不重复计入定金</span></p>}
+  {error&&<div className="customer-error"><p role="alert">{error}</p><button className={button} onClick={()=>setRetry(n=>n+1)}>重试</button></div>}
+  {!data&&!error&&<p role="status">正在读取业务历史…</p>}
+  <ol>{data?.items.map(item=><li key={item.kind+':'+item.id} className="customer-activity-row">
+   {item.kind==='document'?<>
+    <div><strong>{item.documentType?documentLabels[item.documentType]:'单据'}</strong>{item.occurredOn&&<time>{item.occurredOn}</time>}</div>
+    {item.amount!==undefined&&<p>{item.amount} 元</p>}
+    <button type="button" className="customer-add max-w-[40ch] !whitespace-normal [overflow-wrap:anywhere] max-sm:max-w-full" aria-label={'查看原单据 '+item.summary} disabled={!onOpenDocument} onClick={()=>onOpenDocument?.(item.id)}>{item.summary}</button>
+   </>:<>
+    <div><strong>{item.kind==='session'?'选样记录':'选样反馈'}</strong><time>{item.occurredOn}</time></div>
+    <p>{item.summary}</p>
+    <button type="button" className="customer-add" disabled={!onOpenSession} onClick={()=>onOpenSession?.(item.sessionId??item.id)}>查看选样详情</button>
+   </>}
+  </li>)}</ol>
+  {data&&!data.items.length&&<p className="customer-muted">暂无业务记录。</p>}
+  {data&&<footer className="customer-pager"><span>共 {data.total} 条</span><div><button className={button} disabled={offset===0} onClick={()=>setOffset(n=>Math.max(0,n-20))}>上一页</button><button className={button} disabled={offset+20>=data.total} onClick={()=>setOffset(n=>n+20)}>下一页</button></div></footer>}
+ </section>;
 }

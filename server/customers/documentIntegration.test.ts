@@ -8,6 +8,10 @@ test('three actual document saves and quick profiles share a transaction; retry,
  const input={orderNo:'V12-'+type,date:'2026-10-20',receivingUnit:'原单名称',type,deposit:type==='deposit'?30:type==='bulk'?25:0,customer:{profile:{displayName:'客户'+type},requestId:key(200+index)},items:[{manual:{productNo:'M1',productName:'手工面料'},fields:{meters:10,unitPrice:10}}]};
  const saved=await createV2Document(f.pool,admin,input);assert.equal(saved.customerLink?.customerId,String(index+1));assert.equal(saved.receivingUnit,'客户'+type);assert.equal(saved.totalAmount,100);assert.equal((await createV2Document(f.pool,admin,input)).id,saved.id);assert.equal((await f.service.activity(admin,String(index+1),{})).salesAmount,type==='deposit'?'0':'100');
  await f.service.update(admin,String(index+1),{expectedRowVersion:'1',profile:{displayName:'新名称'+type}});const renamed=await readV2Document(await f.pool.getConnection(),admin,saved.id);assert.equal(renamed.receivingUnit,'新名称'+type);assert.equal(renamed.receivingUnitSnapshot,'客户'+type);assert.equal(f.db.prepare('SELECT receiving_unit FROM orders WHERE id=?').get(saved.id)!.receiving_unit,'客户'+type);
+ f.db.prepare('INSERT INTO customer_access(customer_id,user_id,permission,granted_by) VALUES(?,?,?,?)').run(saved.customerLink!.customerId!,sales.userId,'edit',admin.userId);
+ const history=await f.service.activity(sales,saved.customerLink!.customerId!,{});
+ assert.deepEqual(history.items,[{kind:'document',id:saved.id,summary:input.orderNo}]);
+ assert.equal(history.salesAmount,'0');
  await assert.rejects(readV2Document(await f.pool.getConnection(),sales,saved.id),{status:404});
  }
  const count=f.db.prepare('SELECT COUNT(*) n FROM customers').get()!.n;await assert.rejects(createV2Document(f.pool,admin,{orderNo:'V12-failed',date:'2026-10-20',receivingUnit:'失败',type:'sample',deposit:0,customer:{profile:{displayName:'不能留下'},requestId:key(210)},items:[{manual:{productNo:'M2',productName:'失败面料'},fields:{meters:-1,unitPrice:1}}]}));assert.equal(f.db.prepare('SELECT COUNT(*) n FROM customers').get()!.n,count);assert.equal(f.db.prepare("SELECT COUNT(*) n FROM orders WHERE order_no='V12-failed'").get()!.n,0);

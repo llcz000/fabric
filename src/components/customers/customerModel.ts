@@ -10,7 +10,7 @@ export interface CustomerProfile {
 export interface CustomerDTO {id:string;profile:CustomerProfile;ownerUserId:string;rowVersion:string;archived:boolean;deleted?:boolean;canDelete?:boolean;canEdit:boolean;canManageAccess:boolean;canTransferOwner?:boolean;access:{userId:string;permission:'view'|'edit'}[]}
 export interface CustomerSession {id:string;customerReference:string;status:'open'|'closed';createdOn?:string;customerId?:string;contactName?:string|null;linkVersion?:string}
 export interface CustomerTask {canEdit?:boolean;id:string;customerId:string;customerName:string;dueOn:string|null;nextAction:string;status:'open'|'done'|'cancelled';rowVersion:string;assigneeUserId:string}
-export interface CustomerActivity {kind:'session'|'sample-followup'|'document';documentType?:'sample'|'bulk'|'deposit';amount?:string;id:string;sessionId?:string;summary:string;occurredOn:string}
+export interface CustomerActivity {kind:'session'|'sample-followup'|'document';documentType?:'sample'|'bulk'|'deposit';amount?:string;id:string;sessionId?:string;summary:string;occurredOn?:string}
 export interface Page<T>{items:T[];total:number;limit:number;offset:number;exactNameMatch?:boolean}
 export const emptyCustomerProfile=():CustomerProfile=>({displayName:'',subjectType:'unknown',invoiceTitle:null,brands:[],contacts:[{name:'',phone:null,wechat:null}],region:null,salesChannel:'unknown',prices:[],tier:'unrated',tierReason:null,relationshipStage:'unknown',stageReason:null});
 const nullable=(v:string|null)=>v?.trim()||null;

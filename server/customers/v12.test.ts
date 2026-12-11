@@ -65,8 +65,22 @@ test('V1.2 admin logical deletion preserves histories and original customer snap
  const f=fixture();try{const c=await f.service.withSampleSession(sales,{requestId:key(101),profile:{displayName:'原名'}});await assert.rejects(f.service.delete(sales,c.customer.id,{expectedRowVersion:'1',confirm:true}),{status:403});await assert.rejects(f.service.deletionInfo(outsider,c.customer.id),{status:403});assert.equal((await f.service.deletionInfo(admin,c.customer.id)).sessions,1);await assert.rejects(f.service.delete(admin,c.customer.id,{expectedRowVersion:'1',confirm:true}),{status:409,code:'customer_has_selections'});f.db.prepare("UPDATE customer_sample_sessions SET deleted_at='2026-10-28' WHERE id=?").run(c.session.id);await f.service.delete(admin,c.customer.id,{expectedRowVersion:'1',confirm:true});assert.equal((await f.service.list(admin,{})).total,0);assert.equal(f.db.prepare('SELECT customer_reference FROM customer_sample_sessions').get()!.customer_reference,'原名');await assert.rejects(f.service.withSampleSession(sales,{requestId:key(102),customerId:c.customer.id}),{status:409});assert.equal((await f.service.get(sales,c.customer.id)).canEdit,false);assert.equal(f.db.prepare('SELECT COUNT(*) n FROM customer_session_links').get()!.n,1);}finally{f.db.close();}
 });
 
-test('V1.2 activity includes three saved documents; sales amount excludes deposits and uses full bulk amount and owner scope',async()=>{
- const f=fixture();try{const c=await f.service.withSampleSession(sales,{requestId:key(103),profile:{displayName:'同名'}});f.db.exec(`INSERT INTO orders VALUES(1,'sample','2026-10-20','YB1','同名',100,2),(2,'bulk','2026-10-20','XS1','同名',500,2),(3,'deposit','2026-10-20','DJ1','同名',200,2),(4,'bulk','2026-10-20','他人','同名',900,3),(5,'bulk','2026-10-20','未关联','同名',800,2);INSERT INTO customer_order_links VALUES(1,${c.customer.id},1,2),(2,${c.customer.id},1,2),(3,${c.customer.id},1,2),(4,${c.customer.id},1,3);INSERT INTO sample_shipments VALUES(1,${c.session.id},'2026-10-20');`);const r=await f.service.activity(sales,c.customer.id,{});assert.equal(r.salesAmount,'600');assert.equal(r.items.filter(x=>x.kind==='document').length,3);assert.equal(r.items.some(x=>x.kind==='shipment'),false);assert.equal((await f.service.activity(admin,c.customer.id,{})).salesAmount,'1500');await assert.rejects(f.service.activity(outsider,c.customer.id,{}),{status:404});}finally{f.db.close();}
+test('activity shows linked document numbers including foreign orders without exposing foreign details or sales amounts',async()=>{
+ const f=fixture();
+ try{
+  const c=await f.service.withSampleSession(sales,{requestId:key(103),profile:{displayName:'同名'}});
+  f.db.exec(`INSERT INTO orders VALUES(1,'sample','2026-10-20','YB1','同名',100,2),(2,'bulk','2026-10-20','XS1','同名',500,2),(3,'deposit','2026-10-20','DJ1','同名',200,2),(4,'bulk','2026-10-20','XS4','同名',900,3),(5,'bulk','2026-10-20','未关联','同名',800,2);INSERT INTO customer_order_links VALUES(1,${c.customer.id},1,2),(2,${c.customer.id},1,2),(3,${c.customer.id},1,2),(4,${c.customer.id},1,3);INSERT INTO sample_shipments VALUES(1,${c.session.id},'2026-10-20');`);
+  const activity=await f.service.activity(sales,c.customer.id,{});
+  assert.equal(activity.salesAmount,'600');
+  const documents=activity.items.filter(item=>item.kind==='document');
+  assert.deepEqual(documents.map(item=>item.summary).sort(),['DJ1','XS1','XS4','YB1']);
+  assert.deepEqual(documents.find(item=>item.id==='4'),{kind:'document',id:'4',summary:'XS4'});
+  assert.deepEqual(documents.find(item=>item.id==='1'),{kind:'document',id:'1',summary:'YB1',documentType:'sample',amount:'100',occurredOn:'2026-10-20'});
+  const adminActivity=await f.service.activity(admin,c.customer.id,{});
+  assert.equal(adminActivity.salesAmount,'1500');
+  assert.deepEqual(adminActivity.items.find(item=>item.kind==='document'&&item.id==='4'),{kind:'document',id:'4',summary:'XS4',documentType:'bulk',amount:'900',occurredOn:'2026-10-20'});
+  await assert.rejects(f.service.activity(outsider,c.customer.id,{}),{status:404});
+ }finally{f.db.close();}
 });
 
 test('V1.2 price range can be recorded without fabricated metadata; preferences reject unknown identities',async()=>{

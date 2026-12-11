@@ -2,6 +2,34 @@
 import {test,expect} from '@playwright/test';
 const entry='/tools/ui-preview/entries/ui-ux-internal-chrome.html?customers';
 
+// AC-106, AC-108
+test('linked document numbers are visible and use the original permission-checked preview',async({page})=>{
+ for(const width of [1440,360]){
+  await page.setViewportSize({width,height:900});await page.goto(entry+'&documentHistory');
+  const openHistory=async()=>{
+   await page.getByRole('button',{name:'查看档案',exact:true}).click();
+   const dialog=page.getByRole('dialog');
+   await dialog.getByRole('tab',{name:'业务历史'}).click();
+   await expect(dialog.getByRole('button',{name:'查看原单据 XS-关联-92',exact:true})).toBeVisible();
+   return dialog;
+  };
+  let dialog=await openHistory();
+  const foreign=dialog.getByRole('listitem').filter({hasText:'XS-关联-92'});
+  await expect(foreign).toHaveText('单据XS-关联-92');
+  await expect(dialog.getByRole('listitem').filter({hasText:'XS-本单-91'})).toContainText('120 元');
+  await page.screenshot({path:`artifacts/customer-document-number/history-${width}.png`});
+  await foreign.getByRole('button').press('Enter');
+  await expect(page.getByRole('alert')).toHaveText('单据不存在或没有查看权限');
+  await expect(page.getByRole('table',{name:'单据明细及汇总'})).toHaveCount(0);
+  await page.screenshot({path:`artifacts/customer-document-number/denied-${width}.png`});
+  await page.getByRole('button',{name:'返回编辑',exact:true}).click();
+  dialog=await openHistory();
+  await dialog.getByRole('button',{name:'查看原单据 XS-本单-91',exact:true}).click();
+  await expect(page.getByRole('table',{name:'单据明细及汇总'})).toContainText('演示印花面料');
+  await page.screenshot({path:`artifacts/customer-document-number/allowed-${width}.png`});
+ }
+});
+
 // AC-146
 test('each associated document type prevents a delete confirmation on desktop and mobile',async({page})=>{
  for(const width of [1440,360])for(const type of ['sample','bulk','deposit']){
