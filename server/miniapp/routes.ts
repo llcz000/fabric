@@ -223,7 +223,10 @@ export function createMiniappRouters(options:Options){
   res.json({saved:true});
  }));
  staffRoutes.use(accountBody);
- staffRoutes.get('/todo',endpoint(async(req,res)=>{res.json(await orders.todos(db,actor(res),parse(pageInput,req.query.page)));}));
+ staffRoutes.get('/todo',endpoint(async(req,res)=>{
+  const query=parse(z.string().trim().max(160).regex(/^[^\p{Cc}\p{Cf}]*$/u).default(''),req.query.query);
+  res.json(await orders.todos(db,actor(res),parse(pageInput,req.query.page),query));
+ }));
  staffRoutes.get('/todo/:id/customer-match',endpoint(async(req,res)=>{res.json(await orders.customerMatch(actor(res),validId(req.params.id)));}));
  staffRoutes.get('/order/:id/shipping',endpoint(async(req,res)=>{res.json(await orders.shipping(actor(res),validId(req.params.id)));}));
  staffRoutes.put('/order/:id/shipping',endpoint(async(req,res)=>{

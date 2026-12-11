@@ -585,6 +585,10 @@ test('administrators can process an existing unmatched miniapp order while the a
   assert.deepEqual(await todoIds(admin),[id]);
   assert.deepEqual(await todoIds(staff),[id]);
   assert.deepEqual(await todoIds(otherSales),[]);
+  assert.deepEqual((await orders.todos(f,staff,1,'#'+id)).items.map(item=>item.id),[id]);
+  assert.deepEqual((await orders.todos(f,staff,1,profile.contact)).items.map(item=>item.id),[id]);
+  assert.deepEqual((await orders.todos(f,staff,1,'无匹配待办')).items,[]);
+  assert.deepEqual((await orders.todos(f,otherSales,1,'#'+id)).items,[]);
   await assert.rejects(orders.confirmCustomer(otherSales,id,{revision:1}),{message:'not_found'});
   await orders.confirmCustomer(admin,id,{revision:1});
   const customer=f.db.prepare('SELECT owner_user_id,created_by_user_id FROM customers').get();

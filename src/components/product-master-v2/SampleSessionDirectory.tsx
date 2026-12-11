@@ -1,5 +1,5 @@
 import {useSampleCardExport} from './useSampleCardExport';
-import {MiniappTodo} from './MiniappWorkspace';
+import {MiniappTodo,useMiniappEnabled} from './MiniappWorkspace';
 import {SamplePreparationSummary} from './SamplePreparationSummary';
 import React,{useEffect,useMemo,useRef,useState} from 'react';
 
@@ -19,22 +19,33 @@ function saveDownload({blob,filename}:{blob:Blob;filename:string}){
  document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),60_000);
 }
 const touch='v2-business-button v2-business-touch';
-export function SampleSessionDirectory({apiFetch,onRegisterLeaveGuard,resolveImages,recentlyCompletedId,onOpenSession}:{apiFetch:typeof fetch;onRegisterLeaveGuard?:RegisterSampleLeaveGuard;resolveImages?:CatalogImageResolver;recentlyCompletedId?:string;onOpenSession?:(id:string)=>void}){
+export function SampleSessionDirectory({apiFetch,onRegisterLeaveGuard,resolveImages,recentlyCompletedId,onOpenSession,visible=true}:{apiFetch:typeof fetch;onRegisterLeaveGuard?:RegisterSampleLeaveGuard;resolveImages?:CatalogImageResolver;recentlyCompletedId?:string;onOpenSession?:(id:string)=>void;visible?:boolean}){
  const api=useMemo(()=>createSampleOperationsClient(apiFetch),[apiFetch]),confirm=useConfirm();
  const exporter=useSampleCardExport(apiFetch),toast=useToast();
  const [creating,setCreating]=useState(false),[enabled,setEnabled]=useState<boolean|null>(null),[legacyName,setLegacyName]=useState('');
  const [active,setActive]=useState<SampleSessionSummary|null>(null),[activeMode,setActiveMode]=useState<'scan'|'details'>('scan');
- const [data,setData]=useState<SampleSessionDirectory|null>(null),[draft,setDraft]=useState(''),[query,setQuery]=useState(''),[searching,setSearching]=useState(false);
+ const [data,setData]=useState<SampleSessionDirectory|null>(null),[draft,setDraft]=useState(''),[query,setQuery]=useState('');
+ const [tab,setTab]=useState<'orders'|'todo'>('orders'),[todoCount,setTodoCount]=useState('');
+ const miniappEnabled=useMiniappEnabled(apiFetch);
  const [offset,setOffset]=useState(0),[revision,setRevision]=useState(0),[loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(recentlyCompletedId?'已保存':'');
  const [batchMode,setBatchMode]=useState(false),[batch,setBatch]=useState(new Map<string,SampleSessionSummary>()),[batchProblem,setBatchProblem]=useState<SampleBatchBlocked|null>(null);
  const [summaryIds,setSummaryIds]=useState<string[]|null>(null),summaryButton=useRef<HTMLButtonElement>(null);
  const [recentId,setRecentId]=useState(recentlyCompletedId);
  const [openMenu,setOpenMenu]=useState<string|null>(null),menu=useRef<HTMLDivElement>(null);
- const pending=useRef(false),scope=useRef<AbortController|null>(null),start=useRef<HTMLButtonElement>(null),searchButton=useRef<HTMLButtonElement>(null),searchInput=useRef<HTMLInputElement>(null),batchToggle=useRef<HTMLButtonElement>(null);
+ const pending=useRef(false),scope=useRef<AbortController|null>(null),start=useRef<HTMLButtonElement>(null),searchInput=useRef<HTMLInputElement>(null),batchToggle=useRef<HTMLButtonElement>(null),todoTrigger=useRef<HTMLButtonElement>(null);
+ const returnPosition=useRef<{focus:HTMLElement|null;scrolls:{element:Element;top:number}[];windowY:number}|null>(null);
  useEffect(()=>{const c=new AbortController();void apiFetch('/api/v2/customers/capability',{cache:'no-store',signal:c.signal}).then(async r=>{if(!r.ok)throw Error();const v=await r.json();if(!c.signal.aborted)setEnabled(v.enabled===true);}).catch(()=>{if(!c.signal.aborted)setError('客户功能读取失败，请重试');});return()=>c.abort();},[apiFetch,revision]);
- useEffect(()=>{const timer=setTimeout(()=>{setQuery(draft.trim());setOffset(0);},250);return()=>clearTimeout(timer);},[draft]);
- useEffect(()=>{if(searching)searchInput.current?.focus();},[searching]);
- useEffect(()=>{setOpenMenu(null);},[active,creating,query,offset,revision]);
+ function applyQuery(value:string){if(value!==query){setData(null);setQuery(value);setOffset(0);}}
+ useEffect(()=>{const timer=setTimeout(()=>applyQuery(draft.trim()),250);return()=>clearTimeout(timer);},[draft,query]);
+ useEffect(()=>{setOpenMenu(null);},[active,creating,query,offset,revision,tab,visible]);
+ useEffect(()=>{
+  if(!visible||active||creating||loading||!returnPosition.current)return;
+  const previous=returnPosition.current;returnPosition.current=null;
+  if(previous.focus?.isConnected)previous.focus.focus({preventScroll:true});
+  else (tab==='todo'?todoTrigger.current:searchInput.current)?.focus({preventScroll:true});
+  for(const entry of previous.scrolls)entry.element.scrollTop=entry.top;
+  window.scrollTo(0,previous.windowY);
+ },[visible,active,creating,loading,tab]);
  useEffect(()=>{
   if(openMenu===null)return;
   function outside(e:PointerEvent){if(e.target instanceof Node&&!menu.current?.contains(e.target))setOpenMenu(null);}
@@ -42,14 +53,22 @@ export function SampleSessionDirectory({apiFetch,onRegisterLeaveGuard,resolveIma
   document.addEventListener('pointerdown',outside);document.addEventListener('keydown',escape);
   return()=>{document.removeEventListener('pointerdown',outside);document.removeEventListener('keydown',escape);};
  },[openMenu]);
- useEffect(()=>{if(active||creating&&enabled===true)return;onRegisterLeaveGuard?.(()=>!pending.current);return()=>onRegisterLeaveGuard?.(null);},[active,creating,enabled,onRegisterLeaveGuard]);
- useEffect(()=>{const c=new AbortController();scope.current=c;if(active||creating)return()=>c.abort();setLoading(true);setError('');
+ useEffect(()=>{if(!visible||active||creating&&enabled===true)return;onRegisterLeaveGuard?.(()=>!pending.current);return()=>onRegisterLeaveGuard?.(null);},[visible,active,creating,enabled,onRegisterLeaveGuard]);
+ useEffect(()=>{const c=new AbortController();scope.current=c;if(!visible)setLoading(true);if(!visible||active||creating)return()=>c.abort();setLoading(true);setError('');
   void api.directory(query,offset,c.signal).then(v=>{if(!c.signal.aborted)setData(v);}).catch(e=>{if(!c.signal.aborted){setData(null);if(selectionAccessRevoked(e))resetBatch();setError(selectionAccessRevoked(e)?'访问权限已失效，请重新登录':'选样单读取失败，请重试');}}).finally(()=>{if(!c.signal.aborted)setLoading(false);});return()=>c.abort();
- },[api,query,offset,revision,active,creating]);
+ },[api,query,offset,revision,active,creating,visible]);
+ function openDetails(id:string){
+  if(!onOpenSession)return;
+  const focus=document.activeElement instanceof HTMLElement?document.activeElement:null;
+  const scrolls=[];
+  for(let element=focus?.parentElement;element;element=element.parentElement)if(element.scrollTop)scrolls.push({element,top:element.scrollTop});
+  returnPosition.current={focus,scrolls,windowY:window.scrollY};
+  onOpenSession(id);
+ }
  function resetBatch(){setSummaryIds(null);setBatchMode(false);setBatch(new Map());setBatchProblem(null);}
  function cancel(){setCreating(false);setLegacyName('');requestAnimationFrame(()=>start.current?.focus());}
  function selected(value:SampleSessionSummary){setCreating(false);setLegacyName('');setActiveMode('scan');setActive(value);setNotice('');}
- function finish(){setSearching(false);setRecentId(active?.id);setActive(null);setDraft('');setQuery('');setOffset(0);setNotice(activeMode==='scan'?'已保存':'');setRevision(n=>n+1);}
+ function finish(){setActive(null);if(activeMode==='scan'){setTab('orders');setRecentId(active?.id);setDraft('');applyQuery('');setOffset(0);setNotice('已保存');}else setNotice('');setRevision(n=>n+1);}
  function refresh(){setRevision(n=>n+1);}
  async function createLegacy(e:React.FormEvent){e.preventDefault();if(pending.current||!legacyName.trim())return;pending.current=true;setBusy(true);setError('');try{selected(await api.create(legacyName.trim(),scope.current?.signal));}catch{setError('新建未确认，请重试前核对客户记录');}finally{pending.current=false;setBusy(false);}}
  async function remove(item:SampleSessionSummary){
@@ -58,7 +77,7 @@ export function SampleSessionDirectory({apiFetch,onRegisterLeaveGuard,resolveIma
  }
  async function exportCards(item:SampleSessionSummary){
   if(pending.current)return;pending.current=true;setBusy(true);setError('');setNotice('');
-  try{const result=await exporter.download(item,scope.current?.signal,{onUpdated:review=>{setData(before=>before?{...before,items:before.items.map(row=>row.id===item.id?{...row,selectedCardCount:review.cardCount}:row)}:before);},onDetails:()=>{if(onOpenSession)onOpenSession(item.id);else{setActiveMode('details');setActive(item);}}});if(!result||scope.current?.signal.aborted)return;saveDownload(result);toast.success('Excel 已导出');}
+  try{const result=await exporter.download(item,scope.current?.signal,{onUpdated:review=>{setData(before=>before?{...before,items:before.items.map(row=>row.id===item.id?{...row,selectedCardCount:review.cardCount}:row)}:before);},onDetails:()=>{if(onOpenSession)openDetails(item.id);else{setActiveMode('details');setActive(item);}}});if(!result||scope.current?.signal.aborted)return;saveDownload(result);toast.success('Excel 已导出');}
   catch(e){if(!scope.current?.signal.aborted){const status=(e as {status?:number}).status;if(selectionAccessRevoked(e)){resetBatch();setData(null);setError('访问权限已失效，请重新登录');}else setError(status===409?'暂无可导出的色卡，或部分色卡已失效，请继续选样核对后重试':'导出失败，请重试');}}
   finally{pending.current=false;setBusy(false);}
  }
@@ -84,7 +103,7 @@ export function SampleSessionDirectory({apiFetch,onRegisterLeaveGuard,resolveIma
   if(pending.current)return;
   pending.current=true;setBusy(true);setError('');
   const signal=scope.current?.signal;
-  try{await exporter.download(item,signal,{reviewOnly:true,onDetails:()=>{if(onOpenSession)onOpenSession(item.id);else{setActiveMode('details');setActive(item);}}});}
+  try{await exporter.download(item,signal,{reviewOnly:true,onDetails:()=>{if(onOpenSession)openDetails(item.id);else{setActiveMode('details');setActive(item);}}});}
   catch(error){if(!signal?.aborted){if(selectionAccessRevoked(error)){resetBatch();setData(null);setError('有选样单已不可访问，请重新选择');}else setError('读取色卡核对失败，请重试');}}
   finally{pending.current=false;setBusy(false);}
  }
@@ -96,20 +115,29 @@ export function SampleSessionDirectory({apiFetch,onRegisterLeaveGuard,resolveIma
  if(active)return <Session key={active.id} session={active} mode={activeMode} resolveImages={resolveImages} apiFetch={apiFetch} readOnly={active.canManage===false} onStatusChanged={setActive} onBack={finish} onRegisterLeaveGuard={onRegisterLeaveGuard}/>;
  if(creating&&enabled)return <SampleScanCustomerStep apiFetch={apiFetch} onSelected={selected} onCancel={cancel} onRegisterLeaveGuard={onRegisterLeaveGuard}/>;
  if(creating)return <section className="mx-auto max-w-xl space-y-3 p-4" aria-label="新建选样单"><div className="flex items-center justify-between"><h2 className="font-semibold">选择客户</h2><button className={touch} disabled={busy} onClick={cancel}>取消</button></div><form className="space-y-3" onSubmit={createLegacy}><input autoFocus required aria-label="客户名称" placeholder="输入客户名称" className={field} disabled={busy} value={legacyName} onChange={e=>setLegacyName(e.target.value)} maxLength={160}/>{error&&<p role="alert">{error}</p>}<button className={primaryButton} disabled={busy||!legacyName.trim()}>新建选样</button></form></section>;
- return <><section aria-label="客户选样" className="mx-auto max-w-5xl space-y-2 p-3 sm:p-5">
-  <header className="flex items-center gap-1">
-   <h2 className="mr-auto whitespace-nowrap text-base font-semibold">客户选样</h2>
-   <button ref={start} type="button" className={primaryButton+' min-h-11 whitespace-nowrap !px-3'} disabled={busy||enabled===null} onClick={()=>{setError('');setCreating(true);}}><ActionIcon name="add"/>新建选样单</button>
-   <button ref={batchToggle} className={touch+' !px-2 whitespace-nowrap'} type="button" disabled={busy} aria-pressed={batchMode} onClick={()=>{if(batchMode)resetBatch();else setBatchMode(true);}}>多选</button>
-   <button ref={searchButton} className="v2-business-icon-button" type="button" aria-label="搜索选样单" aria-expanded={searching} onClick={()=>setSearching(v=>!v)}><ActionIcon name="search"/></button>
-  </header>
-  <MiniappTodo apiFetch={apiFetch} onOpen={onOpenSession}/>
-  {searching&&<form role="search" onSubmit={e=>{e.preventDefault();setQuery(draft.trim());setOffset(0);setRevision(n=>n+1);}} className="flex items-center gap-1"><input ref={searchInput} type="search" aria-label="搜索选样单客户、联系人或单号" placeholder="客户名称、联系人或单号" value={draft} maxLength={160} className={field} onChange={e=>setDraft(e.target.value)} onKeyDown={e=>{if(e.key==='Escape'){e.preventDefault();setSearching(false);setDraft('');searchButton.current?.focus();}}}/><button type="button" className={touch+' whitespace-nowrap'} onClick={()=>{setSearching(false);setDraft('');searchButton.current?.focus();}}>取消</button></form>}
-  {!searching&&query&&<button className="v2-business-button-quiet v2-business-touch" onClick={()=>{setDraft('');setQuery('');}}>清除“{query}”筛选</button>}
-  {batchMode&&<div className="flex min-w-0 flex-wrap items-center gap-x-2 rounded-lg bg-blue-50 px-2 text-sm text-slate-700">
+  return <><section aria-label="客户选样" className="sample-directory">
+   <header className="sample-directory-header">
+    <h2>客户选样</h2>
+    <button ref={start} type="button" className={primaryButton} disabled={busy||enabled===null} onClick={()=>{setError('');setCreating(true);}}><ActionIcon name="add"/>新建选样单</button>
+   </header>
+   <div className="sample-directory-sticky">
+    <nav aria-label="客户选样列表" className="sample-directory-tabs">
+     <button type="button" aria-pressed={tab==='orders'} onClick={()=>setTab('orders')}>选样单</button>
+     {miniappEnabled&&<button ref={todoTrigger} type="button" aria-pressed={tab==='todo'} onClick={()=>setTab('todo')}>小程序待办{todoCount&&<span className="sample-directory-badge">{todoCount}</span>}</button>}
+    </nav>
+    <div className="sample-directory-tools">
+     <form role="search" onSubmit={e=>{e.preventDefault();applyQuery(draft.trim());}}>
+      <label className="sample-directory-search"><ActionIcon name="search"/><input ref={searchInput} type="search" aria-label="搜索选样单客户、联系人或单号" placeholder="客户/联系人/单号" value={draft} maxLength={160} onChange={e=>setDraft(e.target.value)} onKeyDown={e=>{if(e.key==='Escape'&&draft){e.preventDefault();setDraft('');applyQuery('');}}}/></label>
+     </form>
+     {tab==='orders'&&<button ref={batchToggle} className={touch} type="button" disabled={busy} aria-pressed={batchMode} onClick={()=>{if(batchMode)resetBatch();else setBatchMode(true);}}>批量选择</button>}
+    </div>
+   </div>
+   {miniappEnabled&&<MiniappTodo apiFetch={apiFetch} query={query} visible={tab==='todo'} onCount={setTodoCount} trigger={todoTrigger} onOpen={onOpenSession?openDetails:undefined}/>}
+   <div hidden={tab!=='orders'}>
+   {batchMode&&batch.size>0&&<div className="sample-directory-batch">
    <span className="mr-auto whitespace-nowrap">已选 {batch.size} 单{batch.size===sampleBatchLimit?'（已达上限）':''}</span>
    <button ref={summaryButton} type="button" className={touch+' min-h-11 whitespace-nowrap !px-2'} disabled={busy||!batch.size} onClick={()=>{setBatchProblem(null);setError('');setSummaryIds([...batch.keys()]);}}>查看汇总</button>
-   <button type="button" className={primaryButton+' min-h-11 whitespace-nowrap !px-2'} disabled={busy||!batch.size} onClick={()=>void exportBatch()}>批量导出 Excel</button>
+    <button type="button" className={primaryButton+' min-h-11 whitespace-nowrap !px-2'} disabled={busy||!batch.size} onClick={()=>void exportBatch()} aria-label="批量导出 Excel">导出 Excel</button>
    <button type="button" className={touch+' !px-2'} disabled={busy} onClick={()=>{resetBatch();batchToggle.current?.focus();}}>取消多选</button>
   </div>}
   {blockedItem&&batchProblem&&<div role="alert" className="rounded-lg bg-amber-50 px-3 text-sm text-amber-900">
@@ -120,21 +148,24 @@ export function SampleSessionDirectory({apiFetch,onRegisterLeaveGuard,resolveIma
   {notice&&<p role="status" className="text-xs text-emerald-700">{notice}</p>}
   {error&&<p role="alert" className="rounded-lg bg-rose-50 p-3 text-sm text-rose-700">{error} <button type="button" className={touch} disabled={busy} onClick={refresh}>重试</button></p>}
   {loading&&<p role="status" className="py-3 text-sm text-slate-500">正在读取选样单…</p>}
-  {data&&!loading&&<><div className="divide-y rounded-xl border border-slate-200 bg-white">{data.items.map(item=><article key={item.id} aria-label={[item.customerReference,item.contactName,formatSampleSessionDate(item)].filter(Boolean).join(' ')} data-sample-session-row className={'flex min-w-0 items-center gap-1 px-2 py-1 sm:px-3 '+(item.id===recentId?'bg-blue-50/40':'')}>
-   {batchMode&&<label className="inline-flex min-h-11 w-8 shrink-0 items-center justify-center"><input type="checkbox" className="size-4" aria-label={'勾选选样单 '+item.customerReference+' #'+item.id} checked={batch.has(item.id)} disabled={busy||(!batch.has(item.id)&&(item.selectedProductCount===0||batch.size>=sampleBatchLimit))} onChange={()=>toggleBatch(item)}/></label>}
-   <div className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-0 sm:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)_auto_auto]">
-    <h3 className="order-1 min-w-0 text-xs font-medium sm:text-sm"><button type="button" aria-label={'选样明细 '+item.customerReference+(item.contactName?' '+item.contactName:'')} title={item.customerReference} className="min-h-11 w-full min-w-11 rounded text-left [overflow-wrap:anywhere] sm:truncate text-blue-700 underline decoration-blue-300 underline-offset-2 hover:text-blue-900 focus-visible:outline-2 focus-visible:outline-blue-600" disabled={busy} onClick={()=>{setOpenMenu(null);if(onOpenSession)onOpenSession(item.id);else{setActiveMode('details');setActive(item);}setNotice('');}}><span className="max-sm:line-clamp-2">{item.customerReference}</span></button></h3>
-    <p data-session-contacts title={item.contactName??'未指定'} className="order-3 mb-1 min-w-0 text-xs text-slate-500 [overflow-wrap:anywhere] max-sm:line-clamp-2 sm:order-2 sm:mb-0 sm:truncate">{item.contactName??'未指定'}</p>
-    <div className="order-2 flex flex-col items-end gap-x-2 text-[10px] text-slate-500 sm:order-3 sm:flex-row sm:items-baseline sm:text-xs">
-     <span title={'选样单号 '+item.id} className="max-w-[13ch] text-right tabular-nums text-slate-600 [overflow-wrap:anywhere] sm:max-w-none">#{item.id}</span>
-     <time dateTime={item.createdAt??item.createdOn} className="whitespace-nowrap">{formatSampleSessionDate(item)}</time>
+   {data&&<div hidden={loading}>{!!data.items.length&&<div className="sample-directory-list">
+    <div aria-hidden="true" className="sample-directory-row-heading">
+     {batchMode&&<span/>}<span>客户</span><span>联系人</span><span>选样单号 / 日期</span><span>已选</span><span>操作</span>
     </div>
-    <span className="order-4 shrink-0 whitespace-nowrap pb-1 sm:pb-0 text-[10px] text-slate-500 sm:text-xs">{item.selectedProductCount===undefined?'—':item.selectedProductCount} 款 · {item.selectedCardCount===undefined?'—':item.selectedCardCount} 张色卡</span>
-   </div>
-   <div className="flex shrink-0 items-center gap-0.5">
-    <button type="button" aria-label={'导出 Excel '+item.customerReference} title="导出 Excel" className={touch+' !px-1.5 text-xs'} disabled={busy||item.selectedProductCount===0} onClick={()=>void exportCards(item)}><ActionIcon name="excel"/>导出</button>
+    {data.items.map(item=><article key={item.id} aria-label={[item.customerReference,item.contactName,formatSampleSessionDate(item)].filter(Boolean).join(' ')} data-sample-session-row className="sample-directory-row" data-recent={item.id===recentId}>
+   {batchMode&&<label className="inline-flex min-h-11 w-8 shrink-0 items-center justify-center"><input type="checkbox" className="size-4" aria-label={'勾选选样单 '+item.customerReference+' #'+item.id} checked={batch.has(item.id)} disabled={busy||(!batch.has(item.id)&&(item.selectedProductCount===0||batch.size>=sampleBatchLimit))} onChange={()=>toggleBatch(item)}/></label>}
+    <div className="sample-directory-fields">
+     <h3 className="sample-directory-customer"><button type="button" aria-label={'选样明细 '+item.customerReference+(item.contactName?' '+item.contactName:'')} title={item.customerReference} disabled={busy} onClick={()=>{setOpenMenu(null);if(onOpenSession)openDetails(item.id);else{setActiveMode('details');setActive(item);}setNotice('');}}><span>{item.customerReference}</span></button></h3>
+     <p data-session-contacts className="sample-directory-contact" title={item.contactName??'未指定'}>{item.contactName??'未指定'}</p>
+     <span title={'选样单号 '+item.id} className="sample-directory-number">#{item.id}</span>
+     <time dateTime={item.createdAt??item.createdOn} className="sample-directory-date">{formatSampleSessionDate(item)}</time>
+     <span className="sample-directory-quantity">{item.selectedProductCount===undefined?'—':item.selectedProductCount} 款 / {item.selectedCardCount===undefined?'—':item.selectedCardCount} 张色卡</span>
+    </div>
+    <div className="sample-directory-row-actions">
+     <button type="button" aria-label={'导出 Excel '+item.customerReference} title="导出 Excel" className="v2-business-button-quiet v2-business-touch" disabled={busy||item.selectedProductCount===0} onClick={()=>void exportCards(item)}>导出</button>
     {(item.canDelete??(item.canManage!==false))&&<div ref={openMenu===item.id?menu:null} className="relative shrink-0"><button type="button" aria-label={'选样单更多操作 '+item.customerReference} aria-expanded={openMenu===item.id} aria-controls={openMenu===item.id?'sample-session-menu-'+item.id:undefined} className="v2-business-icon-button" disabled={busy} onClick={()=>setOpenMenu(current=>current===item.id?null:item.id)}><ActionIcon name="more"/></button>{openMenu===item.id&&<div id={'sample-session-menu-'+item.id} className="absolute right-full top-1/2 z-10 mr-1 w-32 -translate-y-1/2 rounded-lg border bg-white p-1 shadow-lg"><button type="button" className="v2-business-button-danger v2-business-touch w-full justify-start" disabled={busy} onClick={()=>{menu.current?.querySelector('button')?.focus();setOpenMenu(null);void remove(item);}}>删除选样单</button></div>}</div>}
    </div>
-  </article>)}</div>{!data.items.length&&<p className="py-8 text-center text-sm text-slate-500">{query?'没有匹配的选样单':'暂无选样单，点击新建开始选样'}</p>}{data.total>20&&<footer className="flex items-center justify-between text-sm"><span className="text-slate-500 whitespace-nowrap">第 {Math.floor(offset/20)+1}/{Math.ceil(data.total/20)} 页 · 共 {data.total} 单</span><div className="flex gap-2"><button className={button+' min-h-11'} disabled={busy||offset===0} onClick={()=>setOffset(n=>Math.max(0,n-20))}>上一页</button><button className={button+' min-h-11'} disabled={busy||offset+20>=data.total} onClick={()=>setOffset(n=>n+20)}>下一页</button></div></footer>}</>}
+   </article>)}</div>}{!data.items.length&&<p className="sample-directory-empty">{query?'没有匹配的选样单':'暂无选样单，点击新建开始选样'}</p>}{data.total>20&&<footer className="sample-directory-pagination"><span>第 {Math.floor(offset/20)+1}/{Math.ceil(data.total/20)} 页，共 {data.total} 单</span><div className="flex gap-2"><button className={button+' min-h-11'} disabled={busy||offset===0} onClick={()=>setOffset(n=>Math.max(0,n-20))}>上一页</button><button className={button+' min-h-11'} disabled={busy||offset+20>=data.total} onClick={()=>setOffset(n=>n+20)}>下一页</button></div></footer>}</div>}
+   </div>
  </section>{exporter.dialog}</>;
 }

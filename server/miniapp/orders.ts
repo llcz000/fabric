@@ -4,7 +4,7 @@ import {CustomerError,customerProfileSchema,parseCustomerProfile,shanghaiToday} 
 import {customerScope,lockCustomer} from '../customers/access';
 import {insertCustomer,writeCustomerProfile} from '../customers/service';
 import {hydrateContactIds,identifiedContactChoices,saveContactIds} from '../customers/contactIdentity';
-import {lockSelectionAccess,lockSelectionIdentity,selectionDbId,SampleSessionManualError} from '../customer-samples/sessionManual';
+import {lockSelectionAccess,lockSelectionIdentity,selectionDbId,SampleSessionManualError,validSelectionId} from '../customer-samples/sessionManual';
 import type {AppPrincipal} from '../access/types';
 import type {SamplePool,SampleTx} from '../customer-samples/scanRepository';
 import {fetchRows,publicExhibits,stableId} from './catalog';
@@ -267,14 +267,26 @@ export function createMiniappOrders(pool:SamplePool,assignee:string){
     return {id,revision:input.revision+1};
    });
   },
-  async todos(db:Pick<SampleTx,'query'>,actor:AppPrincipal,page:number){
+  async todos(db:Pick<SampleTx,'query'>,actor:AppPrincipal,page:number,query=''){
    const scope=customerScope(actor,'c',true);
    const unmatched=unmatchedTodoScope(actor);
+   const number=query.replace(/^#\s*/,'');
+   const args=[...unmatched.args,...scope.args];
+   let filter='';
+   if(validSelectionId(number)){
+    filter=' AND s.id=CAST(? AS UNSIGNED)';
+    args.push(number);
+   }else if(query){
+    const pattern='%'+query.replace(/[!%_]/g,'!$&')+'%';
+    filter=` AND (o.contact->>'$.company' LIKE ? ESCAPE '!' OR o.contact->>'$.contact' LIKE ? ESCAPE '!'
+      OR c.display_name LIKE ? ESCAPE '!' OR s.contact_name LIKE ? ESCAPE '!')`;
+    args.push(pattern,pattern,pattern,pattern);
+   }
    const rows=await fetchRows(db,'SELECT '+orderColumns+orderFrom+` LEFT JOIN customer_session_links l ON l.session_id=s.id
     LEFT JOIN customers c ON c.id=l.customer_id WHERE o.started_at IS NULL
     AND ((l.customer_id IS NULL AND ${unmatched.sql})
-      OR (c.id IS NOT NULL AND c.archived_at IS NULL AND JSON_EXTRACT(c.profile_json,'$.deletedAt') IS NULL AND ${scope.sql}))
-    ORDER BY s.id DESC LIMIT 21 OFFSET ?`,[...unmatched.args,...scope.args,(page-1)*20]);
+      OR (c.id IS NOT NULL AND c.archived_at IS NULL AND JSON_EXTRACT(c.profile_json,'$.deletedAt') IS NULL AND ${scope.sql}))${filter}
+    ORDER BY s.id DESC LIMIT 21 OFFSET ?`,[...args,(page-1)*20]);
    return {items:await currentOrders(db,rows.slice(0,20)),more:rows.length>20};
   },
   async customerMatch(actor:AppPrincipal,id:string){

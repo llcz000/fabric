@@ -116,7 +116,7 @@ test('phone keeps long names compact and exposes full values in the existing det
  await page.evaluate(({customer,contact})=>{
   Object.assign((window as any).scanSelectionFixture.groups[0].session,{customerReference:customer,contactName:contact});
  },{customer,contact});
- await page.getByRole('button',{name:'搜索选样单',exact:true}).click();
+
  await page.getByRole('searchbox',{name:'搜索选样单客户'}).fill(customer.slice(0,12));
  const row=page.getByRole('article').first();
  const name=row.getByRole('button',{name:'选样明细 '+customer+' '+contact,exact:true});

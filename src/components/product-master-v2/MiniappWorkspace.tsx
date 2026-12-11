@@ -86,8 +86,10 @@ function recommended(person:CustomerContact,profile:Todo['profile']){
  return samePhone(person,profile.phone)&&nameKey(person.name)===nameKey(profile.contact);
 }
 
-export function MiniappTodo({apiFetch,onOpen}:{apiFetch:typeof fetch;onOpen?:(id:string)=>void}){
- const enabled=useMiniappEnabled(apiFetch);
+export function MiniappTodo({apiFetch,onOpen,query,visible,onCount,trigger}:{
+ apiFetch:typeof fetch;onOpen?:(id:string)=>void;query:string;visible:boolean;
+ onCount:(count:string)=>void;trigger:React.RefObject<HTMLButtonElement|null>;
+}){
  const api=useMemo(()=>createCustomerClient(apiFetch),[apiFetch]);
  const [items,setItems]=useState<Todo[]>([]),[active,setActive]=useState<Todo|null>(null);
  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[detailError,setDetailError]=useState('');
@@ -96,8 +98,8 @@ export function MiniappTodo({apiFetch,onOpen}:{apiFetch:typeof fetch;onOpen?:(id
  const [customerId,setCustomerId]=useState(''),[contactId,setContactId]=useState('');
  const searchRequest=useRef<AbortController|null>(null);
  const todoRequest=useRef<AbortController|null>(null);
- const todoTrigger=useRef<HTMLButtonElement>(null),prepareButton=useRef<HTMLButtonElement>(null);
- const [open,setOpen]=useState(false),[more,setMore]=useState(false),[page,setPage]=useState(1);
+ const prepareButton=useRef<HTMLButtonElement>(null);
+ const [more,setMore]=useState(false),[page,setPage]=useState(1);
  const [loading,setLoading]=useState(true),[retryPage,setRetryPage]=useState(1);
 
  async function refresh(requestedPage=1,updateActive=false){
@@ -105,9 +107,12 @@ export function MiniappTodo({apiFetch,onOpen}:{apiFetch:typeof fetch;onOpen?:(id
   const control=new AbortController();todoRequest.current=control;
   setLoading(true);setError('');setRetryPage(requestedPage);
   try{
-   const data=await loadMiniapp<{items:Todo[];more:boolean}>(apiFetch,'/todo?page='+requestedPage,undefined,control.signal);
+   const params=new URLSearchParams({page:String(requestedPage)});
+   if(query)params.set('query',query);
+   const data=await loadMiniapp<{items:Todo[];more:boolean}>(apiFetch,'/todo?'+params,undefined,control.signal);
    if(control.signal.aborted)return;
    setItems(data.items);setMore(data.more);setPage(requestedPage);
+   if(requestedPage===1)onCount(data.items.length?String(data.items.length)+(data.more?'+':''):'');
    if(updateActive)setActive(before=>before?data.items.find(item=>item.id===before.id)??null:null);
   }catch(error){
    if(control.signal.aborted)return;
@@ -115,10 +120,10 @@ export function MiniappTodo({apiFetch,onOpen}:{apiFetch:typeof fetch;onOpen?:(id
   }finally{if(!control.signal.aborted)setLoading(false);}
  }
  useEffect(()=>{
-  if(!enabled)return;
+  setItems([]);setPage(1);setMore(false);onCount('');
   void refresh(1);
   return ()=>todoRequest.current?.abort();
- },[enabled,apiFetch]);
+ },[query,apiFetch]);
  useEffect(()=>()=>searchRequest.current?.abort(),[]);
  useEffect(()=>{if(association&&!busy)prepareButton.current?.focus();},[association,busy]);
 
@@ -168,8 +173,8 @@ export function MiniappTodo({apiFetch,onOpen}:{apiFetch:typeof fetch;onOpen?:(id
     await loadMiniapp(apiFetch,path,{revision:active.revision,selectionVersion:active.selectionVersion});
     setItems(before=>before.filter(item=>item.id!==active.id));
     closeOrder();
-    if(onOpen)onOpen(active.id);
-    void refresh(page);
+    onOpen?.(active.id);
+    void refresh(items.length===1&&page>1?page-1:page);
    }
   }catch(error){setDetailError(explain(error));}
   finally{setBusy(false);}
@@ -181,8 +186,6 @@ export function MiniappTodo({apiFetch,onOpen}:{apiFetch:typeof fetch;onOpen?:(id
   }
   finally{setBusy(false);}
  }
- if(!enabled)return null;
-
  const results=customerSearch?.status==='done'?customerSearch:null;
  const searching=customerSearch?.status==='loading';
  const searchFailed=customerSearch?.status==='failed';
@@ -207,19 +210,27 @@ export function MiniappTodo({apiFetch,onOpen}:{apiFetch:typeof fetch;onOpen?:(id
    :`找到 ${results.total} 家匹配客户${results.total>results.items.length?`，当前显示前 ${results.items.length} 家。请缩小搜索范围。`:'。'}`;
 
  return <>
-  <div className="space-y-2 rounded-lg border border-slate-200 bg-white p-2">
-   <div className="flex flex-wrap items-center justify-between gap-2"><button ref={todoTrigger} className={button} aria-expanded={open} onClick={()=>{setOpen(!open);if(!open&&!loading)void refresh(1);}}>小程序待办{items.length?' · '+items.length+(more?'+':''):''}</button>
-    {open&&error?<button className={button} onClick={()=>void refresh(retryPage)}>重试读取</button>:null}</div>
-   {open&&loading&&<p role="status" className="text-sm text-slate-600">正在读取待办…</p>}
-   {open&&items.map(order=><button key={order.id} className={button+' w-full justify-start whitespace-normal text-left'} onClick={()=>openOrder(order)}>{order.profile.company} · {order.profile.contact} · {order.items.length} 色{order.needsMatch?' · 待核对客户':''}</button>)}
-   {open&&!loading&&!items.length&&!error?<p className="text-sm text-slate-600">暂无待办</p>:null}
-   {open&&(page>1||more)&&<div className="flex justify-end gap-2">
+  <div hidden={!visible} className="space-y-2" aria-label="小程序待办列表">
+   {error&&!active&&<div role="alert" className="flex items-center justify-between gap-2 rounded-lg bg-rose-50 px-3 text-sm text-rose-800">{error}<button className={button} onClick={()=>void refresh(retryPage)}>重试读取</button></div>}
+   {loading&&<p role="status" className="px-3 py-2 text-sm text-slate-600">正在读取待办…</p>}
+   {!!items.length&&<div className="sample-directory-list">
+    <div aria-hidden="true" className="sample-todo-heading"><span>提交公司</span><span>联系人</span><span>单号 / 日期</span><span>配色</span><span>状态</span><span>操作</span></div>
+    {items.map(order=><div key={order.id} className="sample-todo-row">
+     <span className="sample-todo-company">{order.profile.company}</span>
+     <span className="sample-todo-contact">{order.profile.contact}</span>
+     <span className="sample-todo-date"><span>#{order.id}</span>{order.date&&<time dateTime={order.date}>{order.date}</time>}</span>
+     <span className="sample-todo-count">{order.items.length} 色</span>
+     <span className="sample-todo-status" data-review={order.needsMatch}>{order.needsMatch?'待核对客户':'待备样'}</span>
+     <button type="button" className="v2-business-button-quiet v2-business-touch sample-todo-action" aria-label={`${order.profile.company} ${order.needsMatch?'待核对客户':'待备样'} #${order.id}`} onClick={()=>openOrder(order)}>{order.needsMatch?'核对客户':'查看待办'}</button>
+    </div>)}
+   </div>}
+   {!loading&&!items.length&&!error?<p className="sample-directory-empty">{query?'没有匹配的小程序待办':'暂无待办'}</p>:null}
+   {(page>1||more)&&<div className="flex justify-end gap-2">
     <button className={button} disabled={loading||page===1} onClick={()=>void refresh(page-1)}>上一页</button>
     <button className={button} disabled={loading||!more} onClick={()=>void refresh(page+1)}>下一页</button>
    </div>}
-   {!active&&error?<p role="alert" className="text-sm text-rose-700">{error}</p>:null}
   </div>
-  {active&&submitted&&<WorkspaceDialog title={'小程序选样单 '+active.id} onClose={closeOrder} busy={busy} fallbackFocus={todoTrigger}
+  {active&&submitted&&<WorkspaceDialog title={'小程序选样单 '+active.id} onClose={closeOrder} busy={busy} fallbackFocus={trigger}
    footer={<footer className="miniapp-review-footer">
     <div className="miniapp-review-footer-message">
      {detailError?<p role="alert" className="miniapp-review-error">{detailError}</p>:active.needsMatch?<p className="miniapp-review-muted">

@@ -4,6 +4,54 @@ import ExcelJS from 'exceljs';
 import fs from 'node:fs/promises';
 const entry='/tools/ui-preview/entries/ui-ux-scan-selection.html?directory';
 
+test('one visible search follows the list switch and finds a pending order by number',async({page})=>{
+ await page.setViewportSize({width:360,height:800});
+ await page.goto(entry+'&batch&miniappMatch');
+ const search=page.getByRole('searchbox',{name:'搜索选样单客户'});
+ await expect(search).toBeVisible();
+ await search.fill('#111');
+ await expect(page.getByText('没有匹配的选样单')).toBeVisible();
+ await page.getByRole('button',{name:/^小程序待办/}).click();
+ await expect(page.getByRole('button',{name:/^小程序待办/})).toHaveCSS('border-bottom-color','rgb(0, 83, 218)');
+ await expect(search).toHaveValue('#111');
+ await expect(page.getByRole('button',{name:/云间服饰.*待核对客户/})).toBeVisible();
+ await search.fill('不匹配');
+ await expect(page.getByText('没有匹配的小程序待办')).toBeVisible();
+});
+
+test('the expanded search stays at the top after scrolling a full page of orders',async({page})=>{
+ await page.setViewportSize({width:360,height:800});
+ await page.goto(entry);
+ await page.evaluate(()=>{
+  const {groups}=(window as any).scanSelectionFixture;
+  const first=groups[0];
+  for(let index=0;index<19;index++)groups.push({...first,session:{...first.session,id:String(1000+index)}});
+ });
+ const search=page.getByRole('searchbox',{name:'搜索选样单客户'});
+ await search.fill('林');
+ await expect(page.getByRole('article')).toHaveCount(20);
+ await page.evaluate(()=>window.scrollTo(0,500));
+ await expect.poll(()=>page.evaluate(()=>window.scrollY)).toBeGreaterThan(0);
+ await expect(search).toBeInViewport();
+ expect((await search.boundingBox())!.y).toBeLessThan(80);
+});
+
+test('returning from a filtered order keeps the keyword, checked order and opener focus',async({page})=>{
+ await page.goto(entry+'&batch');
+ const search=page.getByRole('searchbox',{name:'搜索选样单客户'});
+ await search.fill('#11');
+ await expect(page.getByRole('article')).toHaveCount(1);
+ const order=page.getByRole('button',{name:'选样明细 林女士',exact:true});
+ await page.getByRole('button',{name:'批量选择',exact:true}).click();
+ const checkbox=page.getByRole('checkbox',{name:'勾选选样单 林女士 #11'});
+ await checkbox.check();
+ await order.click();
+ await page.getByRole('button',{name:'返回客户选样',exact:true}).click();
+ await expect(search).toHaveValue('#11');
+ await expect(checkbox).toBeChecked();
+ await expect(order).toBeFocused();
+});
+
 test('selection directory shows and finds the exported order number on desktop and phone',async({page})=>{
  for(const width of [1440,360]){
   await page.setViewportSize({width,height:800});
@@ -12,10 +60,8 @@ test('selection directory shows and finds the exported order number on desktop a
   await expect(rows).toHaveCount(2);
   await expect(rows.filter({hasText:'#11'})).toContainText('林女士');
   await expect(rows.filter({hasText:'#12'})).toContainText('王女士');
-  const toggle=page.getByRole('button',{name:'搜索选样单',exact:true});
-  await toggle.click();
   const search=page.getByRole('searchbox',{name:/客户.*单号/});
-  await expect(search).toBeFocused();
+  await expect(search).toBeVisible();
   await search.fill('11');
   await expect(rows).toHaveCount(1);
   await expect(rows.first()).toContainText('#11');
@@ -27,7 +73,7 @@ test('selection directory shows and finds the exported order number on desktop a
   await search.fill('#999');
   await expect(page.getByText('没有匹配的选样单')).toBeVisible();
   await search.press('Escape');
-  await expect(toggle).toBeFocused();
+  await expect(search).toBeFocused();
   await expect(rows).toHaveCount(2);
  }
 });
@@ -191,7 +237,7 @@ test('customer name is the only details entry and supports keyboard without maki
  await page.setViewportSize({width:360,height:800});await page.goto(entry);
  const row=page.getByRole('article').first(),name=row.getByRole('button',{name:'选样明细 林女士',exact:true});
  await expect(name).toHaveText('林女士');await expect(row.getByRole('button',{name:'明细',exact:true})).toHaveCount(0);
- await row.locator('time').click();await row.getByText('6 款 · 1 张色卡').click();await row.click({position:{x:1,y:1}});await expect(page.getByRole('region',{name:'客户选样明细'})).toHaveCount(0);
+ await row.locator('time').click();await row.getByText('6 款 / 1 张色卡').click();await row.click({position:{x:1,y:1}});await expect(page.getByRole('region',{name:'客户选样明细'})).toHaveCount(0);
  await name.focus();await page.keyboard.press('Enter');await expect(page.getByRole('region',{name:'客户选样明细'})).toBeVisible();
  await expect(page.locator('[data-selection-item]')).toHaveCount(6);
  await page.getByRole('button',{name:'返回客户选样',exact:true}).click();await name.focus();await page.keyboard.press('Space');await expect(page.getByRole('region',{name:'客户选样明细'})).toBeVisible();
@@ -222,9 +268,9 @@ test('long customer and contact names remain readable with separate touch target
  for(const width of [360,1440]){
   await page.setViewportSize({width,height:800});await page.goto(entry);
   await page.evaluate(()=>{const group=(window as any).scanSelectionFixture.groups[0];group.session.customerReference='超长客户名称用于确认手机单行完整名称可访问';});
-  await page.getByRole('button',{name:'搜索选样单',exact:true}).click();await page.getByRole('searchbox',{name:'搜索选样单客户'}).fill('超长');
+  await page.getByRole('searchbox',{name:'搜索选样单客户'}).fill('超长');
   const row=page.getByRole('article').first(),name=row.getByRole('button',{name:/^选样明细 超长/});await expect(name).toBeVisible();await expect(name).toHaveAttribute('title','超长客户名称用于确认手机单行完整名称可访问');
-  const boxes=await Promise.all([name,row.locator('time'),row.getByText('6 款 · 1 张色卡'),row.getByRole('button',{name:/^导出 Excel/}),row.getByRole('button',{name:/^选样单更多操作/})].map(el=>el.boundingBox()));
+  const boxes=await Promise.all([name,row.locator('time'),row.getByText('6 款 / 1 张色卡'),row.getByRole('button',{name:/^导出 Excel/}),row.getByRole('button',{name:/^选样单更多操作/})].map(el=>el.boundingBox()));
   for(const box of boxes){expect(box).not.toBeNull();expect(box!.x).toBeGreaterThanOrEqual(0);expect(box!.x+box!.width).toBeLessThanOrEqual(width);}
   expect(boxes[0]!.height).toBeGreaterThanOrEqual(44);expect(boxes[0]!.width).toBeGreaterThanOrEqual(44);expect(boxes[0]!.x+boxes[0]!.width).toBeLessThanOrEqual(boxes[1]!.x);
   expect(boxes[4]!.width).toBeGreaterThanOrEqual(44);expect(boxes[4]!.height).toBeGreaterThanOrEqual(44);
@@ -236,29 +282,29 @@ test('long customer and contact names remain readable with separate touch target
  }
 });
 test.beforeEach(async({page})=>{page.on('pageerror',e=>{throw e;});});
-test('compact directory keeps customer contacts visible, hides search until requested and has no manual refresh',async({page})=>{
+test('compact directory keeps customer contacts and the search visible without a manual refresh',async({page})=>{
  await page.setViewportSize({width:360,height:800});await page.goto(entry);
  await expect(page.getByRole('button',{name:'新建选样单',exact:true})).toBeVisible();
- await expect(page.getByRole('searchbox',{name:'搜索选样单客户'})).toHaveCount(0);
+ await expect(page.getByRole('searchbox',{name:'搜索选样单客户'})).toBeVisible();
  await expect(page.getByRole('button',{name:'刷新列表',exact:true})).toHaveCount(0);await expect(page.getByRole('button',{name:'列表更多操作',exact:true})).toHaveCount(0);
  const first=page.getByRole('article').first();await expect(first).toContainText('林女士');await expect(first).toContainText('6 款');await expect(first).toContainText('1 张色卡');expect((await first.boundingBox())!.y).toBeLessThan(300);expect((await first.boundingBox())!.height).toBeLessThanOrEqual(88);
- await page.getByRole('button',{name:'搜索选样单',exact:true}).click();const input=page.getByRole('searchbox',{name:'搜索选样单客户'});await expect(input).toBeFocused();await input.fill('无此客户');await expect(page.getByText('没有匹配的选样单')).toBeVisible();await input.fill('林女士');await expect(first).toContainText('林女士');await page.keyboard.press('Escape');await expect(page.getByRole('button',{name:'搜索选样单',exact:true})).toBeFocused();
- 
+ const input=page.getByRole('searchbox',{name:'搜索选样单客户'});await input.fill('无此客户');await expect(page.getByText('没有匹配的选样单')).toBeVisible();await input.fill('林女士');await expect(first).toContainText('林女士');await page.keyboard.press('Escape');await expect(input).toBeFocused();await expect(input).toHaveValue('');
+
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
 });
 test('customer selection actions share the document-list button hierarchy at desktop and phone widths',async({page})=>{
  for(const width of [1440,360]){
   await page.setViewportSize({width,height:900});await page.goto(entry);
   const minHeight=width===360?44:40;
-  const primary=page.getByRole('button',{name:'新建选样单',exact:true}),multi=page.getByRole('button',{name:'多选',exact:true}),search=page.getByRole('button',{name:'搜索选样单',exact:true});
-  await expect(primary).toHaveClass(/v2-business-button-primary/);await expect(multi).toHaveClass(/v2-business-button/);await expect(search).toHaveClass(/v2-business-icon-button/);
+  const primary=page.getByRole('button',{name:'新建选样单',exact:true}),multi=page.getByRole('button',{name:'批量选择',exact:true}),search=page.getByRole('searchbox',{name:'搜索选样单客户'});
+  await expect(primary).toHaveClass(/v2-business-button-primary/);await expect(multi).toHaveClass(/v2-business-button/);await expect(search).toBeVisible();
   expect(await primary.evaluate(el=>getComputedStyle(el).backgroundColor)).toBe('rgb(0, 83, 218)');expect(await multi.evaluate(el=>getComputedStyle(el).borderColor)).toBe('rgb(195, 198, 215)');
   const row=page.getByRole('article').first(),rowExport=row.getByRole('button',{name:/^导出 Excel/}),more=row.getByRole('button',{name:/^选样单更多操作/});
   await expect(rowExport).toHaveClass(/v2-business-button/);await expect(more).toHaveClass(/v2-business-icon-button/);
-  for(const target of [primary,multi,search,rowExport,more]){const box=await target.boundingBox();expect(box!.height).toBeGreaterThanOrEqual(minHeight);}
+  for(const target of [primary,multi,search.locator('..'),rowExport,more]){const box=await target.boundingBox();expect(box!.height).toBeGreaterThanOrEqual(minHeight);}
   await multi.click();await expect(multi).toHaveAttribute('aria-pressed','true');await page.mouse.move(0,0);
   await expect(multi).toHaveCSS('background-color','rgb(237, 242, 255)');await expect(multi).toHaveCSS('border-color','rgb(52, 110, 246)');
-  await search.click();const searchCancel=page.getByRole('button',{name:'取消',exact:true});await expect(searchCancel).toHaveClass(/v2-business-button/);await page.keyboard.press('Escape');
+  await search.focus();await expect(search).toBeFocused();
   await page.getByRole('button',{name:'选样明细 林女士',exact:true}).click();
   const panel=page.getByRole('region',{name:'客户选样明细'}),continueScan=page.getByRole('button',{name:'继续扫码',exact:true});
   const manual=panel.getByRole('button',{name:'人工补选',exact:true}),exportDetails=panel.getByRole('button',{name:'导出 Excel',exact:true});
@@ -362,7 +408,7 @@ test('details export failures retain choices and retry; permission loss clears t
  await page.evaluate(()=>{(window as any).scanSelectionFixture.state.deny=true;});await button.click();await expect(page.getByRole('alert')).toContainText('访问权限已失效');await expect(page.locator('[data-selection-item]')).toHaveCount(0);await expect(page.getByRole('heading',{name:'林女士 · 选样'})).toHaveCount(0);
 });
 test('read-only details keep Excel export available and empty details disable it',async({page})=>{
- await page.goto(entry);await page.evaluate(()=>{(window as any).scanSelectionFixture.groups[0].session.canManage=false;});await page.getByRole('button',{name:'搜索选样单',exact:true}).click();await page.getByRole('searchbox',{name:'搜索选样单客户'}).fill('林');await expect(page.getByRole('button',{name:'选样单更多操作 林女士'})).toHaveCount(0);await page.getByRole('button',{name:'选样明细 林女士',exact:true}).click();let panel=page.getByRole('region',{name:'客户选样明细'});await expect(panel.getByRole('button',{name:'导出 Excel',exact:true})).toBeEnabled();await expect(panel.locator('[data-selection-item]')).toHaveCount(0);
+ await page.goto(entry);await page.evaluate(()=>{(window as any).scanSelectionFixture.groups[0].session.canManage=false;});await page.getByRole('searchbox',{name:'搜索选样单客户'}).fill('林');await expect(page.getByRole('button',{name:'选样单更多操作 林女士'})).toHaveCount(0);await page.getByRole('button',{name:'选样明细 林女士',exact:true}).click();let panel=page.getByRole('region',{name:'客户选样明细'});await expect(panel.getByRole('button',{name:'导出 Excel',exact:true})).toBeEnabled();await expect(panel.locator('[data-selection-item]')).toHaveCount(0);
  await page.goto(entry);await page.evaluate(()=>{(window as any).scanSelectionFixture.state.selected.clear();});await page.getByRole('button',{name:'选样明细 林女士',exact:true}).click();panel=page.getByRole('region',{name:'客户选样明细'});await expect(panel.getByRole('button',{name:'导出 Excel',exact:true})).toBeDisabled();
 });
 
@@ -376,7 +422,7 @@ test('historical customer selections can be deleted while details stay read-only
   await page.setViewportSize({width,height:900});await page.goto(entry);
   await expect(page.getByRole('article')).toHaveCount(1);
   await page.evaluate(()=>{const s=(window as any).scanSelectionFixture.groups[0].session;s.canManage=false;s.canDelete=true;s.customerReference='历史选样';});
-  await page.getByRole('button',{name:'搜索选样单',exact:true}).click();await page.getByRole('searchbox',{name:'搜索选样单客户'}).fill('历史');await expect(page.getByRole('button',{name:'选样明细 历史选样',exact:true})).toBeVisible();
+  await page.getByRole('searchbox',{name:'搜索选样单客户'}).fill('历史');await expect(page.getByRole('button',{name:'选样明细 历史选样',exact:true})).toBeVisible();
   const more=page.getByRole('button',{name:'选样单更多操作 历史选样',exact:true});await expect(more).toBeVisible();
   await page.getByRole('button',{name:'选样明细 历史选样',exact:true}).click();const panel=page.getByRole('region',{name:'客户选样明细'});
   await expect(panel.locator('[data-selection-item]')).toHaveCount(0);await expect(panel.getByRole('button',{name:'人工补选',exact:true})).toHaveCount(0);
@@ -398,7 +444,7 @@ test('historical customer selections can be deleted while details stay read-only
 test('explicit deletion denial hides the menu even when selection editing is allowed',async({page})=>{
  await page.goto(entry);await expect(page.getByRole('article')).toHaveCount(1);
  await page.evaluate(()=>{const s=(window as any).scanSelectionFixture.groups[0].session;s.canManage=true;s.canDelete=false;s.customerReference='删除权限独立';});
- await page.getByRole('button',{name:'搜索选样单',exact:true}).click();await page.getByRole('searchbox',{name:'搜索选样单客户'}).fill('删除权限');
+ await page.getByRole('searchbox',{name:'搜索选样单客户'}).fill('删除权限');
  await expect(page.getByRole('button',{name:'选样明细 删除权限独立',exact:true})).toBeVisible();await expect(page.getByRole('button',{name:'选样单更多操作 删除权限独立'})).toHaveCount(0);
 });
 
@@ -408,13 +454,13 @@ test('directory shows the assigned contact separately and handles missing and lo
   await page.setViewportSize({width,height:800});await page.goto(entry);
   const contact='长联系人姓名用于验证完整信息可见且不撑宽列表';
   const customerName=await page.evaluate(value=>{const session=(window as any).scanSelectionFixture.groups[0].session;session.contactName=value;return session.customerReference as string;},contact);
-  await page.getByRole('button',{name:'搜索选样单',exact:true}).click();const input=page.getByRole('searchbox',{name:'搜索选样单客户'});await input.fill(customerName.slice(0,1));
+  const input=page.getByRole('searchbox',{name:'搜索选样单客户'});await input.fill(customerName.slice(0,1));
   const row=page.getByRole('article').first(),contacts=row.locator('[data-session-contacts]'),name=row.getByRole('button',{name:'选样明细 '+customerName+' '+contact,exact:true});
   await expect(contacts).toHaveText(contact);await expect(contacts).toHaveAttribute('title',contact);
   await contacts.click();await expect(page.getByRole('region',{name:'客户选样明细'})).toHaveCount(0);
   const nameBox=await name.boundingBox();expect(nameBox!.height).toBeGreaterThanOrEqual(44);expect(nameBox!.width).toBeGreaterThanOrEqual(44);
   for(const target of [row.getByRole('button',{name:/^导出 Excel/}),row.getByRole('button',{name:/^选样单更多操作/})]){const box=await target.boundingBox();expect(box!.height).toBeGreaterThanOrEqual(44);expect(box!.x+box!.width).toBeLessThanOrEqual(width);}
-  await expect(row.locator('time')).toHaveText('2026-10-25');await expect(row).toContainText('6 款 · 1 张色卡');expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  await expect(row.locator('time')).toHaveText('2026-10-25');await expect(row).toContainText('6 款 / 1 张色卡');expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
   await page.screenshot({path:'artifacts/sample-directory/contacts-'+width+'.png',fullPage:true});
   await page.evaluate(()=>{delete (window as any).scanSelectionFixture.groups[0].session.contactName;});await input.fill(customerName.slice(0,2));await expect(contacts).toHaveText('未指定');
   await page.evaluate(()=>{(window as any).scanSelectionFixture.groups[0].session.contactName=null;});await input.fill(customerName);await expect(contacts).toHaveText('未指定');
@@ -445,7 +491,7 @@ test('ordinary orders and saved edits keep one contact per company selection',as
   await page.getByRole('button',{name:'完成选样',exact:true}).click();
   await expect(page.getByRole('button',{name:'选样明细 云间服饰 陈女士',exact:true})).toBeVisible();
   await expect(page.getByRole('button',{name:'选样明细 云间服饰 王先生',exact:true})).toBeVisible();
-  await page.getByRole('button',{name:'搜索选样单',exact:true}).click();
+
   await page.getByRole('searchbox',{name:'搜索选样单客户'}).fill('王先生');
   await expect(page.getByRole('button',{name:'选样明细 云间服饰 陈女士',exact:true})).toHaveCount(0);
   await expect(page.getByRole('button',{name:'选样明细 云间服饰 王先生',exact:true})).toBeVisible();
@@ -456,12 +502,12 @@ test('ordinary orders and saved edits keep one contact per company selection',as
 test('batch mode preserves checked orders through failure and review, then downloads once',async({page})=>{
  for(const width of [1440,360]){
   await page.setViewportSize({width,height:800});await page.goto(entry+'&batch&reviewIssues');
-  const multi=page.getByRole('button',{name:'多选',exact:true});await multi.click();
+  const multi=page.getByRole('button',{name:'批量选择',exact:true});await multi.click();
   const submit=page.getByRole('button',{name:'批量导出 Excel',exact:true});
-  await expect(submit).toBeDisabled();
+  await expect(submit).toHaveCount(0);
   await page.getByRole('checkbox',{name:'勾选选样单 林女士 #11'}).check();
   await page.getByRole('checkbox',{name:'勾选选样单 王女士 #12'}).check();
-  await page.getByRole('button',{name:'搜索选样单',exact:true}).click();
+
   await page.getByRole('searchbox',{name:'搜索选样单客户'}).fill('林女士');
   await expect(page.getByRole('checkbox',{name:'勾选选样单 王女士 #12'})).toHaveCount(0);
   await expect(page.getByText('已选 2 单')).toBeVisible();

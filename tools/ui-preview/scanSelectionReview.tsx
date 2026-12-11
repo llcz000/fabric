@@ -22,7 +22,7 @@ const miniappExact=location.search.includes('miniappExact');
 let miniappUnavailable=location.search.includes('miniappUnavailable');
 const miniappPaged=location.search.includes('miniappPaged');
 let failMiniappSecondPage=miniappPaged;
-const miniappOrder={id:'111',profile:{company:'云间服饰',contact:'周女士',phone:'13800138000',address:'杭州市示例路 10 号',brand:'',priceBand:''},
+const miniappOrder={id:'111',date:'2026-10-26',profile:{company:'云间服饰',contact:'周女士',phone:'13800138000',address:'杭州市示例路 10 号',brand:'',priceBand:''},
  items:[{productId:'100',patternNo:'G0886',colorNo:2,fabricName:'轻薄印花雪纺'}],needsMatch:true,revision:1,selectionVersion:'a'.repeat(64)};
 const miniappCustomer={...customer,profile:{...profile,displayName:'杭州云间服饰有限公司',contacts:[{id:'sample-contact',name:'周女士',phone:'13800138000',wechat:null}]}};
 const miniappSimilar={...miniappCustomer,id:'3',profile:{...miniappCustomer.profile,displayName:'宁波云间服饰有限公司',region:'宁波',contacts:[{id:'similar-contact',name:'周女士',phone:'13900139000',wechat:null}]}};
@@ -60,6 +60,12 @@ const fakeFetch:typeof fetch=async(input,init)=>{
  const card=cards.find(c=>c.id===body.cardId);
  if(path==='/api/v2/miniapp-capability')return response({enabled:miniappMatch});
  if(miniappMatch&&path==='/api/v2/miniapp/todo'){
+  const query=url.searchParams.get('query')??'';
+  if(query){
+   const candidates=miniappPrepares.length?[]:[miniappOrder];
+   const number=query.replace(/^#\s*/,'');
+   return response({items:candidates.filter(order=>/^\d+$/.test(number)?order.id===number:[order.profile.company,order.profile.contact].some(value=>value.includes(query))),more:false});
+  }
   if(miniappPaged&&url.searchParams.get('page')==='2'){
    if(failMiniappSecondPage){failMiniappSecondPage=false;return response({},503);}
    return response({items:[{...miniappOrder,id:'112',profile:{...miniappOrder.profile,company:'第二页待办'}}],more:false});

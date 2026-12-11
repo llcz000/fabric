@@ -62,12 +62,12 @@ test('directory opens exact checked orders and returning preserves selection',as
  let renderer:ReactTestRenderer;
  try{
   await act(async()=>{renderer=create(React.createElement(ConfirmProvider,null,React.createElement(ToastProvider,null,React.createElement(SampleSessionDirectory,{apiFetch}))));});
-  await act(async()=>renderer!.root.findAllByType('button').find(b=>text(b.children)==='多选')!.props.onClick());
-  await act(async()=>renderer!.root.findByType('input').props.onChange({target:{checked:true}}));
+  await act(async()=>renderer!.root.findAllByType('button').find(b=>text(b.children)==='批量选择')!.props.onClick());
+  await act(async()=>renderer!.root.findAllByType('input').find(i=>i.props.type==='checkbox')!.props.onChange({target:{checked:true}}));
   await act(async()=>renderer!.root.findAllByType('button').find(b=>text(b.children)==='查看汇总')!.props.onClick());
   assert(text(renderer!.toJSON()).includes('甲公司／李'));
   await act(async()=>renderer!.root.findAllByType('button').find(b=>text(b.children)==='返回客户选样')!.props.onClick());
-  assert.equal(renderer!.root.findByType('input').props.checked,true);assert(text(renderer!.toJSON()).includes('已选 1 单'));
+  assert.equal(renderer!.root.findAllByType('input').find(i=>i.props.type==='checkbox')!.props.checked,true);assert(text(renderer!.toJSON()).includes('已选 1 单'));
  }finally{await act(async()=>renderer!.unmount());globalThis.requestAnimationFrame=previousFrame;}
 });
 test('a background directory denial also removes an already open private summary',async()=>{
@@ -80,9 +80,8 @@ test('a background directory denial also removes an already open private summary
  };
  try{
   await act(async()=>{renderer=create(React.createElement(ConfirmProvider,null,React.createElement(ToastProvider,null,React.createElement(SampleSessionDirectory,{apiFetch}))));});
-  await act(async()=>renderer!.root.findAllByType('button').find(b=>text(b.children)==='多选')!.props.onClick());
-  await act(async()=>renderer!.root.findByType('input').props.onChange({target:{checked:true}}));
-  await act(async()=>renderer!.root.findAllByType('button').find(b=>b.props['aria-label']==='搜索选样单')!.props.onClick());
+  await act(async()=>renderer!.root.findAllByType('button').find(b=>text(b.children)==='批量选择')!.props.onClick());
+  await act(async()=>renderer!.root.findAllByType('input').find(i=>i.props.type==='checkbox')!.props.onChange({target:{checked:true}}));
   await act(async()=>renderer!.root.findAllByType('input').find(i=>i.props.type==='search')!.props.onChange({target:{value:'甲'}}));
   await act(async()=>{await new Promise(r=>setTimeout(r,270));});
   await act(async()=>renderer!.root.findAllByType('button').find(b=>text(b.children)==='查看汇总')!.props.onClick());assert(text(renderer!.toJSON()).includes('甲公司／李'));

@@ -17,7 +17,10 @@ export type RegisterSampleLeaveGuard=(guard:(()=>boolean|Promise<boolean>)|null)
 export function SampleBusinessWorkspaceV2({apiFetch,onRegisterLeaveGuard,initialCardToken,resolveImages,sessionId,onSessionRouteChange}:{apiFetch:typeof fetch;onRegisterLeaveGuard?:RegisterSampleLeaveGuard;initialCardToken?:string;resolveImages?:CatalogImageResolver;sessionId?:string;onSessionRouteChange?:(id:string)=>void}){
  // React must discard private customer state synchronously on adapter/identity change.
  const identity=useRef({fetch:apiFetch,revision:0});if(identity.current.fetch!==apiFetch)identity.current={fetch:apiFetch,revision:identity.current.revision+1};
- return sessionId?<RoutedSampleSession key={identity.current.revision+':'+sessionId} sessionId={sessionId} apiFetch={apiFetch} resolveImages={resolveImages} onRegisterLeaveGuard={onRegisterLeaveGuard} onBack={()=>onSessionRouteChange?.('')}/>:<ScopedWorkspace key={identity.current.revision} apiFetch={apiFetch} resolveImages={resolveImages} initialCardToken={initialCardToken} onRegisterLeaveGuard={onRegisterLeaveGuard} onOpenSession={onSessionRouteChange}/>;
+ return <React.Fragment key={identity.current.revision}>
+  <div hidden={!!sessionId}><ScopedWorkspace visible={!sessionId} apiFetch={apiFetch} resolveImages={resolveImages} initialCardToken={initialCardToken} onRegisterLeaveGuard={onRegisterLeaveGuard} onOpenSession={onSessionRouteChange}/></div>
+  {sessionId&&<RoutedSampleSession key={sessionId} sessionId={sessionId} apiFetch={apiFetch} resolveImages={resolveImages} onRegisterLeaveGuard={onRegisterLeaveGuard} onBack={()=>onSessionRouteChange?.('')}/>}
+ </React.Fragment>;
 }
 function RoutedSampleSession({sessionId,apiFetch,onBack,resolveImages,onRegisterLeaveGuard}:{sessionId:string;apiFetch:typeof fetch;onBack:()=>void;resolveImages?:CatalogImageResolver;onRegisterLeaveGuard?:RegisterSampleLeaveGuard}){
  const [session,setSession]=useState<SampleSessionSummary|null>(null),[error,setError]=useState(''),[revision,setRevision]=useState(0);
@@ -29,11 +32,11 @@ function RoutedSampleSession({sessionId,apiFetch,onBack,resolveImages,onRegister
  if(session)return <Session session={session} mode="details" apiFetch={apiFetch} resolveImages={resolveImages} readOnly={session.canManage===false} onStatusChanged={setSession} onBack={onBack} onRegisterLeaveGuard={onRegisterLeaveGuard}/>;
  return <section className="space-y-3 p-4" aria-label="客户选样明细"><button className={button} onClick={onBack}><ActionIcon name="back"/>返回客户选样</button><p role={error?'alert':'status'}>{error||'正在读取选样资料…'}</p>{error&&<button className={button} onClick={()=>setRevision(n=>n+1)}>重试读取</button>}</section>;
 }
-function ScopedWorkspace(props:{apiFetch:typeof fetch;onRegisterLeaveGuard?:RegisterSampleLeaveGuard;initialCardToken?:string;resolveImages?:CatalogImageResolver;onOpenSession?:(id:string)=>void}){
+function ScopedWorkspace(props:{apiFetch:typeof fetch;visible:boolean;onRegisterLeaveGuard?:RegisterSampleLeaveGuard;initialCardToken?:string;resolveImages?:CatalogImageResolver;onOpenSession?:(id:string)=>void}){
  const [scanning,setScanning]=useState(!!props.initialCardToken),[consumed,setConsumed]=useState<string|undefined>(),[finished,setFinished]=useState<string>();
  const newScan=!!props.initialCardToken&&props.initialCardToken!==consumed;
- if(scanning||newScan)return <ScannedSampleEntry apiFetch={props.apiFetch} resolveImages={props.resolveImages} cardToken={props.initialCardToken!} onRegisterLeaveGuard={props.onRegisterLeaveGuard} onFinish={session=>{setFinished(session?.id);setConsumed(props.initialCardToken);setScanning(false);}}/>;
- return <Directory recentlyCompletedId={finished} resolveImages={props.resolveImages} apiFetch={props.apiFetch} onRegisterLeaveGuard={props.onRegisterLeaveGuard} onOpenSession={props.onOpenSession}/>;
+ if(scanning||newScan)return props.visible?<ScannedSampleEntry apiFetch={props.apiFetch} resolveImages={props.resolveImages} cardToken={props.initialCardToken!} onRegisterLeaveGuard={props.onRegisterLeaveGuard} onFinish={session=>{setFinished(session?.id);setConsumed(props.initialCardToken);setScanning(false);}}/>:null;
+ return <Directory visible={props.visible} recentlyCompletedId={finished} resolveImages={props.resolveImages} apiFetch={props.apiFetch} onRegisterLeaveGuard={props.onRegisterLeaveGuard} onOpenSession={props.onOpenSession}/>;
 }
 type SessionProps=Parameters<typeof SessionDetails>[0]&{mode?:'scan'|'details'};
 export function Session(props:SessionProps){
