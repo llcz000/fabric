@@ -14,7 +14,7 @@ test.beforeEach(async({page})=>{
 });
 for(const width of [1440,360])test('preparation summary four fields, exact selection and return focus '+width,async({page})=>{
  await page.setViewportSize({width,height:900});await page.goto(entry);await page.getByRole('button',{name:'批量选择',exact:true}).click();
- const open=page.getByRole('button',{name:'查看汇总',exact:true});await expect(open).toHaveCount(0);
+ const open=page.getByRole('button',{name:'查看汇总',exact:true});await expect(open).toBeDisabled();
  await page.getByRole('checkbox',{name:'勾选选样单 林女士 #11'}).check();await page.getByRole('checkbox',{name:'勾选选样单 王女士 #12'}).check();
  await page.getByRole('searchbox').fill('林女士');await expect(page.getByRole('article')).toHaveCount(1);
  await open.click();const summary=page.getByRole('region',{name:'备样汇总'});await expect(summary).toBeVisible();

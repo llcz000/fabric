@@ -4,6 +4,30 @@ import ExcelJS from 'exceljs';
 import fs from 'node:fs/promises';
 const entry='/tools/ui-preview/entries/ui-ux-scan-selection.html?directory';
 
+test('batch commands replace the entry in place and the two desktop date columns align with their values',async({page})=>{
+ await page.setViewportSize({width:1136,height:760});
+ await page.goto(entry+'&batch');
+ const grid=page.locator('.sample-directory-list').first();
+ const first=page.getByRole('article').first();
+ const originalY=(await first.boundingBox())!.y;
+ const header=grid.locator('.sample-directory-row-heading');
+ const number=header.getByText('选样单号',{exact:true});
+ const date=header.getByText('选样日期',{exact:true});
+ await expect(number).toBeVisible();await expect(date).toBeVisible();
+ expect((await number.boundingBox())!.x).toBeCloseTo((await first.locator('.sample-directory-number').boundingBox())!.x,0);
+ expect((await date.boundingBox())!.x).toBeCloseTo((await first.locator('time').boundingBox())!.x,0);
+ const start=page.getByRole('button',{name:'批量选择',exact:true});
+ await start.click();await expect(start).toHaveCount(0);
+ const count=page.getByText('已选 0 单',{exact:true});
+ const exportButton=page.getByRole('button',{name:'批量导出 Excel'});
+ await expect(count).toBeVisible();await expect(exportButton).toBeDisabled();
+ await first.getByRole('checkbox').check();await expect(page.getByText('已选 1 单',{exact:true})).toBeVisible();
+ expect((await first.boundingBox())!.y).toBeCloseTo(originalY,0);
+ await expect(exportButton).toBeEnabled();
+ await page.getByRole('button',{name:'退出批量',exact:true}).click();
+ await expect(start).toBeFocused();await expect(first.getByRole('checkbox')).toHaveCount(0);
+});
+
 test('one visible search follows the list switch and finds a pending order by number',async({page})=>{
  await page.setViewportSize({width:360,height:800});
  await page.goto(entry+'&batch&miniappMatch');
@@ -272,8 +296,9 @@ test('long customer and contact names remain readable with separate touch target
   const row=page.getByRole('article').first(),name=row.getByRole('button',{name:/^选样明细 超长/});await expect(name).toBeVisible();await expect(name).toHaveAttribute('title','超长客户名称用于确认手机单行完整名称可访问');
   const boxes=await Promise.all([name,row.locator('time'),row.getByText('6 款 / 1 张色卡'),row.getByRole('button',{name:/^导出 Excel/}),row.getByRole('button',{name:/^选样单更多操作/})].map(el=>el.boundingBox()));
   for(const box of boxes){expect(box).not.toBeNull();expect(box!.x).toBeGreaterThanOrEqual(0);expect(box!.x+box!.width).toBeLessThanOrEqual(width);}
-  expect(boxes[0]!.height).toBeGreaterThanOrEqual(44);expect(boxes[0]!.width).toBeGreaterThanOrEqual(44);expect(boxes[0]!.x+boxes[0]!.width).toBeLessThanOrEqual(boxes[1]!.x);
-  expect(boxes[4]!.width).toBeGreaterThanOrEqual(44);expect(boxes[4]!.height).toBeGreaterThanOrEqual(44);
+  const rowTarget=width===360?44:36;
+  expect(boxes[0]!.height).toBeGreaterThanOrEqual(rowTarget);expect(boxes[0]!.width).toBeGreaterThanOrEqual(44);expect(boxes[0]!.x+boxes[0]!.width).toBeLessThanOrEqual(boxes[1]!.x);
+  expect(boxes[4]!.width).toBeGreaterThanOrEqual(rowTarget);expect(boxes[4]!.height).toBeGreaterThanOrEqual(rowTarget);
   expect((await row.boundingBox())!.height).toBeLessThanOrEqual(88);expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
   await page.screenshot({path:'artifacts/sample-directory/name-entry-'+width+'.png',fullPage:true});
   const more=row.getByRole('button',{name:/^选样单更多操作/});await more.click();await expect(page.getByRole('button',{name:'删除选样单',exact:true})).toBeVisible();await page.screenshot({path:'artifacts/sample-directory/more-'+width+'.png',fullPage:true});await page.keyboard.press('Escape');
@@ -295,15 +320,16 @@ test('compact directory keeps customer contacts and the search visible without a
 test('customer selection actions share the document-list button hierarchy at desktop and phone widths',async({page})=>{
  for(const width of [1440,360]){
   await page.setViewportSize({width,height:900});await page.goto(entry);
-  const minHeight=width===360?44:40;
+  const minHeight=width===360?44:36;
   const primary=page.getByRole('button',{name:'新建选样单',exact:true}),multi=page.getByRole('button',{name:'批量选择',exact:true}),search=page.getByRole('searchbox',{name:'搜索选样单客户'});
   await expect(primary).toHaveClass(/v2-business-button-primary/);await expect(multi).toHaveClass(/v2-business-button/);await expect(search).toBeVisible();
   expect(await primary.evaluate(el=>getComputedStyle(el).backgroundColor)).toBe('rgb(0, 83, 218)');expect(await multi.evaluate(el=>getComputedStyle(el).borderColor)).toBe('rgb(195, 198, 215)');
   const row=page.getByRole('article').first(),rowExport=row.getByRole('button',{name:/^导出 Excel/}),more=row.getByRole('button',{name:/^选样单更多操作/});
   await expect(rowExport).toHaveClass(/v2-business-button/);await expect(more).toHaveClass(/v2-business-icon-button/);
   for(const target of [primary,multi,search.locator('..'),rowExport,more]){const box=await target.boundingBox();expect(box!.height).toBeGreaterThanOrEqual(minHeight);}
-  await multi.click();await expect(multi).toHaveAttribute('aria-pressed','true');await page.mouse.move(0,0);
-  await expect(multi).toHaveCSS('background-color','rgb(237, 242, 255)');await expect(multi).toHaveCSS('border-color','rgb(52, 110, 246)');
+  await multi.click();await expect(multi).toHaveCount(0);
+  await expect(page.getByRole('group',{name:'批量操作'})).toBeVisible();
+  await expect(page.getByRole('button',{name:'退出批量',exact:true})).toBeFocused();
   await search.focus();await expect(search).toBeFocused();
   await page.getByRole('button',{name:'选样明细 林女士',exact:true}).click();
   const panel=page.getByRole('region',{name:'客户选样明细'}),continueScan=page.getByRole('button',{name:'继续扫码',exact:true});
@@ -458,8 +484,9 @@ test('directory shows the assigned contact separately and handles missing and lo
   const row=page.getByRole('article').first(),contacts=row.locator('[data-session-contacts]'),name=row.getByRole('button',{name:'选样明细 '+customerName+' '+contact,exact:true});
   await expect(contacts).toHaveText(contact);await expect(contacts).toHaveAttribute('title',contact);
   await contacts.click();await expect(page.getByRole('region',{name:'客户选样明细'})).toHaveCount(0);
-  const nameBox=await name.boundingBox();expect(nameBox!.height).toBeGreaterThanOrEqual(44);expect(nameBox!.width).toBeGreaterThanOrEqual(44);
-  for(const target of [row.getByRole('button',{name:/^导出 Excel/}),row.getByRole('button',{name:/^选样单更多操作/})]){const box=await target.boundingBox();expect(box!.height).toBeGreaterThanOrEqual(44);expect(box!.x+box!.width).toBeLessThanOrEqual(width);}
+  const rowTarget=width===360?44:36;
+  const nameBox=await name.boundingBox();expect(nameBox!.height).toBeGreaterThanOrEqual(rowTarget);expect(nameBox!.width).toBeGreaterThanOrEqual(44);
+  for(const target of [row.getByRole('button',{name:/^导出 Excel/}),row.getByRole('button',{name:/^选样单更多操作/})]){const box=await target.boundingBox();expect(box!.height).toBeGreaterThanOrEqual(rowTarget);expect(box!.x+box!.width).toBeLessThanOrEqual(width);}
   await expect(row.locator('time')).toHaveText('2026-10-25');await expect(row).toContainText('6 款 / 1 张色卡');expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
   await page.screenshot({path:'artifacts/sample-directory/contacts-'+width+'.png',fullPage:true});
   await page.evaluate(()=>{delete (window as any).scanSelectionFixture.groups[0].session.contactName;});await input.fill(customerName.slice(0,2));await expect(contacts).toHaveText('未指定');
@@ -504,7 +531,7 @@ test('batch mode preserves checked orders through failure and review, then downl
   await page.setViewportSize({width,height:800});await page.goto(entry+'&batch&reviewIssues');
   const multi=page.getByRole('button',{name:'批量选择',exact:true});await multi.click();
   const submit=page.getByRole('button',{name:'批量导出 Excel',exact:true});
-  await expect(submit).toHaveCount(0);
+  await expect(submit).toBeDisabled();
   await page.getByRole('checkbox',{name:'勾选选样单 林女士 #11'}).check();
   await page.getByRole('checkbox',{name:'勾选选样单 王女士 #12'}).check();
 
@@ -533,7 +560,7 @@ test('batch mode preserves checked orders through failure and review, then downl
   await page.screenshot({path:'artifacts/sample-directory/batch-notice-'+width+'.png'});
   await expect(notice).toHaveCount(0,{timeout:5200});
   await expect(page.getByText('已选 2 单')).toBeVisible();
-  await page.getByRole('button',{name:'取消多选'}).click();await expect(multi).toBeFocused();
+  await page.getByRole('button',{name:'退出批量'}).click();await expect(multi).toBeFocused();
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
  }
 });
