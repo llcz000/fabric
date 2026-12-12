@@ -36,6 +36,8 @@ D:/fabric 为唯一正式应用、规范和命令入口；src/server/scripts/doc
 
 ## UI Design 项目规范
 
+发布验收只使用已接入实际业务入口的正式组件和 CSS。提交用户前与确认稿逐屏比较桌面和手机，确定发布影响范围并完成回归；记录预览摘要、候选提交与用户确认。用户批准后发布同一候选，界面、交互或接线发生变更时重新交付验收。独立 HTML 原型只用于设计讨论。
+
 **Fabric UI 新会话强制启动门禁（2026-10-22）**：无论从根目录还是活动工作区进入，只要任务涉及 Fabric Web UI/弹窗/组件/交互/视觉设计、修复或评审，**在改代码之前**先执行 `npm run ui:preflight`，按结果读取 `docs/ui-design/ux-delivery-gate.md`、`ui-page-visual-review.md` 和 `ui-review-checklist.md`。启动检查不通过则不能将任务当作 UI 规范已就绪；如果提示规范版本不一致，先经用户授权的 `npm run ui:preflight -- --sync` 从根目录唯一权威规范同步到活动工作区，再重试。必须实际加载/核对 fabric-ui-design、fabric-ui-ux-qa；重大视觉重排按需使用 ui-ux-pro-max、frontend-design、web-design-guidelines，未能加载须记「未验证」而不得宣称使用。活动工作区以 `docs/project/fabric-v2-active-workspace.json` 为准，不允许修改旧根源码冒充上线代码。
 
 **单轮 UI 交付强制收尾**：同轮完成真实组件和正式 CSS 的桌面/窄屏及所有受影响弹窗视觉审查、主路径/错误/取消/Esc/焦点浏览器交互、定向工程测试，分别记录 PASS/FAIL/未验证；不能把浏览器 PASS 当作视觉 PASS。更新候选源码清单后用 `npm run ui:template -- --page 页面名称 --file src/...` 生成初始未验证报告，补齐实际视觉、浏览器、工程证据，再执行 `npm run ui:verify`；有 NO-GO 或缺少证据不得宣称「UI 质量验收通过」「可发布」。用户视觉接受、模拟联调、真库验收与正式发布分别登记。普通小修按影响范围精简测试，无需重复全站视觉检查、Stitch 或 A/B。正式发布仍须用户明确授权并使用现有统一发布器（其原 UI 质量门禁继续有效）。

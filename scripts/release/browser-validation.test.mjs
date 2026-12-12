@@ -168,6 +168,30 @@ test('added/deleted registered paths and missing selected tests cannot use scope
  const ctx=context([gallery]);for(const side of ['previous','current'])ctx[side].files=ctx[side].files.filter(f=>f.path!==gallerySpec);
  assert.equal(selectBrowserValidation(ctx).mode,'full');
 });
+
+test('sample review layout, acceptance updates and review-only rules use affected browser coverage',()=>{
+ const folder='src/components/product-master-v2/';
+ const styles=folder+'sampleReview.css',panel=folder+'SampleSelectionPanel.tsx';
+ const checks=['acceptance-layout','card-colorway-flow','sample-directory','scan-selection','sample-card-review','sample-preparation'].map(p=>'tests/ui/'+p+'.spec.ts');
+ const units=['ManualSelectionPane','SampleBusinessWorkspaceV2','SampleSelectionPanel'].map(p=>folder+p+'.test.ts');
+ units.push('server/customer-samples/scanRepository.test.ts');
+ const selector='scripts/release/browser-validation.mjs';
+ const scenario=(extras=[])=>{
+  const ctx=context([styles,panel,checks[0],selector,'AGENTS.md',...extras]);
+  ctx.previous.files=ctx.previous.files.filter(entry=>entry.path!==styles);
+  for(const name of [...checks,...units].filter(name=>!ctx.current.files.some(entry=>entry.path===name))){
+   ctx.previous.files.push({path:name,sha256:'old'});
+   ctx.current.files.push({path:name,sha256:'old'});
+  }
+  return ctx;
+ };
+ const plan=selectBrowserValidation(scenario());
+ assert.equal(plan.mode,'scoped');
+ assert.deepEqual(plan.profiles,['sample-selection-ui']);
+ assert.deepEqual(plan.specs,[...new Set([...checks,...smoke])].sort());
+ assert.deepEqual(plan.releaseChecks,['node']);
+ assert.equal(selectBrowserValidation(scenario(['scripts/release/cli.mjs'])).mode,'full');
+});
 test('migration and explicit full UI overrides cannot be downgraded by quick UI; documents alone need no browser run',()=>{
  assert.equal(selectBrowserValidation(context([gallery],{migrations:['model-gallery']})).mode,'full');
  assert.equal(selectBrowserValidation(context([gallery],{fullUi:true})).mode,'full');

@@ -55,13 +55,14 @@ function SessionDetails({session,apiFetch,onBack,onRegisterLeaveGuard,readOnly=f
  const accessRevoked=useCallback(()=>setRevoked(true),[]);
  const selectionBusy=useCallback((value:boolean)=>{selectionPending.current=value;},[]);
  if(revoked)return <section className="space-y-4 p-6"><p role="alert">访问权限已失效，请返回列表</p><button className={button} onClick={onBack}><ActionIcon name="back"/>返回客户选样</button></section>;
- return <section className="space-y-3 p-3 sm:p-5" aria-label="客户选样业务">
-  <header className="flex flex-wrap items-center gap-x-3 gap-y-1">
-   <button type="button" className="v2-business-icon-button shrink-0" onClick={()=>{if(canLeave())onBack();}} aria-label="返回客户选样"><ActionIcon name="back"/></button>
+ return <section className="sample-review-frame" aria-label="客户选样业务">
+  <header className="sample-review-detail-head">
+   <button type="button" className="sample-review-button sample-review-quiet shrink-0" onClick={()=>{if(canLeave())onBack();}} aria-label="返回客户选样">返回列表</button>
    <div className="min-w-0">
-    <h2 className="break-words font-semibold sm:text-xl">{session.customerReference}</h2>
-    <div className="flex flex-wrap items-center gap-x-2 text-sm text-slate-600"><span className="break-words">联系人 · {session.contactName??'未指定'}</span>
-     {!readOnly&&session.customerId&&<button type="button" aria-label="编辑联系人" className="v2-business-icon-button shrink-0" onClick={()=>setEditingContact(true)}><ActionIcon name="edit"/></button>}
+    <h2>{session.customerReference} · 选样明细</h2>
+    <p className="sample-review-meta mt-1">选样单 #{session.id}</p>
+    <div className="sample-review-contact"><span className="sample-review-meta">联系人 {session.contactName??'未指定'}</span>
+     {!readOnly&&session.customerId&&<button type="button" aria-label="编辑联系人" title="编辑联系人" className="sample-review-button sample-review-quiet" onClick={()=>setEditingContact(true)}><ActionIcon name="edit"/></button>}
     </div>
    </div>
    {readOnly&&<span className="text-xs text-slate-500">只读</span>}

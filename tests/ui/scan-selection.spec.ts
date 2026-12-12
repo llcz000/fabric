@@ -83,10 +83,10 @@ test('a revoked session reported as 404 clears customer and image data after a m
 });
 test('the same manual card query can be retried after a temporary search failure',async({page})=>{
  await ready(page);await page.getByRole('button',{name:'看图选样',exact:true}).click();
- const dialog=page.getByRole('dialog',{name:'看图选样'});await dialog.getByPlaceholder('搜索花型号或品名').fill('G0626');
- await page.evaluate(()=>{(window as any).scanSelectionFixture.state.failSearch=true;});await dialog.getByRole('button',{name:'搜索色卡'}).click();await expect(dialog.getByRole('alert')).toContainText('色卡检索失败');
- await dialog.getByRole('button',{name:'重试检索'}).click();await expect(dialog.getByRole('button',{name:'加入本单'})).toBeVisible();
- await expect(dialog.getByRole('button',{name:'加入本单'})).toBeDisabled();
+ const dialog=page.getByRole('dialog',{name:'看图选样'});await dialog.getByPlaceholder('输入花型号或品名').fill('G0626');
+ await page.evaluate(()=>{(window as any).scanSelectionFixture.state.failSearch=true;});await expect(dialog.getByRole('alert')).toContainText('色卡检索失败');
+ await dialog.getByRole('button',{name:'重试检索'}).click();await expect(dialog.getByRole('button',{name:'加入选样'})).toBeVisible();
+ await expect(dialog.getByRole('button',{name:'加入选样'})).toBeDisabled();
 });
 
 test('manual selection finds a full card number through the only search entry',async({page})=>{
@@ -99,11 +99,11 @@ test('manual selection finds a full card number through the only search entry',a
   const trigger=page.getByRole('button',{name:'看图选样',exact:true});await trigger.click();
   const dialog=page.getByRole('dialog',{name:'看图选样',exact:true});
   await expect(dialog.getByText('输入色卡编码',{exact:true})).toHaveCount(0);
-  const search=dialog.getByRole('textbox',{name:'色卡搜索',exact:true});await expect(search).toBeFocused();
+  const search=dialog.getByRole('searchbox',{name:'搜索花型号或品名',exact:true});await expect(dialog.getByRole('button',{name:'取消',exact:true})).toBeFocused();
   const before=await page.evaluate(()=>(window as any).scanSelectionFixture.state.writes.length);
-  await search.fill('G0626-F018');await dialog.getByRole('button',{name:'搜索色卡',exact:true}).click();
+  await search.fill('G0626-F018');
   await expect(dialog.getByRole('list',{name:'可补选配色'}).getByRole('listitem')).toHaveCount(3);
-  await expect(dialog.getByRole('button',{name:'加入本单',exact:true})).toBeDisabled();
+  await expect(dialog.getByRole('button',{name:'加入选样',exact:true})).toBeDisabled();
   expect(await dialog.evaluate(el=>el.scrollWidth)).toBeLessThanOrEqual(await dialog.evaluate(el=>el.clientWidth));
   await page.screenshot({path:`artifacts/ui-ux-pilot/manual-card-search-${width}.png`});
   await page.keyboard.press('Escape');await expect(dialog).toHaveCount(0);await expect(trigger).toBeFocused();
@@ -127,7 +127,7 @@ test('successful camera recognition adds the next card without another confirmat
 
 test('keyboard toggles keep focus and completed whole-card removals stay out of the reopened active list',async({page})=>{
  await ready(page);const box=page.getByRole('checkbox',{name:'配色 G0886-2',exact:true});await box.focus();await page.keyboard.press('Space');await expect(box).not.toBeChecked();await expect(box).toBeFocused();await expect(page.getByText('已选 5/6')).toBeVisible();
- await page.getByRole('button',{name:'移除色卡 G0886-F018'}).click();await expect(page.getByRole('article')).toHaveCount(0);await page.getByRole('button',{name:'返回列表',exact:true}).click();await page.getByRole('button',{name:'选样明细 林女士'}).click();await expect(page.getByRole('button',{name:'扫码选样'})).toBeEnabled();await expect(page.getByText('暂无已选产品')).toBeVisible();
+ await page.getByRole('button',{name:'移除色卡 G0886-F018'}).click();await expect(page.getByRole('article')).toHaveCount(0);await page.getByRole('button',{name:'返回列表',exact:true}).click();await page.getByRole('alertdialog').getByRole('button',{name:'返回列表',exact:true}).click();await page.getByRole('button',{name:'选样明细 林女士'}).click();await expect(page.getByRole('button',{name:'扫码选样'})).toBeEnabled();await expect(page.getByText('暂无已选配色')).toBeVisible();
 });
 
 test('saved selection details remove the product feedback entry',async({page})=>{
@@ -170,14 +170,13 @@ test('manual add is explicit: closed/reopened modal never restores cancelled col
  const dialog=page.getByRole('dialog',{name:'看图选样'});
  await expect(dialog).toBeVisible();
  await expect(dialog.getByRole('checkbox')).toHaveCount(9);
- await dialog.getByRole('combobox',{name:'操作色卡'}).selectOption({label:'G0886-F018'});
- await expect(dialog.getByRole('button',{name:'加入本单'})).toBeDisabled();
+ await expect(dialog.getByRole('button',{name:'加入选样'})).toBeDisabled();
  const choices=dialog.getByRole('checkbox',{name:/^配色 G0886-/});
  await expect(choices).toHaveCount(6);
- for(const choice of await choices.all())await expect(choice).not.toBeChecked();
- await expect(dialog.getByRole('button',{name:'加入本单'})).toBeDisabled();
- const close=dialog.getByRole('button',{name:'关闭看图选样'});
- await expect(close).toHaveAttribute('title','关闭');
+ for(const choice of await choices.all()){if(await choice.isDisabled())await expect(choice).toBeChecked();else await expect(choice).not.toBeChecked();}
+ await expect(dialog.getByRole('button',{name:'加入选样'})).toBeDisabled();
+ const close=dialog.getByRole('button',{name:'取消',exact:true});
+ await expect(close).toBeEnabled();
  await expect(dialog.getByText('关闭补选',{exact:true})).toHaveCount(0);
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
  await page.screenshot({path:'artifacts/sample-directory/manual-add-360.png',fullPage:true});
@@ -186,30 +185,31 @@ test('manual add is explicit: closed/reopened modal never restores cancelled col
  expect(await page.evaluate(()=>(window as any).scanSelectionFixture.state.selected.has('101'))).toBe(false);
  await trigger.click();const reopened=page.getByRole('dialog',{name:'看图选样'});
  await reopened.getByRole('checkbox',{name:'配色 G0886-2-F018',exact:true}).check();
- await expect(reopened.getByRole('button',{name:'加入本单'})).toBeEnabled();
- await reopened.getByRole('button',{name:'加入本单'}).click();
+ await expect(reopened.getByRole('button',{name:'加入选样'})).toBeEnabled();
+ await reopened.getByRole('button',{name:'加入选样'}).click();
  await expect(reopened).toHaveCount(0);
  await expect(page.getByRole('region',{name:'操作提示'})).toContainText('已加入 1 款配色');
  expect(await page.evaluate(()=>(window as any).scanSelectionFixture.state.selected.has('101'))).toBe(true);
 });
-test('manual add supports explicit select-all and clear without creating any write, desktop remains compact',async({page})=>{
+test('manual add keeps a draft across live searches and cancellation writes nothing',async({page})=>{
  await page.setViewportSize({width:1440,height:900});await ready(page);
  await page.getByRole('button',{name:'完成选样'}).click();
  await page.getByRole('button',{name:'选样明细 林女士'}).click();
  await page.getByRole('button',{name:'看图选样'}).click();
  const dialog=page.getByRole('dialog',{name:'看图选样'});
  const before=await page.evaluate(()=>(window as any).scanSelectionFixture.state.writes.length);
- await dialog.getByRole('combobox',{name:'操作色卡'}).selectOption({label:'G0626-F018'});
- await dialog.getByRole('button',{name:'全选本卡 G0626-F018'}).click();
+ const search=dialog.getByRole('searchbox',{name:'搜索花型号或品名'});
+ await search.fill('G0626');
  const choices=dialog.getByRole('checkbox',{name:/^配色 G0626-/});
  await expect(choices).toHaveCount(3);
- for(const choice of await choices.all())await expect(choice).toBeChecked();
- await expect(dialog.getByRole('button',{name:'加入本单'})).toBeEnabled();
- await dialog.getByRole('button',{name:'清空本卡 G0626-F018 的选择'}).click();
- await expect(dialog.getByRole('button',{name:'加入本单'})).toBeDisabled();
+ for(const choice of await choices.all())await choice.check();
+ await expect(dialog.getByRole('button',{name:'加入选样'})).toBeEnabled();
+ await search.fill('G0886');
+ await expect(choices).toHaveCount(0);
+ await expect(dialog.getByText('待加入 3 个配色')).toBeVisible();
  expect(await page.evaluate(()=>(window as any).scanSelectionFixture.state.writes.length)).toBe(before);
  await page.screenshot({path:'artifacts/sample-directory/manual-add-1440.png',fullPage:true});
- await dialog.getByRole('button',{name:'关闭看图选样'}).click();
+ await dialog.getByRole('button',{name:'取消',exact:true}).click();
  await expect(dialog).toHaveCount(0);
 });
 
@@ -223,8 +223,8 @@ test('all candidate colorways share one grid and search stays at the top when sc
  await expect(grid.getByRole('listitem')).toHaveCount(9);
  await expect(grid.getByRole('checkbox',{name:'配色 G0626-1-F018',exact:true})).toBeEnabled();
  await expect(grid.getByRole('checkbox',{name:'配色 G0886-1-F018',exact:true})).toBeDisabled();
- await expect(grid.locator('input:checked')).toHaveCount(0);
- const search=dialog.getByRole('textbox',{name:'色卡搜索'});
+ await expect(grid.locator('input:checked:not(:disabled)')).toHaveCount(0);
+ const search=dialog.getByRole('searchbox',{name:'搜索花型号或品名'});
  const before=await search.boundingBox();
  const scrolled=await grid.evaluate(element=>{
   const scroller=element.parentElement!;
@@ -236,9 +236,9 @@ test('all candidate colorways share one grid and search stays at the top when sc
  expect((await search.boundingBox())?.y).toBe(before?.y);
  expect(await grid.evaluate(element=>element.scrollWidth)).toBeLessThanOrEqual(await grid.evaluate(element=>element.clientWidth));
  await page.screenshot({path:'artifacts/sample-directory/manual-scroll-search-360.png',fullPage:true});
- await search.fill('G0626-F018');await dialog.getByRole('button',{name:'搜索色卡'}).click();
+ await search.fill('G0626-F018');
  await expect(grid.getByRole('listitem')).toHaveCount(3);
- await expect(grid.locator('input:checked')).toHaveCount(0);
+ await expect(grid.locator('input:checked:not(:disabled)')).toHaveCount(0);
 });
 
 test('failed manual add retains selected colorway for retry, successful retry clears temporary choice',async({page})=>{
@@ -250,11 +250,11 @@ test('failed manual add retains selected colorway for retry, successful retry cl
  const checked=dialog.getByRole('checkbox',{name:'配色 G0626-1-F018'});
  await checked.check();
  await page.evaluate(()=>(window as any).scanSelectionFixture.state.failNext=true);
- await dialog.getByRole('button',{name:'加入本单'}).click();
+ await dialog.getByRole('button',{name:'加入选样'}).click();
  await expect(dialog.getByRole('alert')).toContainText('补选失败');
  await expect(checked).toBeChecked();
  expect(await page.evaluate(()=>(window as any).scanSelectionFixture.state.selected.has('200'))).toBe(false);
- await dialog.getByRole('button',{name:'加入本单'}).click();
+ await dialog.getByRole('button',{name:'加入选样'}).click();
  await expect(dialog).toHaveCount(0);
  await expect(page.getByRole('region',{name:'操作提示'})).toContainText('已加入 1 款配色');
  expect(await page.evaluate(()=>(window as any).scanSelectionFixture.state.selected.has('200'))).toBe(true);
@@ -266,6 +266,6 @@ test('first scan waits for the chosen contact before creating and adding the car
  expect(await page.evaluate(()=>(window as any).scanSelectionFixture.state.writes.filter((path:string)=>path.endsWith('/with-sample-session')||path.endsWith('/scan')))).toHaveLength(0);
  await page.getByRole('button',{name:'王先生',exact:true}).click();
  await expect(page.getByRole('button',{name:'扫码选样',exact:true})).toBeEnabled();
- await expect(page.getByText('王先生',{exact:true})).toBeVisible();
+ await expect(page.getByText('联系人 王先生',{exact:true})).toBeVisible();
  expect(await page.evaluate(()=>(window as any).scanSelectionFixture.state.writes.filter((path:string)=>path.endsWith('/with-sample-session')))).toHaveLength(1);
 });

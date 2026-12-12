@@ -373,14 +373,14 @@ test('customer selection actions share the document-list button hierarchy at des
   await page.getByRole('button',{name:'选样明细 林女士',exact:true}).click();
   const panel=page.getByRole('region',{name:'客户选样明细'});
   const manual=panel.getByRole('button',{name:'看图选样',exact:true});
-  await expect(manual).toHaveClass(/v2-business-button/);
-  await expect(panel.getByRole('button',{name:'导出 Excel'})).toHaveClass(/v2-business-button/);
+  await expect(manual).toHaveClass(/sample-review-device-primary/);
+  await expect(panel.getByRole('button',{name:'导出 Excel'})).toHaveClass(/sample-review-button/);
   await expect(panel.getByRole('button',{name:'扫码选样'})).toHaveCount(0);
   await page.screenshot({path:'artifacts/sample-directory/button-hierarchy-details-'+width+'.png',fullPage:true});
   await manual.click();
-  const dialog=page.getByRole('dialog',{name:'看图选样'}),selectAll=dialog.getByRole('button',{name:'全选本卡 G0626-F018',exact:true}),add=dialog.getByRole('button',{name:'加入本单',exact:true});
-  await dialog.getByRole('combobox',{name:'操作色卡'}).selectOption({label:'G0626-F018'});
-  await expect(selectAll).toHaveClass(/v2-business-button/);await expect(add).toHaveClass(/v2-business-button-primary/);
+  const dialog=page.getByRole('dialog',{name:'看图选样'}),add=dialog.getByRole('button',{name:'加入选样',exact:true});
+  await expect(dialog.getByRole('combobox')).toHaveCount(0);
+  await expect(add).toHaveClass(/sample-review-primary/);
   await page.screenshot({path:'artifacts/sample-directory/button-hierarchy-manual-'+width+'.png',fullPage:true});
   await page.keyboard.press('Escape');await expect(manual).toBeFocused();expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
  }
@@ -437,9 +437,9 @@ test('exact customer reuses the profile and can add a contact without discarding
   await expect(page.getByRole('heading',{name:'林女士',exact:true})).toBeVisible();
   await page.getByRole('button',{name:'看图选样',exact:true}).click();
   const gallery=page.getByRole('dialog',{name:'看图选样'}),swatch=gallery.getByRole('checkbox',{name:'配色 G0886-1-F018',exact:true});
-  await swatch.check();await gallery.getByRole('button',{name:'加入本单'}).click();
+  await swatch.check();await gallery.getByRole('button',{name:'加入选样'}).click();
   await expect(gallery.getByRole('alert')).toContainText('重试');await expect(swatch).toBeChecked();
-  await gallery.getByRole('button',{name:'加入本单'}).click();await expect(gallery).toHaveCount(0);
+  await gallery.getByRole('button',{name:'加入选样'}).click();await expect(gallery).toHaveCount(0);
   await page.getByRole('button',{name:'完成选样',exact:true}).click();
   await expect(page.getByRole('button',{name:'选样明细 林女士 周女士',exact:true})).toBeVisible();
  }
@@ -472,7 +472,7 @@ test('details export the whole current order using the same ten-column selection
 test('details export failures retain choices and retry; permission loss clears the private details',async({page})=>{
  await page.goto(entry);await page.getByRole('button',{name:'选样明细 林女士',exact:true}).click();const panel=page.getByRole('region',{name:'客户选样明细'}),button=panel.getByRole('button',{name:'导出 Excel',exact:true});await panel.locator('[data-selection-item]').first().check();
  await page.evaluate(()=>{(window as any).scanSelectionFixture.state.failExport=true;});await button.click();await expect(panel.getByRole('alert')).toContainText('导出失败');await expect(button).toBeEnabled();await expect(panel.locator('[data-selection-item]').first()).toBeChecked();const next=page.waitForEvent('download');await button.click();await next;
- await page.evaluate(()=>{(window as any).scanSelectionFixture.state.deny=true;});await button.click();await expect(page.getByRole('alert')).toContainText('访问权限已失效');await expect(page.locator('[data-selection-item]')).toHaveCount(0);await expect(page.getByRole('heading',{name:'林女士',exact:true})).toHaveCount(0);
+ await page.evaluate(()=>{(window as any).scanSelectionFixture.state.deny=true;});await button.click();await expect(page.getByRole('alert')).toContainText('访问权限已失效');await expect(page.locator('[data-selection-item]')).toHaveCount(0);await expect(page.getByRole('heading',{name:'林女士 · 选样明细',exact:true})).toHaveCount(0);
 });
 test('read-only details keep Excel export available and empty details disable it',async({page})=>{
  await page.goto(entry);await page.evaluate(()=>{(window as any).scanSelectionFixture.groups[0].session.canManage=false;});await page.getByRole('searchbox',{name:'搜索选样单客户'}).fill('林');await expect(page.getByRole('button',{name:'删除选样单 林女士'})).toHaveCount(0);await page.getByRole('button',{name:'选样明细 林女士',exact:true}).click();let panel=page.getByRole('region',{name:'客户选样明细'});await expect(panel.getByRole('button',{name:'导出 Excel',exact:true})).toBeEnabled();await expect(panel.locator('[data-selection-item]')).toHaveCount(0);
@@ -558,9 +558,9 @@ test('ordinary orders and saved edits keep one contact per company selection',as
   await expect(contact).toHaveValue('current');await contact.selectOption({label:'王先生'});
   await page.screenshot({path:'artifacts/sample-directory/contact-edit-'+width+'.png'});
   await page.keyboard.press('Escape');await expect(edit).toBeFocused();
-  await expect(page.getByText('联系人 · 未指定')).toBeVisible();
+  await expect(page.getByText('联系人 未指定')).toBeVisible();
   await edit.click();await contact.selectOption({label:'王先生'});await dialog.getByRole('button',{name:'保存',exact:true}).click();
-  await expect(page.getByText('联系人 · 王先生')).toBeVisible();
+  await expect(page.getByText('联系人 王先生')).toBeVisible();
   await expect(page.getByRole('checkbox',{name:'勾选配色 G0886-1，色卡 G0886-F018'})).toBeVisible();
   await page.getByRole('button',{name:'返回客户选样',exact:true}).click();
   await page.getByRole('button',{name:'新建选样单',exact:true}).click();
@@ -624,6 +624,6 @@ async function addFirstSwatch(page:Page){
  await page.getByRole('button',{name:'看图选样',exact:true}).click();
  const gallery=page.getByRole('dialog',{name:'看图选样'});
  await gallery.getByRole('checkbox',{name:'配色 G0886-1-F018',exact:true}).check();
- await gallery.getByRole('button',{name:'加入本单'}).click();
+ await gallery.getByRole('button',{name:'加入选样'}).click();
  await expect(gallery).toHaveCount(0);
 }

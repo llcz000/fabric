@@ -338,6 +338,30 @@ const profiles=[{
   'server/order-v2/documents.test.ts','src/components/customers/customerModel.test.ts'],
  postBuildScripts:[],
 }];
+const sampleReviewStyles='src/components/product-master-v2/sampleReview.css';
+profiles.push({
+ id:'sample-selection-ui',
+ paths:[
+  'src/components/product-master-v2/FocusedSampleSelection.tsx',
+  'src/components/product-master-v2/ManualSelectionPane.tsx',
+  'src/components/product-master-v2/ManualSelectionPane.test.ts',
+  'src/components/product-master-v2/SampleBusinessWorkspaceV2.tsx',
+  'src/components/product-master-v2/SampleSelectionPanel.tsx',
+  'src/components/product-master-v2/SampleSelectionPanel.test.ts',
+  sampleReviewStyles,
+  'tests/ui/card-colorway-flow.spec.ts',
+  'tests/ui/sample-directory.spec.ts','tests/ui/scan-selection.spec.ts',
+ ],
+ specs:[
+  'tests/ui/acceptance-layout.spec.ts','tests/ui/card-colorway-flow.spec.ts','tests/ui/sample-directory.spec.ts',
+  'tests/ui/scan-selection.spec.ts','tests/ui/sample-card-review.spec.ts','tests/ui/sample-preparation.spec.ts',
+ ],
+ unitFiles:[
+  'src/components/product-master-v2/ManualSelectionPane.test.ts','src/components/product-master-v2/SampleBusinessWorkspaceV2.test.ts',
+  'src/components/product-master-v2/SampleSelectionPanel.test.ts','server/customer-samples/scanRepository.test.ts',
+ ],
+ postBuildScripts:[],
+});
 const sortedUnique=items=>[...new Set(items)].sort();
 function manifestFiles(manifest){
  if(!Array.isArray(manifest?.files))throw Error('Browser validation: manifest files required');
@@ -352,8 +376,10 @@ export function selectBrowserValidation({previous,current,baselineReleaseId,sour
  const old=manifestFiles(previous),next=manifestFiles(current);
  const changedFiles=sortedUnique([...old.keys(),...next.keys()]).filter(p=>old.get(p)!==next.get(p));
  const specialistChanges=changedFiles.filter(p=>specialistSpecs.includes(p));
- const code=changedFiles.filter(p=>!p.startsWith('docs/')&&!specialistSpecs.includes(p));
+ const code=changedFiles.filter(p=>p!=='AGENTS.md'&&!p.startsWith('docs/')&&!specialistSpecs.includes(p));
  const businessChange=code.some(p=>/^(src|server)\//.test(p)&&!p.includes('.test.'));
+ const sampleUi=profiles.find(profile=>profile.id==='sample-selection-ui');
+ const sampleUiChange=code.some(p=>p.startsWith('src/')&&!p.includes('.test.')&&sampleUi.paths.includes(p));
  const deletionChange=code.some(p=>productDeletionPaths.includes(p)&&/^(src|server)\//.test(p)&&!p.includes('.test.'));
  const browserSpecs=code.filter(p=>p.startsWith('tests/ui/')&&profiles.some(profile=>profile.paths.includes(p)));
  // A reviewed test edit can ship alongside application code without expanding its affected pages.
@@ -411,14 +437,16 @@ export function selectBrowserValidation({previous,current,baselineReleaseId,sour
  const impact=code.map(file=>({file,areas:sortedUnique([
   ...selected.filter(profile=>profile.paths.includes(file)).map(profile=>profile.id),
   ...(businessChange&&browserSpecs.includes(file)?['browser-coverage']:[]),
+  ...(sampleUiChange&&file==='tests/ui/acceptance-layout.spec.ts'?['sample-selection-ui']:[]),
   ...(imageAssetPaths.includes(file)?['image-asset-ingestion']:[]),
   ...(useToolChecks&&tooling.includes(file)?['release-tooling']:[]),
+  ...(sampleUiChange&&scopeRegistrationTools.includes(file)?['release-tooling']:[]),
   ...(imageMigration&&(sharedImageSchema.includes(file)||fabricSchemaUnits.includes(file))?['product-image-schema']:[]),
   ...(registeringPrintScope&&scopeRegistrationTools.includes(file)?['document-print']:[]),
  ])}));
  const unmappedFiles=impact.filter(entry=>!entry.areas.length).map(entry=>entry.file);
  base.impact=impact;
- const knownAddition=p=>productImagePaths.includes(p)||registeredPatternAdditions.includes(p)||p===productGridComponent||p===productGridSpec;
+ const knownAddition=p=>productImagePaths.includes(p)||registeredPatternAdditions.includes(p)||p===productGridComponent||p===productGridSpec||p===sampleReviewStyles;
  const unscopedChanges=code.filter(p=>!next.has(p)||!old.has(p)&&!knownAddition(p)&&p!==productDeletionSchema);
  const imageNeighbors=productImages?[
   ...productImageSpecs.filter(file=>code.includes(file)),
