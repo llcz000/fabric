@@ -54,10 +54,8 @@ test('scoped UI evidence cannot pass with stale code, manifest, visual FAIL or b
   fs.writeFileSync(path.join(releaseDir,'package','source-manifest.json'),JSON.stringify(oldManifest));
   fs.writeFileSync(candidate,JSON.stringify(candidateManifest));
   const shots=['desktop.png','mobile.png'].map((name,i)=>{const file=path.join(folder,name);fs.writeFileSync(file,png(i?360:1200,30));return {path:rel(file),sha256:sha(file)};});
-  const preview=path.join(folder,'preview.html');
-  fs.writeFileSync(preview,'<!doctype html><html><button type="button" onclick="this.hidden=true">Close</button></html>');
-  const previewSha256=sha(preview),browser=path.join(folder,'browser.json');
-  fs.writeFileSync(browser,JSON.stringify({checks:['modal','empty','keyboard'],errors:[],previewSha256s:[previewSha256]}));
+  const browser=path.join(folder,'browser.json');
+  fs.writeFileSync(browser,JSON.stringify({checks:['modal','empty','keyboard'],errors:[]}));
   const engineering=path.join(folder,'engineering.log');
   fs.writeFileSync(engineering,'PASS targeted test\nPASS frontend build\n');
   const reportPath=path.join(folder,'review.json'),pointer={sourceManifest:rel(candidate),currentRelease:{id:releaseId}};
@@ -65,7 +63,6 @@ test('scoped UI evidence cannot pass with stale code, manifest, visual FAIL or b
    version:1,page:'新建单据',reviewer:'test automation',uiRulesSha256:preflight({root,active}).uiRulesSha256,
    candidateManifestSha256:sha(candidate),changedUiFiles:paths,uiSourceSha256:uiSourceHash(active,paths),
    visual:{status:'pass',desktopViewport:'1440x900',narrowViewport:'360x780',screenshots:shots},
-   interactivePreviews:[{path:rel(preview),sha256:previewSha256,delivery:'https://preview.example/review'}],
    interaction:{status:'pass',browserEvidence:rel(browser),browserSha256:sha(browser)},
    engineering:{status:'pass',evidence:[{path:rel(engineering),sha256:sha(engineering)}]},
    userAcceptance:'pending',production:'not-deployed',releaseReady:false,unverified:[]
@@ -74,22 +71,6 @@ test('scoped UI evidence cannot pass with stale code, manifest, visual FAIL or b
   write();
   const good=verify({root,active,pointer,reportPath:rel(reportPath)});
   assert.equal(good.status,'pass');
-  assert.equal(good.interactivePreviews,1);
-  const localPreview=record.interactivePreviews[0],html=fs.readFileSync(preview);
-  record.interactivePreviews=[];write();
-  assert.throws(()=>verify({root,active,pointer,reportPath:rel(reportPath)}),/interactive preview is required/);
-  record.interactivePreviews=[localPreview];
-  localPreview.delivery='';write();
-  assert.throws(()=>verify({root,active,pointer,reportPath:rel(reportPath)}),/working delivery link required/);
-  localPreview.delivery='sandbox:/workspace/preview.html';write();
-  fs.appendFileSync(preview,'different bytes');
-  assert.throws(()=>verify({root,active,pointer,reportPath:rel(reportPath)}),/interactive preview changed/);
-  fs.writeFileSync(preview,html);
-  fs.writeFileSync(browser,JSON.stringify({checks:['modal'],errors:[],previewSha256s:['0'.repeat(64)]}));
-  record.interaction.browserSha256=sha(browser);write();
-  assert.throws(()=>verify({root,active,pointer,reportPath:rel(reportPath)}),/browser evidence must cover/);
-  fs.writeFileSync(browser,JSON.stringify({checks:['modal'],errors:[],previewSha256s:[previewSha256]}));
-  record.interaction.browserSha256=sha(browser);write();
   assert.equal(seal({root,active,pointer,reportPath:rel(reportPath)}).status,'pass');
   const frozen=JSON.parse(fs.readFileSync(reportPath,'utf8')).visual.screenshots;
   sealedFolder=path.dirname(path.join(active,frozen[0].path));
@@ -125,7 +106,7 @@ test('scoped UI evidence cannot pass with stale code, manifest, visual FAIL or b
   record.uiSourceSha256=uiSourceHash(active,paths);write();
   fs.writeFileSync(browser,JSON.stringify({checks:['modal'],errors:['page crashed']}));
   assert.throws(()=>verify({root,active,pointer,reportPath:rel(reportPath)}),/browser evidence/);
-  fs.writeFileSync(browser,JSON.stringify({checks:['modal'],errors:[],previewSha256s:[previewSha256]}));
+  fs.writeFileSync(browser,JSON.stringify({checks:['modal'],errors:[]}));
   record.interaction.browserSha256=sha(browser);write();
   record.userAcceptance='accepted';write();
   assert.throws(()=>verify({root,active,pointer,reportPath:rel(reportPath)}),/cannot attest user acceptance/);

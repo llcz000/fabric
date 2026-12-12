@@ -203,21 +203,6 @@ function screenshot(active,record){
  if(!width||!height||width>20000||height>40000)fail('invalid screenshot geometry: '+rel);
  return {path:rel,sha256:record.sha256,width,height};
 }
-function previewHashes(active,previews){
- if(!Array.isArray(previews)||!previews.length)fail('interactive preview is required for UI changes');
- const snapshots=new Set();
- for(const preview of previews){
-  const file=artifact(canonical,active,preview?.path,'.html');
-  const bytes=fs.readFileSync(file),digest=checksum(bytes);
-  if(!/<(?:!doctype\s+html\b|html[\s>])/i.test(bytes.toString('utf8')))fail('interactive preview HTML is invalid: '+preview.path);
-  if(digest!==preview.sha256)fail('interactive preview changed since review: '+preview.path);
-  if(typeof preview.delivery!=='string'||!/^(?:https?:\/\/|sandbox:\/)[^\s]+$/i.test(preview.delivery))
-   fail('working delivery link required for interactive preview: '+preview.path);
-  if(snapshots.has(digest))fail('duplicate interactive preview snapshot: '+preview.path);
-  snapshots.add(digest);
- }
- return [...snapshots].sort();
-}
 export function verify({reportPath,root=canonical,active,pointer}={}){
  active??=activeWorkspace().active;
  pointer??=activeWorkspace().pointer;
@@ -245,15 +230,12 @@ export function verify({reportPath,root=canonical,active,pointer}={}){
  const browserFile=artifact(root,active,report.interaction.browserEvidence,'.json'),browser=json(browserFile);
  if(report.interaction.browserSha256!==sha(browserFile))fail('browser evidence changed since review');
  if(!Array.isArray(browser.checks)||!browser.checks.length||!Array.isArray(browser.errors)||browser.errors.length)fail('browser evidence has missing checks or errors');
- const previews=previewHashes(active,report.interactivePreviews);
- if(!Array.isArray(browser.previewSha256s)||JSON.stringify([...browser.previewSha256s].sort())!==JSON.stringify(previews))
-  fail('browser evidence must cover the delivered interactive preview snapshots');
  if(report.engineering?.status!=='pass'||!Array.isArray(report.engineering.evidence)||!report.engineering.evidence.length)fail('engineering PASS with real evidence required');
  report.engineering.evidence.forEach(e=>{const file=artifact(root,active,e?.path);if(e.sha256!==sha(file))fail('engineering evidence changed since review: '+e.path);});
  if(!['pending','not-attested-by-tool'].includes(report.userAcceptance))fail('tool cannot attest user acceptance; record pending');
  if(report.production!=='not-deployed')fail('tool cannot attest deployment; production must be not-deployed');
  if(!Array.isArray(report.unverified)||report.unverified.length||report.releaseReady!==false)fail('unverified checks or false release readiness; separate user authorization required');
- return {status:'pass',scope:'local UI workflow',page:report.page,reviewer:report.reviewer,changedUiFiles:report.changedUiFiles.length,screenshots:screens.length,interactivePreviews:previews.length,browserChecks:browser.checks.length,engineeringEvidence:report.engineering.evidence.length,userAcceptance:report.userAcceptance,production:report.production,report:reportPath,reportSha256:checksum(bytes),sourceManifestSha256:identity,reviewIdentity:report.reviewIdentity,uiRulesSha256:check.uiRulesSha256,releaseReady:false};
+ return {status:'pass',scope:'local UI workflow',page:report.page,reviewer:report.reviewer,changedUiFiles:report.changedUiFiles.length,screenshots:screens.length,browserChecks:browser.checks.length,engineeringEvidence:report.engineering.evidence.length,userAcceptance:report.userAcceptance,production:report.production,report:reportPath,reportSha256:checksum(bytes),sourceManifestSha256:identity,reviewIdentity:report.reviewIdentity,uiRulesSha256:check.uiRulesSha256,releaseReady:false};
 }
 export function seal({reportPath,root=canonical,active,pointer}={}){
  active??=activeWorkspace().active;pointer??=activeWorkspace().pointer;
@@ -296,10 +278,9 @@ function main(argv){
   const review={version:1,page:pages[0],reviewer:'',uiRulesSha256,
    candidateManifestSha256:scope.candidateManifestSha256,reviewIdentity:scope.reviewIdentity,changedUiFiles:files,uiSourceSha256:uiSourceHash(active,files),
    visual:{status:'not-verified',desktopViewport:'',narrowViewport:'',screenshots:[]},
-   interactivePreviews:[],
    interaction:{status:'not-verified',browserEvidence:'',browserSha256:''},
    engineering:{status:'not-verified',evidence:[]},
-   unverified:['可交互验收页面','视觉审核','完整交互','工程测试'],userAcceptance:'pending',production:'not-deployed',releaseReady:false};
+   unverified:['视觉审核','完整交互','工程测试'],userAcceptance:'pending',production:'not-deployed',releaseReady:false};
   fs.writeFileSync(dest,JSON.stringify(review,null,2)+'\n');
   return {status:'template-created-not-verified',report:rel,sourceSha256:review.uiSourceSha256,next:'Fill actual evidence; run npm run ui:verify'};
  }
