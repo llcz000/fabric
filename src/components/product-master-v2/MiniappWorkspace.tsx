@@ -35,16 +35,25 @@ export async function loadMiniapp<T>(fetcher:typeof fetch,path:string,body?:unkn
  return result.json();
 }
 function explain(error:unknown){return error instanceof Error?error.message:'操作未完成，请重试。';}
-export function useMiniappEnabled(apiFetch:typeof fetch,check=true){
- const [enabled,setEnabled]=useState(false);
+export function useMiniappCapability(apiFetch:typeof fetch,check=true){
+ const [status,setStatus]=useState<'loading'|'enabled'|'disabled'|'error'>('loading');
+ const [attempt,setAttempt]=useState(0);
  useEffect(()=>{
   if(!check)return;
   const controller=new AbortController();
-  void apiFetch('/api/v2/miniapp-capability',{signal:controller.signal}).then(async response=>response.ok?response.json():null)
-   .then(value=>{if(!controller.signal.aborted)setEnabled(value?.enabled===true);}).catch(()=>{});
+  setStatus('loading');
+  void apiFetch('/api/v2/miniapp-capability',{signal:controller.signal}).then(async response=>{
+   if(!response.ok)throw Error();
+   const value=await response.json();
+   if(typeof value?.enabled!=='boolean')throw Error();
+   if(!controller.signal.aborted)setStatus(value.enabled?'enabled':'disabled');
+  }).catch(()=>{if(!controller.signal.aborted)setStatus('error');});
   return ()=>controller.abort();
- },[apiFetch,check]);
- return check&&enabled;
+ },[apiFetch,check,attempt]);
+ return {status:check?status:'disabled',retry:()=>setAttempt(value=>value+1)};
+}
+export function useMiniappEnabled(apiFetch:typeof fetch,check=true){
+ return useMiniappCapability(apiFetch,check).status==='enabled';
 }
 export function WorkspaceDialog({title,onClose,busy,children,footer,fallbackFocus}:{
  title:string;onClose():void;busy:boolean;children:React.ReactNode;footer?:React.ReactNode;fallbackFocus?:React.RefObject<HTMLButtonElement|null>;

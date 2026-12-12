@@ -1,5 +1,6 @@
 import {SamplePatternThumbnail} from './SamplePatternThumbnail';
 import React,{useCallback,useEffect,useMemo,useRef,useState} from 'react';
+import {useToast} from '../ui/Toast';
 import {ActionIcon} from './ActionIcon';
 import {CardPhotoInput} from './CardPhotoInput';
 import {createSampleOperationsClient,InvalidSampleCardCodeError,type SampleSessionSummary} from './sampleOperationsModel';
@@ -14,6 +15,7 @@ import type {RegisterSampleLeaveGuard} from './SampleBusinessWorkspaceV2';
 const button='v2-business-button v2-business-touch';
 type Undo={cardId:string;productIds:string[]};
 export function FocusedSampleSelection({session,apiFetch,initialCardToken,onFinish,onDetails,onRegisterLeaveGuard,resolveImages}:{resolveImages?:CatalogImageResolver;session:SampleSessionSummary;apiFetch:typeof fetch;initialCardToken?:string;onFinish():void;onDetails?:()=>void;onRegisterLeaveGuard?:RegisterSampleLeaveGuard}){
+ const toast=useToast();
  const selection=useMemo(()=>createSampleSelectionClient(apiFetch),[apiFetch]),operations=useMemo(()=>createSampleOperationsClient(apiFetch),[apiFetch]);
  const [data,setData]=useState<ScanSelectionData|null>(null),[busy,setBusy]=useState(false),[photoBusy,setPhotoBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[revoked,setRevoked]=useState(false),[retry,setRetry]=useState(0);
  const [urls,setUrls]=useState(new Map<string,string>()),[imageError,setImageError]=useState(false),[imageRetry,setImageRetry]=useState(0),[draft,setDraft]=useState(new Map<string,boolean>()),[hidden,setHidden]=useState<string[]>([]),[undo,setUndo]=useState<Undo|null>(null),[newest,setNewest]=useState('');
@@ -104,7 +106,7 @@ export function FocusedSampleSelection({session,apiFetch,initialCardToken,onFini
   {manualOpen&&!readOnly&&<ManualSelectionPane sessionId={session.id} search={searchManual} add={addManual} selectedProductIds={data?.items.map(i=>i.productId)} resolveThumbnails={resolveThumbnails} disabled={blocked} actionError={error} actionNotice={notice} customerReference={data?.session.customerReference} onAccessLost={revoke} onClose={()=>setManualOpen(false)}/>}
 
   <footer className="fixed inset-x-0 bottom-0 z-20 border-t border-slate-200 bg-white px-4 pb-[max(12px,env(safe-area-inset-bottom))] pt-3 shadow-[0_-4px_16px_rgba(15,23,42,0.04)] sm:sticky sm:inset-x-auto sm:rounded-xl sm:border">
-   <p className="mb-2 text-xs text-slate-500">已选 <strong className="text-slate-800">{selectedCards}</strong> 张色卡 · <strong className="text-slate-800">{selectedProducts.size}</strong> 个配色</p><div className="flex items-start gap-3"><div className="min-w-0 flex-1"><CardPhotoInput compact label="继续扫码" disabled={busy||!!pending.current||!data||readOnly||revoked} onBusyChange={setPhotoBusy} onDecoded={scan}/></div><button type="button" className={button+' shrink-0'} disabled={busy||photoBusy||!!pending.current||!data} onClick={onFinish}>完成选样</button></div>
+   <p className="mb-2 text-xs text-slate-500">已选 <strong className="text-slate-800">{selectedCards}</strong> 张色卡 · <strong className="text-slate-800">{selectedProducts.size}</strong> 个配色</p><div className="flex items-start gap-3"><div className="min-w-0 flex-1"><CardPhotoInput compact label="继续扫码" disabled={busy||!!pending.current||!data||readOnly||revoked} onBusyChange={setPhotoBusy} onDecoded={scan}/></div><button type="button" className={button+' shrink-0'} disabled={busy||photoBusy||!!pending.current||!data} onClick={()=>{toast.success('选样已保存');onFinish();}}>完成选样</button></div>
   </footer>
  </section>;
 }

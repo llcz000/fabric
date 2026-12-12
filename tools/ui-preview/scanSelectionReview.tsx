@@ -31,7 +31,7 @@ const miniappMatches:unknown[]=[];
 const miniappPrepares:unknown[]=[];
 const products=(master:string,count:number,start:number)=>Array.from({length:count},(_,i)=>({id:String(start+i),productNo:master+'-'+(i+1)+'-F018',patternNo:master+'-'+(i+1),colorwayNo:i+1,patternImageAssetId:'dddddddd-4444-4444-8444-'+String(start+i).padStart(12,'0')}));
 const cards=[{id:'12',cardNo:'G0886-F018',fabricName:'轻薄印花雪纺',composition:'聚酯纤维 100%',weightValue:'80',weightUnit:'gsm',widthCm:'145',products:products('G0886',6,100)},{id:'13',cardNo:'G0626-F018',fabricName:'轻薄印花雪纺',composition:'聚酯纤维 100%',weightValue:'80',weightUnit:'gsm',widthCm:'145',products:products('G0626',3,200)}];
-const state={known:new Set<string>(),selected:new Set<string>(),removed:new Set<string>(),writes:[] as string[],batchRequests:[] as string[][],failNext:false,loseNextResponse:false,deny:false,denyStatus:403,failSearch:false,failCustomerSearch:false,failExport:false,customerName:profile.displayName,created:false,leaveGuard:null as (()=>boolean|Promise<boolean>)|null,deferLegacy:false,legacyRelease:null as (()=>void)|null};
+const state={failMiniappCapability:location.search.includes('miniappCapabilityRetry'),known:new Set<string>(),selected:new Set<string>(),removed:new Set<string>(),writes:[] as string[],batchRequests:[] as string[][],failNext:false,loseNextResponse:false,deny:false,denyStatus:403,failSearch:false,failCustomerSearch:false,failExport:false,customerName:profile.displayName,created:false,leaveGuard:null as (()=>boolean|Promise<boolean>)|null,deferLegacy:false,legacyRelease:null as (()=>void)|null};
 type Group={session:{id:string;customerReference:string;contactName:string|null;customerId?:string;linkVersion:string;status:'open';canManage:boolean;createdAt:string;createdOn:string};known:Set<string>;selected:Set<string>;removed:Set<string>};
 const groups:Group[]=[];
 function newGroup(name:string,initial=false){const group:Group={session:{id:String(11+groups.length),customerReference:name,contactName:null,customerId:customer.id,linkVersion:'1',status:'open',canManage:true,createdAt:initial?'2026-10-25T01:30:00.000Z':'2026-10-26T07:30:00.000Z',createdOn:initial?'2026-10-25':'2026-10-26'},known:new Set(),selected:new Set(),removed:new Set()};groups.push(group);state.created=true;state.customerName=name;state.known=group.known;state.selected=group.selected;state.removed=group.removed;return group;}
@@ -58,7 +58,10 @@ const fakeFetch:typeof fetch=async(input,init)=>{
  if(init?.method&&init.method!=='GET'){state.writes.push(path);if(state.failNext){state.failNext=false;return response({},503);}}
  const group=groups.find(g=>g.session.id===(body.sessionId??path.match(/\/sessions\/(\d+)/)?.[1]))??groups.at(-1);
  const card=cards.find(c=>c.id===body.cardId);
- if(path==='/api/v2/miniapp-capability')return response({enabled:miniappMatch});
+ if(path==='/api/v2/miniapp-capability'){
+  if(state.failMiniappCapability)return response({},503);
+  return response({enabled:miniappMatch});
+ }
  if(miniappMatch&&path==='/api/v2/miniapp/todo'){
   const query=url.searchParams.get('query')??'';
   if(query){

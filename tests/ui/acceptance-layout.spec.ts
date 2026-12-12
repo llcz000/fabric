@@ -126,7 +126,7 @@ test('phone keeps long names compact and exposes full values in the existing det
   expect(await text.evaluate(el=>el.clientHeight)).toBeLessThanOrEqual(34);
  }
  await expect(row.getByRole('button',{name:/^导出 Excel/})).toBeInViewport();
- await expect(row.getByRole('button',{name:/^选样单更多操作/})).toBeInViewport();
+ await expect(row.getByRole('button',{name:/^删除选样单/})).toBeInViewport();
  await page.screenshot({path:evidence+'-samples-360.png'});
  await name.click();
  const title=page.getByRole('heading',{name:customer+' · 选样'});
