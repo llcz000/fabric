@@ -10,10 +10,10 @@ import {parseSelectionCardFilters,searchSelectionCards} from './sessionCardSearc
 export function createSampleSessionManualRouter(authenticate:RequestHandler,pool:SamplePool):Router{
  const router=Router();
  router.use((_req,res,next)=>{res.setHeader('Cache-Control','no-store');next();});
- router.get('/sessions/:sessionId/cards',authenticate,async(req,res)=>{
+ router.get(['/sessions/:sessionId/cards','/available-cards'],authenticate,async(req,res)=>{
   const actor=res.locals.principal as AppPrincipal|undefined;
   if(!actor){res.status(401).json({error:'Unauthorized'});return;}
-  try{res.json(await searchSelectionCards(pool,actor,String(req.params.sessionId),parseSelectionCardFilters(req.query)));}
+  try{res.json(await searchSelectionCards(pool,actor,req.params.sessionId===undefined?null:String(req.params.sessionId),parseSelectionCardFilters(req.query)));}
   catch(error){res.status(error instanceof SampleSessionManualError?error.status:503).json({error:'Card selection unavailable'});}
  });
  router.post('/sessions/:sessionId/items/manual',authenticate,json({strict:true,limit:'256kb'}),async(req,res)=>{

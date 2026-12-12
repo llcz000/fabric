@@ -11,11 +11,11 @@ test('mobile scan waits for authorized selection data before enabling the camera
  const start=html.match(/<button[^>]*data-live-scan[^>]*>/)?.[0];assert(start,'scan entry must open capture before a token exists');assert(/\sdisabled(?:=|\s|>)/.test(start),'camera must wait for authorized session read');assert(!html.includes('>确认加入</button>'),'no grey submit presented as the scan entry');
 });
 
-test('saved selection details are compact and never offer reassigning a customer or a second scan form',()=>{
+test('saved selection details never offer reassigning a customer or displaying product feedback',()=>{
  const html=renderToStaticMarkup(React.createElement(Session,{mode:'details',session:{id:'7',customerReference:'客户甲'},apiFetch:fetch,onBack(){},onStatusChanged(){}}));
- assert(html.includes('继续扫码'));assert(html.includes('选样明细'));assert(html.includes('产品反馈'));
+ assert(html.includes('选样明细'));assert(!html.includes('产品反馈'));
  for(const label of ['更改客户关联','关联客户档案','修改客户','扫码加入选样','扫描或输入色卡编码','加入此色卡'])assert(!html.includes(label),label);
- assert.equal((html.match(/继续扫码/g)??[]).length,1);
+ assert(!html.includes('继续扫码'));
 });
 test('customer directory keeps customer entry inside the new selection dialog',()=>{const html=renderToStaticMarkup(React.createElement(SampleBusinessWorkspaceV2,{apiFetch:fetch}));assert(!html.includes('aria-label="新建选样单"'),'create form should open on demand');assert(!html.includes('maxLength="160" class="rounded border border-slate-300 px-3 py-2 text-sm" value=""'),'no inline customer editor');assert(!html.includes('手机扫码请先'));assert(!html.includes('>查询</button>'));});
 

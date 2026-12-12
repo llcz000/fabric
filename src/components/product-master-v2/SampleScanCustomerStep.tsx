@@ -1,12 +1,17 @@
 import {sampleContactChoices,type SampleContactChoice} from '../../lib/sampleContactChoices';
 import React,{useEffect,useMemo,useRef,useState} from 'react';
-import {createCustomerClient,emptyCustomerProfile,customerError,CustomerHttpError,type CustomerContact,type CustomerDTO} from '../customers/customerModel';
+import {createCustomerClient,emptyCustomerProfile,customerError,CustomerHttpError,type CustomerContact,type CustomerDTO,type InitialSampleSelection} from '../customers/customerModel';
 import type {SampleSessionSummary} from './sampleOperationsModel';
 import type {RegisterSampleLeaveGuard} from './SampleBusinessWorkspaceV2';
 import {selectionAccessRevoked} from './sampleSelectionClient';
 import {useV2LeaveProtection} from './useV2LeaveProtection';
 const field='min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base focus-visible:outline-2 focus-visible:outline-blue-600';
-export function SampleScanCustomerStep({apiFetch,disabled=false,onSelected,onCancel,onRegisterLeaveGuard}:{apiFetch:typeof fetch;disabled?:boolean;onSelected(session:SampleSessionSummary):void;onCancel():void;onRegisterLeaveGuard?:RegisterSampleLeaveGuard}){
+export interface SampleSelectionDraft{
+ customerReference:string;
+ contactName?:string;
+ create(initial:InitialSampleSelection,signal:AbortSignal):Promise<SampleSessionSummary>;
+}
+export function SampleScanCustomerStep({apiFetch,disabled=false,onSelected,onPrepared,onCancel,onRegisterLeaveGuard}:{apiFetch:typeof fetch;disabled?:boolean;onSelected?(session:SampleSessionSummary):void;onPrepared?(draft:SampleSelectionDraft):void;onCancel():void;onRegisterLeaveGuard?:RegisterSampleLeaveGuard}){
  const api=useMemo(()=>createCustomerClient(apiFetch),[apiFetch]),pending=useRef(false),scope=useRef(new AbortController());
  const [query,setQuery]=useState(''),[search,setSearch]=useState(''),[offset,setOffset]=useState(0),[customers,setCustomers]=useState<CustomerDTO[]>([]),[total,setTotal]=useState(0),[loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState(''),[retry,setRetry]=useState(0),[enabled,setEnabled]=useState<boolean|null>(null);
  const [picked,setPicked]=useState<CustomerDTO|null>(null),customerSearch=useRef<HTMLInputElement>(null),firstContact=useRef<HTMLButtonElement>(null);
@@ -34,8 +39,15 @@ export function SampleScanCustomerStep({apiFetch,disabled=false,onSelected,onCan
    const payload=customer
     ?newContact?{customerId:customer.id,newContact:{customerVersion:customer.rowVersion,contact:newContact}}:{customerId:customer.id,...(contactChoice?{contactChoice}:{})}
     :{profile:{...emptyCustomerProfile(),displayName:query.trim()}};
+   if(onPrepared){
+    const choices=customer?sampleContactChoices(customer.profile.contacts):[];
+    onPrepared({customerReference:customer?.profile.displayName??query.trim(),
+     contactName:newContact?.name??(contactChoice?choices.find(choice=>choice.index===contactChoice.index)?.name:choices.length===1?choices[0].name:undefined),
+     create:async(initial,signal)=>(await api.createSession(payload,signal,initial)).session});
+    return;
+   }
    const result=await api.createSession(payload,scope.current.signal);
-   if(!scope.current.signal.aborted)onSelected(result.session);
+   if(!scope.current.signal.aborted)onSelected?.(result.session);
   }catch(e){
    if(!scope.current.signal.aborted){
     if(selectionAccessRevoked(e)){setCustomers([]);setPicked(null);setDraft(null);setEnabled(null);}

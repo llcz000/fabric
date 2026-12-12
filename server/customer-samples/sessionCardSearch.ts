@@ -1,6 +1,6 @@
 import type {AppPrincipal} from '../access/types';
 import type {SamplePool} from './scanRepository';
-import {lockSelectionAccess,selectionRows,selectionDbId,SampleSessionManualError} from './sessionManual';
+import {lockSelectionAccess,lockSelectionIdentity,selectionRows,selectionDbId,SampleSessionManualError} from './sessionManual';
 import {patternNumberDigits} from '../product-master/patternNumberOrder';
 
 export interface SelectionCard{
@@ -23,11 +23,13 @@ export function parseSelectionCardFilters(raw:Record<string,unknown>):SelectionC
  return {query:query.trim(),limit,offset,...(raw.selected==='true'?{selected:true}:{}),
   ...(sort==='numberAsc'||sort==='numberDesc'?{sort}:{})};
 }
-/** Session-scoped, QR-free candidates. An uncarded product can never enter this query. */
-export async function searchSelectionCards(pool:SamplePool,actor:AppPrincipal,sessionId:string,filters:SelectionCardFilters):Promise<SelectionCardPage>{
+/** QR-free candidates. Session history always requires a session grant. */
+export async function searchSelectionCards(pool:SamplePool,actor:AppPrincipal,sessionId:string|null,filters:SelectionCardFilters):Promise<SelectionCardPage>{
+ if(sessionId===null&&filters.selected)throw new SampleSessionManualError(400);
  const tx=await pool.getConnection();let began=false;
  try{
-  await tx.beginTransaction();began=true;await lockSelectionAccess(tx,actor,sessionId,false);
+  await tx.beginTransaction();began=true;
+  if(sessionId===null)await lockSelectionIdentity(tx,actor);else await lockSelectionAccess(tx,actor,sessionId,false);
   const from=' FROM sample_cards c JOIN pattern_masters m ON m.id=c.master_id JOIN v2_fabrics f ON f.id=c.fabric_id';
   let where=` WHERE c.deleted_at IS NULL AND c.is_active=1 AND m.is_active=1 AND f.is_active=1
    AND EXISTS (SELECT 1 FROM sample_card_tokens t WHERE t.card_id=c.id AND t.revoked_at IS NULL)

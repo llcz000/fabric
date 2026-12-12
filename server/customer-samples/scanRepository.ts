@@ -80,6 +80,18 @@ export async function persistSampleCardScan(
    [input.sessionId,actor.userId]);
   if(Number(readRows(accessRaw)[0]?.can_manage)!==1)
    throw new SampleScanError(403,'Sample scan forbidden');}
+  const result=await applySampleCardScan(tx,actor,input);
+  await tx.commit();began=false;return result;
+ }catch(error){
+  if(began)await tx.rollback();
+  if(error instanceof CustomerError)throw new SampleScanError(error.status===403?403:error.status===404?404:409,'Sample selection unavailable');
+  throw error;
+ }finally {tx.release();}
+}
+
+/** Caller owns the transaction and has authorized the session for writes. */
+export async function applySampleCardScan(tx:SampleTx,actor:AppPrincipal,input:CardScanRequest):Promise<CardScanResponse>{
+  if(!tokenPattern.test(input.cardToken))throw new SampleScanError(404,'Sample scan target invalid');
   // Hash scan input before query. Raw payload is persisted by the authorized
   // card library for stable QR/Excel reads; never log either form.
   const tokenHash=createHash('sha256').update(input.cardToken,'utf8').digest('hex');
@@ -186,13 +198,7 @@ export async function persistSampleCardScan(
    [input.sessionId]);
   const count=Number(readRows(countRaw)[0]?.total);
   if(!Number.isSafeInteger(count)||count<1)throw new Error('Invalid card count');
-  await tx.commit();began=false;
   return {cardId,resolvedProductIds:plan.resolvedProductIds,
    addedProductIds:plan.newlyAdded.map(x=>x.productId),
    alreadySelectedProductIds:plan.unchangedProductIds.filter(productId=>!removedIds.has(productId)),selectedCardCount:count};
- }catch(error){
-  if(began)await tx.rollback();
-  if(error instanceof CustomerError)throw new SampleScanError(error.status===403?403:error.status===404?404:409,'Sample selection unavailable');
-  throw error;
- }finally {tx.release();}
 }

@@ -5,8 +5,14 @@ import {createHash} from 'node:crypto';import {z} from 'zod';
 import type {AppPrincipal} from '../access/types';import type {SamplePool,SampleTx} from '../customer-samples/scanRepository';
 import {CustomerError,parseCustomerProfile,newCustomerContactSchema,parseContactFollowup,parse,rows,id,customerId,requestId,version,date,shanghaiToday,type CustomerProfile,type CustomerDTO} from './model';
 import {transaction,lockCustomer,customerScope} from './access';import {lockCustomerSessionAccess} from './sessionBridge';
+import {applyManualSampleItem,SampleSessionManualError} from '../customer-samples/sessionManual';
+import {applySampleCardScan,SampleScanError} from '../customer-samples/scanRepository';
 const pageSchema=z.object({limit:z.number().int().min(1).max(50).default(20),offset:z.number().int().min(0).max(1000000).default(0)});
 const contactChoice=z.object({index:z.number().int().min(0).max(19),customerVersion:version}).strict();
+const initialSelection=z.union([
+ z.object({cardToken:z.string().regex(/^[A-Za-z0-9_-]{22,128}$/)}).strict(),
+ z.object({cardId:customerId,productIds:z.array(customerId).min(1).max(10000).refine(ids=>new Set(ids).size===ids.length)}).strict()
+]);
 function chosenContact(choices:ReturnType<typeof identifiedContactChoices>,customerVersion:string,choice:SampleContactChoice){
  const selected=choices.find(item=>item.index===choice.index);
  if(!selected||customerVersion!==choice.customerVersion)throw new CustomerError(409);
@@ -85,9 +91,9 @@ export class CustomerService{
   await tx.query('DELETE FROM customer_access WHERE customer_id=? AND user_id=?',[cid,userId]);if(b.permission)await tx.query('INSERT INTO customer_access(customer_id,user_id,permission,granted_by) VALUES (?,?,?,?)',[cid,userId,b.permission,actor.userId]);await tx.query('UPDATE customers SET row_version=row_version+1 WHERE id=?',[cid]);await event(tx,actor,cid,'access_changed',{userId,permission:b.permission});return (await lockCustomer(tx,actor,cid)).dto;});}
  async transferOwner(actor:AppPrincipal,cid:string,input:unknown){const b=parse(z.object({expectedRowVersion:version,userId:customerId}).strict(),input);return transaction(this.pool,actor,async tx=>{if(actor.role!=='admin')throw new CustomerError(404);const c=await lockCustomer(tx,actor,cid,true);expected(c.row,b.expectedRowVersion);const [u]=await tx.query('SELECT id,is_active FROM v2_access_users WHERE id=? FOR SHARE',[b.userId]);if(rows(u).length!==1||Number(rows(u)[0].is_active)!==1)throw new CustomerError(404);await tx.query('DELETE FROM customer_access WHERE customer_id=? AND user_id=?',[cid,b.userId]);await tx.query('UPDATE customers SET owner_user_id=?,row_version=row_version+1 WHERE id=?',[b.userId,cid]);await event(tx,actor,cid,'owner_transferred',{from:c.dto.ownerUserId,to:b.userId});return (await lockCustomer(tx,actor,cid)).dto;});}
  async withSampleSession(actor:AppPrincipal,input:unknown){
-  const b=parse(z.object({requestId,profile:z.unknown().optional(),customerId:customerId.optional(),contactChoice:contactChoice.optional(),newContact:z.object({customerVersion:version,contact:newCustomerContactSchema}).strict().optional()}).strict().refine(v=>Boolean(v.customerId)!==(v.profile!==undefined)&&(!(v.contactChoice||v.newContact)||Boolean(v.customerId))&&!(v.contactChoice&&v.newContact)),input);
+  const b=parse(z.object({requestId,profile:z.unknown().optional(),customerId:customerId.optional(),contactChoice:contactChoice.optional(),newContact:z.object({customerVersion:version,contact:newCustomerContactSchema}).strict().optional(),initialSelection:initialSelection.optional()}).strict().refine(v=>Boolean(v.customerId)!==(v.profile!==undefined)&&(!(v.contactChoice||v.newContact)||Boolean(v.customerId))&&!(v.contactChoice&&v.newContact)),input);
   const profile=b.profile===undefined?undefined:parseCustomerProfile(b.profile);
-  const payload={operation:'withSampleSession',...(profile?{profile}:{customerId:b.customerId}),...(b.contactChoice?{contactChoice:b.contactChoice}:{}),...(b.newContact?{newContact:b.newContact}:{})};
+  const payload={operation:'withSampleSession',...(profile?{profile}:{customerId:b.customerId}),...(b.contactChoice?{contactChoice:b.contactChoice}:{}),...(b.newContact?{newContact:b.newContact}:{}),...(b.initialSelection?{initialSelection:b.initialSelection}:{})};
   return transaction(this.pool,actor,async tx=>{
    const saved=await idempotent(tx,actor,b.requestId,payload,async()=>{
     const cid=b.customerId??await insertCustomer(tx,actor,profile!);
@@ -105,6 +111,15 @@ export class CustomerService{
     const sid=id(one(insert).insertId);
     await tx.query('INSERT INTO customer_sample_session_access (session_id,user_id,can_manage) VALUES (?,?,1)',[sid,actor.userId]);
     await tx.query('INSERT INTO customer_session_links(session_id,customer_id,linked_by_user_id) VALUES (?,?,?)',[sid,cid,actor.userId]);
+    if(b.initialSelection){
+     try{
+      if('cardToken' in b.initialSelection)await applySampleCardScan(tx,actor,{sessionId:sid,...b.initialSelection});
+      else await applyManualSampleItem(tx,actor,{sessionId:sid,...b.initialSelection});
+     }catch(error){
+      if(error instanceof SampleSessionManualError||error instanceof SampleScanError)throw new CustomerError(error.status===403?403:409);
+      throw error;
+     }
+    }
     await event(tx,actor,cid,'selection_created',{sessionId:sid});
     return {customerId:cid,sessionId:sid};
    });

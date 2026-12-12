@@ -25,7 +25,9 @@ export function ProductPatternTile({productNo,assetId,thumbnail,onOpen,placehold
 }
 
 export type ProductPatternInfo=Pick<CatalogProduct,
- 'productNo'|'patternImageAssetId'|'fabricName'|'composition'|'weightValue'|'weightUnit'|'widthCm'> & {remark?:string};
+ 'productNo'|'patternImageAssetId'|'fabricName'|'composition'|'weightUnit'> & {
+ weightValue:number|string|null;widthCm:number|string|null;remark?:string;
+ };
 
 export function ProductPatternDialog({item,resolveImages,onClose,thumbnail,details,actions,title,closeLabel}:{
  item:ProductPatternInfo;resolveImages:CatalogImageResolver;onClose():void;thumbnail?:string;

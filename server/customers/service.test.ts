@@ -1,12 +1,54 @@
 import test from 'node:test';import assert from 'node:assert/strict';import {DatabaseSync} from 'node:sqlite';
 import {CustomerService} from './service';import {lockCustomerSessionAccess} from './sessionBridge';import {profile} from './customer.testFixture';
 import {lockSelectionAccess} from '../customer-samples/sessionManual';
+import {removeSampleSessionItems,undoSampleSessionRemoval} from '../customer-samples/sessionRemove';
 import {createSampleSession,listSampleSessions,deleteSampleSession} from '../customer-samples/sessionDirectory';
 import {fixture,sales,admin,outsider,key} from './service.testFixture';
 test('customer + selection atomic idempotency; same key different content conflicts and rollback leaves no orphan',async()=>{
  const f=fixture();try{const a=await f.service.withSampleSession(sales,{requestId:key(1),profile:profile()});const b=await f.service.withSampleSession(sales,{requestId:key(1),profile:profile()});assert.equal(a.session.id,b.session.id);assert.equal(f.db.prepare('SELECT COUNT(*) n FROM customers').get()!.n,1);assert.equal(f.db.prepare('SELECT COUNT(*) n FROM customer_sample_sessions').get()!.n,1);
  await assert.rejects(f.service.withSampleSession(sales,{requestId:key(1),profile:{...profile(),displayName:'另一个'}}),{status:409});
  f.failSession();await assert.rejects(f.service.withSampleSession(sales,{requestId:key(2),profile:{...profile(),displayName:'事务失败客户'}}),/insert failed/);assert.equal(f.db.prepare('SELECT COUNT(*) n FROM customers').get()!.n,1);
+ }finally{f.db.close();}
+});
+test('a first manual selection creates the customer, order and products together and supports exact removal undo',async()=>{
+ const f=fixture();
+ try{
+  f.db.exec(`
+   CREATE TABLE pattern_masters(id INTEGER PRIMARY KEY,is_active INTEGER);
+   CREATE TABLE v2_fabrics(id INTEGER PRIMARY KEY,is_active INTEGER);
+   CREATE TABLE sample_card_tokens(card_id INTEGER,revoked_at TEXT);
+   ALTER TABLE v2_products ADD COLUMN is_available_for_sampling INTEGER;
+   DROP TABLE customer_sample_items;
+   CREATE TABLE customer_sample_items(id INTEGER PRIMARY KEY,session_id INTEGER,product_id INTEGER,selected_by_user_id INTEGER,removed_at TEXT,removed_by_user_id INTEGER);
+   ALTER TABLE customer_sample_manual_events ADD COLUMN actor_user_id INTEGER;
+   ALTER TABLE customer_sample_manual_events ADD COLUMN action TEXT;
+   CREATE TABLE customer_sample_item_removal_events(id INTEGER PRIMARY KEY,session_id INTEGER,product_id INTEGER,actor_user_id INTEGER,removed_at TEXT);
+   INSERT INTO pattern_masters VALUES(1,1);
+   INSERT INTO v2_fabrics VALUES(1,1);
+   INSERT INTO sample_cards VALUES(1,1,1,NULL,1);
+   INSERT INTO sample_card_tokens VALUES(1,NULL);
+   INSERT INTO pattern_colorways VALUES(1,1,1,1),(2,1,2,1);
+   INSERT INTO v2_products VALUES(1,'G0001-1-F001',1,1,1,1),(2,'G0001-2-F001',1,1,2,1);
+  `);
+  const input={requestId:key(970),profile:{displayName:'首配色事务客户'},initialSelection:{cardId:'1',productIds:['1','2']}};
+  await assert.rejects(f.service.withSampleSession(sales,{...input,initialSelection:{cardId:'1',productIds:['1','3']}}),{status:409});
+  for(const name of ['customers','customer_sample_sessions','customer_sample_items','customer_requests']){
+   assert.equal(f.db.prepare('SELECT COUNT(*) AS total FROM '+name).get()?.total,0);
+  }
+  const saved=await f.service.withSampleSession(sales,input);
+  const repeated=await f.service.withSampleSession(sales,input);
+  assert.equal(saved.session.id,repeated.session.id);
+  assert.equal(f.db.prepare('SELECT COUNT(*) AS total FROM customer_sample_items').get()?.total,2);
+  const removal=await removeSampleSessionItems(f.pool,sales,saved.session.id,['1'],true);
+  assert.equal(removal.eventIds?.length,1);
+  await assert.rejects(undoSampleSessionRemoval(f.pool,outsider,saved.session.id,removal.eventIds),{status:404});
+  const newer=await undoSampleSessionRemoval(f.pool,sales,saved.session.id,removal.eventIds);
+  assert.equal(newer.restoredCount,1);
+  const again=await removeSampleSessionItems(f.pool,sales,saved.session.id,['1'],true);
+  await assert.rejects(undoSampleSessionRemoval(f.pool,sales,saved.session.id,removal.eventIds),{status:409});
+  await undoSampleSessionRemoval(f.pool,sales,saved.session.id,again.eventIds);
+  assert.equal(f.db.prepare('SELECT COUNT(*) AS total FROM customer_sample_items WHERE removed_at IS NULL').get()?.total,2);
+  assert.equal(f.db.prepare('SELECT COUNT(*) AS total FROM customer_sample_manual_events').get()?.total,2);
  }finally{f.db.close();}
 });
 test('existing name is prioritized in selection search and cannot be created again',async()=>{

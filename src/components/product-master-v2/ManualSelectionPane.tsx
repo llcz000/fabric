@@ -5,11 +5,12 @@ import React,{useCallback,useEffect,useMemo,useRef,useState,type ReactNode,type 
 import type {SelectionCard,SelectionCardPage,ManualFilters} from './manualSelectionModel';
 import {selectionAccessRevoked} from './sampleSelectionClient';
 import {GalleryPageEnd,useGalleryPages} from './GalleryPageLoading';
-import {defaultPatternNumberSort,type PatternNumberSort} from '../../lib/patternNumberOrder';
-import {PatternNumberSortControl} from './PatternNumberSortControl';
+import {defaultPatternNumberSort} from '../../lib/patternNumberOrder';
 
 export interface ManualSelectionPaneProps{
- sessionId:string;
+ sessionId:string|null;
+ initialQuery?:string;
+ closeAfterAdd?:boolean;
  search:(filters:ManualFilters,signal?:AbortSignal)=>Promise<SelectionCardPage>;
  add:(card:SelectionCard,productIds:string[])=>Promise<boolean>;
  resolveThumbnails?:(ids:string[],signal?:AbortSignal)=>Promise<Map<string,string>>;
@@ -144,10 +145,9 @@ function ManualColorwayGrid({cards,selectedProductIds,draft,setDraft,resolveThum
 }
 
 /** Manual search never preselects results; explicit colorway choice is required before writing. */
-export function ManualSelectionPane({sessionId,search,add,resolveThumbnails,disabled,onAccessLost,onClose,actionError='',actionNotice='',customerReference='',selectedProductIds=[]}:ManualSelectionPaneProps){
- const [query,setQuery]=useState('');
- const [filter,setFilter]=useState({query:''});
- const [sort,setSort]=useState<PatternNumberSort>(defaultPatternNumberSort);
+export function ManualSelectionPane({sessionId,search,add,resolveThumbnails,disabled,onAccessLost,onClose,initialQuery='',closeAfterAdd=false,actionError='',actionNotice='',customerReference='',selectedProductIds=[]}:ManualSelectionPaneProps){
+ const [query,setQuery]=useState(initialQuery);
+ const [filter,setFilter]=useState({query:initialQuery});
  const [draft,setDraft]=useState<ReadonlyMap<string,SelectionCard>>(()=>new Map());
  const [saving,setSaving]=useState(false);
  const [saveResult,setSaveResult]=useState<{confirmed:number;remaining:number;cards:number}|null>(null);
@@ -157,7 +157,7 @@ export function ManualSelectionPane({sessionId,search,add,resolveThumbnails,disa
  const firstInput=useRef<HTMLInputElement>(null),accessLost=useRef(onAccessLost);accessLost.current=onAccessLost;
  useEffect(()=>{const previous=document.activeElement,element=dialog.current;element?.showModal();firstInput.current?.focus();return()=>{if(element?.open)element.close();if(previous instanceof HTMLElement&&previous.isConnected)previous.focus();};},[]);
  useEffect(()=>()=>submission.current?.abort(),[]);
- const loadPage=useCallback((offset:number,signal:AbortSignal)=>search({sessionId,query:filter.query,offset,sort},signal),[search,sessionId,filter,sort]);
+ const loadPage=useCallback((offset:number,signal:AbortSignal)=>search({sessionId,query:filter.query,offset,sort:defaultPatternNumberSort},signal),[search,sessionId,filter]);
  const gallery=useGalleryPages(loadPage,true,error=>{if(selectionAccessRevoked(error))accessLost.current(error);});
  const {page,loading}=gallery;
  const apply=(text:string)=>{setFilter({query:text.trim()});setDraft(new Map());setSaveResult(null);};
@@ -191,6 +191,7 @@ export function ManualSelectionPane({sessionId,search,add,resolveThumbnails,disa
    if(!controller.signal.aborted){
     setSaveResult({confirmed:confirmed.length,remaining:total-confirmed.length,cards:choices.length});
     setSaving(false);
+    if(closeAfterAdd&&confirmed.length===total)onClose();
    }
   }
   return confirmed;
@@ -198,26 +199,25 @@ export function ManualSelectionPane({sessionId,search,add,resolveThumbnails,disa
 
  const loadMore=<GalleryPageEnd {...gallery} root={scrollRoot} paused={submitting}
   errorText="色卡检索失败，请重试，筛选条件已保留。" retryText="重试检索"/>;
- return <dialog ref={dialog} aria-label="人工补选" aria-modal="true" className="m-auto w-[min(96vw,1000px)] overflow-hidden rounded-xl border p-0 shadow-xl backdrop:bg-black/30"
+ return <dialog ref={dialog} aria-label="看图选样" aria-modal="true" className="m-auto w-[min(97vw,1600px)] max-w-none overflow-hidden rounded-xl border p-0 shadow-xl backdrop:bg-black/30"
   onCancel={event=>{if(event.target!==event.currentTarget)return;event.preventDefault();if(!submitting)onClose();}}>
-  <section aria-label="人工补选色卡" aria-busy={locked} className="flex max-h-[90dvh] min-w-0 flex-col bg-[#f8f9ff]">
+  <section aria-label="可选色卡" aria-busy={locked} className="flex max-h-[94dvh] min-w-0 flex-col bg-[#f8f9ff]">
    <div className="shrink-0 border-b border-slate-200 bg-white px-3 pt-3 sm:px-4">
     <header className="mb-2 flex items-start justify-between gap-3">
      <div className="min-w-0">
-      <h3 className="font-semibold">人工补选</h3>
+      <h3 className="font-semibold">看图选样</h3>
       <p className="mt-1 text-xs text-slate-600">勾选配色后加入，本单已选的配色有标识。</p>
       {customerReference&&<p className="mt-1 text-sm text-slate-600">客户：{customerReference}</p>}
      </div>
-     <button type="button" disabled={submitting} onClick={onClose} aria-label="关闭人工补选" title="关闭" className="v2-business-icon-button shrink-0"><ActionIcon name="close"/></button>
+     <button type="button" disabled={submitting} onClick={onClose} aria-label="关闭看图选样" title="关闭" className="v2-business-icon-button shrink-0"><ActionIcon name="close"/></button>
     </header>
     <form onSubmit={event=>{event.preventDefault();if(!locked)apply(query);}} className="mb-2 flex flex-wrap items-center gap-2">
      <label className="min-w-[150px] flex-1 text-sm">
       <span className="sr-only">色卡搜索</span>
-      <input ref={firstInput} value={query} maxLength={100} disabled={submitting} onChange={event=>setQuery(event.target.value)} placeholder="色卡编号、花型编号、面料品号或品名"
+      <input ref={firstInput} value={query} maxLength={100} disabled={submitting} onChange={event=>setQuery(event.target.value)} placeholder="搜索花型号或品名"
        className="block w-full rounded border border-[#c3c6d7] bg-white px-3 py-2 focus:outline-[#346ef6]"/>
      </label>
      <button type="submit" disabled={locked} className="v2-business-button"><ActionIcon name="search"/>搜索色卡</button>
-     <PatternNumberSortControl sort={sort} onChange={setSort} disabled={submitting}/>
      {(query.trim()||filter.query)&&<button type="button" disabled={locked} onClick={()=>{setQuery('');apply('');}} className="v2-business-button-quiet"><ActionIcon name="reset"/>清空筛选</button>}
     </form>
     {!submitting&&saveError&&<p role="alert" className="mb-2 text-sm text-rose-700">{saveError}</p>}

@@ -6,7 +6,8 @@ import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {useConfirm} from '../ui/ConfirmDialog';
 import {useToast} from '../ui/Toast';
 import {ActionIcon} from './ActionIcon';
-import {SampleScanCustomerStep} from './SampleScanCustomerStep';
+import {SampleScanCustomerStep,type SampleSelectionDraft} from './SampleScanCustomerStep';
+import {FocusedSampleSelection} from './FocusedSampleSelection';
 import {Session,type RegisterSampleLeaveGuard} from './SampleBusinessWorkspaceV2';
 import {createSampleOperationsClient,type SampleSessionSummary,type SampleSessionDirectory} from './sampleOperationsModel';
 import {selectionAccessRevoked} from './sampleSelectionClient';
@@ -23,6 +24,7 @@ export function SampleSessionDirectory({apiFetch,onRegisterLeaveGuard,resolveIma
  const api=useMemo(()=>createSampleOperationsClient(apiFetch),[apiFetch]),confirm=useConfirm();
  const exporter=useSampleCardExport(apiFetch),toast=useToast();
  const [creating,setCreating]=useState(false),[enabled,setEnabled]=useState<boolean|null>(null),[legacyName,setLegacyName]=useState('');
+ const [prepared,setPrepared]=useState<SampleSelectionDraft|null>(null);
  const [active,setActive]=useState<SampleSessionSummary|null>(null),[activeMode,setActiveMode]=useState<'scan'|'details'>('scan');
  const [data,setData]=useState<SampleSessionDirectory|null>(null),[draft,setDraft]=useState(''),[query,setQuery]=useState('');
  const [tab,setTab]=useState<'orders'|'todo'>('orders'),[todoCount,setTodoCount]=useState('');
@@ -110,7 +112,9 @@ export function SampleSessionDirectory({apiFetch,onRegisterLeaveGuard,resolveIma
   onAccessLost={()=>{setSummaryIds(null);resetBatch();setData(null);setError('有选样单已不可访问，请重新选择');setRevision(n=>n+1);}}/>;
  const blockedItem=batchProblem?batch.get(batchProblem.sessionId):undefined;
  if(active)return <Session key={active.id} session={active} mode={activeMode} resolveImages={resolveImages} apiFetch={apiFetch} readOnly={active.canManage===false} onStatusChanged={setActive} onBack={finish} onRegisterLeaveGuard={onRegisterLeaveGuard}/>;
- if(creating&&enabled)return <SampleScanCustomerStep apiFetch={apiFetch} onSelected={selected} onCancel={cancel} onRegisterLeaveGuard={onRegisterLeaveGuard}/>;
+ if(prepared)return <FocusedSampleSelection prepared={prepared} apiFetch={apiFetch} resolveImages={resolveImages}
+  onRegisterLeaveGuard={onRegisterLeaveGuard} onFinish={session=>{setPrepared(null);cancel();if(session){setTab('orders');setRecentId(session.id);setDraft('');applyQuery('');setOffset(0);setRevision(n=>n+1);}}}/>;
+ if(creating&&enabled)return <SampleScanCustomerStep apiFetch={apiFetch} onPrepared={setPrepared} onCancel={cancel} onRegisterLeaveGuard={onRegisterLeaveGuard}/>;
  if(creating)return <section className="mx-auto max-w-xl space-y-3 p-4" aria-label="新建选样单"><div className="flex items-center justify-between"><h2 className="font-semibold">选择客户</h2><button className={touch} disabled={busy} onClick={cancel}>取消</button></div><form className="space-y-3" onSubmit={createLegacy}><input autoFocus required aria-label="客户名称" placeholder="输入客户名称" className={field} disabled={busy} value={legacyName} onChange={e=>setLegacyName(e.target.value)} maxLength={160}/>{error&&<p role="alert">{error}</p>}<button className={primaryButton} disabled={busy||!legacyName.trim()}>新建选样</button></form></section>;
   return <><section aria-label="客户选样" className="sample-directory">
    <header className="sample-directory-header">

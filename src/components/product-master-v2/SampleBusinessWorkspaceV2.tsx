@@ -2,17 +2,17 @@ import {SampleSessionContact} from './SampleSessionContact';
 import {SampleSessionDirectory as Directory} from './SampleSessionDirectory';
 
 import {ActionIcon} from './ActionIcon';
-import React,{useCallback,useEffect,useMemo,useRef,useState} from 'react';
+import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {SampleSelectionWorkspaceV2} from './SampleSelectionWorkspaceV2';
 import {ScannedSampleEntry} from './ScannedSampleEntry';
 import type {CatalogImageResolver} from './ProductImageTabs';
 import {FocusedSampleSelection} from './FocusedSampleSelection';
-import {SampleOperationsPanel} from './SampleOperationsPanel';
-import {createSampleOperationsClient,type SampleSessionSummary} from './sampleOperationsModel';
+import {useToast} from '../ui/Toast';
+import {type SampleSessionSummary} from './sampleOperationsModel';
 import {selectionAccessRevoked} from './sampleSelectionClient';
 import {createSampleSelectionClient} from './sampleSelectionClient';
-import {useConfirm} from '../ui/ConfirmDialog';
-const button='v2-business-button v2-business-touch',primaryButton='v2-business-button-primary v2-business-touch',tabButton='v2-business-tab v2-business-touch';
+
+const button='v2-business-button v2-business-touch';
 export type RegisterSampleLeaveGuard=(guard:(()=>boolean|Promise<boolean>)|null)=>void;
 export function SampleBusinessWorkspaceV2({apiFetch,onRegisterLeaveGuard,initialCardToken,resolveImages,sessionId,onSessionRouteChange}:{apiFetch:typeof fetch;onRegisterLeaveGuard?:RegisterSampleLeaveGuard;initialCardToken?:string;resolveImages?:CatalogImageResolver;sessionId?:string;onSessionRouteChange?:(id:string)=>void}){
  // React must discard private customer state synchronously on adapter/identity change.
@@ -39,44 +39,38 @@ function ScopedWorkspace(props:{apiFetch:typeof fetch;visible:boolean;onRegister
  return <Directory visible={props.visible} recentlyCompletedId={finished} resolveImages={props.resolveImages} apiFetch={props.apiFetch} onRegisterLeaveGuard={props.onRegisterLeaveGuard} onOpenSession={props.onOpenSession}/>;
 }
 type SessionProps=Parameters<typeof SessionDetails>[0]&{mode?:'scan'|'details'};
-export function Session(props:SessionProps){
- const [focused,setFocused]=useState(props.mode!=='details');
- const {mode='scan',...detailProps}=props;
- if(!props.readOnly&&focused)return <FocusedSampleSelection key={props.session.id} session={props.session} apiFetch={props.apiFetch} resolveImages={props.resolveImages} initialCardToken={props.initialCardToken} onFinish={props.onBack} onDetails={()=>setFocused(false)} onRegisterLeaveGuard={props.onRegisterLeaveGuard}/>;
- return <SessionDetails {...detailProps} onScan={()=>setFocused(true)} initialTab={mode==='details'?'selection':'followups'}/>;
+export function Session({mode='scan',...props}:SessionProps){
+ if(!props.readOnly&&mode==='scan')return <FocusedSampleSelection key={props.session.id} session={props.session} apiFetch={props.apiFetch} resolveImages={props.resolveImages} initialCardToken={props.initialCardToken} onFinish={props.onBack} onRegisterLeaveGuard={props.onRegisterLeaveGuard}/>;
+ return <SessionDetails {...props}/>;
 }
-function SessionDetails({session,apiFetch,onBack,onRegisterLeaveGuard,onScan,readOnly=false,resolveImages,onStatusChanged,initialTab='selection'}:{session:SampleSessionSummary;apiFetch:typeof fetch;onBack:()=>void;onRegisterLeaveGuard?:RegisterSampleLeaveGuard;onStatusChanged(value:SampleSessionSummary):void;onScan?:()=>void;readOnly?:boolean;initialCardToken?:string;resolveImages?:CatalogImageResolver;initialTab?:'selection'|'followups'}){
- const confirm=useConfirm();
- const api=useMemo(()=>createSampleOperationsClient(apiFetch),[apiFetch]);
- const [tab,setTab]=useState<'selection'|'followups'>(initialTab),[revision,setRevision]=useState(0),[busy,setBusy]=useState(false),[error,setError]=useState(''),[revoked,setRevoked]=useState(false);
- const [editingContact,setEditingContact]=useState(false);
- const accessRevoked=useCallback(()=>setRevoked(true),[]);
- const scope=useRef(new AbortController()),pending=useRef(false),dirty=useRef(false),operationBusy=useRef(false);
- useEffect(()=>{const controller=new AbortController();scope.current=controller;return()=>controller.abort();},[]);
- const canLeave=useCallback(async()=>{if(pending.current||operationBusy.current)return false;
-  if(dirty.current){
-   const ok=await confirm({title:'放弃尚未保存的选样资料？',message:'反馈资料尚未保存，放弃后无法恢复。',confirmText:'放弃修改',danger:true});
-   if(!ok)return false;
-  }
-  dirty.current=false;return true;},[confirm]);
+function SessionDetails({session,apiFetch,onBack,onRegisterLeaveGuard,readOnly=false,resolveImages,onStatusChanged}:{
+ session:SampleSessionSummary;apiFetch:typeof fetch;onBack:()=>void;onRegisterLeaveGuard?:RegisterSampleLeaveGuard;
+ onStatusChanged(value:SampleSessionSummary):void;readOnly?:boolean;initialCardToken?:string;resolveImages?:CatalogImageResolver;
+}){
+ const toast=useToast();
+ const [editingContact,setEditingContact]=useState(false),[revoked,setRevoked]=useState(false);
+ const contactPending=useRef(false),selectionPending=useRef(false);
+ const canLeave=useCallback(()=>!contactPending.current&&!selectionPending.current,[]);
  useEffect(()=>{onRegisterLeaveGuard?.(canLeave);return()=>onRegisterLeaveGuard?.(null);},[canLeave,onRegisterLeaveGuard]);
- const leave=(action:()=>void)=>{void (async()=>{if(await canLeave())action();})();};
+ const accessRevoked=useCallback(()=>setRevoked(true),[]);
+ const selectionBusy=useCallback((value:boolean)=>{selectionPending.current=value;},[]);
  if(revoked)return <section className="space-y-4 p-6"><p role="alert">访问权限已失效，请返回列表</p><button className={button} onClick={onBack}><ActionIcon name="back"/>返回客户选样</button></section>;
- return <section className="space-y-2 p-3 sm:space-y-3 sm:p-6" aria-label="客户选样业务">
-   <header className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 sm:gap-y-3">
-    <button className="v2-business-icon-button col-start-1 row-start-1 self-start" disabled={busy} onClick={()=>leave(onBack)} aria-label="返回客户选样"><ActionIcon name="back"/></button>
-    <h2 className="col-span-2 col-start-2 row-start-1 min-w-0 text-base font-semibold [overflow-wrap:anywhere] sm:col-span-1 sm:text-xl" title={session.customerReference}>{session.customerReference} · 选样</h2>
-    <div className="col-span-2 col-start-1 row-start-2 flex min-w-0 flex-wrap items-center gap-2 text-sm text-slate-600 sm:col-span-3 sm:flex-nowrap">
-     <span className="min-w-0 [overflow-wrap:anywhere]" title={session.contactName??'未指定'}>联系人 · {session.contactName??'未指定'}</span>
-     {!readOnly&&session.customerId&&<button type="button" aria-label="编辑本单联系人" title="编辑本单联系人" className="v2-business-icon-button shrink-0" onClick={()=>setEditingContact(true)}><ActionIcon name="edit"/></button>}
+ return <section className="space-y-3 p-3 sm:p-5" aria-label="客户选样业务">
+  <header className="flex flex-wrap items-center gap-x-3 gap-y-1">
+   <button type="button" className="v2-business-icon-button shrink-0" onClick={()=>{if(canLeave())onBack();}} aria-label="返回客户选样"><ActionIcon name="back"/></button>
+   <div className="min-w-0">
+    <h2 className="break-words font-semibold sm:text-xl">{session.customerReference}</h2>
+    <div className="flex flex-wrap items-center gap-x-2 text-sm text-slate-600"><span className="break-words">联系人 · {session.contactName??'未指定'}</span>
+     {!readOnly&&session.customerId&&<button type="button" aria-label="编辑联系人" className="v2-business-icon-button shrink-0" onClick={()=>setEditingContact(true)}><ActionIcon name="edit"/></button>}
     </div>
-    {!readOnly&&onScan&&<button className={primaryButton+" col-start-3 row-start-2 self-start sm:row-start-1 sm:self-center"} disabled={busy} onClick={()=>leave(onScan)}><ActionIcon name="scan"/>继续扫码</button>}
-   </header>
-   {editingContact&&<SampleSessionContact sessionId={session.id} apiFetch={apiFetch} onClose={()=>setEditingContact(false)} onSaved={value=>onStatusChanged({...session,...value})} onBusyChange={value=>{pending.current=value;}} onAccessLost={accessRevoked}/>}
-   {readOnly&&<span className="text-xs text-slate-500">查看模式 · 只读</span>}
-   {error&&<p role="alert">{error}</p>}
-   <nav className="flex gap-2" aria-label="选样业务分类">{([['selection','选样明细'],['followups','产品反馈']] as const).map(([id,label])=><button key={id} role="tab" aria-selected={tab===id} className={tabButton} disabled={busy} onClick={()=>leave(()=>{setTab(id);setError('');})}>{label}</button>)}</nav>
-  {tab==='selection'?<><SampleSelectionWorkspaceV2 readOnly={readOnly} key={revision} sessionId={session.id} apiFetch={apiFetch} resolveImages={resolveImages} onAccessRevoked={accessRevoked}/></>:<SampleOperationsPanel readOnly={readOnly} key={tab+':'+revision} sessionId={session.id} apiFetch={apiFetch} kind={tab} onDirtyChange={value=>{dirty.current=value;}} onBusyChange={value=>{operationBusy.current=value;}} onAccessRevoked={accessRevoked}/>}
+   </div>
+   {readOnly&&<span className="text-xs text-slate-500">只读</span>}
+  </header>
+  {editingContact&&<SampleSessionContact sessionId={session.id} apiFetch={apiFetch} onClose={()=>setEditingContact(false)}
+   onSaved={value=>{onStatusChanged({...session,...value});toast.success('联系人已更新');}}
+   onBusyChange={value=>{contactPending.current=value;}} onAccessLost={accessRevoked}/>}
+  <SampleSelectionWorkspaceV2 readOnly={readOnly} sessionId={session.id} apiFetch={apiFetch} resolveImages={resolveImages}
+   onAccessRevoked={accessRevoked} onBusyChange={selectionBusy}/>
  </section>;
 }
 

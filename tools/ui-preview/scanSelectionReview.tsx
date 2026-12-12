@@ -99,11 +99,20 @@ const fakeFetch:typeof fetch=async(input,init)=>{
  if(path.endsWith('/customers/'+customer.id))return response(customer);
  if(path.endsWith('/with-sample-session')){
   if(body.profile?.displayName===profile.displayName)return response({code:'customer_name_taken'},409);
+  const initial=body.initialSelection;
+  const firstCard=initial?.cardToken===initialToken?cards[0]:initial?.cardToken===secondToken?cards[1]:cards.find(c=>c.id===initial?.cardId);
+  const firstProducts:string[]=initial?.productIds??firstCard?.products.map(product=>product.id)??[];
+  if(initial&&(!firstCard||!firstProducts.length||firstProducts.some(id=>!firstCard.products.some(p=>p.id===id))))return response({},409);
+  if(firstCard&&initial?.productIds)manualRequests.push({cardId:firstCard.id,productIds:firstProducts});
   if(body.newContact){
    if(body.newContact.customerVersion!==customer.rowVersion)return response({},409);
    profile.contacts.push(body.newContact.contact);customer.rowVersion=String(Number(customer.rowVersion)+1);
   }
   const g=newGroup(body.profile?.displayName??profile.displayName);
+  if(firstCard){
+   g.known.add(firstCard.id);
+   firstProducts.forEach(id=>g.selected.add(id));
+  }
   if(body.newContact)g.session.contactName=body.newContact.contact.name;
   else if(multiContacts)g.session.contactName=sampleContactChoices(profile.contacts).find(choice=>choice.index===body.contactChoice?.index)?.name??null;
   return response({customer,session:g.session});
@@ -130,17 +139,18 @@ const fakeFetch:typeof fetch=async(input,init)=>{
   ids.forEach(id=>{group.selected.add(id);group.removed.delete(id);});
   return response({sessionId:group.session.id,cardId:card.id,items});
  }
- if(path.endsWith('/items/remove')&&group){const ids:string[]=body.itemIds;ids.forEach(id=>{group.selected.delete(id);group.removed.add(id);});return response({sessionId:group.session.id,removedCount:ids.length});}
+ if(path.endsWith('/items/remove')&&group){const ids:string[]=body.itemIds;ids.forEach(id=>{group.selected.delete(id);group.removed.add(id);});return response({sessionId:group.session.id,removedCount:ids.length,...(body.withUndo?{eventIds:ids}:{})});}
+ if(path.endsWith('/items/undo-removal')&&group){const ids:string[]=body.eventIds;ids.forEach(id=>{group.removed.delete(id);group.selected.add(id);});return response({sessionId:group.session.id,restoredCount:ids.length});}
  if(path.endsWith('/cards/remove')&&group){for(const c of cards.filter(c=>body.cardIds.includes(c.id)))for(const p of c.products){group.selected.delete(p.id);group.removed.add(p.id);}return response({sessionId:group.session.id,removedCount:0});}
  if(init?.method==='DELETE'&&path.includes('/items/')&&group){const id=path.split('/').pop()!;group.selected.delete(id);group.removed.add(id);if(state.loseNextResponse){state.loseNextResponse=false;throw Error('Simulated lost response');}return response({});}
  if(path.endsWith('/cards/review')){if(init?.method==='POST'){if(location.search.includes('reviewReadOnly'))return response({},403);if(location.search.includes('reviewDrift')&&!reviewDrifted){reviewDrifted=true;reviewSnapshot='b'.repeat(64);}if(body.snapshot!==reviewSnapshot)return response({review:cardReview(group?.session.id)},409);for(const id of body.itemIds)reviewedItems.add(id);}return response(cardReview(group?.session.id));}
- if(path.endsWith('/cards')){
+ if(path.endsWith('/cards')||path.endsWith('/available-cards')){
   const query=url.searchParams.get('query')??'';
   const offset=Number(url.searchParams.get('offset')??0);
   const selected=url.searchParams.get('selected')==='true';
   if(state.failSearch&&query){state.failSearch=false;return response({},503);}
   if(!selected&&offset>0&&failNextCandidateBatch){failNextCandidateBatch=false;return response({},503);}
-  const list=cards.filter(c=>selected?group?.known.has(c.id):c.cardNo.includes(query));
+  const list=cards.filter(c=>selected?group?.known.has(c.id):c.cardNo.includes(query)||c.fabricName.includes(query));
   const sort=url.searchParams.get('sort');
   if(sort==='numberAsc'||sort==='numberDesc')list.sort((a,b)=>
    comparePatternNumbers(a.cardNo.split('-')[0],b.cardNo.split('-')[0],sort)||a.cardNo.localeCompare(b.cardNo));

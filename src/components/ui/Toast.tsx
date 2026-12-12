@@ -2,10 +2,11 @@ import React,{createContext,useCallback,useContext,useEffect,useMemo,useRef,useS
 import {CheckCircle2,AlertTriangle,Info,X} from 'lucide-react';
 
 export type ToastKind='success'|'error'|'info';
-export interface ToastItem{id:number;kind:ToastKind;message:string}
+interface ToastAction{label:string;run:()=>void}
+export interface ToastItem{id:number;kind:ToastKind;message:string;action?:ToastAction}
 
 interface ToastContextValue{
- show(message:string,kind?:ToastKind):void;
+ show(message:string,kind?:ToastKind,options?:{action?:ToastAction;duration?:number}):void;
  success(message:string):void;
  error(message:string):void;
  info(message:string):void;
@@ -24,15 +25,16 @@ export function ToastProvider({children}:{children:React.ReactNode}){
  const [items,setItems]=useState<ToastItem[]>([]);
  const seq=useRef(0);
  const timers=useRef(new Map<number,ReturnType<typeof setTimeout>>());
- const show=useCallback((message:string,kind:ToastKind='info')=>{
-  const id=++seq.current;
-  setItems(list=>[...list.slice(-3),{id,kind,message}]);
-  const timer=setTimeout(()=>{
-   setItems(list=>list.filter(item=>item.id!==id));
-   timers.current.delete(id);
-  },kind==='error'?6000:3600);
-  timers.current.set(id,timer);
+ const dismiss=useCallback((id:number)=>{
+  clearTimeout(timers.current.get(id));timers.current.delete(id);
+  setItems(list=>list.filter(item=>item.id!==id));
  },[]);
+ const show=useCallback((message:string,kind:ToastKind='info',options?:{action?:ToastAction;duration?:number})=>{
+  const id=++seq.current;
+  setItems(list=>[...list.slice(-3),{id,kind,message,action:options?.action}]);
+  const timer=setTimeout(()=>dismiss(id),options?.duration??(kind==='error'?6000:3600));
+  timers.current.set(id,timer);
+ },[dismiss]);
  useEffect(()=>()=>{timers.current.forEach(timer=>clearTimeout(timer));timers.current.clear();},[]);
  const value=useMemo<ToastContextValue>(()=>({
   show,
@@ -49,8 +51,10 @@ export function ToastProvider({children}:{children:React.ReactNode}){
      className={'pointer-events-auto flex items-start gap-2 rounded-xl border bg-white px-3.5 py-3 text-sm shadow-lg '+kindStyle[item.kind].className}>
      <span className="mt-0.5 shrink-0">{kindStyle[item.kind].icon}</span>
      <span className="min-w-0 flex-1 break-words leading-relaxed">{item.message}</span>
+     {item.action&&<button type="button" className="shrink-0 rounded px-1 font-medium text-blue-700 hover:underline"
+      onClick={()=>{dismiss(item.id);item.action?.run();}}>{item.action.label}</button>}
      <button type="button" aria-label="关闭提示" className="shrink-0 rounded p-0.5 text-current opacity-60 hover:opacity-100"
-      onClick={()=>setItems(list=>list.filter(entry=>entry.id!==item.id))}><X size={15}/></button>
+      onClick={()=>dismiss(item.id)}><X size={15}/></button>
     </div>)}
   </div>
  </ToastContext.Provider>;

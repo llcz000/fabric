@@ -59,6 +59,13 @@ export async function addManualSampleItem(pool:SamplePool,actor:AppPrincipal,inp
  try{
   await tx.beginTransaction();began=true;
   await lockSelectionAccess(tx,actor,input.sessionId,true);
+  const result=await applyManualSampleItem(tx,actor,{...input,productIds:input.productIds});
+  await tx.commit();began=false;return result;
+ }catch(error){if(began)await tx.rollback();throw error;}finally{tx.release();}
+}
+
+/** Caller owns the transaction and has authorized the session for writes. */
+export async function applyManualSampleItem(tx:SampleTx,actor:AppPrincipal,input:ManualSelectionInput&{productIds:string[]}):Promise<ManualSelectionResult>{
   // Discover without locks, then master -> fabric -> card -> token, matching create/retire.
   const [locatedRaw]=await tx.query('SELECT master_id,fabric_id FROM sample_cards WHERE id=?',[input.cardId]);
   const located=selectionRows(locatedRaw)[0];if(!located)throw new SampleSessionManualError(404);
@@ -106,6 +113,5 @@ export async function addManualSampleItem(pool:SamplePool,actor:AppPrincipal,inp
    oneWrite(audit);items.push({productId,itemId,action});
   }
   await tx.query('INSERT INTO customer_sample_selected_cards(session_id,card_id) VALUES (?,?) ON DUPLICATE KEY UPDATE id=id',[input.sessionId,input.cardId]);
-  await tx.commit();began=false;return {sessionId:input.sessionId,cardId:input.cardId,items};
- }catch(error){if(began)await tx.rollback();throw error;}finally{tx.release();}
+  return {sessionId:input.sessionId,cardId:input.cardId,items};
 }

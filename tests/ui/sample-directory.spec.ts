@@ -1,5 +1,5 @@
 // AC-164
-import {test,expect} from '@playwright/test';
+import {test,expect,type Page} from '@playwright/test';
 import ExcelJS from 'exceljs';
 import fs from 'node:fs/promises';
 const entry='/tools/ui-preview/entries/ui-ux-scan-selection.html?directory';
@@ -271,6 +271,7 @@ test('completed selection shows a transient toast outside the list',async({page}
  await page.goto(entry);
  await page.getByRole('button',{name:'新建选样单',exact:true}).click();
  await page.getByRole('button',{name:/林女士.*选择/}).click();
+ await addFirstSwatch(page);
  await page.getByRole('button',{name:'完成选样'}).click();
  const list=page.getByRole('region',{name:'客户选样',exact:true});
  const notice=page.getByRole('region',{name:'操作提示'}).getByText('选样已保存',{exact:true});
@@ -370,24 +371,24 @@ test('customer selection actions share the document-list button hierarchy at des
   await expect(page.getByRole('button',{name:'退出批量',exact:true})).toBeFocused();
   await search.focus();await expect(search).toBeFocused();
   await page.getByRole('button',{name:'选样明细 林女士',exact:true}).click();
-  const panel=page.getByRole('region',{name:'客户选样明细'}),continueScan=page.getByRole('button',{name:'继续扫码',exact:true});
-  const manual=panel.getByRole('button',{name:'人工补选',exact:true}),exportDetails=panel.getByRole('button',{name:'导出 Excel',exact:true});
-  await expect(continueScan).toHaveClass(/v2-business-button-primary/);await expect(manual).toHaveClass(/v2-business-button/);await expect(exportDetails).toHaveClass(/v2-business-button/);
+  const panel=page.getByRole('region',{name:'客户选样明细'});
+  const manual=panel.getByRole('button',{name:'看图选样',exact:true});
+  await expect(manual).toHaveClass(/v2-business-button/);
+  await expect(panel.getByRole('button',{name:'导出 Excel'})).toHaveClass(/v2-business-button/);
+  await expect(panel.getByRole('button',{name:'扫码选样'})).toHaveCount(0);
   await page.screenshot({path:'artifacts/sample-directory/button-hierarchy-details-'+width+'.png',fullPage:true});
-  await continueScan.click();
-  const scan=page.getByRole('region',{name:'扫码选样',exact:true}),look=scan.getByRole('button',{name:'看图选款',exact:true}),camera=scan.getByRole('button',{name:'继续扫码',exact:true});
-  await expect(look).toHaveClass(/v2-business-button/);await expect(camera).toHaveClass(/v2-business-button-primary/);await expect(scan.getByRole('button',{name:'完成选样',exact:true})).toHaveClass(/v2-business-button/);
-  await look.click();const dialog=page.getByRole('dialog',{name:'人工补选'}),selectAll=dialog.getByRole('button',{name:'全选本卡 G0626-F018',exact:true}),add=dialog.getByRole('button',{name:'加入本单',exact:true});
+  await manual.click();
+  const dialog=page.getByRole('dialog',{name:'看图选样'}),selectAll=dialog.getByRole('button',{name:'全选本卡 G0626-F018',exact:true}),add=dialog.getByRole('button',{name:'加入本单',exact:true});
   await dialog.getByRole('combobox',{name:'操作色卡'}).selectOption({label:'G0626-F018'});
   await expect(selectAll).toHaveClass(/v2-business-button/);await expect(add).toHaveClass(/v2-business-button-primary/);
   await page.screenshot({path:'artifacts/sample-directory/button-hierarchy-manual-'+width+'.png',fullPage:true});
-  await page.keyboard.press('Escape');await expect(look).toBeFocused();expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  await page.keyboard.press('Escape');await expect(manual).toBeFocused();expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
  }
 });
 test('new selection combines customer lookup and name-only creation; repeat customer creates a separate dated order',async({page})=>{
  await page.goto(entry);await page.getByRole('button',{name:'新建选样单',exact:true}).click();
  await expect(page.getByRole('button',{name:'已有客户',exact:true})).toHaveCount(0);await expect(page.getByRole('button',{name:'快速建档',exact:true})).toHaveCount(0);
- await page.getByRole('button',{name:/林女士.*选择/}).click();await expect(page.getByRole('button',{name:'继续扫码'})).toBeEnabled();await page.getByRole('button',{name:'完成选样'}).click();
+ await page.getByRole('button',{name:/林女士.*选择/}).click();await addFirstSwatch(page);await page.getByRole('button',{name:'完成选样'}).click();
  const orders=page.getByRole('article');await expect(orders).toHaveCount(2);await expect(orders.nth(0)).toContainText('林女士');await expect(orders.nth(1)).toContainText('林女士');
  await expect(orders.nth(0).locator('time')).toHaveText('2026-10-26');await expect(orders.nth(1).locator('time')).toHaveText('2026-10-25');
  await page.getByRole('button',{name:'新建选样单',exact:true}).click();const input=page.getByRole('searchbox',{name:'搜索选样客户'});await input.fill('新客户');await page.getByRole('button',{name:'新建客户“新客户”并选样'}).click();await expect(page.getByRole('heading',{name:'新客户',exact:true})).toBeVisible();
@@ -432,11 +433,13 @@ test('exact customer reuses the profile and can add a contact without discarding
   await page.screenshot({path:'artifacts/customer-contact-reuse/selection-'+width+'.png'});
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
   await page.evaluate(()=>{(window as any).scanSelectionFixture.state.failNext=true;});
-  const save=page.getByRole('button',{name:'保存并选样',exact:true});
-  await save.click();await expect(page.getByRole('alert')).toContainText('重试');
-  await expect(name).toHaveValue('周女士');
-  await save.click();
+  await page.getByRole('button',{name:'保存并选样',exact:true}).click();
   await expect(page.getByRole('heading',{name:'林女士',exact:true})).toBeVisible();
+  await page.getByRole('button',{name:'看图选样',exact:true}).click();
+  const gallery=page.getByRole('dialog',{name:'看图选样'}),swatch=gallery.getByRole('checkbox',{name:'配色 G0886-1-F018',exact:true});
+  await swatch.check();await gallery.getByRole('button',{name:'加入本单'}).click();
+  await expect(gallery.getByRole('alert')).toContainText('重试');await expect(swatch).toBeChecked();
+  await gallery.getByRole('button',{name:'加入本单'}).click();await expect(gallery).toHaveCount(0);
   await page.getByRole('button',{name:'完成选样',exact:true}).click();
   await expect(page.getByRole('button',{name:'选样明细 林女士 周女士',exact:true})).toBeVisible();
  }
@@ -444,7 +447,7 @@ test('exact customer reuses the profile and can add a contact without discarding
 test('legacy pending creation keeps the application leave guard until the request resolves',async({page})=>{
  await page.goto(entry+'&legacy');await page.getByRole('button',{name:'新建选样单',exact:true}).click();await page.getByRole('textbox',{name:'客户名称',exact:true}).fill('旧模式客户');await page.evaluate(()=>{(window as any).scanSelectionFixture.state.deferLegacy=true;});await page.getByRole('button',{name:'新建选样',exact:true}).click();
  expect(await page.evaluate(()=>(window as any).scanSelectionFixture.state.leaveGuard?.()??true)).toBe(false);
- await page.evaluate(()=>{(window as any).scanSelectionFixture.state.legacyRelease?.();});await expect(page.getByRole('button',{name:'继续扫码'})).toBeEnabled();
+ await page.evaluate(()=>{(window as any).scanSelectionFixture.state.legacyRelease?.();});await expect(page.getByRole('button',{name:'看图选样'})).toBeEnabled();
 });
 
 test('export permission loss clears the private directory without downloading a file',async({page})=>{
@@ -476,10 +479,24 @@ test('read-only details keep Excel export available and empty details disable it
  await page.goto(entry);await page.evaluate(()=>{(window as any).scanSelectionFixture.state.selected.clear();});await page.getByRole('button',{name:'选样明细 林女士',exact:true}).click();panel=page.getByRole('region',{name:'客户选样明细'});await expect(panel.getByRole('button',{name:'导出 Excel',exact:true})).toBeDisabled();
 });
 
-test('pattern-based removal confirmation cancels without writes and restores focus at both widths',async({page})=>{
- for(const width of [1440,360]){await page.setViewportSize({width,height:900});await page.goto(entry);await page.getByRole('button',{name:'选样明细 林女士',exact:true}).click();const panel=page.getByRole('region',{name:'客户选样明细'}),choice=panel.locator('[data-selection-item]').first();await choice.check();const before=await page.evaluate(()=>(window as any).scanSelectionFixture.state.writes.length),remove=panel.getByRole('button',{name:/^移除所选/});await remove.click();await expect(page.getByRole('alertdialog',{name:'从本次选样移除所选配色？'})).toBeVisible();await page.screenshot({path:'artifacts/selection-details/remove-confirm-'+width+'.png'});await page.keyboard.press('Escape');await expect(remove).toBeFocused();await expect(choice).toBeChecked();expect(await page.evaluate(()=>(window as any).scanSelectionFixture.state.writes.length)).toBe(before);}
+test('removal applies immediately and Undo restores only the removed item at both widths',async({page})=>{
+ for(const width of [1440,360]){
+  await page.setViewportSize({width,height:900});await page.goto(entry);
+  await page.getByRole('button',{name:'选样明细 林女士',exact:true}).click();
+  const panel=page.getByRole('region',{name:'客户选样明细'});
+  const items=panel.locator('[data-selection-item]');
+  await expect(items).toHaveCount(6);
+  await items.first().check();
+  await panel.getByRole('button',{name:/^移除所选/}).click();
+  await expect(page.getByRole('alertdialog')).toHaveCount(0);
+  await expect(items).toHaveCount(5);
+  const toast=page.getByRole('region',{name:'操作提示'});
+  await expect(toast).toContainText('已移除 1 款配色');
+  await page.screenshot({path:'artifacts/selection-details/remove-toast-'+width+'.png'});
+  await toast.getByRole('button',{name:'撤销',exact:true}).click();
+  await expect(items).toHaveCount(6);
+ }
 });
-
 
 test('historical customer selections can be deleted while details stay read-only, with cancel and retry at both widths',async({page})=>{
  for(const width of [1440,360]){
@@ -489,7 +506,7 @@ test('historical customer selections can be deleted while details stay read-only
   await page.getByRole('searchbox',{name:'搜索选样单客户'}).fill('历史');await expect(page.getByRole('button',{name:'选样明细 历史选样',exact:true})).toBeVisible();
   const deletion=page.getByRole('button',{name:'删除选样单 历史选样',exact:true});await expect(deletion).toBeVisible();
   await page.getByRole('button',{name:'选样明细 历史选样',exact:true}).click();const panel=page.getByRole('region',{name:'客户选样明细'});
-  await expect(panel.locator('[data-selection-item]')).toHaveCount(0);await expect(panel.getByRole('button',{name:'人工补选',exact:true})).toHaveCount(0);
+  await expect(panel.locator('[data-selection-item]')).toHaveCount(0);await expect(panel.getByRole('button',{name:'看图选样',exact:true})).toHaveCount(0);
   await page.screenshot({path:'artifacts/historical-selection-delete/readonly-'+width+'.png'});
   await page.getByRole('button',{name:'返回客户选样',exact:true}).click();await expect(deletion).toBeVisible();
   const writes=()=>page.evaluate(()=>(window as any).scanSelectionFixture.state.writes.length);
@@ -536,7 +553,7 @@ test('ordinary orders and saved edits keep one contact per company selection',as
   await page.setViewportSize({width,height:800});await page.goto(entry+'&multiContacts');
   const old=page.getByRole('button',{name:'选样明细 云间服饰',exact:true});
   await old.click();
-  const edit=page.getByRole('button',{name:'编辑本单联系人',exact:true});await edit.click();
+  const edit=page.getByRole('button',{name:'编辑联系人',exact:true});await edit.click();
   const dialog=page.getByRole('dialog',{name:'编辑本单联系人'}),contact=dialog.getByRole('combobox',{name:'本单联系人'});
   await expect(contact).toHaveValue('current');await contact.selectOption({label:'王先生'});
   await page.screenshot({path:'artifacts/sample-directory/contact-edit-'+width+'.png'});
@@ -552,6 +569,7 @@ test('ordinary orders and saved edits keep one contact per company selection',as
   await page.screenshot({path:'artifacts/sample-directory/contact-choice-'+width+'.png'});
   await page.getByRole('button',{name:'陈女士',exact:true}).click();
   await expect(page.getByRole('heading',{name:'云间服饰',exact:true})).toBeVisible();
+  await addFirstSwatch(page);
   await page.getByRole('button',{name:'完成选样',exact:true}).click();
   await expect(page.getByRole('button',{name:'选样明细 云间服饰 陈女士',exact:true})).toBeVisible();
   await expect(page.getByRole('button',{name:'选样明细 云间服饰 王先生',exact:true})).toBeVisible();
@@ -601,3 +619,11 @@ test('batch mode preserves checked orders through failure and review, then downl
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
  }
 });
+
+async function addFirstSwatch(page:Page){
+ await page.getByRole('button',{name:'看图选样',exact:true}).click();
+ const gallery=page.getByRole('dialog',{name:'看图选样'});
+ await gallery.getByRole('checkbox',{name:'配色 G0886-1-F018',exact:true}).check();
+ await gallery.getByRole('button',{name:'加入本单'}).click();
+ await expect(gallery).toHaveCount(0);
+}

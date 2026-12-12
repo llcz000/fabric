@@ -3,6 +3,7 @@ import type {SampleSessionSummary,SampleSessionDirectory,SampleShipmentProgress}
 import {prepareShipmentBatch} from '../../../server/customer-samples/shipmentBatch';
 import {prepareSampleFollowup} from '../../../server/customer-samples/followupDraft';
 import {SelectionHttpError} from './sampleSelectionClient';
+import type {CardScanResponse} from '../../../server/customer-samples/cardScanRoutes';
 export type {SampleSessionSummary,SampleSessionDirectory,SampleShipmentProgress};
 export class InvalidSampleCardCodeError extends Error {
  constructor(){super('请扫描或输入有效色卡编码');this.name='InvalidSampleCardCodeError';}
@@ -66,13 +67,15 @@ export function createSampleOperationsClient(apiFetch:typeof fetch){
    const data=await request(endpoint(sessionId)+'/'+kind,{method:'POST',body:JSON.stringify(input),signal});
    if(!row(data)||!id(data.id)||data.sessionId!==sessionId)throw bad();return data;
   },
-  async scan(sessionId:string,cardToken:string,signal?:AbortSignal){
+  async scan(sessionId:string,cardToken:string,signal?:AbortSignal):Promise<CardScanResponse>{
    requiredId(sessionId);const decoded=readSampleCardScanToken(cardToken);if(!decoded)throw new InvalidSampleCardCodeError();
    const data=await request('/api/v2/sample-cards/scan',{method:'POST',body:JSON.stringify({sessionId,cardToken:decoded}),signal}).catch((error:unknown)=>{
     if(error instanceof SelectionHttpError&&error.status===400)throw new InvalidSampleCardCodeError();
     throw error;
    });
-   if(!row(data)||!id(data.cardId)||!Array.isArray(data.addedProductIds)||!data.addedProductIds.every(id))throw bad();return data;
+   if(!row(data)||!id(data.cardId)||!count(data.selectedCardCount)||
+    ![data.addedProductIds,data.alreadySelectedProductIds,data.resolvedProductIds].every(ids=>Array.isArray(ids)&&ids.every(id)))throw bad();
+   return data as CardScanResponse;
   }
  };
 }
