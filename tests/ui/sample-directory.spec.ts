@@ -70,7 +70,7 @@ test('returning from a filtered order keeps the keyword, checked order and opene
  const checkbox=page.getByRole('checkbox',{name:'勾选选样单 林女士 #11'});
  await checkbox.check();
  await order.click();
- await page.getByRole('button',{name:'返回客户选样',exact:true}).click();
+ await page.getByRole('button',{name:'返回列表',exact:true}).click();
  await expect(search).toHaveValue('#11');
  await expect(checkbox).toBeChecked();
  await expect(order).toBeFocused();
@@ -264,7 +264,7 @@ test('customer name is the only details entry and supports keyboard without maki
  await row.locator('time').click();await row.getByText('6 款 / 1 张色卡').click();await row.click({position:{x:1,y:1}});await expect(page.getByRole('region',{name:'客户选样明细'})).toHaveCount(0);
  await name.focus();await page.keyboard.press('Enter');await expect(page.getByRole('region',{name:'客户选样明细'})).toBeVisible();
  await expect(page.locator('[data-selection-item]')).toHaveCount(6);
- await page.getByRole('button',{name:'返回客户选样',exact:true}).click();await name.focus();await page.keyboard.press('Space');await expect(page.getByRole('region',{name:'客户选样明细'})).toBeVisible();
+ await page.getByRole('button',{name:'返回列表',exact:true}).click();await name.focus();await page.keyboard.press('Space');await expect(page.getByRole('region',{name:'客户选样明细'})).toBeVisible();
 });
 
 test('completed selection shows a transient toast outside the list',async({page})=>{
@@ -274,7 +274,7 @@ test('completed selection shows a transient toast outside the list',async({page}
  await addFirstSwatch(page);
  await page.getByRole('button',{name:'完成选样'}).click();
  const list=page.getByRole('region',{name:'客户选样',exact:true});
- const notice=page.getByRole('region',{name:'操作提示'}).getByText('选样已保存',{exact:true});
+ const notice=page.getByRole('region',{name:'操作提示'}).getByText('已保存',{exact:true});
  await expect(list.getByRole('article')).toHaveCount(2);
  await expect(notice).toBeVisible();
  await expect(list.getByText('已保存',{exact:true})).toHaveCount(0);
@@ -508,7 +508,7 @@ test('historical customer selections can be deleted while details stay read-only
   await page.getByRole('button',{name:'选样明细 历史选样',exact:true}).click();const panel=page.getByRole('region',{name:'客户选样明细'});
   await expect(panel.locator('[data-selection-item]')).toHaveCount(0);await expect(panel.getByRole('button',{name:'看图选样',exact:true})).toHaveCount(0);
   await page.screenshot({path:'artifacts/historical-selection-delete/readonly-'+width+'.png'});
-  await page.getByRole('button',{name:'返回客户选样',exact:true}).click();await expect(deletion).toBeVisible();
+  await page.getByRole('button',{name:'返回列表',exact:true}).click();await expect(deletion).toBeVisible();
   const writes=()=>page.evaluate(()=>(window as any).scanSelectionFixture.state.writes.length);
   await deletion.click();const dialog=page.getByRole('alertdialog',{name:'删除选样单？'});await expect(dialog).toBeVisible();
   await page.screenshot({path:'artifacts/historical-selection-delete/confirm-'+width+'.png'});await page.keyboard.press('Escape');await expect(dialog).toHaveCount(0);await expect(deletion).toBeFocused();expect(await writes()).toBe(0);
@@ -562,7 +562,7 @@ test('ordinary orders and saved edits keep one contact per company selection',as
   await edit.click();await contact.selectOption({label:'王先生'});await dialog.getByRole('button',{name:'保存',exact:true}).click();
   await expect(page.getByText('联系人 王先生')).toBeVisible();
   await expect(page.getByRole('checkbox',{name:'勾选配色 G0886-1，色卡 G0886-F018'})).toBeVisible();
-  await page.getByRole('button',{name:'返回客户选样',exact:true}).click();
+  await page.getByRole('button',{name:'返回列表',exact:true}).click();
   await page.getByRole('button',{name:'新建选样单',exact:true}).click();
   await page.getByRole('button',{name:/云间服饰.*选择/}).click();
   await expect(page.getByRole('heading',{name:'选择联系人'})).toBeVisible();

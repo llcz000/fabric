@@ -1,8 +1,8 @@
 import React,{useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import {useToast} from '../ui/Toast';
-import {useConfirm} from '../ui/ConfirmDialog';
 import './sampleReview.css';
 import {readSampleCardScanToken} from '../../lib/sampleCardScanLink';
+
 import type {InitialSampleSelection} from '../customers/customerModel';
 import {CardPhotoInput} from './CardPhotoInput';
 import {createSampleOperationsClient,type SampleSessionSummary} from './sampleOperationsModel';
@@ -12,7 +12,8 @@ import {resolveImageUrls} from './catalogModel';
 import {loadScanSelection,type ScanSelectionCard,type ScanSelectionData} from './scanSelectionModel';
 import {searchManualCards,type SelectionCard} from './manualSelectionModel';
 import {ManualSelectionPane} from './ManualSelectionPane';
-import {SamplePatternThumbnail} from './SamplePatternThumbnail';
+import {SampleProductTile} from './SampleProductTile';
+import {ProductPatternDialog} from './ProductPatternPreview';
 import {useV2LeaveProtection} from './useV2LeaveProtection';
 import type {RegisterSampleLeaveGuard} from './SampleBusinessWorkspaceV2';
 import type {SampleSelectionDraft} from './SampleScanCustomerStep';
@@ -26,20 +27,23 @@ type PickerProps={
 
 export function FocusedSampleSelection({session,prepared,apiFetch,initialCardToken,resolveImages,onFinish,onRegisterLeaveGuard}:PickerProps){
  const toast=useToast();
- const confirm=useConfirm();
  const selection=useMemo(()=>createSampleSelectionClient(apiFetch),[apiFetch]);
  const operations=useMemo(()=>createSampleOperationsClient(apiFetch),[apiFetch]);
+
  const saved=useRef(session),scope=useRef(new AbortController()),locked=useRef(false),incoming=useRef('');
  const pendingWrite=useRef<((signal:AbortSignal)=>Promise<void>)|null>(null);
  const title=prepared?.customerReference??session?.customerReference;
  const [data,setData]=useState<ScanSelectionData|null>(null);
  const [busy,setBusy]=useState(false),[photoBusy,setPhotoBusy]=useState(false),[error,setError]=useState(''),[revoked,setRevoked]=useState(false);
  const [urls,setUrls]=useState(new Map<string,string>()),[hidden,setHidden]=useState<string[]>([]),[newest,setNewest]=useState('');
- const [manualQuery,setManualQuery]=useState<string|null>(null);
  const [emptyRescan,setEmptyRescan]=useState<{cardId:string;productIds:string[]}|null>(null);
+ const [manualQuery,setManualQuery]=useState<string|null>(null);
+ const [preview,setPreview]=useState<{card:ScanSelectionCard;product:ScanSelectionCard['products'][number]}|null>(null);
+
  const [pendingChoice,setPendingChoice]=useState<{id:string;selected:boolean}|null>(null);
  const search=useCallback((filters:Parameters<typeof searchManualCards>[1],signal?:AbortSignal)=>searchManualCards(apiFetch,filters,signal),[apiFetch]);
  const thumbnails=useCallback((ids:string[],signal?:AbortSignal)=>resolveImages?resolveImages(ids,'thumbnail',signal):resolveImageUrls(apiFetch,ids,'thumbnail',signal),[apiFetch,resolveImages]);
+ const images=useCallback((ids:string[],variant:'thumbnail'|'original',signal?:AbortSignal)=>resolveImages?resolveImages(ids,variant,signal):resolveImageUrls(apiFetch,ids,variant,signal),[apiFetch,resolveImages]);
  const readOnly=data?.session.canManage===false||session?.canManage===false;
  const blocked=busy||photoBusy||!!pendingWrite.current||!!saved.current&&!data||readOnly||revoked;
  const canLeave=useCallback(()=>!locked.current&&!photoBusy&&!pendingWrite.current,[photoBusy]);
@@ -52,7 +56,7 @@ export function FocusedSampleSelection({session,prepared,apiFetch,initialCardTok
   document.addEventListener('keydown',cancel);
   return()=>document.removeEventListener('keydown',cancel);
  },[manualQuery,canLeave,onFinish]);
- const revoke=()=>{pendingWrite.current=null;setRevoked(true);setData(null);setUrls(new Map());setManualQuery(null);};
+ const revoke=()=>{pendingWrite.current=null;setRevoked(true);setData(null);setUrls(new Map());setHidden([]);setManualQuery(null);setEmptyRescan(null);setPreview(null);};
  const reload=useCallback(async(signal:AbortSignal)=>{
   if(!saved.current)return;
   const latest=await loadScanSelection(apiFetch,saved.current.id,signal);
@@ -127,29 +131,26 @@ export function FocusedSampleSelection({session,prepared,apiFetch,initialCardTok
    if(count)message=result.addedProductIds.length?'已加入 '+result.addedProductIds.length+' 个配色':'本卡已选 '+count+' 个配色';
   },!saved.current).then(ok=>{if(ok&&message)toast.success(message);});
  }
- useEffect(()=>{
+  useEffect(()=>{
   if(!initialCardToken||incoming.current===initialCardToken||blocked)return;
   incoming.current=initialCardToken;scan(initialCardToken);
  },[initialCardToken,blocked]); // The session-local lock guards duplicate QR effects.
 
  async function addManual(card:SelectionCard,productIds:string[]){
   if(!productIds.length)return false;
-  const ok=await mutate(async signal=>{
+  return mutate(async signal=>{
    if(saved.current)await selection.addManual(saved.current.id,card.id,productIds);
    else await start({cardId:card.id,productIds},signal);
    if(signal.aborted)return;
-   setNewest(card.id);setHidden(before=>before.filter(id=>id!==card.id));
-   setEmptyRescan(value=>value?.cardId===card.id?null:value);
+   setNewest(card.id);setHidden(before=>before.filter(id=>id!==card.id));setEmptyRescan(value=>value?.cardId===card.id?null:value);
   });
-  if(ok)toast.success('已加入所选配色');
-  return ok;
  }
  function toggle(card:ScanSelectionCard,productId:string){
   const item=data?.items.find(i=>i.productId===productId),id=saved.current?.id;
-  if(!id||blocked)return;
-  if(!item){void addManual(card,[productId]);return;}
+  if(blocked)return;
+  if(!id||!item){void addManual(card,[productId]);return;}
   setPendingChoice({id:productId,selected:false});
-  void mutate(async()=>{await selection.remove(id,item.id);},true).then(ok=>{if(ok)toast.success('已移除配色');});
+  void mutate(async()=>{await selection.remove(id,item.id);},true);
  }
  function removeCard(card:ScanSelectionCard){
   const id=saved.current?.id;
@@ -182,24 +183,25 @@ export function FocusedSampleSelection({session,prepared,apiFetch,initialCardTok
     <p className="sample-review-meta">联系人 {data?.session.contactName??prepared?.contactName??session?.contactName??'未指定'}</p>
    </div>
   </header>
-  <div className="sample-review-toolbar"><h3>已选色卡</h3>
+  <div className="sample-review-toolbar" role="group" aria-label="选样操作"><h3 className="sample-review-toolbar-title">已选色卡</h3>
    {!readOnly&&<div className="sample-review-actions">
    <div className="v2-sample-touch-scan"><CardPhotoInput compact label="扫码选样" disabled={busy||!!pendingWrite.current||!!saved.current&&!data} onBusyChange={setPhotoBusy} onDecoded={scan}/></div>
    <button type="button" className="sample-review-button sample-review-device-primary" disabled={blocked} onClick={()=>setManualQuery('')}>看图选样</button>
   </div>}</div>
   {error&&<div role="alert" className="flex items-center justify-between gap-2 rounded-lg bg-rose-50 p-3 text-sm text-rose-700"><span>{error}</span>
-   {pendingWrite.current&&<button type="button" className={button} disabled={busy} onClick={()=>{const operation=pendingWrite.current;if(operation)void mutate(operation,true).then(ok=>{if(ok)toast.success('选样已保存');});}}>重试保存</button>}
+   {pendingWrite.current&&<button type="button" className={button} disabled={busy} onClick={()=>{const operation=pendingWrite.current;if(operation)void mutate(operation,true);}}>重试保存</button>}
    {!data&&saved.current&&<button type="button" className={button} disabled={busy} onClick={()=>void mutate(async()=>{})}>重新读取</button>}
   </div>}
   {!error&&!data&&saved.current&&<p role="status" className="text-sm text-slate-500">正在读取选样单…</p>}
-  {!cards.length&&(!saved.current||data)&&<div className="sample-review-empty"><strong>还没有选中配色</strong><p><span className="sample-review-mouse-guide">点击「看图选样」，挑选本单所需配色。</span><span className="sample-review-touch-guide">扫码加入整卡，或看图挑选配色。</span></p></div>}
+  {!cards.length&&(!saved.current||data)&&<div className="sample-review-empty"><strong>还没有选中配色</strong><p><span className="sample-review-mouse-guide">点击「看图选样」，挑选本单所需配色。</span><span className="sample-review-touch-guide">扫码默认加入整卡全部配色，可手动取消；也可看图挑选。</span></p></div>}
   <div className="sample-review-cards">{cards.map(card=>{
    const count=card.products.filter(p=>selected.has(p.id)).length;
    const recovery=emptyRescan?.cardId===card.id?emptyRescan:null;
-   return <article key={card.id} aria-label={'已加入色卡 '+card.cardNo} className="sample-review-card">
+   return <article key={card.id} aria-label={'色卡 '+card.cardNo} className="sample-review-card">
     <header className="sample-review-card-top"><div><h3>{card.cardNo}</h3><div className="sample-review-meta text-sm">{card.fabricName}，<span>已选 {count}/{card.products.length}</span></div></div>
      {!readOnly&&!!count&&<button type="button" aria-label={'移除色卡 '+card.cardNo} disabled={blocked} onClick={()=>removeCard(card)} className="sample-review-button sample-review-danger">移除色卡</button>}
     </header>
+
     {recovery&&!count&&<div className="mb-2 flex flex-wrap items-center gap-2 text-sm"><span>本卡当前未选配色</span>
      <button type="button" className={button} disabled={blocked} onClick={()=>void addManual(card,recovery.productIds)}>重新加入整卡</button>
      <button type="button" className={button} disabled={blocked} onClick={()=>setManualQuery(card.cardNo)}>重新选配色</button>
@@ -207,24 +209,30 @@ export function FocusedSampleSelection({session,prepared,apiFetch,initialCardTok
     {card.retired&&<p className="mb-2 text-xs text-amber-800">色卡已失效，保留原选样。</p>}
     <div className="sample-review-swatches">{card.products.map(product=>{
      const on=selected.has(product.id);
-     return <button key={product.id} type="button" role="checkbox" aria-label={'配色 '+product.patternNo} aria-checked={on}
-      aria-disabled={blocked||card.retired&&!on} onClick={()=>{if(!blocked&&(!card.retired||on))toggle(card,product.id);}} className={'sample-review-swatch '+(on?'is-selected':'')}>
-      <SamplePatternThumbnail label={product.patternNo} assetId={product.patternImageAssetId} url={product.patternImageAssetId?urls.get(product.patternImageAssetId):undefined}/>
-      <span className="sample-review-swatch-label">{product.patternNo}{on&&<strong aria-hidden="true">已选</strong>}</span>
-     </button>;
+     return <div key={product.id} className="sample-review-tile">
+      <SampleProductTile productNo={product.productNo} fabricName={card.fabricName} patternNo={product.patternNo} assetId={product.patternImageAssetId}
+       url={product.patternImageAssetId?urls.get(product.patternImageAssetId):undefined} onOpen={()=>setPreview({card,product})} selected={on}>
+       <label className="sample-review-remove-choice" title="选择配色"><input type="checkbox" aria-label={'配色 '+product.patternNo} checked={on}
+        disabled={readOnly||card.retired&&!on} aria-disabled={blocked||readOnly||card.retired&&!on} onChange={()=>{if(!blocked&&!readOnly&&(!card.retired||on))toggle(card,product.id);}}/></label>
+       {on&&<span className="sample-product-tile-status">已选</span>}
+      </SampleProductTile>
+     </div>;
     })}</div>
    </article>;
   })}</div>
   {manualQuery!==null&&!readOnly&&<ManualSelectionPane sessionId={saved.current?.id??null} initialQuery={manualQuery} search={search}
-   add={addManual} selectedProductIds={data?.items.map(i=>i.productId)} resolveThumbnails={thumbnails} disabled={busy}
+   add={addManual} selectedProductIds={data?.items.map(i=>i.productId)} resolveThumbnails={thumbnails} resolveImages={images} disabled={busy}
    actionError={error} onAccessLost={revoke} onClose={()=>setManualQuery(null)}/>}
+  {preview&&<ProductPatternDialog item={{productNo:preview.product.productNo,patternImageAssetId:preview.product.patternImageAssetId??null,
+   fabricName:preview.card.fabricName,composition:preview.card.composition,weightValue:preview.card.weightValue,weightUnit:preview.card.weightUnit,widthCm:preview.card.widthCm}}
+   resolveImages={images} thumbnail={preview.product.patternImageAssetId?urls.get(preview.product.patternImageAssetId):undefined} onClose={()=>setPreview(null)}/>}
   <footer className="sample-review-finish">
    <p className="sample-review-meta">已选 {selectedCards} 张色卡，{selected.size} 个配色</p>
    <div className="sample-review-finish-actions">
-    <button type="button" className="sample-review-button sample-review-quiet" disabled={!canLeave()} onClick={async()=>{
-     if(!saved.current||await confirm({title:'返回选样列表？',message:'已保存的选样会保留，可以从列表继续选样。',cancelText:'继续选样',confirmText:'返回列表'}))onFinish(saved.current);
-    }}>{saved.current?'返回列表':'取消选样'}</button>
-    <button type="button" className="sample-review-button sample-review-primary" disabled={blocked||!selected.size} onClick={()=>{toast.success('选样已保存');onFinish(saved.current);}}>完成选样</button>
+    <button type="button" className="sample-review-button sample-review-quiet" disabled={!canLeave()} onClick={()=>{
+     if(saved.current){toast.success('已保存');onFinish(saved.current);}else onFinish();
+    }}>返回列表</button>
+    <button type="button" className="sample-review-button sample-review-primary" disabled={blocked||!selected.size} onClick={()=>{toast.success('已保存');onFinish(saved.current);}}>完成选样</button>
    </div>
   </footer>
  </section>;

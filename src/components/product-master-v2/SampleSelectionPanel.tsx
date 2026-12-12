@@ -1,5 +1,6 @@
 import {groupSelectedCards,loadCompleteSelection,resolveSelectionThumbnails,type SelectedCardRow,type SelectedItem} from './selectedCardModel';
 import {SamplePatternThumbnail} from './SamplePatternThumbnail';
+import {SampleProductTile} from './SampleProductTile';
 import {ActionIcon} from './ActionIcon';
 import {CardPhotoInput} from './CardPhotoInput';
 import {ProductPatternDialog} from './ProductPatternPreview';
@@ -221,14 +222,14 @@ export function SampleSelectionPanel({sessionId,load,removeItems,undoRemoval,rea
   aria-label={'勾选配色 '+item.current.patternNo+'-'+item.current.colorwayNo+'，色卡 '+group.cardNo}
   disabled={busy} checked={selectedItems.includes(item.id)} onChange={event=>select(item.id,event.target.checked)}/></label>;
  const tile=(group:SelectedCardRow,item:SelectedItem)=><div className="sample-review-tile">
-  <div className="sample-review-swatch">
-   {thumbnail(item)}
-   <span className="sample-review-swatch-label"><b>{item.current.productNo}</b><span>{item.current.fabricName}</span>
-    <span><span className="sr-only">色卡编号 </span>{group.cardNo}{group.retired?' · 已失效':''}</span>
-    {item.sources.filter(source=>source.cardId!==group.id).map(source=><span key={source.cardId}>历史来源 {source.cardNo}{source.retired?' · 已失效':''}</span>)}
-   </span>
-  </div>
-  {checkbox(group,item)}
+  <SampleProductTile productNo={item.current.productNo} fabricName={item.current.fabricName} patternNo={item.current.patternNo+'-'+item.current.colorwayNo}
+   assetId={item.current.patternImageAssetId??null} url={item.current.patternImageAssetId?thumbnails?.urls.get(item.current.patternImageAssetId):undefined}
+   pending={!!(resolveThumbnails&&item.current.patternImageAssetId&&!thumbnails?.urls.has(item.current.patternImageAssetId)&&!thumbnails?.failed.has(item.current.patternImageAssetId))}
+   failed={!!item.current.patternImageAssetId&&!!thumbnails?.failed.has(item.current.patternImageAssetId)}
+   reload={resolveThumbnails&&item.current.patternImageAssetId?async signal=>(await resolveThumbnails([item.current.patternImageAssetId!],signal)).get(item.current.patternImageAssetId!):undefined}
+   onOpen={resolveImages?()=>setPreview(item):undefined} selected={selectedItems.includes(item.id)}>
+   {checkbox(group,item)}
+  </SampleProductTile>
  </div>;
  return <section aria-label="客户选样明细">
   <header className="sample-review-toolbar sample-review-detail-toolbar">
@@ -258,7 +259,7 @@ export function SampleSelectionPanel({sessionId,load,removeItems,undoRemoval,rea
    <button type="button" className={buttonClass} disabled={busy} onClick={()=>setManualQuery(emptyRescan.cardNo)}>重新选配色</button>
   </div>}
   {manualQuery!==null&&!closed&&searchManual&&manualAction&&<ManualSelectionPane sessionId={sessionId} initialQuery={manualQuery} search={searchManual} selectedProductIds={page.items.map(i=>i.productId)}
-   add={addOne} resolveThumbnails={resolveThumbnails} disabled={busy} actionError={message}
+   add={addOne} resolveThumbnails={resolveThumbnails} resolveImages={resolveImages} disabled={busy} actionError={message}
    onAccessLost={accessLost} onClose={()=>setManualQuery(null)}/>}
   {preview&&resolveImages&&<ProductPatternDialog item={{...preview.current,patternImageAssetId:preview.current.patternImageAssetId??null}}
    resolveImages={resolveImages} thumbnail={preview.current.patternImageAssetId?thumbnails?.urls.get(preview.current.patternImageAssetId):undefined}

@@ -57,15 +57,13 @@ function SessionDetails({session,apiFetch,onBack,onRegisterLeaveGuard,readOnly=f
  if(revoked)return <section className="space-y-4 p-6"><p role="alert">访问权限已失效，请返回列表</p><button className={button} onClick={onBack}><ActionIcon name="back"/>返回客户选样</button></section>;
  return <section className="sample-review-frame" aria-label="客户选样业务">
   <header className="sample-review-detail-head">
-   <button type="button" className="sample-review-button sample-review-quiet shrink-0" onClick={()=>{if(canLeave())onBack();}} aria-label="返回客户选样">返回列表</button>
-   <div className="min-w-0">
-    <h2>{session.customerReference} · 选样明细</h2>
-    <p className="sample-review-meta mt-1">选样单 #{session.id}</p>
-    <div className="sample-review-contact"><span className="sample-review-meta">联系人 {session.contactName??'未指定'}</span>
-     {!readOnly&&session.customerId&&<button type="button" aria-label="编辑联系人" title="编辑联系人" className="sample-review-button sample-review-quiet" onClick={()=>setEditingContact(true)}><ActionIcon name="edit"/></button>}
-    </div>
+   <button type="button" className="v2-icon-button shrink-0" onClick={()=>{if(canLeave())onBack();}} aria-label="返回列表" title="返回列表"><ActionIcon name="back"/></button>
+   <h2>{session.customerReference} · 选样明细</h2>
+   <span className="sample-review-meta sample-review-detail-order">选样单 #{session.id}</span>
+   <div className="sample-review-contact sample-review-detail-contact"><span className="sample-review-meta">联系人 {session.contactName??'未指定'}</span>
+    {!readOnly&&session.customerId&&<button type="button" aria-label="编辑联系人" title="编辑联系人" className="v2-icon-button" onClick={()=>setEditingContact(true)}><ActionIcon name="edit"/></button>}
    </div>
-   {readOnly&&<span className="text-xs text-slate-500">只读</span>}
+   {readOnly&&<span className="sample-review-detail-readonly">只读</span>}
   </header>
   {editingContact&&<SampleSessionContact sessionId={session.id} apiFetch={apiFetch} onClose={()=>setEditingContact(false)}
    onSaved={value=>{onStatusChanged({...session,...value});toast.success('联系人已更新');}}

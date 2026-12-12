@@ -3,7 +3,7 @@ import {test,expect,type Page} from '@playwright/test';
 import QRCode from 'qrcode';
 test.use({hasTouch:true});
 const entry='/tools/ui-preview/entries/ui-ux-scan-selection.html';
-async function ready(page:Page){await page.goto(entry);await page.getByRole('button',{name:/林女士.*选择/}).click();await expect(page.getByRole('region',{name:'选样工作台',exact:true})).toBeVisible();await expect(page.getByText('已选 6/6')).toBeVisible();}
+async function ready(page:Page){await page.goto(entry);await page.getByRole('button',{name:/林女士.*选择/}).click();await expect(page.getByRole('region',{name:'选样工作台',exact:true})).toBeVisible();const card=page.getByRole('article',{name:'色卡 G0886-F018'});await expect(card).toBeVisible();const choices=card.getByRole('checkbox');await expect(choices).toHaveCount(6);for(const choice of await choices.all())await choice.check();await expect(card.getByText('已选 6/6')).toBeVisible();}
 async function enterCode(page:Page,value:string){const qr=QRCode.create(value,{errorCorrectionLevel:'M'});await page.evaluate(({size,modules})=>{const side=(size+8)*8,pixels=new Uint8ClampedArray(side*side*4);for(let y=0;y<side;y++)for(let x=0;x<side;x++){const r=Math.floor(y/8)-4,c=Math.floor(x/8)-4,v=r>=0&&r<size&&c>=0&&c<size&&modules[r*size+c]?0:255,i=(y*side+x)*4;pixels[i]=pixels[i+1]=pixels[i+2]=v;pixels[i+3]=255;}Object.defineProperty(navigator,'mediaDevices',{configurable:true,value:{getUserMedia:async()=>({getTracks:()=>[{stop(){}}]})}});Object.defineProperty(HTMLMediaElement.prototype,'srcObject',{configurable:true,set(){}});Object.defineProperty(HTMLVideoElement.prototype,'videoWidth',{configurable:true,get:()=>side});Object.defineProperty(HTMLVideoElement.prototype,'videoHeight',{configurable:true,get:()=>side});HTMLMediaElement.prototype.play=async()=>{};CanvasRenderingContext2D.prototype.drawImage=()=>{};CanvasRenderingContext2D.prototype.getImageData=()=>({data:pixels,width:side,height:side,colorSpace:'srgb'}) as ImageData;},{size:qr.modules.size,modules:Array.from(qr.modules.data)});await page.getByRole('button',{name:'扫码选样',exact:true}).click();await expect(page.getByRole('dialog',{name:'实时扫码色卡'})).toHaveCount(0);await expect(page.getByRole('button',{name:'扫码选样',exact:true})).toBeEnabled();}
 test.beforeEach(async({page})=>{
  page.on('pageerror',e=>{throw e;});
@@ -12,24 +12,51 @@ test.beforeEach(async({page})=>{
   return route.fulfill({contentType:'image/svg+xml',body:`<svg xmlns="http://www.w3.org/2000/svg" width="180" height="180"><rect width="180" height="180" fill="${colors[id%6]}"/><g fill="none" stroke="#6f7c70" stroke-width="2" opacity=".65"><path d="M10 180Q95 90 55 0M100 180Q120 90 170 0M0 60Q90 95 180 30"/></g><g fill="#ae7286" opacity=".7">${[0,1,2,3,4].map(i=>`<ellipse cx="${30+i*31}" cy="${25+(i%3)*48}" rx="17" ry="12" transform="rotate(${i*32} ${30+i*31} ${25+(i%3)*48})"/>`).join('')}</g></svg>`});
  });
 });
+test('returning to the selection list does not ask for confirmation and shows one saved toast',async({page})=>{
+ await ready(page);
+ await page.getByRole('checkbox',{name:'配色 G0886-2',exact:true}).uncheck();
+ await page.getByRole('button',{name:'返回列表',exact:true}).click();
+ await expect(page.getByRole('alertdialog')).toHaveCount(0);
+ await expect(page.getByRole('button',{name:'选样明细 林女士',exact:true})).toBeVisible();
+ const notices=page.getByRole('region',{name:'操作提示'});await expect(notices.getByText('已保存',{exact:true})).toHaveCount(1);
+});test('scanned selection tiles show product number and fabric name and open product details',async({page})=>{
+ await ready(page);
+ const tile=page.locator('.sample-review-card .sample-product-tile').first();
+ await expect(tile.locator('.sample-product-tile-label b')).toHaveText('G0886-1-F018');
+ await expect(tile.locator('.sample-product-tile-label span')).not.toBeEmpty();
+ await tile.locator('.sample-product-tile-image button').click();
+ const preview=page.locator('[data-v2-image-dialog]');await expect(preview).toBeVisible();
+ await page.keyboard.press('Escape');await expect(preview).toHaveCount(0);
+});
+
+test('mobile focused selection hides the 已选色卡 heading to preserve a content row',async({page})=>{
+ await page.setViewportSize({width:360,height:800});await ready(page);
+ await expect(page.getByRole('heading',{name:'已选色卡',exact:true})).toHaveCount(0);
+});
+
 test('scan entry shows only customer confirmation and selecting once adds the first card exactly once',async({page})=>{
  await page.goto(entry);await expect(page.getByRole('heading',{name:'先选择客户'})).toBeVisible();
  for(const name of ['新建选样单','查看色卡花型','刷新列表'])await expect(page.getByRole('button',{name,exact:true})).toHaveCount(0);
- await page.getByRole('button',{name:/林女士.*选择/}).click();await expect(page.getByRole('checkbox')).toHaveCount(6);
- for(const box of await page.getByRole('checkbox').all())await expect(box).toBeChecked();
- await expect(page.getByText('已选 6/6')).toBeVisible();await expect(page.getByRole('button',{name:'扫码选样'})).toBeEnabled();
- expect(await page.evaluate(()=>(window as any).scanSelectionFixture.state.writes.filter((x:string)=>x.endsWith('/with-sample-session')).length)).toBe(1);
+ await page.getByRole('button',{name:/林女士.*选择/}).click();await expect(page.getByRole('button',{name:'扫码选样',exact:true})).toBeEnabled();
+ expect(await page.evaluate(()=>(window as any).scanSelectionFixture.state.writes.filter((x:string)=>x.endsWith('/with-sample-session')))).toHaveLength(1);expect(await page.evaluate(()=>(window as any).scanSelectionFixture.state.writes.filter((x:string)=>x.endsWith('/scan')))).toHaveLength(0);
+ await enterCode(page,'SCAN_FIXTURE_FIRST_CARD_TOKEN_12345');const card=page.getByRole('article',{name:'色卡 G0886-F018'});await expect(card).toBeVisible();const choices=card.getByRole('checkbox');await expect(choices).toHaveCount(6);for(const choice of await choices.all())await expect(choice).toBeChecked();
+ await expect(card.getByText('已选 6/6')).toBeVisible();expect(await page.evaluate(()=>(window as any).scanSelectionFixture.state.writes.filter((x:string)=>x.endsWith('/with-sample-session')))).toHaveLength(1);expect(await page.evaluate(()=>(window as any).scanSelectionFixture.state.writes.filter((x:string)=>x.endsWith('/scan')))).toHaveLength(1);
 });
 test('partial selection autosaves, rescan preserves it and explicit recheck restores it',async({page})=>{
  await ready(page);const box=page.getByRole('checkbox',{name:'配色 G0886-2',exact:true});await box.click();await expect(box).not.toBeChecked();await expect(page.getByText('已选 5/6')).toBeVisible();
+ const notices=page.getByRole('region',{name:'操作提示'});
+ await expect(page.getByRole('button',{name:'完成选样'})).toBeEnabled();
+ await expect(notices.getByText('已移除配色',{exact:true})).toHaveCount(0);
  await enterCode(page,'SCAN_FIXTURE_FIRST_CARD_TOKEN_12345');await expect(box).not.toBeChecked();await expect(page.getByText('本卡已选 5 个配色')).toBeVisible();
  await box.click();await expect(box).toBeChecked();await expect(page.getByText('已选 6/6')).toBeVisible();
+ await expect(page.getByRole('button',{name:'完成选样'})).toBeEnabled();
+ await expect(notices.getByText('已加入所选配色',{exact:true})).toHaveCount(0);
  await page.getByRole('button',{name:'完成选样'}).click();await page.getByRole('button',{name:'选样明细 林女士'}).click();await expect(page.locator('[data-selection-item]')).toHaveCount(6);await expect(page.getByRole('checkbox',{name:'勾选配色 G0886-2，色卡 G0886-F018'})).toBeVisible();
 });
 test('save failure keeps the desired selection and retry safely handles a lost successful response',async({page})=>{
  await ready(page);await page.evaluate(()=>{(window as any).scanSelectionFixture.state.loseNextResponse=true;});
  const box=page.getByRole('checkbox',{name:'配色 G0886-3',exact:true});await box.click();await expect(box).not.toBeChecked();
- await expect(page.getByRole('alert')).toContainText('保存未确认');await expect(page.getByRole('button',{name:'完成选样'})).toBeDisabled();
+ await expect(page.getByRole('alert')).toContainText('保存未确认');await expect(page.getByRole('button',{name:'完成选样'})).toBeDisabled();await expect(page.getByRole('button',{name:'返回列表',exact:true})).toBeDisabled();
  await page.getByRole('button',{name:'重试保存'}).click();await expect(page.getByRole('button',{name:'扫码选样',exact:true})).toBeEnabled();await expect(box).not.toBeChecked();
 });
 test('a rejected colorway removal keeps the pending choice and can be retried without rescanning',async({page})=>{
@@ -47,11 +74,11 @@ test('a rejected colorway removal keeps the pending choice and can be retried wi
 });
 test('new scans appear first, whole-card removal and undo preserve the previous subset',async({page})=>{
  await ready(page);await page.getByRole('checkbox',{name:'配色 G0886-2',exact:true}).click();await expect(page.getByText('已选 5/6')).toBeVisible();
- await enterCode(page,'SCAN_FIXTURE_SECOND_CARD_TOKEN_12345');await expect(page.getByRole('article').first()).toHaveAttribute('aria-label','已加入色卡 G0626-F018');
- await page.getByRole('button',{name:'移除色卡 G0886-F018'}).click();await expect(page.getByRole('article',{name:'已加入色卡 G0886-F018'})).toHaveCount(0);
+ await enterCode(page,'SCAN_FIXTURE_SECOND_CARD_TOKEN_12345');await expect(page.getByRole('article').first()).toHaveAttribute('aria-label','色卡 G0626-F018');
+ await page.getByRole('button',{name:'移除色卡 G0886-F018'}).click();await expect(page.getByRole('article',{name:'色卡 G0886-F018'})).toHaveCount(0);
  await page.getByRole('button',{name:'撤销'}).click();await expect(page.getByText('已选 5/6')).toBeVisible();await expect(page.getByRole('checkbox',{name:'配色 G0886-2',exact:true})).not.toBeChecked();
  await page.getByRole('button',{name:'移除色卡 G0886-F018'}).click();
- const card=page.getByRole('article',{name:'已加入色卡 G0886-F018'});await expect(card).toHaveCount(0);
+ const card=page.getByRole('article',{name:'色卡 G0886-F018'});await expect(card).toHaveCount(0);
  await enterCode(page,'SCAN_FIXTURE_FIRST_CARD_TOKEN_12345');await expect(card.getByText('已选 0/6')).toBeVisible();
  await card.getByRole('checkbox',{name:'配色 G0886-2',exact:true}).click();
  await expect(card.getByText('已选 1/6')).toBeVisible();
@@ -69,7 +96,7 @@ test('customer quick creation uses name only and cancellation or invalid card ne
  await page.getByRole('button',{name:'取消',exact:true}).click();await expect(page.getByRole('heading',{name:'客户选样',exact:true})).toBeVisible();
 });
 test('360px and desktop retain direct colorways and reachable scan/finish controls',async({page})=>{
- for(const width of [360,1440]){await page.setViewportSize({width,height:800});await ready(page);await page.getByRole('checkbox',{name:'配色 G0886-2',exact:true}).click();await expect(page.getByText('已选 5/6')).toBeVisible();
+ for(const width of [360,1440]){await page.setViewportSize({width,height:800});await ready(page);if(width===360)await expect(page.getByRole('heading',{name:'已选色卡',exact:true})).toHaveCount(0);else await expect(page.getByRole('heading',{name:'已选色卡',exact:true})).toBeVisible();await page.getByRole('checkbox',{name:'配色 G0886-2',exact:true}).click();await expect(page.getByText('已选 5/6')).toBeVisible();
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
   for(const name of ['扫码选样','完成选样']){const box=await page.getByRole('button',{name,exact:true}).boundingBox();expect(box!.height).toBeGreaterThanOrEqual(44);expect(box!.y+box!.height).toBeLessThanOrEqual(800);}
   await page.screenshot({path:`artifacts/ui-ux-pilot/scan-selection-${width}.png`,fullPage:true});
@@ -122,12 +149,12 @@ test('successful camera recognition adds the next card without another confirmat
   const pixels=new Uint8ClampedArray(side*side*4);for(let y=0;y<side;y++)for(let x=0;x<side;x++){const r=Math.floor(y/8)-4,c=Math.floor(x/8)-4,v=r>=0&&r<size&&c>=0&&c<size&&modules[r*size+c]?0:255,index=(y*side+x)*4;pixels[index]=v;pixels[index+1]=v;pixels[index+2]=v;pixels[index+3]=255;}
   CanvasRenderingContext2D.prototype.drawImage=()=>{};CanvasRenderingContext2D.prototype.getImageData=()=>({data:pixels,width:side,height:side,colorSpace:'srgb'}) as ImageData;
  },{size,modules});
- await page.getByRole('button',{name:'扫码选样'}).click();await expect(page.getByRole('article',{name:'已加入色卡 G0626-F018'})).toBeVisible();await expect(page.getByRole('checkbox')).toHaveCount(9);await expect(page.getByRole('dialog',{name:'实时扫码色卡'})).toHaveCount(0);
+ await page.getByRole('button',{name:'扫码选样'}).click();const nextCard=page.getByRole('article',{name:'色卡 G0626-F018'});await expect(nextCard).toBeVisible();const choices=nextCard.getByRole('checkbox');await expect(choices).toHaveCount(3);for(const choice of await choices.all())await expect(choice).toBeChecked();await expect(page.getByRole('dialog',{name:'实时扫码色卡'})).toHaveCount(0);
 });
 
 test('keyboard toggles keep focus and completed whole-card removals stay out of the reopened active list',async({page})=>{
  await ready(page);const box=page.getByRole('checkbox',{name:'配色 G0886-2',exact:true});await box.focus();await page.keyboard.press('Space');await expect(box).not.toBeChecked();await expect(box).toBeFocused();await expect(page.getByText('已选 5/6')).toBeVisible();
- await page.getByRole('button',{name:'移除色卡 G0886-F018'}).click();await expect(page.getByRole('article')).toHaveCount(0);await page.getByRole('button',{name:'返回列表',exact:true}).click();await page.getByRole('alertdialog').getByRole('button',{name:'返回列表',exact:true}).click();await page.getByRole('button',{name:'选样明细 林女士'}).click();await expect(page.getByRole('button',{name:'扫码选样'})).toBeEnabled();await expect(page.getByText('暂无已选配色')).toBeVisible();
+ await page.getByRole('button',{name:'移除色卡 G0886-F018'}).click();await expect(page.getByRole('article')).toHaveCount(0);await page.getByRole('button',{name:'返回列表',exact:true}).click();await expect(page.getByRole('alertdialog')).toHaveCount(0);await expect(page.getByRole('region',{name:'操作提示'})).toContainText('已保存');await page.getByRole('button',{name:'选样明细 林女士'}).click();await expect(page.getByRole('button',{name:'扫码选样'})).toBeEnabled();await expect(page.getByText('暂无已选配色')).toBeVisible();
 });
 
 test('saved selection details remove the product feedback entry',async({page})=>{
@@ -267,5 +294,6 @@ test('first scan waits for the chosen contact before creating and adding the car
  await page.getByRole('button',{name:'王先生',exact:true}).click();
  await expect(page.getByRole('button',{name:'扫码选样',exact:true})).toBeEnabled();
  await expect(page.getByText('联系人 王先生',{exact:true})).toBeVisible();
+ await enterCode(page,'SCAN_FIXTURE_FIRST_CARD_TOKEN_12345');const card=page.getByRole('article',{name:'色卡 G0886-F018'});await expect(card).toBeVisible();const choices=card.getByRole('checkbox');await expect(choices).toHaveCount(6);for(const choice of await choices.all())await expect(choice).toBeChecked();await expect(card.getByText('已选 6/6')).toBeVisible();
  expect(await page.evaluate(()=>(window as any).scanSelectionFixture.state.writes.filter((path:string)=>path.endsWith('/with-sample-session')))).toHaveLength(1);
 });

@@ -11,7 +11,7 @@ test('details survive reload and browser back/forward without retaining customer
  await expect(page.locator(detailGrid+' li')).toHaveCount(6);
  for(const width of [1440,360]){await page.setViewportSize({width,height:900});await expect(page.locator(detailGrid+' img')).toHaveCount(6);expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);await page.screenshot({path:'artifacts/sample-detail-fixes/details-'+width+'.png',fullPage:true});}
  expect(await page.evaluate(()=>JSON.stringify({...localStorage,...sessionStorage}).includes('林女士'))).toBe(false);
- await page.getByRole('button',{name:'返回客户选样',exact:true}).click();
+ await page.getByRole('button',{name:'返回列表',exact:true}).click();
  await expect(page.getByRole('button',{name:'新建选样单',exact:true})).toBeVisible();await expect(page).not.toHaveURL(/sessionId=/);
  await page.goBack();await expect(page.locator(detailGrid+' li')).toHaveCount(6);
  await page.goForward();await expect(page.getByRole('button',{name:'新建选样单',exact:true})).toBeVisible();
@@ -118,7 +118,7 @@ test('ordinary first selection searches by full card number without adding a who
  expect(await page.evaluate(()=>(window as any).scanSelectionFixture.state.writes.length)).toBe(0);
  await page.screenshot({path:'artifacts/card-colorways/search-picker-1440.png',fullPage:true});
  await page.keyboard.press('Escape');await expect(trigger).toBeFocused();
- await page.getByRole('button',{name:'取消选样',exact:true}).click();
+ await page.getByRole('button',{name:'返回列表',exact:true}).click();
  await expect(page.getByRole('button',{name:'新建选样单',exact:true})).toBeFocused();
  expect(await page.evaluate(()=>(window as any).scanSelectionFixture.state.writes.length)).toBe(0);
 });
@@ -267,6 +267,7 @@ test('first visual selection failure leaves the modal retryable and cancelable w
  await page.goto(directory);await page.getByRole('button',{name:'新建选样单',exact:true}).click();await page.getByRole('button',{name:/林女士.*选择/}).click();const trigger=page.getByRole('button',{name:'看图选样',exact:true});await trigger.click();const dialog=page.getByRole('dialog',{name:'看图选样'}),choice=dialog.getByRole('checkbox',{name:'配色 G0626-1-F018',exact:true}),join=dialog.getByRole('button',{name:'加入选样'});
  await choice.check();await page.evaluate(()=>{(window as any).scanSelectionFixture.state.failNext=true;});await join.click();await expect(dialog.getByRole('alert')).toContainText('保存未确认');await expect(choice).toBeChecked();await expect(join).toBeEnabled();await expect(dialog.getByRole('button',{name:'取消'})).toBeEnabled();
  await join.click();await expect(dialog).toHaveCount(0);await expect(trigger).toBeFocused();expect(await page.evaluate(()=>(window as any).scanSelectionFixture.state.selected.size)).toBe(1);
+ await expect(page.getByRole('region',{name:'操作提示'}).getByRole('status')).toHaveCount(0);
 });
 
 test('a permanently broken thumbnail stops automatic retries and its manual retry never selects the colorway',async({page})=>{
