@@ -129,7 +129,7 @@ test('phone keeps long names compact and exposes full values in the existing det
  await expect(row.getByRole('button',{name:/^删除选样单/})).toBeInViewport();
  await page.screenshot({path:evidence+'-samples-360.png'});
  await name.click();
- const title=page.getByRole('heading',{name:customer+' · 选样'});
+ const title=page.getByRole('heading',{name:customer,exact:true});
  for(const text of [title,page.getByText('联系人 · '+contact,{exact:true})]){
   await expect(text).toBeVisible();
   expect(await text.evaluate(el=>el.scrollWidth<=el.clientWidth&&el.scrollHeight<=el.clientHeight&&getComputedStyle(el).whiteSpace==='normal')).toBe(true);
