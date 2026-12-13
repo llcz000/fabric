@@ -186,7 +186,7 @@ class HistoryAssemblyDb extends CardAssemblyDb{
   return super.query(sql,params);
  }
 }
-test('B3 unified V2 HTTP mounts private single-item removal with fresh authentication',async()=>{
+test('AC-163 unified V2 HTTP authenticates item removal and rescans a cleared card exactly once',async()=>{
  const db=new HistoryAssemblyDb();db.members=(await setup()).members;
  await withHttp(db,async base=>{
   const route='/customer-samples/sessions/51/items/61';
@@ -207,13 +207,15 @@ test('B3 unified V2 HTTP mounts private single-item removal with fresh authentic
   const hidden=await request(base,'/customer-samples/sessions/51');
   assert.equal(hidden.status,200);assert.equal((await hidden.json()).total,0);
   const restored=await request(base,'/sample-cards/scan','POST',{cardToken:card.qrPayload,sessionId:'51'});
-  assert.equal(restored.status,200);assert.deepEqual((await restored.json()).addedProductIds,[]);
-  assert.equal((await (await request(base,'/customer-samples/sessions/51')).json()).total,0,'rescan must preserve deliberate removal');
-  const explicit=await request(base,'/customer-samples/sessions/51/items/manual','POST',{cardId:card.id,productIds:['81']});
-  assert.equal(explicit.status,200);assert.equal((await explicit.json()).items[0].action,'restored');
+  assert.equal(restored.status,200);
+  assert.deepEqual((await restored.json()).addedProductIds,['81'],'rescanning a fully cleared card selects its eligible colorway again');
+  const repeat=await request(base,'/sample-cards/scan','POST',{cardToken:card.qrPayload,sessionId:'51'});
+  assert.equal(repeat.status,200);const repeated=await repeat.json();
+  assert.deepEqual(repeated.addedProductIds,[]);assert.deepEqual(repeated.alreadySelectedProductIds,['81']);
   const visible=await request(base,'/customer-samples/sessions/51');
   assert.equal(visible.status,200);assert.equal((await visible.json()).total,1);
-  assert.equal(db.removalEvents,1,'restore must not erase append-only removal audit');
+  assert.equal(db.items.length,1,'rescan restores the original item without duplicating it');
+  assert.equal(db.removalEvents,1,'rescan must not erase the removal audit');
  });
 });
 test('AC-84 unified HTTP requires a card, reads latest data, records manual card provenance and restores removed rows',async()=>{
