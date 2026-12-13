@@ -10,6 +10,15 @@ const workflow=readFileSync(new URL('../.github/workflows/fabric-v2-review-build
 test('review workflow runs locked install, offline checks and artifact-only build without deployment',()=>{
  assert.equal(verifyReviewWorkflow(workflow),true);
 });
+test('review CI checks document navigation once through the knowledge command',()=>{
+ const redundant='      - name: Documentation and code evidence links\n        run: node scripts/check-fabric-v2-doc-navigation.mjs\n\n';
+ const onePath=workflow.replace(redundant,'');
+ assert.equal(verifyReviewWorkflow(onePath),true);
+ assert.throws(()=>verifyReviewWorkflow(onePath.replace('npm run knowledge:check','npm run docs:check')),/knowledge check/i);
+ assert.throws(()=>verifyReviewWorkflow(onePath,{knowledgeCheck:'node scripts/fabric-knowledge-graph.mjs audit'}),/navigation/i);
+ assert.throws(()=>verifyReviewWorkflow(onePath,{knowledgeCheck:'node scripts/check-fabric-v2-doc-navigation.mjs && node scripts/check-fabric-v2-doc-navigation.mjs'}),/navigation/i);
+ assert.throws(()=>verifyReviewWorkflow(onePath.replace('      - name: Knowledge authority',redundant+'      - name: Knowledge authority')),/duplicate/i);
+});
 test('no production environment/secrets/write token, SSH or startup can sneak into review CI',()=>{
  for(const malicious of [
   workflow.replace('contents: read','contents: write'),

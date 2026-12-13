@@ -7,7 +7,11 @@ import {execFileSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {resolve,relative,sep,isAbsolute} from 'node:path';
 
-export function verifyReviewWorkflow(text){
+const navigationCheck='node scripts/check-fabric-v2-doc-navigation.mjs';
+function currentKnowledgeCheck(){
+ return JSON.parse(readFileSync(new URL('../package.json',import.meta.url),'utf8')).scripts?.['knowledge:check'];
+}
+export function verifyReviewWorkflow(text,{knowledgeCheck=currentKnowledgeCheck()}={}){
  assert.equal(typeof text,'string');
  const needed=[
   [/^on:\s*$/m,'events'],
@@ -35,7 +39,11 @@ export function verifyReviewWorkflow(text){
  assert.ok(text.includes('scripts/report-fabric-v2-dependency-audit.test.mjs'),'Missing audit reporter tests');
  assert.ok(text.includes('npm audit --omit=dev --json'),'Missing live production audit');
  assert.ok(text.includes('scripts/report-fabric-v2-dependency-audit.mjs'),'Missing audited risk summary');
- assert.ok(text.includes('scripts/check-fabric-v2-doc-navigation.mjs'),'Missing doc checks');
+ assert.equal((text.match(/^[ \t]*run:[ \t]*npm run knowledge:check[ \t]*\r?$/gm)??[]).length,1,'Expected one knowledge check in review CI');
+ assert.equal((knowledgeCheck??'').split('&&').filter(command=>command.trim()===navigationCheck).length,1,
+  'Knowledge check must run document navigation exactly once');
+ assert.doesNotMatch(text,/^[ \t]*(?:run:[ \t]*)?node scripts\/check-fabric-v2-doc-navigation\.mjs[ \t]*\r?$/m,
+  'Duplicate standalone document navigation check');
  assert.ok(text.includes('node --test scripts/check-v2-sandbox-front-config.test.mjs'),'Missing sandbox frontend boundary check');
  assert.ok(text.includes('vite.js build --config scripts/vite-v2-sandbox.config.ts'),'Missing sandbox UI isolated build');
  assert.ok(text.includes('FABRIC_V2_SANDBOX_FRONTEND: I_ACKNOWLEDGE_SANDBOX'),'Missing sandbox UI build acknowledgement');

@@ -82,7 +82,7 @@ test('pattern library scope registers upload and image-grid additions without ac
  assert.equal(selectBrowserValidation(candidate).mode,'full');
 });
 
-test('active sample product reference scope includes only product browser checks and permits the registered migration file',()=>{
+test('active sample reference migration runs its product checks and edited specs without activating their entire profiles',()=>{
  const spec='tests/ui/catalog-number-sort.spec.ts',schema='server/customer-samples/activeProductReferenceSchema.ts';
  const candidate=context([spec,schema,'scripts/release/browser-validation.mjs','scripts/release/migrations.ts',
   gallerySpec,'tools/ui-preview/internalFabricReview.tsx','tests/ui/dual-qr.spec.ts',
@@ -93,7 +93,7 @@ test('active sample product reference scope includes only product browser checks
  const result=selectBrowserValidation(candidate);
  assert.equal(result.mode,'scoped');
  assert.deepEqual(result.profiles,['product-deletion']);
- assert.deepEqual(result.specs,[spec,...smoke].sort());
+ assert.deepEqual(result.specs,[spec,gallerySpec,'tests/ui/dual-qr.spec.ts',...smoke].sort());
  assert.deepEqual(result.releaseChecks,['node','python']);
 });
 
@@ -215,6 +215,64 @@ test('sample review layout, acceptance updates and review-only rules use affecte
   drift.current.files.find(entry=>entry.path===name).sha256='unreviewed';
   assert.equal(selectBrowserValidation(drift).mode,'full');
  }
+});
+const selectionFolder='src/components/product-master-v2/';
+const selectionScan='tests/ui/scan-selection.spec.ts';
+const selectionDirectory='tests/ui/sample-directory.spec.ts';
+const selectionTile='tests/ui/sample-product-tile.spec.ts';
+const selectionCardFlow='tests/ui/card-colorway-flow.spec.ts';
+const selectionLayout='tests/ui/acceptance-layout.spec.ts';
+const selectionReview='tests/ui/sample-card-review.spec.ts';
+const selectionPreparation='tests/ui/sample-preparation.spec.ts';
+function selectionContext(changes,options={}){
+ const ctx=context(changes,options);
+ for(const name of [selectionScan,selectionDirectory,selectionTile,selectionCardFlow,selectionLayout,selectionReview,selectionPreparation,
+  ...['ManualSelectionPane','SampleBusinessWorkspaceV2','SampleSelectionPanel'].map(p=>selectionFolder+p+'.test.ts'),
+  'server/customer-samples/scanRepository.test.ts']){
+   for(const side of ['current','previous'])if(!ctx[side].files.some(entry=>entry.path===name))ctx[side].files.push({path:name,sha256:'old'});
+ }
+ return ctx;
+}
+test('isolated scan, visual picker and detail changes retain their own paths and mandatory smoke only',()=>{
+ const cases=[
+  ['FocusedSampleSelection.tsx','sample-selection-scan',[selectionScan,selectionDirectory],['server/customer-samples/scanRepository.test.ts']],
+  ['ManualSelectionPane.tsx','sample-selection-picker',[selectionScan,selectionTile,selectionCardFlow],[selectionFolder+'ManualSelectionPane.test.ts']],
+  ['SampleSelectionPanel.tsx','sample-selection-detail',[selectionLayout,selectionScan,selectionTile,selectionCardFlow],[selectionFolder+'SampleSelectionPanel.test.ts']],
+ ];
+ for(const [file,profile,specs,units] of cases){
+  const plan=selectBrowserValidation(selectionContext([selectionFolder+file],{quickUi:true}));
+  assert.equal(plan.mode,'scoped');
+  assert.deepEqual(plan.profiles,[profile]);
+  assert.deepEqual(plan.specs,[...smoke,...specs].sort());
+  assert.deepEqual(plan.unitFiles,units);
+ }
+});
+test('an edited registered browser spec executes even alongside a different business area',()=>{
+ const plan=selectBrowserValidation(selectionContext([gallery,selectionScan]));
+ assert.equal(plan.mode,'scoped');
+ assert.deepEqual(plan.profiles,['model-gallery']);
+ assert.deepEqual(plan.specs,[...smoke,gallerySpec,selectionScan].sort());
+ assert.deepEqual(plan.priorities.p1,[gallerySpec,selectionScan].sort());
+ const root=path.resolve('fixture-root');
+ assert.throws(()=>executeBrowserValidation(plan,{root,dir:root,
+  run(){return reportFor([gallerySpec,...smoke],root);}}),/browser validation/i);
+});
+test('a registered edited browser spec also runs with backend-only changes',()=>{
+ const plan=selectBrowserValidation(selectionContext(['server/image-assets/processor.ts',selectionScan]));
+ assert.equal(plan.mode,'scoped');
+ assert.deepEqual(plan.specs,[...smoke,selectionScan].sort());
+ assert(plan.unitFiles.includes('server/image-assets/policy.test.ts'));
+});
+test('mixed selection paths take the union; shared styling and missing checks retain protective coverage',()=>{
+ const choose=(files,options)=>selectBrowserValidation(selectionContext(files.map(f=>selectionFolder+f),options));
+ const union=choose(['FocusedSampleSelection.tsx','ManualSelectionPane.tsx']);
+ assert.deepEqual(union.specs,[...smoke,selectionScan,selectionDirectory,selectionTile,selectionCardFlow].sort());
+ assert.equal(choose(['FocusedSampleSelection.tsx','sampleReview.css']).specs.length,9);
+ assert.equal(choose(['FocusedSampleSelection.tsx','SampleBusinessWorkspaceV2.tsx']).specs.length,9);
+ assert.equal(choose(['FocusedSampleSelection.tsx'],{fullUi:true}).mode,'full');
+ const missing=selectionContext([selectionFolder+'FocusedSampleSelection.tsx']);
+ missing.current.files=missing.current.files.filter(entry=>entry.path!==selectionScan);
+ assert.equal(selectBrowserValidation(missing).mode,'full');
 });
 test('migration and explicit full UI overrides cannot be downgraded by quick UI; documents alone need no browser run',()=>{
  assert.equal(selectBrowserValidation(context([gallery],{migrations:['model-gallery']})).mode,'full');

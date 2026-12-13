@@ -98,9 +98,6 @@ jobs:
           FABRIC_V2_SANDBOX_FRONTEND: I_ACKNOWLEDGE_SANDBOX
         run: node node_modules/vite/bin/vite.js build --config scripts/vite-v2-sandbox.config.ts
 
-      - name: Documentation and code evidence links
-        run: node scripts/check-fabric-v2-doc-navigation.mjs
-
       - name: Knowledge authority, topology and no-document-junk gate
         run: npm run knowledge:check
 

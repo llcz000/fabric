@@ -349,12 +349,8 @@ const sampleTileCompanions=new Map([
 profiles.push({
  id:'sample-selection-ui',
  paths:[
-  'src/components/product-master-v2/FocusedSampleSelection.tsx',
-  'src/components/product-master-v2/ManualSelectionPane.tsx',
-  'src/components/product-master-v2/ManualSelectionPane.test.ts',
   'src/components/product-master-v2/SampleBusinessWorkspaceV2.tsx',
-  'src/components/product-master-v2/SampleSelectionPanel.tsx',
-  'src/components/product-master-v2/SampleSelectionPanel.test.ts',
+  'src/components/product-master-v2/SampleBusinessWorkspaceV2.test.ts',
   sampleReviewStyles,sampleTile,sampleTileSpec,
   'tests/ui/card-colorway-flow.spec.ts',
   'tests/ui/sample-directory.spec.ts','tests/ui/scan-selection.spec.ts',
@@ -369,6 +365,23 @@ profiles.push({
  ],
  postBuildScripts:[],
 });
+// These leaves have separate coverage. A shared selection shell, tile or style still
+// uses the encompassing profile so a cross-flow change cannot use the narrow route.
+const sampleSelectionRoot='src/components/product-master-v2/';
+const sampleSelectionLeaves=[
+ {id:'sample-selection-scan',paths:[sampleSelectionRoot+'FocusedSampleSelection.tsx'],
+  specs:['tests/ui/scan-selection.spec.ts','tests/ui/sample-directory.spec.ts'],
+  unitFiles:['server/customer-samples/scanRepository.test.ts'],postBuildScripts:[]},
+ {id:'sample-selection-picker',paths:['ManualSelectionPane.tsx','ManualSelectionPane.test.ts'].map(p=>sampleSelectionRoot+p),
+  specs:['tests/ui/scan-selection.spec.ts',sampleTileSpec,'tests/ui/card-colorway-flow.spec.ts'],
+  unitFiles:[sampleSelectionRoot+'ManualSelectionPane.test.ts'],postBuildScripts:[]},
+ {id:'sample-selection-detail',paths:['SampleSelectionPanel.tsx','SampleSelectionPanel.test.ts'].map(p=>sampleSelectionRoot+p),
+  specs:['tests/ui/acceptance-layout.spec.ts','tests/ui/scan-selection.spec.ts',sampleTileSpec,'tests/ui/card-colorway-flow.spec.ts'],
+  unitFiles:[sampleSelectionRoot+'SampleSelectionPanel.test.ts'],postBuildScripts:[]},
+];
+profiles.push(...sampleSelectionLeaves);
+const sampleSelectionLeafIds=new Set(sampleSelectionLeaves.map(profile=>profile.id));
+const sampleSelectionPaths=new Set(profiles.filter(profile=>profile.id==='sample-selection-ui'||sampleSelectionLeafIds.has(profile.id)).flatMap(profile=>profile.paths));
 const sortedUnique=items=>[...new Set(items)].sort();
 function manifestFiles(manifest){
  if(!Array.isArray(manifest?.files))throw Error('Browser validation: manifest files required');
@@ -385,16 +398,17 @@ export function selectBrowserValidation({previous,current,baselineReleaseId,sour
  const specialistChanges=changedFiles.filter(p=>specialistSpecs.includes(p));
  const code=changedFiles.filter(p=>p!=='AGENTS.md'&&!p.startsWith('docs/')&&!specialistSpecs.includes(p));
  const businessChange=code.some(p=>/^(src|server)\//.test(p)&&!p.includes('.test.'));
- const sampleUi=profiles.find(profile=>profile.id==='sample-selection-ui');
- const sampleUiChange=code.some(p=>p.startsWith('src/')&&!p.includes('.test.')&&sampleUi.paths.includes(p));
+ const sampleUiChange=code.some(p=>p.startsWith('src/')&&!p.includes('.test.')&&sampleSelectionPaths.has(p));
  const deletionChange=code.some(p=>productDeletionPaths.includes(p)&&/^(src|server)\//.test(p)&&!p.includes('.test.'));
  const browserSpecs=code.filter(p=>p.startsWith('tests/ui/')&&profiles.some(profile=>profile.paths.includes(p)));
- // A reviewed test edit can ship alongside application code without expanding its affected pages.
+ // A companion test does not activate another page profile, but its own spec must execute.
  const selected=profiles.filter(profile=>code.some(p=>profile.paths.includes(p)&&
   !(profile.id==='product-grid'&&!old.has(productGridComponent)&&!next.has(productGridComponent)&&p===productCatalogComponent)&&
   !(businessChange&&browserSpecs.includes(p))&&
   !(profile.id==='pattern-library'&&productImagePaths.includes(p))&&
   !(deletionChange&&profile.id==='fabric-library'&&p==='tools/ui-preview/internalFabricReview.tsx')));
+ const applied=selected.some(profile=>profile.id==='sample-selection-ui')
+  ?selected.filter(profile=>!sampleSelectionLeafIds.has(profile.id)):selected;
  const productImages=selected.some(profile=>profile.id==='product-image-upload');
  const imageAssets=code.some(p=>imageAssetPaths.includes(p));
  const imageMigration=productImages&&migrations.includes('product-image-category-reuse');
@@ -407,7 +421,7 @@ export function selectBrowserValidation({previous,current,baselineReleaseId,sour
  const toolingOnly=tooling.length===code.length;
  const useToolChecks=productImages||productDeletion||selected.some(profile=>profile.id==='pattern-library')||imageAssets||toolingOnly;
  const releaseChecks=[...(tooling.length?['node']:[]),...(tooling.some(p=>migrationToolPaths.includes(p))?['python']:[])];
- const base={version:1,rulesVersion:'fabric-browser-scope-v3',baselineReleaseId,candidateManifestSha256:sourceSha256,
+ const base={version:1,rulesVersion:'fabric-browser-scope-v4',baselineReleaseId,candidateManifestSha256:sourceSha256,
   changedFiles,migrations,profiles:[],specs:[],unitFiles:fabricChecks,postBuildScripts:[],releaseChecks,
   priorities:priorities(),specialistChanges};
  const sampleExcelScope=Object.entries(sampleExcelSortFiles);
@@ -444,7 +458,8 @@ export function selectBrowserValidation({previous,current,baselineReleaseId,sour
  const sampleTileRelease=baselineReleaseId==='20261212t123231588-b2f0e241'&&code.includes(sampleTile)&&code.includes(sampleTileSpec);
  const impact=code.map(file=>({file,areas:sortedUnique([
   ...(sampleTileRelease&&sampleTileCompanions.has(file)&&sampleTileCompanions.get(file)===next.get(file)?['sample-selection-ui']:[]),
-  ...selected.filter(profile=>profile.paths.includes(file)).map(profile=>profile.id),
+  ...applied.filter(profile=>profile.paths.includes(file)||
+   profile.id==='sample-selection-ui'&&sampleSelectionPaths.has(file)).map(profile=>profile.id),
   ...(businessChange&&browserSpecs.includes(file)?['browser-coverage']:[]),
   ...(sampleUiChange&&file==='tests/ui/acceptance-layout.spec.ts'?['sample-selection-ui']:[]),
   ...(imageAssetPaths.includes(file)?['image-asset-ingestion']:[]),
@@ -465,11 +480,13 @@ export function selectBrowserValidation({previous,current,baselineReleaseId,sour
   ...(code.includes('src/components/product-master-v2/PatternColorwayEditor.tsx')?[patternDimensionsSpec]:[]),
   ...(imageMigration||code.includes('server/product-master/productsV2.ts')?productCatalogSpecs:[]),
  ]:[];
- const affectedSpecs=sortedUnique([...selected.flatMap(p=>p.specs),...imageNeighbors]);
- const specs=selected.length?sortedUnique([...smoke,...affectedSpecs]):[];
- const unitFiles=sortedUnique([...selected.flatMap(p=>p.unitFiles),...(imageAssets?imageAssetChecks:[]),
+ const editedBrowserSpecs=businessChange?[...browserSpecs,
+  ...(sampleUiChange&&code.includes('tests/ui/acceptance-layout.spec.ts')?['tests/ui/acceptance-layout.spec.ts']:[])]:[];
+ const affectedSpecs=sortedUnique([...applied.flatMap(p=>p.specs),...imageNeighbors,...editedBrowserSpecs]);
+ const specs=applied.length||affectedSpecs.length?sortedUnique([...smoke,...affectedSpecs]):[];
+ const unitFiles=sortedUnique([...applied.flatMap(p=>p.unitFiles),...(imageAssets?imageAssetChecks:[]),
   ...fabricChecks]);
- const postBuildScripts=sortedUnique(selected.flatMap(p=>p.postBuildScripts));
+ const postBuildScripts=sortedUnique(applied.flatMap(p=>p.postBuildScripts));
  const required=[...specs,...unitFiles,...postBuildScripts];
  const missingChecks=required.filter(p=>!next.has(p)||!old.has(p)&&!knownAddition(p));
  let result;
@@ -479,9 +496,9 @@ export function selectBrowserValidation({previous,current,baselineReleaseId,sour
  else if(unscopedChanges.length)result={...base,mode:'full',reason:'added-or-removed-code',unscopedChanges,unmappedFiles};
  else if(unmappedFiles.length||hasSharedImageSchema&&!imageMigration)result={...base,mode:'full',reason:'unmapped-or-shared-code',unmappedFiles};
  else if(missingChecks.length)result={...base,mode:'full',reason:'missing-required-check',missingChecks};
- else if(!selected.length)result={...base,mode:'none',reason:imageAssets?'server-image-assets-only-no-ui-impact':'release-tooling-only',
+ else if(!specs.length)result={...base,mode:'none',reason:imageAssets?'server-image-assets-only-no-ui-impact':'release-tooling-only',
   profiles:imageAssets?['image-asset-ingestion']:[],unitFiles};
- else result={...base,mode:'scoped',reason:'exact-registered-page-scope',profiles:selected.map(p=>p.id).sort(),
+ else result={...base,mode:'scoped',reason:'exact-registered-page-scope',profiles:sortedUnique(applied.length?applied.map(p=>p.id):imageAssets?['image-asset-ingestion']:[]),
   specs,unitFiles,postBuildScripts,priorities:priorities(releaseBasics,affectedSpecs)};
  if(quickUi&&(result.mode==='full'||!code.length))throw Error('--quick-ui requires a registered impact scope: '+JSON.stringify(result));
 
