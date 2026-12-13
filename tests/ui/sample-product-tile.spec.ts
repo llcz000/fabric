@@ -19,7 +19,7 @@ test.beforeEach(async({page})=>{
  await page.route('https://fabric-scan-fixture.invalid/**',route=>route.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="180" height="180"><rect width="180" height="180" fill="#e9e3dd"/><path d="M0 180Q90 20 180 0" fill="none" stroke="#a56d7e" stroke-width="12"/></svg>'}));
 });
 
-test('shared sample tile uses product number plus fabric name and opens details in both views; detail header stays one row',async({page})=>{
+test('sample tiles keep checks in the upper right, use black product numbers and separate picking from detail preview',async({page})=>{
  await page.setViewportSize({width:1440,height:900});
  await openDetails(page);
  await page.screenshot({path:'artifacts/ui-workflow/sample-product-tile-desktop.png',fullPage:true});
@@ -38,8 +38,13 @@ test('shared sample tile uses product number plus fabric name and opens details 
  const detailTile=page.locator('.sample-review-detail-grid .sample-product-tile').first();
  const detailCaption=detailTile.locator('.sample-product-tile-label');
  await expect(detailCaption.locator('b')).toHaveText('G0886-1-F018');
+ await expect(detailCaption.locator('b')).toHaveCSS('color','rgb(17, 17, 17)');
  await expect(detailCaption.locator('span')).not.toBeEmpty();
  expect((await detailCaption.textContent())??'').not.toContain('G0886-F018');
+ const removeChoice=detailTile.getByRole('checkbox');
+ await removeChoice.check();
+ await expect(removeChoice).toHaveCSS('width','14px');
+ await expect(detailTile.getByRole('img')).toHaveCSS('aspect-ratio','1 / 1');
  await detailTile.locator('.sample-product-tile-image button').click();
  const preview=page.locator('[data-v2-image-dialog]');
  await expect(preview).toBeVisible();
@@ -50,14 +55,28 @@ test('shared sample tile uses product number plus fabric name and opens details 
  await page.getByRole('button',{name:'看图选样'}).click();
  const picker=page.getByRole('dialog',{name:'看图选样'});
  await page.screenshot({path:'artifacts/ui-workflow/sample-product-tile-picker.png',fullPage:true});
- const candidate=picker.locator('.sample-product-tile').first();
+ await picker.getByRole('searchbox',{name:'搜索花型号或品名'}).fill('G0626');
+ const candidate=picker.locator('.sample-product-tile').filter({has:page.getByRole('checkbox',{name:'配色 G0626-1-F018',exact:true})});
  const candidateCaption=candidate.locator('.sample-product-tile-label');
  await expect(candidateCaption.locator('b')).toHaveText(/G\d+-\d+-F018/);
  await expect(candidateCaption.locator('span')).not.toBeEmpty();
  expect((await candidateCaption.textContent())??'').not.toContain('G0886-F018');
- await candidate.locator('.sample-product-tile-image button').click();
- await expect(preview).toBeVisible();
- await page.keyboard.press('Escape');
+ const choiceTile=candidate.getByRole('checkbox');
+ await expect(choiceTile).not.toBeChecked();
+ await candidate.getByRole('img').click();
+ await expect(choiceTile).toBeChecked();
+ await expect(choiceTile).toHaveCSS('width','14px');
+ const box=await choiceTile.boundingBox();
+ const image=await candidate.getByRole('img').boundingBox();
+ expect(Math.abs(image!.width-image!.height)).toBeLessThan(1);
+ expect(box!.y-image!.y).toBeCloseTo(4,0);
+ expect(image!.x+image!.width-box!.x-box!.width).toBeCloseTo(4,0);
+ await expect(candidateCaption.locator('b')).toHaveCSS('color','rgb(17, 17, 17)');
+ await expect(preview).toHaveCount(0);
+ await candidateCaption.click();
+ await expect(choiceTile).not.toBeChecked();
+ await choiceTile.check();
+ await expect(choiceTile).toBeChecked();
  await expect(preview).toHaveCount(0);
  await expect(picker).toBeVisible();
 });

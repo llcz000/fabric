@@ -85,7 +85,7 @@ export function SampleSelectionPanel({sessionId,load,removeItems,undoRemoval,rea
  const manualPending=useRef(false),removePending=useRef(false),exportPending=useRef(false);
 
  const manualAction=useMemo(()=>addManual?createManualSelectionAction({sessionId,addManual,
-  
+
   reload:async()=>{
    const seq=ticket.current;
    const latest=await loadCompleteSelection(load,sessionId);
@@ -99,9 +99,9 @@ export function SampleSelectionPanel({sessionId,load,removeItems,undoRemoval,rea
   manualPending.current=true;
   setBusy(true);setMessage('');
   try{
-   const result=await manualAction(card,productIds);
+   await manualAction(card,productIds);
    setEmptyRescan(value=>value?.cardId===card.id?null:value);
-   toast.success('已加入 '+result.items.length+' 款配色');
+
    return true;
   }catch(error){
    if(selectionAccessRevoked(error))accessLost(error);
@@ -259,7 +259,7 @@ export function SampleSelectionPanel({sessionId,load,removeItems,undoRemoval,rea
    <button type="button" className={buttonClass} disabled={busy} onClick={()=>setManualQuery(emptyRescan.cardNo)}>重新选配色</button>
   </div>}
   {manualQuery!==null&&!closed&&searchManual&&manualAction&&<ManualSelectionPane sessionId={sessionId} initialQuery={manualQuery} search={searchManual} selectedProductIds={page.items.map(i=>i.productId)}
-   add={addOne} resolveThumbnails={resolveThumbnails} resolveImages={resolveImages} disabled={busy} actionError={message}
+   add={addOne} resolveThumbnails={resolveThumbnails} disabled={busy} actionError={message}
    onAccessLost={accessLost} onClose={()=>setManualQuery(null)}/>}
   {preview&&resolveImages&&<ProductPatternDialog item={{...preview.current,patternImageAssetId:preview.current.patternImageAssetId??null}}
    resolveImages={resolveImages} thumbnail={preview.current.patternImageAssetId?thumbnails?.urls.get(preview.current.patternImageAssetId):undefined}

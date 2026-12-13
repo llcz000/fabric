@@ -214,14 +214,13 @@ export function FocusedSampleSelection({session,prepared,apiFetch,initialCardTok
        url={product.patternImageAssetId?urls.get(product.patternImageAssetId):undefined} onOpen={()=>setPreview({card,product})} selected={on}>
        <label className="sample-review-remove-choice" title="选择配色"><input type="checkbox" aria-label={'配色 '+product.patternNo} checked={on}
         disabled={readOnly||card.retired&&!on} aria-disabled={blocked||readOnly||card.retired&&!on} onChange={()=>{if(!blocked&&!readOnly&&(!card.retired||on))toggle(card,product.id);}}/></label>
-       {on&&<span className="sample-product-tile-status">已选</span>}
       </SampleProductTile>
      </div>;
     })}</div>
    </article>;
   })}</div>
   {manualQuery!==null&&!readOnly&&<ManualSelectionPane sessionId={saved.current?.id??null} initialQuery={manualQuery} search={search}
-   add={addManual} selectedProductIds={data?.items.map(i=>i.productId)} resolveThumbnails={thumbnails} resolveImages={images} disabled={busy}
+   add={addManual} selectedProductIds={data?.items.map(i=>i.productId)} resolveThumbnails={thumbnails} disabled={busy}
    actionError={error} onAccessLost={revoke} onClose={()=>setManualQuery(null)}/>}
   {preview&&<ProductPatternDialog item={{productNo:preview.product.productNo,patternImageAssetId:preview.product.patternImageAssetId??null,
    fabricName:preview.card.fabricName,composition:preview.card.composition,weightValue:preview.card.weightValue,weightUnit:preview.card.weightUnit,widthCm:preview.card.widthCm}}

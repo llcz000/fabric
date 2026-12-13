@@ -145,11 +145,13 @@ test('one manual add saves all checked colorways across cards and keeps differen
  for(const no of ['G0626-1-F018','G0626-2-F018','G0886-1-F025']){
   await dialog.getByRole('checkbox',{name:'配色 '+no,exact:true}).check();
  }
+ await expect(page.locator('[aria-label=操作提示] [role=status]')).toHaveCount(0);
  await dialog.getByText('加入选样',{exact:true}).click();
  await expect.poll(()=>page.evaluate(()=>
   ['200','201','300'].filter(id=>(window as any).scanSelectionFixture.state.selected.has(id))
  )).toEqual(['200','201','300']);
  await expect(dialog).toHaveCount(0);
+ await expect(page.getByRole('region',{name:'操作提示'}).getByRole('status')).toHaveText(['已加入 3 款配色']);
  expect(await page.evaluate(()=>(window as any).scanSelectionFixture.state.selected.size)).toBe(9);
  await page.screenshot({path:'artifacts/manual-add-all/success-1440.png',fullPage:true});
  await page.keyboard.press('Escape');
@@ -173,6 +175,7 @@ test('a later card failure keeps only remaining choices for retry in first visua
  await join.click();
  await expect(dialog.getByRole('alert')).toContainText('保存未确认');
  await expect(dialog.getByRole('status')).toContainText('已确认加入 1 款配色，剩余 1 款待确认');
+ await expect(page.locator('[aria-label=操作提示] [role=status]')).toHaveCount(0);
  await expect(first).toBeDisabled();await expect(first).toBeChecked();
  await expect(second).toBeChecked();await expect(second).toBeEnabled();
  const cell=dialog.getByRole('list',{name:'可补选配色'}).getByRole('listitem').first();
@@ -180,6 +183,7 @@ test('a later card failure keeps only remaining choices for retry in first visua
  await page.screenshot({path:'artifacts/manual-add-all/partial-failure-360.png',fullPage:true});
  await join.click();
  await expect(dialog).toHaveCount(0);
+ await expect(page.getByRole('region',{name:'操作提示'}).getByRole('status')).toHaveText(['已加入 1 款配色']);
  expect(await page.evaluate(()=>(window as any).scanSelectionFixture.manualRequests)).toEqual([
   {cardId:'12',productIds:['100']},{cardId:'13',productIds:['200']},{cardId:'13',productIds:['200']},
  ]);
@@ -267,7 +271,7 @@ test('first visual selection failure leaves the modal retryable and cancelable w
  await page.goto(directory);await page.getByRole('button',{name:'新建选样单',exact:true}).click();await page.getByRole('button',{name:/林女士.*选择/}).click();const trigger=page.getByRole('button',{name:'看图选样',exact:true});await trigger.click();const dialog=page.getByRole('dialog',{name:'看图选样'}),choice=dialog.getByRole('checkbox',{name:'配色 G0626-1-F018',exact:true}),join=dialog.getByRole('button',{name:'加入选样'});
  await choice.check();await page.evaluate(()=>{(window as any).scanSelectionFixture.state.failNext=true;});await join.click();await expect(dialog.getByRole('alert')).toContainText('保存未确认');await expect(choice).toBeChecked();await expect(join).toBeEnabled();await expect(dialog.getByRole('button',{name:'取消'})).toBeEnabled();
  await join.click();await expect(dialog).toHaveCount(0);await expect(trigger).toBeFocused();expect(await page.evaluate(()=>(window as any).scanSelectionFixture.state.selected.size)).toBe(1);
- await expect(page.getByRole('region',{name:'操作提示'}).getByRole('status')).toHaveCount(0);
+ await expect(page.getByRole('region',{name:'操作提示'}).getByRole('status')).toHaveText(['已加入 1 款配色']);
 });
 
 test('a permanently broken thumbnail stops automatic retries and its manual retry never selects the colorway',async({page})=>{

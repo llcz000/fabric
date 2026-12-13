@@ -44,7 +44,7 @@ export function ToastProvider({children}:{children:React.ReactNode}){
  }),[show]);
  return <ToastContext.Provider value={value}>
   {children}
-  <div className="pointer-events-none fixed bottom-4 right-4 z-[80] flex w-[min(92vw,360px)] flex-col gap-2"
+  <div className="toast-region pointer-events-none fixed bottom-4 right-4 z-[80] flex w-[min(92vw,360px)] flex-col gap-2"
    role="region" aria-label="操作提示">
    {items.map(item=>
     <div key={item.id} role="status" aria-live="polite"
