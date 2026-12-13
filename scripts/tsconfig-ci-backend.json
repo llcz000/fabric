@@ -2,7 +2,8 @@
   "extends": "../tsconfig.json",
   "include": [
     "../server/**/*.ts",
-    "../server.ts"
+    "../server.ts",
+    "./release/sql.d.ts"
   ],
   "exclude": [
     "../node_modules",

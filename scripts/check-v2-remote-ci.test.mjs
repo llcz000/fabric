@@ -40,6 +40,11 @@ test('master pushes and PRs have one review pipeline retaining workbench isolati
   assert.throws(()=>verifyReviewWorkflow(workflow.replace(required,'removed')),/workbench|structure/i);
  }
 });
+test('backend CI shard includes the shared SQL module declaration',()=>{
+ const config=JSON.parse(readFileSync(new URL('./tsconfig-ci-backend.json',import.meta.url),'utf8'));
+ assert(config.include.includes('../server/**/*.ts'),'backend shard still checks server sources');
+ assert(config.include.includes('./release/sql.d.ts'),'backend shard can resolve shared SQL import types');
+});
 test('no production environment/secrets/write token, SSH or startup can sneak into review CI',()=>{
  for(const malicious of [
   workflow.replace('contents: read','contents: write'),
