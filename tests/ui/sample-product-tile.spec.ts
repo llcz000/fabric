@@ -56,8 +56,14 @@ test('sample tiles keep checks in the upper right, use black product numbers and
 
  await page.getByRole('button',{name:'看图选样'}).click();
  const picker=page.getByRole('dialog',{name:'看图选样'});
+ const swatches=picker.getByRole('list',{name:'可补选配色'});
+ const excluded=swatches.getByRole('checkbox',{name:/^配色 G0886-/}).first();
+ await expect(excluded).toBeVisible();
  await page.screenshot({path:'artifacts/ui-workflow/sample-product-tile-picker.png',fullPage:true});
  await picker.getByRole('searchbox',{name:'搜索花型号或品名'}).fill('G0626');
+ // G0626 is also in the unfiltered fixture; wait for filtering before interacting or measuring.
+ await expect(excluded).toHaveCount(0);
+ await expect(swatches.getByRole('listitem')).toHaveCount(3);
  const candidate=picker.locator('.sample-product-tile').filter({has:page.getByRole('checkbox',{name:'配色 G0626-1-F018',exact:true})});
  const candidateCaption=candidate.locator('.sample-product-tile-label');
  await expect(candidateCaption.locator('b')).toHaveText(/G\d+-\d+-F018/);
