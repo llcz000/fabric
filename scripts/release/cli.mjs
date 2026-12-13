@@ -162,7 +162,7 @@ function prepare(){
   write(path.join(dir,'ui-workflow.log'),reviewed);
   if(reviewed.required!==false){
    uiReport=reviewed;
-   uiQualityGate={required:true,page:reviewed.page,reviewer:reviewed.reviewer,uiFiles:reviewed.changedUiFiles,
+   uiQualityGate={required:true,tier:reviewed.tier??'full',page:reviewed.page,reviewer:reviewed.reviewer,uiFiles:reviewed.changedUiFiles,
     sourceSha256:sourceSha,baselineReleaseId:candidate.baselineReleaseId,screenshots:reviewed.screenshots,reportSha256:reviewed.reportSha256};
   }
   if(args.manualMiniappUi){

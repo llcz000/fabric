@@ -38,6 +38,60 @@ test('startup checks authoritative rules and accepts synced active workspace wit
  assert(check.canonicalFiles>=15);
  assert.equal(check.uiRulesSha256.length,64);
 });
+test('P1-lite accepts stylesheet-only visual evidence without preview or browser interaction',()=>{
+ const folder=fs.mkdtempSync(path.join(active,'artifacts','ui-workflow-lite-test-'));
+ const releaseId='ui-lite-fixture-'+randomBytes(6).toString('hex');
+ const releaseDir=path.join(active,'artifacts','releases',releaseId);
+ let sealedFolder;
+ try{
+  const cssPath='src/components/product-master-v2/sampleDirectory.css';
+  const candidate=path.join(folder,'source-manifest.json');
+  fs.mkdirSync(path.join(releaseDir,'package'),{recursive:true});
+  const files=[];
+  const walk=dir=>{for(const entry of fs.readdirSync(path.join(active,dir),{withFileTypes:true})){
+   const name=dir+'/'+entry.name;
+   if(entry.isDirectory())walk(name);
+   else if(/\.(?:tsx?|jsx?|css|scss|sass|less)$/i.test(name)&&!/[.](?:test|spec)[.][jt]sx?$/.test(name)&&!name.includes('/__tests__/'))
+    files.push({path:name,sha256:sha(path.join(active,name))});
+  }};
+  walk('src');
+  const candidateManifest={files};
+  const oldManifest={files:files.map(file=>file.path===cssPath?{...file,sha256:'old-stylesheet-hash'}:file)};
+  fs.writeFileSync(path.join(releaseDir,'package','source-manifest.json'),JSON.stringify(oldManifest));
+  fs.writeFileSync(candidate,JSON.stringify(candidateManifest));
+  const shot=path.join(folder,'relevant-viewport.png');fs.writeFileSync(shot,png(1200,30));
+  const evidence=path.join(folder,'diff-review.log');fs.writeFileSync(evidence,'P1-lite: stylesheet-only diff; no handlers, state, data or API changes.\\n');
+  const pointer={sourceManifest:rel(candidate),currentRelease:{id:releaseId}};
+  const scope=inspectUiScope({active,pointer});
+  assert.deepEqual(scope.expectedUiFiles,[cssPath]);
+  assert.deepEqual(scope.addedUiFiles,[]);
+  const reportPath=path.join(active,scope.reportPath);
+  fs.mkdirSync(path.dirname(reportPath),{recursive:true});
+  const report={version:1,tier:'P1-lite',scopeConfirmation:'visual-only-no-behavior-change',
+   page:'样式微调',reviewer:'test automation',uiRulesSha256:preflight({root,active}).uiRulesSha256,
+   candidateManifestSha256:sha(candidate),reviewIdentity:scope.reviewIdentity,changedUiFiles:[cssPath],
+   uiSourceSha256:uiSourceHash(active,[cssPath]),
+   visual:{status:'pass',viewport:'1440x900',screenshots:[{path:rel(shot),sha256:sha(shot)}]},
+   interactivePreviews:[],interaction:{status:'not-required'},
+   engineering:{status:'pass',evidence:[{path:rel(evidence),sha256:sha(evidence)}]},
+   unverified:[],userAcceptance:'pending',production:'not-deployed',releaseReady:false};
+  fs.writeFileSync(reportPath,JSON.stringify(report));
+  const checked=verify({root,active,pointer,reportPath:scope.reportPath});
+  assert.equal(checked.status,'pass');assert.equal(checked.tier,'P1-lite');
+  assert.equal(checked.browserChecks,0);assert.equal(checked.interactivePreviews,0);
+  assert.equal(checked.userAcceptance,'pending');assert.equal(checked.releaseReady,false);
+  const sealed=seal({root,active,pointer,reportPath:scope.reportPath});
+  assert.equal(sealed.status,'pass');assert.equal(sealed.tier,'P1-lite');
+  const frozen=JSON.parse(fs.readFileSync(reportPath,'utf8')).visual.screenshots;
+  sealedFolder=path.dirname(path.join(active,frozen[0].path));
+  report.scopeConfirmation='not-visual-only';fs.writeFileSync(reportPath,JSON.stringify(report));
+  assert.throws(()=>verify({root,active,pointer,reportPath:scope.reportPath}),/stylesheet-only\/no-behavior-change/);
+ }finally{
+  fs.rmSync(folder,{recursive:true,force:true});fs.rmSync(releaseDir,{recursive:true,force:true});
+  if(sealedFolder)fs.rmSync(sealedFolder,{recursive:true,force:true});
+ }
+});
+
 test('scoped UI evidence cannot pass with stale code, manifest, visual FAIL or browser errors',()=>{
  const folder=fs.mkdtempSync(path.join(active,'artifacts','ui-workflow-test-'));
  const releaseId='ui-fixture-'+randomBytes(6).toString('hex');

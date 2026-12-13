@@ -20,7 +20,7 @@
     "build:camera": "vite build --config vite.camera.config.ts",
     "structure:check": "node scripts/check-project-structure.mjs",
     "v2:source": "node scripts/check-fabric-v2-development-source.mjs",
-    "knowledge:check": "node scripts/fabric-knowledge-graph.mjs audit && node scripts/check-fabric-v2-doc-navigation.mjs && node --test scripts/fabric-knowledge-graph.test.mjs",
+    "knowledge:check": "node scripts/fabric-knowledge-graph.mjs audit && node scripts/check-fabric-v2-doc-navigation.mjs && node --test scripts/fabric-knowledge-graph.test.mjs && node --test scripts/fabric-change-router.test.mjs scripts/fabric-dev-feedback.test.mjs",
     "knowledge:map": "node scripts/fabric-knowledge-graph.mjs map",
     "knowledge:impact": "node scripts/fabric-knowledge-graph.mjs impact",
     "knowledge:changed": "node scripts/fabric-knowledge-graph.mjs changed",
@@ -38,7 +38,11 @@
     "workspace:commit": "node scripts/fabric-workspace.mjs commit",
     "workspace:verify": "node scripts/fabric-workspace.mjs verify",
     "parallel": "node scripts/fabric-parallel-git.mjs",
-    "test:parallel": "node --test scripts/fabric-parallel-git.test.mjs"
+    "test:parallel": "node --test scripts/fabric-parallel-git.test.mjs",
+    "change:plan": "node scripts/fabric-change-router.mjs",
+    "dev-feedback": "node scripts/fabric-dev-feedback.mjs",
+    "test:change-router": "node --test scripts/fabric-change-router.test.mjs",
+    "test:dev-feedback": "node --test scripts/fabric-dev-feedback.test.mjs"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",

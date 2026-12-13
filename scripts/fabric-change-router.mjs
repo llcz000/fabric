@@ -1,0 +1,127 @@
+/**
+ * Fabric change router: compact risk-aware plans from the knowledge graph.
+ * Domain-inferred code/tests are candidates only; they are never auto-selected.
+ * Planning aid only; not a security sandbox or deployment authorization.
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {buildKnowledge, impact} from './fabric-knowledge-graph.mjs';
+
+const VISUAL = new Set(['visual','copy','layout','style']);
+const P3 = new Set(['database','migration','permission','security','transaction','auth','storage']);
+const TEST_SUFFIXES = ['.test.ts','.test.tsx','.test.js','.test.mjs','.spec.ts','.spec.tsx','.spec.js'];
+const isTest = file => /\.(?:test|spec)\.[cm]?[jt]sx?$/.test(file);
+const safePath = value => typeof value === 'string' && value.length > 0 &&
+  !path.posix.isAbsolute(value) && !value.includes('\\') &&
+  !value.split('/').some(part => !part || part === '.' || part === '..') &&
+  path.posix.normalize(value) === value;
+
+function highRiskPath(file) {
+  return /(?:^|\/)(?:migrations?|schema|database|db|access|auth|security|permissions?)(?:\/|[.-])|(?:^|\/)(?:order-v2|image-assets)(?:\/|$)|\.sql$/i.test(file) ||
+    /(?:transaction|authorization|credential|secret)/i.test(file);
+}
+function uiOnlyPath(file) {
+  // P1 is deliberately limited to stylesheet-only changes; TSX/JSX may alter behavior.
+  return /^src\//.test(file) && /\.(?:css|scss|sass|less)$/.test(file);
+}
+export function classifyChange({kind='unknown',files=[]}={}) {
+  const paths=[...new Set(files)];
+  if (P3.has(kind) || paths.some(highRiskPath)) return 'P3';
+  if (VISUAL.has(kind) && paths.length && paths.every(uiOnlyPath)) return 'P1';
+  return 'P2';
+}
+function companionTests(root, files) {
+  const result=new Set();
+  for (const file of files) {
+    if (isTest(file)) { if (fs.existsSync(path.join(root,file))) result.add(file); continue; }
+    const ext=path.posix.extname(file); if (!ext) continue;
+    const stem=file.slice(0,-ext.length);
+    for (const suffix of TEST_SUFFIXES) {
+      const candidate=stem+suffix;
+      if (fs.existsSync(path.join(root,candidate))) result.add(candidate);
+    }
+  }
+  return [...result].sort();
+}
+export function buildChangePlan(graph,selector,options={}) {
+  if (typeof selector!=='string' || !selector.trim()) throw new Error('Requirement ID, AC ID, or project-relative path required');
+  const kind=options.kind??'unknown', files=[...new Set(options.files??[])];
+  for (const file of files) if (!safePath(file)) throw new Error('Unsafe project-relative file path: '+file);
+  const report=impact(graph,selector), pathSelector=selector.includes('/');
+  const effectiveFiles=[...new Set([...files,...(pathSelector?[selector.replace(/^\.\//,'')]:[])])];
+  const classifiedTier=classifyChange({kind,files:effectiveFiles});
+  const tier=classifiedTier==='P1'&&effectiveFiles.some(file=>!fs.existsSync(path.join(graph.root,file)))?'P2':classifiedTier;
+  const selected=new Set();
+  const fileDomains=[...new Set(effectiveFiles.filter(file=>fs.existsSync(path.join(graph.root,file))).flatMap(file=>impact(graph,file).domainIds))];
+  const actualDomains=fileDomains.length?fileDomains:report.domainIds;
+  const acceptanceIds=selector.startsWith('AC-')?[selector]:(pathSelector?[]:report.acceptanceIds);
+  const requirementIds=pathSelector?[]:report.requirementIds;
+  if (!VISUAL.has(kind)) {
+    for (const file of companionTests(graph.root,effectiveFiles)) selected.add(file);
+    // For IDs, only explicit AC-to-test annotations are selectable.
+    // For source-path selectors, ignore domain-wide inferred test associations.
+    if (!pathSelector) for (const file of report.directTests) selected.add(file);
+  }
+  const selectedTests=[...selected].sort(), candidateCount=report.tests.length;
+  const crossDomain=actualDomains.length>1;
+  const shared=effectiveFiles.some(file=>['server.ts','src/App.tsx','package.json','tsconfig.json','vite.config.ts'].includes(file));
+  const fullSuiteReviewRequired=tier!=='P1'&&(tier==='P3'||crossDomain||shared);
+  const requiredChecks=tier==='P1'
+    ? ['Review exact diff','Check the affected screen at relevant viewport(s)','Confirm no behavior/data/API changes']
+    : tier==='P2'
+      ? ['Run only selected companion/AC-mapped tests','Review exact diff and affected user path','Run typecheck/build only if shared types, public API, or build inputs changed']
+      : ['Run selected tests plus relevant security/data/transaction checks','Verify database/migration behavior in an authorized isolated environment when applicable','Review rollback and permission boundaries'];
+  return {
+    selector,kind,tier,requirementIds,acceptanceIds,domains:actualDomains,
+    readFirst:tier==='P1'?[...effectiveFiles]:['docs/project/项目需求总览.md (matching requirement section only)',
+      ...(selector.startsWith('AC-')||report.acceptanceIds.length?['docs/product-master/product-master-v2-requirements.md (matching AC rows only)']:[]),
+      ...effectiveFiles],
+    optionalDocumentCandidates:tier==='P1'?['docs/ui-design/design-system.md','docs/ui-design/component-rules.md']:
+      report.documents.filter(file=>!['docs/project/项目需求总览.md','docs/product-master/product-master-v2-requirements.md'].includes(file)).slice(0,3),
+    selectedTests,domainCandidateTestCount:candidateCount,domainCandidateTestsAreNotSelected:true,requiredChecks,
+    fullSuiteReviewRequired,
+    fullSuiteReason:fullSuiteReviewRequired?'High-risk, cross-domain, or shared-entrypoint change: assess the relevant full-suite gate; do not blindly run every suite.':null,
+    doNotDoByDefault:['Do not run domain-inferred candidate tests; they are not task-specific selections.',
+      'Do not run the full suite for P1 changes.','Do not repeat a passed command unless relevant source/test inputs changed.',
+      'Do not read entire knowledge documents when a matching section is sufficient.','Do not expand edit scope without a demonstrated dependency.'],
+    escalation:['If a required test is not mapped, add or identify one focused test instead of running the whole domain.',
+      'If two repair rounds fail, stop patching and re-diagnose the root cause.',
+      'If actual changes cross domains or touch a protected/high-risk boundary, reclassify before continuing.'],
+    note:'Selected tests come only from exact companion files and explicit AC annotations. Domain-level associations are candidates, not verified coverage or test execution. No deploy/database-write authorization is implied.'
+  };
+}
+function parseArgs(argv) {
+  const [selector,...rest]=argv; if (!selector||selector==='--help'||selector==='-h') return null;
+  let kind='unknown',json=false; const files=[];
+  for(let i=0;i<rest.length;i++) {
+    if(rest[i]==='--kind') { kind=rest[++i]; if(!kind) throw new Error('Missing --kind'); }
+    else if(rest[i]==='--file') { const f=rest[++i]; if(!f) throw new Error('Missing --file'); files.push(f); }
+    else if(rest[i]==='--json') json=true;
+    else throw new Error('Unknown argument: '+rest[i]);
+  }
+  return {selector,kind,files,json};
+}
+export function formatPlan(p) {
+  const list=a=>a.length?a.map(x=>'- '+x).join('\n'):'- None';
+  return ['Fabric change plan','Tier: '+p.tier+' | Kind: '+p.kind,'Selector: '+p.selector,
+    'Requirements: '+(p.requirementIds.join(', ')||'unmapped'),'ACs: '+(p.acceptanceIds.join(', ')||'none mapped'),
+    'Domains: '+(p.domains.join(', ')||'unmapped'),'Read only:',list(p.readFirst),
+    'Optional references (only if a concrete gap remains):',list(p.optionalDocumentCandidates),
+    'Selected tests (only default test selections):',list(p.selectedTests),
+    'Domain-inferred tests not selected: '+p.domainCandidateTestCount,'Required checks:',list(p.requiredChecks),
+    'Full-suite review: '+(p.fullSuiteReviewRequired?'REVIEW REQUIRED — '+p.fullSuiteReason:'not required by current signals'),
+    'Do not do by default:',list(p.doNotDoByDefault),'Escalation:',list(p.escalation),p.note].join('\n');
+}
+if (process.argv[1] && path.resolve(process.argv[1])===fileURLToPath(import.meta.url)) {
+  try {
+    const args=parseArgs(process.argv.slice(2));
+    if(!args) console.log('Usage: node scripts/fabric-change-router.mjs <REQ-ID|AC-ID|project/path> [--kind visual|copy|layout|style|interaction|behavior|data|permission|migration|security|transaction] [--file project/path] [--json]');
+    else {
+      const graph=buildKnowledge();
+      if(graph.errors.length) throw new Error('Knowledge graph invalid: '+graph.errors.slice(0,5).join('; '));
+      const plan=buildChangePlan(graph,args.selector,args);
+      console.log(args.json?JSON.stringify(plan,null,2):formatPlan(plan));
+    }
+  } catch(error) { console.error('Change router refused: '+error.message); process.exitCode=1; }
+}

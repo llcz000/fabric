@@ -45,6 +45,15 @@ function context(changes,options={}){
  return {previous,current,baselineReleaseId:'verified-release',sourceSha256:'candidate-sha',...options};
 }
 
+test('existing stylesheet-only visual changes skip Playwright suites but retain the release build',()=>{
+ const css='src/components/product-master-v2/sampleDirectory.css';
+ const plan=selectBrowserValidation(context([css]));
+ assert.equal(plan.mode,'none');assert.equal(plan.reason,'stylesheet-only-visual-change');
+ assert.deepEqual(plan.specs,[]);assert.deepEqual(plan.unitFiles,[]);
+ const mixed=selectBrowserValidation(context([css,gallery]));
+ assert.notEqual(mixed.reason,'stylesheet-only-visual-change');
+});
+
 test('pattern library scope registers upload and image-grid additions without accepting a removed spec',()=>{
  const newFiles=['src/components/product-master-v2/PatternThumbnail.tsx','src/components/product-master-v2/patternWorkspace.css',
   'src/components/product-master-v2/PatternImageGrid.tsx','tests/ui/pattern-grid.spec.ts',

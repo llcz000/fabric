@@ -179,7 +179,7 @@ export function buildKnowledge(root = ROOT, override = undefined) {
       if (!sourceBinding(entry)) { fail('Unsafe source binding: ' + entry); continue; }
       const absolute = path.join(root, entry);
       if (!fs.existsSync(absolute)) { fail('Missing source binding: ' + domain.id + ':' + entry); continue; }
-      sourcePaths.push(...walk(absolute, root).filter(x => /\.[cm]?[jt]sx?$|\.html$/.test(x)));
+      sourcePaths.push(...walk(absolute, root).filter(x => /\.[cm]?[jt]sx?$|\.(?:html|css|scss|sass|less)$/.test(x)));
     }
     domainSources.set(domain.id, uniq(sourcePaths));
     if (!domain.planned && !sourcePaths.length) fail('Active domain has no code binding: ' + domain.id);

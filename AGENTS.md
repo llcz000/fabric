@@ -34,19 +34,29 @@ D:/fabric 为唯一正式应用、规范和命令入口；src/server/scripts/doc
 
 项目知识库唯一入口为 `docs/00-首页.md`；按读者、文档类型及关键词查 `docs/文档分类与检索.md`。业务要求只读唯一需求对应小节，任务状态只查当前进度，过程证据/相关复盘按任务最多先读1～2篇，禁止默认展开整库。阅读对应领域当前说明及 `docs/retrospectives/README.md` 中最近相关经验；区分当前源码、历史方案和线上验证，不能把实施计划当完成记录。
 
+## 开发任务路由与自我反馈（强制）
+
+每个涉及代码、配置或工程文档的任务，先用 `npm run change:plan -- <REQ-ID|AC-ID|项目相对路径> --kind <类型> [--file 项目相对路径]` 生成最小任务计划；按实际改动文件复核等级，改动范围变化时重新路由。P1 仅限现有 CSS/SCSS/SASS/LESS 样式文件且确认不改变行为；TSX/JSX、交互和普通业务逻辑至少 P2；权限、数据库、迁移、事务、安全及订单核心边界为 P3。未知或未映射默认 P2，不得自行降级。
+
+**测试选择纪律**：路由器的 `selectedTests` 才是默认可执行的定向测试；`domainCandidateTestCount` 和知识图谱的领域推导测试只是检索候选，绝不是测试清单。P1 样式小修核对精确 diff、相关视口截图并确认无行为变化；P2 只运行精确伴随测试/明确 AC 标注测试；没有映射时补一个聚焦测试或报告缺口，不得用整域测试代替。P3 按风险执行安全、数据、事务、真实隔离数据库等专项；全量测试仅在高风险、跨域、共享入口或发布门禁明确要求时评估。代码/测试输入未变化，不重复已经通过的命令。
+
+**每个开发任务必须进入反馈账本**：开工时执行 `npm run dev-feedback -- begin --tier P2 --kind behavior --selector AC-164` 并保留返回的 RUN ID；发现流程/质量问题时用 `issue RUN --category ... --cause ... --fix ...` 记录，发生额外修复轮次用 `rework RUN --cause ...` 记录；收尾用 `finish RUN --status done|blocked|cancelled --context-files N [--changed-files N] [--test "实际命令"]`（仅在开工前工作区已有改动且能准确核对本任务文件数时使用覆盖值）。只有宿主明确提供真实 Token 数时才传 `--tokens N`，不得估算。账本只记录元数据，不保存提示词、客户资料或凭据。每完成 5 个任务或出现重复问题时查看 `npm run dev-feedback -- report`；报告会追踪同一根因在后续 5 个已完成任务中是否复发，样本不足标记 pending，不能把暂未复发夸大为已证明有效。将已证实的流程根因修入现有规则/工具，不新建日期复盘。
+
+**停止条件**：同一问题连续两轮修复仍失败，停止叠加补丁，重新复现并分析根因；测试环境/浏览器出现基础设施错误时先确认环境，不把连接失败当业务失败，也不继续跑剩余无效用例。
+
 ## UI Design 项目规范
 
 发布验收只使用已接入实际业务入口的正式组件和 CSS。提交用户前与确认稿逐屏比较桌面和手机，确定发布影响范围并完成回归；记录预览摘要、候选提交与用户确认。用户批准后发布同一候选，界面、交互或接线发生变更时重新交付验收。独立 HTML 原型只用于设计讨论。
 
-**Fabric UI 新会话强制启动门禁（2026-10-22）**：无论从根目录还是活动工作区进入，只要任务涉及 Fabric Web UI/弹窗/组件/交互/视觉设计、修复或评审，**在改代码之前**先执行 `npm run ui:preflight`，按结果读取 `docs/ui-design/ux-delivery-gate.md`、`ui-page-visual-review.md` 和 `ui-review-checklist.md`。启动检查不通过则不能将任务当作 UI 规范已就绪；如果提示规范版本不一致，先经用户授权的 `npm run ui:preflight -- --sync` 从根目录唯一权威规范同步到活动工作区，再重试。必须实际加载/核对 fabric-ui-design、fabric-ui-ux-qa；重大视觉重排按需使用 ui-ux-pro-max、frontend-design、web-design-guidelines，未能加载须记「未验证」而不得宣称使用。活动工作区以 `docs/project/fabric-v2-active-workspace.json` 为准，不允许修改旧根源码冒充上线代码。
+**Fabric UI 新会话启动门禁**：所有 UI 任务改码前执行 `npm run ui:preflight`，检查失败为 NO-GO；规范版本不一致时，经授权使用 `npm run ui:preflight -- --sync` 从根目录唯一权威规范同步后重试。先按 Change Router 分级：P1 仅 CSS/SCSS/SASS/LESS 样式小修，只读匹配的设计令牌/组件规则，不加载多套专家技能；P2/P3 新建或明显改版读取 `ux-delivery-gate.md`、`ui-page-visual-review.md`、`ui-review-checklist.md`，加载 fabric-ui-design、fabric-ui-ux-qa，重大视觉重排再按需加载 ui-ux-pro-max、frontend-design、web-design-guidelines。未能加载须记「未验证」。活动工作区以 `docs/project/fabric-v2-active-workspace.json` 为准，不允许修改旧根源码冒充上线代码。
 
-**单轮 UI 交付强制收尾**：同轮完成真实组件和正式 CSS 的桌面/窄屏及所有受影响弹窗视觉审查、主路径/错误/取消/Esc/焦点浏览器交互、定向工程测试，分别记录 PASS/FAIL/未验证；不能把浏览器 PASS 当作视觉 PASS。更新候选源码清单后用 `npm run ui:template -- --page 页面名称 --file src/...` 生成初始未验证报告，补齐实际视觉、浏览器、工程证据，再执行 `npm run ui:verify`；有 NO-GO 或缺少证据不得宣称「UI 质量验收通过」「可发布」。用户视觉接受、模拟联调、真库验收与正式发布分别登记。普通小修按影响范围精简测试，无需重复全站视觉检查、Stitch 或 A/B。正式发布仍须用户明确授权并使用现有统一发布器（其原 UI 质量门禁继续有效）。
+**单轮 UI 交付强制收尾（按风险执行）**：P1 仅限已存在样式文件的纯 CSS 变更，必须核对精确 diff、确认没有事件/状态/数据/API变化，提供一个相关视口的真实截图和差异审查证据；使用 `npm run ui:template -- --lite --page 页面名称 --file src/...css` 与 `npm run ui:verify`，不要求独立 HTML 预览、Playwright 交互回归或第二张无关截图。P2/P3 新建或明显改版仍执行完整视觉、交互、窄屏、错误/取消/Esc/焦点及定向工程验收，使用完整 `ui:template` / `ui:verify`。浏览器 PASS 不替代视觉 PASS；截图 PASS 不替代行为测试。正式发布仍须用户明确授权并使用统一发布器；CSS-only P1 发布仍执行构建和必要发布检查，但不跑无关 Playwright 页面套件。
 
 
 **2026-10-21 用户明确定位：全 Fabric 系统仅内部业务人员使用；只有通过色卡分享链接打开的页面面向客户。** 内部工作台以操作效率、表单与筛选稳定、少跳转和快速迭代为首要目标；客户分享页面才强调大图及面料/细节/效果图展示。优先复用现有 React 组件与业务模型，普通改动不强制 A/B、Stitch、Figma 或全量测试。开发前读取 `docs/ui-design/product-positioning.md`，区分客户分享操作与客户可见内容，不要用展示型页面改造全部内部工作台。色卡分享客户页面 `/c/` 以**手机微信 H5**为主，读取 `docs/ui-design/wechat-card-share.md`；浏览器模拟与微信真机验收必须分开记录。
 
-进行UI设计、组件交互、视觉评审或WebCodex/Codex ACP UI交接时，读取 `.agents/skills/fabric-ui-design/SKILL.md`，按需查阅 `docs/ui-design/`。业务事实仍以当前产品主数据需求为准，规范不构成应用实施或部署授权。
-新建或显著修改 UI 的验收以 `docs/ui-design/ux-delivery-gate.md` 为强制入口，并加载 `.agents/skills/fabric-ui-ux-qa/SKILL.md` 执行门禁；加载 `ui-ux-pro-max` / `web-design-guidelines` 按需核查，运行与页面相关的真实浏览器交互测试并保存截图、错误和焦点/窄屏证据。失败、未测或仅静态截图不能标记 UX PASS；独立样板不自动构成正式接线或生产发布批准。
+P2/P3 UI设计、组件交互、视觉评审或 WebCodex/Codex ACP UI 交接时，读取 `.agents/skills/fabric-ui-design/SKILL.md`，按需查阅 `docs/ui-design/`；P1 样式小修仅查匹配规则。业务事实仍以当前需求为准，规范不构成应用实施或部署授权。
+P2/P3 新建或显著修改 UI 的验收以 `docs/ui-design/ux-delivery-gate.md` 为强制入口，并加载 `.agents/skills/fabric-ui-ux-qa/SKILL.md` 执行完整门禁；P1 样式小修走经验证的 P1-lite 路径。行为变更不能用静态截图代替交互测试；失败、未测不得标记 UX PASS；独立样板不构成正式接线或生产发布批准。
 
 2026-10-14用户允许效率低时弃用Stitch：默认复用现有React组件并交付可交互预览，Stitch按需使用，取消新页面/大布局必须先进入Stitch的要求。新方案UI接受、应用接线与部署分别登记；已有授权范围内的修订继续推进。已有Stitch稿及用户修改保留作参考，不自行删除。
 

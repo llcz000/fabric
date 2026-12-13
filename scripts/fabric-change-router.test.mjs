@@ -1,0 +1,62 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import {buildKnowledge} from './fabric-knowledge-graph.mjs';
+import {buildChangePlan,classifyChange} from './fabric-change-router.mjs';
+
+function fixture(run) {
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),'fabric-change-router-'));
+  const put=(rel,text)=>{const target=path.join(root,rel);fs.mkdirSync(path.dirname(target),{recursive:true});fs.writeFileSync(target,text,'utf8');};
+  const business='docs/project/项目需求总览.md', acceptance='docs/product-master/product-master-v2-requirements.md', nav='docs/00-首页.md';
+  const registry={format:'fabric-knowledge-registry-v1',canonicalRequirementFile:business,acceptanceFile:acceptance,
+    documents:[{path:business,role:'business',owner:'project',purpose:'唯一业务需求'},
+      {path:acceptance,role:'acceptance',owner:'product',purpose:'验收场景'},
+      {path:nav,role:'navigation',owner:'project',purpose:'项目导航入口'}],
+    domains:[{id:'catalog',name:'商品目录',req:['REQ-*'],source:['src/catalog'],docs:[acceptance]},
+      {id:'customers',name:'客户',req:['REQ-*'],source:['server/customers'],docs:[acceptance]}]};
+  put(business,'# 需求\n| 编号 | 要求 |\n|---|---|\n| REQ-01 | 商品卡片显示名称 |\n');
+  put(acceptance,'# AC\n| 编号 | 对应需求ID | 场景 | 验收 |\n|---|---|---|---|\n| AC-01 | REQ-01 | 卡片显示 | 显示名称 |\n');
+  put(nav,'# 导航\n[需求](project/项目需求总览.md)\n');
+  put('src/catalog/Thing.tsx','export const Thing = true;\n');
+  put('src/catalog/Thing.css','.thing { margin: 0; }\n');
+  put('src/catalog/Thing.test.tsx','// AC-01\n');
+  put('src/catalog/Other.test.tsx','test("other",()=>{});\n');
+  put('server/customers/Customer.ts','export const Customer = true;\n');
+  put('scripts/fabric-knowledge-registry.json',JSON.stringify(registry));
+  try{run({root,put,registry});}finally{fs.rmSync(root,{recursive:true,force:true});}
+}
+test('visual-only UI edits use P1 and never auto-select domain candidate tests',()=>{
+  fixture(({root})=>{const p=buildChangePlan(buildKnowledge(root),'AC-01',{kind:'visual',files:['src/catalog/Thing.css']});
+    assert.equal(p.tier,'P1');assert.deepEqual(p.selectedTests,[]);assert.equal(p.domainCandidateTestCount,2);
+    assert.equal(p.domainCandidateTestsAreNotSelected,true);assert.equal(p.fullSuiteReviewRequired,false);});
+});
+test('behavior changes select only exact companion and AC-mapped tests',()=>{
+  fixture(({root})=>{const p=buildChangePlan(buildKnowledge(root),'AC-01',{kind:'behavior',files:['src/catalog/Thing.tsx']});
+    assert.equal(p.tier,'P2');assert.deepEqual(p.selectedTests,['src/catalog/Thing.test.tsx']);assert.equal(p.domainCandidateTestCount,2);
+    assert.deepEqual(p.domains,['catalog']);assert.equal(p.fullSuiteReviewRequired,false);
+    assert.deepEqual(buildChangePlan(buildKnowledge(root),'AC-01',{kind:'behavior'}).domains,['catalog','customers']);});
+});
+test('new or missing stylesheet paths do not qualify for P1-lite',()=>{
+ fixture(({root})=>{const graph=buildKnowledge(root);
+  assert.equal(buildChangePlan(graph,'AC-01',{kind:'visual',files:['src/catalog/new.css']}).tier,'P2');
+ });
+});
+test('high-risk paths override a low-risk visual label',()=>{
+  assert.equal(classifyChange({kind:'visual',files:['server/access/roles.ts']}),'P3');
+  assert.equal(classifyChange({kind:'visual',files:['server/product-master/schema.ts']}),'P3');
+});
+test('unknown or behavior changes default to P2, not unsafe P1',()=>{
+  assert.equal(classifyChange({kind:'unknown',files:['src/catalog/Thing.tsx']}),'P2');
+  assert.equal(classifyChange({kind:'visual',files:['src/catalog/Thing.tsx']}),'P2');
+  assert.equal(classifyChange({kind:'visual',files:['src/catalog/Thing.css']}),'P1');
+  assert.equal(classifyChange({kind:'behavior',files:['src/catalog/Thing.tsx']}),'P2');
+});
+test('unsafe file paths are rejected before creating a plan',()=>{
+  fixture(({root})=>assert.throws(()=>buildChangePlan(buildKnowledge(root),'AC-01',{files:['../outside.ts']}),/Unsafe/));
+});
+test('path-based impact does not promote broad domain tests to selected tests',()=>{
+  fixture(({root})=>{const p=buildChangePlan(buildKnowledge(root),'src/catalog/Thing.tsx',{kind:'behavior'});
+    assert.deepEqual(p.selectedTests,['src/catalog/Thing.test.tsx']);});
+});

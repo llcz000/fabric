@@ -182,7 +182,9 @@ export function inspectUiScope({active,pointer,uiRulesSha256}={}){
  walk('src');
  const staleUiFiles=[...new Set([...recorded.keys(),...live.keys()])].filter(rel=>recorded.get(rel)!==live.get(rel)).sort();
  const expectedUiFiles=candidateUiChanges(manifest,baseline.manifest),reviewIdentity=evidenceIdentity(manifest,baseline,uiRulesSha256);
- const newReportPath='artifacts/ui-workflow/'+reviewIdentity+'.json',legacyReportPath='artifacts/ui-workflow/'+identity+'.json';
+ const previousUiPaths=new Set(baseline.manifest.files.filter(f=>isUi(f.path)).map(f=>f.path));
+  const addedUiFiles=expectedUiFiles.filter(file=>!previousUiPaths.has(file));
+  const newReportPath='artifacts/ui-workflow/'+reviewIdentity+'.json',legacyReportPath='artifacts/ui-workflow/'+identity+'.json';
  let reportPath=newReportPath,report=exists(path.join(active,newReportPath))?json(path.join(active,newReportPath)):null;
  if(!report&&exists(path.join(active,legacyReportPath))){
   const legacy=json(path.join(active,legacyReportPath));
@@ -190,7 +192,7 @@ export function inspectUiScope({active,pointer,uiRulesSha256}={}){
  }
  const reviewFiles=Array.isArray(report?.changedUiFiles)?report.changedUiFiles:[];
  return {status:staleUiFiles.length?'source-refresh-required':expectedUiFiles.length?'review-required':'no-ui-changes',baselineReleaseId:baseline.releaseId,candidateManifestSha256:identity,reviewIdentity,
-  staleUiFiles,expectedUiFiles,reportPath,reportExists:!!report,missingFromReport:expectedUiFiles.filter(rel=>!reviewFiles.includes(rel)),extraInReport:reviewFiles.filter(rel=>!expectedUiFiles.includes(rel))};
+  staleUiFiles,expectedUiFiles,addedUiFiles,reportPath,reportExists:!!report,missingFromReport:expectedUiFiles.filter(rel=>!reviewFiles.includes(rel)),extraInReport:reviewFiles.filter(rel=>!expectedUiFiles.includes(rel))};
 }
 function requireFreshUiScope(scope){
  if(scope.staleUiFiles.length)fail('candidate UI source manifest is stale: '+scope.staleUiFiles.join(', ')+'; review requirements and run source-automation.mjs inspect/accept before creating UI evidence');
@@ -202,6 +204,36 @@ function screenshot(active,record){
  const width=data.readUInt32BE(16),height=data.readUInt32BE(20);
  if(!width||!height||width>20000||height>40000)fail('invalid screenshot geometry: '+rel);
  return {path:rel,sha256:record.sha256,width,height};
+}
+function verifyP1Lite({root,active,scope,report,reportPath,bytes,identity,check}) {
+ const expected=scope.expectedUiFiles;
+ if(!expected.length||scope.addedUiFiles?.length||expected.some(file=>!/^src\/.*\.(?:css|scss|sass|less)$/i.test(file)))
+  fail('P1-lite is limited to existing stylesheet-only changes');
+ if(report.scopeConfirmation!=='visual-only-no-behavior-change')
+  fail('P1-lite requires explicit stylesheet-only/no-behavior-change confirmation');
+ if(JSON.stringify([...(report.changedUiFiles??[])].sort())!==JSON.stringify(expected))
+  fail('P1-lite review scope must match every changed stylesheet');
+ if(report.uiSourceSha256!==uiSourceHash(active,expected))fail('UI code changed since P1-lite review');
+ if(report.visual?.status!=='pass'||!Array.isArray(report.visual.screenshots)||report.visual.screenshots.length!==1)
+  fail('P1-lite requires exactly one actual viewport screenshot');
+ if(typeof report.visual.viewport!=='string'||!/^\d{3,5}x\d{3,5}$/.test(report.visual.viewport))
+  fail('P1-lite viewport must be recorded as WIDTHxHEIGHT');
+ const screens=report.visual.screenshots.map(record=>screenshot(active,record));
+ if(!(screens[0].width>=1000||screens[0].width<=600))fail('P1-lite screenshot must represent a desktop or narrow viewport');
+ if((report.interactivePreviews??[]).length)fail('P1-lite must not create an interactive preview');
+ if(report.interaction?.status!=='not-required')fail('P1-lite must explicitly declare behavior tests not required');
+ if(report.engineering?.status!=='pass'||!Array.isArray(report.engineering.evidence)||!report.engineering.evidence.length)
+  fail('P1-lite requires a real diff-review evidence file');
+ report.engineering.evidence.forEach(e=>{const file=artifact(root,active,e?.path);if(e.sha256!==sha(file))fail('engineering evidence changed since review: '+e.path);});
+ if(!['pending','not-attested-by-tool'].includes(report.userAcceptance))fail('tool cannot attest user acceptance; record pending');
+ if(report.production!=='not-deployed')fail('tool cannot attest deployment; production must be not-deployed');
+ if(!Array.isArray(report.unverified)||report.unverified.length||report.releaseReady!==false)
+  fail('P1-lite has unverified checks or false release readiness');
+ return {status:'pass',tier:'P1-lite',scope:'local stylesheet-only visual review',page:report.page,reviewer:report.reviewer,
+  changedUiFiles:expected.length,screenshots:screens.length,interactivePreviews:0,browserChecks:0,
+  engineeringEvidence:report.engineering.evidence.length,userAcceptance:report.userAcceptance,production:report.production,
+  report:reportPath,reportSha256:checksum(bytes),sourceManifestSha256:identity,reviewIdentity:report.reviewIdentity,
+  uiRulesSha256:check.uiRulesSha256,releaseReady:false};
 }
 function previewHashes(active,previews){
  if(!Array.isArray(previews)||!previews.length)fail('interactive preview is required for UI changes');
@@ -233,7 +265,8 @@ export function verify({reportPath,root=canonical,active,pointer}={}){
   report.reviewIdentity===scope.reviewIdentity&&/^[a-f0-9]{64}$/.test(report.candidateManifestSha256);
  if(!matchesManifest)fail('review is for a different source manifest or release baseline');
  if(report.uiRulesSha256!==check.uiRulesSha256)fail('UI rules changed since review');
- const completeUiPaths=scope.expectedUiFiles;
+ if(report.tier==='P1-lite')return verifyP1Lite({root,active,scope,report,reportPath,bytes,identity,check});
+  const completeUiPaths=scope.expectedUiFiles;
  if(JSON.stringify([...report.changedUiFiles??[]].sort())!==JSON.stringify(completeUiPaths)||!completeUiPaths.length)fail('review UI scope does not match full candidate-versus-release manifest');
  if(report.uiSourceSha256!==uiSourceHash(active,report.changedUiFiles))fail('UI code changed since review');
  if(report.visual?.status!=='pass'||!Array.isArray(report.visual.screenshots)||report.visual.screenshots.length<2)fail('visual review or desktop/dialog screenshot missing');
@@ -269,7 +302,7 @@ export function seal({reportPath,root=canonical,active,pointer}={}){
 }
 function main(argv){
  const [command,...args]=argv;
- if(!['preflight','verify','seal','inspect','source','template'].includes(command))fail('usage: inspect | preflight [--sync] | template --page 名称 --file src/... | verify/seal [--report artifacts/...] | source --file src/...');
+ if(!['preflight','verify','seal','inspect','source','template'].includes(command))fail('usage: inspect | preflight [--sync] | template [--lite] --page 名称 --file src/... | verify/seal [--report artifacts/...] | source --file src/...');
  const {active,pointer}=activeWorkspace();
  if(command==='inspect'){if(args.length)fail('inspect takes no arguments');return inspectUiScope({active,pointer});}
  if(command==='preflight'){
@@ -283,25 +316,27 @@ function main(argv){
  }
  if(command==='template'){
   const {uiRulesSha256}=preflight({active});
-  if(args.length<4||args.length%2!==0||args.some((v,i)=>i%2===0&&!['--page','--file'].includes(v)))fail('use template --page 页面名 --file src/... [--file src/...]');
+  const lite=args.includes('--lite');const templateArgs=args.filter(value=>value!=='--lite');
+   if(templateArgs.length<4||templateArgs.length%2!==0||templateArgs.some((v,i)=>i%2===0&&!['--page','--file'].includes(v)))fail('use template [--lite] --page 页面名 --file src/... [--file src/...]');
   const files=[],pages=[];
-  for(let i=0;i<args.length;i+=2)(args[i]==='--page'?pages:files).push(args[i+1]);
+  for(let i=0;i<templateArgs.length;i+=2)(templateArgs[i]==='--page'?pages:files).push(templateArgs[i+1]);
   if(pages.length!==1||!files.length)fail('one page and at least one UI file required');
   const scope=inspectUiScope({active,pointer,uiRulesSha256});requireFreshUiScope(scope);
   const expected=scope.expectedUiFiles;
   if(JSON.stringify([...files].sort())!==JSON.stringify(expected)||!expected.length)fail('template must cover all UI changes from the candidate manifest; expected='+JSON.stringify(expected)+' got='+JSON.stringify(files));
+   if(lite&&(scope.addedUiFiles?.length||expected.some(file=>!/^src\/.*\.(?:css|scss|sass|less)$/i.test(file))))fail('--lite is limited to existing stylesheet-only changes');
   const rel=scope.reportPath,dest=path.resolve(active,rel);
   if(scope.reportExists)fail('existing report not overwritten: '+rel);
   fs.mkdirSync(path.dirname(dest),{recursive:true});
-  const review={version:1,page:pages[0],reviewer:'',uiRulesSha256,
+  const review={version:1,...(lite?{tier:'P1-lite',scopeConfirmation:'visual-only-no-behavior-change'}:{}),page:pages[0],reviewer:'',uiRulesSha256,
    candidateManifestSha256:scope.candidateManifestSha256,reviewIdentity:scope.reviewIdentity,changedUiFiles:files,uiSourceSha256:uiSourceHash(active,files),
-   visual:{status:'not-verified',desktopViewport:'',narrowViewport:'',screenshots:[]},
+   visual:lite?{status:'not-verified',viewport:'',screenshots:[]}:{status:'not-verified',desktopViewport:'',narrowViewport:'',screenshots:[]},
    interactivePreviews:[],
-   interaction:{status:'not-verified',browserEvidence:'',browserSha256:''},
+   interaction:lite?{status:'not-required'}:{status:'not-verified',browserEvidence:'',browserSha256:''},
    engineering:{status:'not-verified',evidence:[]},
-   unverified:['可交互验收页面','视觉审核','完整交互','工程测试'],userAcceptance:'pending',production:'not-deployed',releaseReady:false};
+   unverified:lite?['一个相关视口的真实截图','仅样式变更的差异审查']:['可交互验收页面','视觉审核','完整交互','工程测试'],userAcceptance:'pending',production:'not-deployed',releaseReady:false};
   fs.writeFileSync(dest,JSON.stringify(review,null,2)+'\n');
-  return {status:'template-created-not-verified',report:rel,sourceSha256:review.uiSourceSha256,next:'Fill actual evidence; run npm run ui:verify'};
+  return {status:'template-created-not-verified',tier:lite?'P1-lite':'full',report:rel,sourceSha256:review.uiSourceSha256,next:lite?'Fill one relevant screenshot and diff-review evidence; run npm run ui:verify':'Fill actual evidence; run npm run ui:verify'};
  }
  if(args.length>2||(args.length===2&&args[0]!=='--report')||args.length===1)fail(command+' accepts --report artifacts/... only');
  return (command==='seal'?seal:verify)({active,pointer,reportPath:args[1]});

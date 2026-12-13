@@ -457,7 +457,10 @@ export function selectBrowserValidation({previous,current,baselineReleaseId,sour
  base.impact=impact;
  const knownAddition=p=>productImagePaths.includes(p)||registeredPatternAdditions.includes(p)||p===productGridComponent||p===productGridSpec||[sampleReviewStyles,sampleTile,sampleTileSpec].includes(p);
  const unscopedChanges=code.filter(p=>!next.has(p)||!old.has(p)&&!knownAddition(p)&&p!==productDeletionSchema);
- const imageNeighbors=productImages?[
+ const stylesheetOnly=code.length>0&&code.every(p=>/^src\/.*\.(?:css|scss|sass|less)$/i.test(p)&&old.has(p)&&next.has(p));
+  if(stylesheetOnly&&!migrations.length&&!specialistChanges.length&&!fullUi&&!unscopedChanges.length&&!unmappedMigrations.length)
+   return {...base,mode:'none',reason:'stylesheet-only-visual-change',profiles:['stylesheet-visual-review'],specs:[],unitFiles:[],postBuildScripts:[],releaseChecks:[]};
+  const imageNeighbors=productImages?[
   ...productImageSpecs.filter(file=>code.includes(file)),
   ...(code.includes('src/components/product-master-v2/PatternColorwayEditor.tsx')?[patternDimensionsSpec]:[]),
   ...(imageMigration||code.includes('server/product-master/productsV2.ts')?productCatalogSpecs:[]),
