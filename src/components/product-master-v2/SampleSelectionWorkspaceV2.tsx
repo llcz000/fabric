@@ -8,7 +8,6 @@ import {searchManualCards} from './manualSelectionModel';
 import {resolveImageUrls} from './catalogModel';
 import type {CatalogImageResolver} from './ProductImageTabs';
 import {createSampleOperationsClient} from './sampleOperationsModel';
-import {resolveScannedSampleCard} from './sampleCardModel';
 import {readSampleCardScanToken} from '../../lib/sampleCardScanLink';
 
 /** B3 integration shell; caller passes the same V2 authenticated fetch used for catalog APIs.
@@ -44,10 +43,7 @@ export function SampleSelectionWorkspaceV2({sessionId,apiFetch,getV2SessionToken
   const signal=exportScope.current?.signal;
   const token=readSampleCardScanToken(value);
   if(!token)throw Error('色卡编码无效，请重新扫码');
-  const result=await operations.scan(sessionId,token,signal);
-  if(result.addedProductIds.length||result.alreadySelectedProductIds.length)return result;
-  const card=await resolveScannedSampleCard(privateFetch,token,signal);
-  return {...result,cardNo:card.cardNo};
+  return operations.scan(sessionId,token,signal);
  };
  const exportCards=async(selectedSession:SampleSessionPage['session'],onUpdated:()=>Promise<void>)=>{
   const controller=exportScope.current;if(!controller||controller.signal.aborted)return false;

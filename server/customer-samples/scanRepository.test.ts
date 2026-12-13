@@ -143,7 +143,37 @@ test('B3 rescan keeps unchecked colorways removed and preserves first source eve
  const third=await persistSampleCardScan(db,actor,{cardToken,sessionId:'11'});
  assert.deepEqual(third.addedProductIds,[]);
 });
-test('B3 scanning never attempts to restore a deliberately unchecked product',async()=>{
+test('AC-78 a cleared card rescans as a full selection, without touching unrelated items or duplicating rows',async()=>{
+ const db=new Fixture();
+ await persistSampleCardScan(db,actor,{cardToken,sessionId:'11'});
+ db.items.set('11:99',{product_id:'99',removed_at:null});
+ for(const key of ['11:8','11:9'])db.items.set(key,{...db.items.get(key),removed_at:'2026-10-15',removed_by_user_id:'6'});
+ const sources=JSON.stringify(db.sources);
+ const restored=await persistSampleCardScan(db,actor,{cardToken,sessionId:'11'});
+ assert.deepEqual(restored.addedProductIds,['8','9']);
+ assert.deepEqual(restored.alreadySelectedProductIds,[]);
+ assert.deepEqual(db.events[1].added,['8','9']);
+ assert.equal(db.items.size,3);
+ assert.equal(JSON.stringify(db.sources),sources);
+ for(const key of ['11:8','11:9'])assert.equal(db.items.get(key)!.removed_at,null);
+ const again=await persistSampleCardScan(db,actor,{cardToken,sessionId:'11'});
+ assert.deepEqual(again.addedProductIds,[]);
+ assert.deepEqual(again.alreadySelectedProductIds,['8','9']);
+});
+test('AC-78 a cleared single color restores only available products and rolls back a failed restore',async()=>{
+ const db=new Fixture();
+ await persistSampleCardScan(db,actor,{cardToken,sessionId:'11'});
+ for(const key of ['11:8','11:9'])db.items.set(key,{...db.items.get(key),removed_at:'2026-10-15',removed_by_user_id:'6'});
+ db.products[1].sampling_available=0;
+ db.failOnRestore=true;
+ await assert.rejects(persistSampleCardScan(db,actor,{cardToken,sessionId:'11'}));
+ assert.equal(db.rollbacks,1);assert.equal(db.events.length,1);
+ db.failOnRestore=false;
+ const restored=await persistSampleCardScan(db,actor,{cardToken,sessionId:'11'});
+ assert.deepEqual(restored.addedProductIds,['8']);
+ assert.equal(db.items.get('11:9')!.removed_at,'2026-10-15');
+});
+test('B3 partially selected card does not restore a deliberately unchecked product',async()=>{
  const db=new Fixture();await persistSampleCardScan(db,actor,{cardToken,sessionId:'11'});
  db.items.set('11:8',{product_id:'8',removed_at:'2026-10-15',removed_by_user_id:'6'});db.failOnRestore=true;
  const result=await persistSampleCardScan(db,actor,{cardToken,sessionId:'11'});

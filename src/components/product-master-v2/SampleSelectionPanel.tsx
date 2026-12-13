@@ -26,7 +26,7 @@ export interface SampleSelectionPanelProps {
  removeItems?:SelectionApi['removeItems'];
  undoRemoval?:SelectionApi['undoRemoval'];
  resolveImages?:CatalogImageResolver;
- scanCard?:(value:string)=>Promise<{cardId:string;cardNo?:string;resolvedProductIds:string[];addedProductIds:string[];alreadySelectedProductIds:string[]}>;
+ scanCard?:(value:string)=>Promise<{cardId:string;resolvedProductIds:string[];addedProductIds:string[];alreadySelectedProductIds:string[]}>;
  onBusyChange?:(busy:boolean)=>void;
  readOnly?:boolean;
  addManual?:SelectionApi['addManual'];
@@ -65,7 +65,6 @@ export function SampleSelectionPanel({sessionId,load,removeItems,undoRemoval,rea
  const [manualQuery,setManualQuery]=useState<string|null>(null);
  const [preview,setPreview]=useState<SelectedItem|null>(null);
  const [photoBusy,setPhotoBusy]=useState(false);
- const [emptyRescan,setEmptyRescan]=useState<{cardId:string;cardNo:string;productIds:string[]}|null>(null);
  useEffect(()=>{onBusyChange?.(busy||photoBusy);return()=>onBusyChange?.(false);},[busy,photoBusy,onBusyChange]);
  const [selectedItems,setSelectedItems]=useState<string[]>([]);
  const [undoQueue,setUndoQueue]=useState<string[][]>([]);
@@ -110,7 +109,6 @@ export function SampleSelectionPanel({sessionId,load,removeItems,undoRemoval,rea
   setBusy(true);setMessage('');
   try{
    await manualAction(card,productIds);
-   setEmptyRescan(value=>value?.cardId===card.id?null:value);
 
    return true;
   }catch(error){
@@ -206,13 +204,12 @@ export function SampleSelectionPanel({sessionId,load,removeItems,undoRemoval,rea
  async function scan(value:string){
   if(!scanCard||readOnly||busy||manualPending.current||removePending.current)return;
   const current=ticket.current;
-  setBusy(true);setMessage('');setEmptyRescan(null);
+  setBusy(true);setMessage('');
   try{
    const result=await scanCard(value);
    if(current!==ticket.current)return;
    await refresh(cardOffset);
-   if(result.cardNo)setEmptyRescan({cardId:result.cardId,cardNo:result.cardNo,productIds:result.resolvedProductIds});
-   else if(result.addedProductIds.length)toast.success('已加入 '+result.addedProductIds.length+' 款配色');
+   if(result.addedProductIds.length)toast.success('已加入 '+result.addedProductIds.length+' 款配色');
    else toast.info('本卡已选 '+result.alreadySelectedProductIds.length+' 款配色');
   }catch(error){
    if(current!==ticket.current)return;
@@ -262,13 +259,6 @@ export function SampleSelectionPanel({sessionId,load,removeItems,undoRemoval,rea
   </header>
 
   {message&&<p role="alert" className="mb-3 text-sm text-red-700">{message}</p>}
-  {emptyRescan&&!closed&&<div className="mb-3 flex flex-wrap items-center gap-2 text-sm"><span>{emptyRescan.cardNo} 当前未选配色</span>
-   <button type="button" className={buttonClass} disabled={busy} onClick={()=>{if(!addManual||busy)return;setBusy(true);setMessage('');void addManual(sessionId,emptyRescan.cardId,emptyRescan.productIds)
-    .then(async()=>{setEmptyRescan(null);await refresh(cardOffset);toast.success('已加入整张色卡');})
-    .catch(error=>{if(selectionAccessRevoked(error))accessLost(error);else setMessage('整卡加入未确认，请重试');})
-    .finally(()=>setBusy(false));}}>重新加入整卡</button>
-   <button type="button" className={buttonClass} disabled={busy} onClick={()=>setManualQuery(emptyRescan.cardNo)}>重新选配色</button>
-  </div>}
   {manualQuery!==null&&!closed&&searchManual&&manualAction&&<ManualSelectionPane sessionId={sessionId} initialQuery={manualQuery} search={searchManual} selectedProductIds={page.items.map(i=>i.productId)}
    add={addOne} resolveThumbnails={resolveThumbnails} disabled={busy} actionError={message}
    onAccessLost={accessLost} onClose={()=>setManualQuery(null)}/>}
