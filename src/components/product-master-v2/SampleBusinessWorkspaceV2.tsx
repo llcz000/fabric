@@ -58,9 +58,9 @@ function SessionDetails({session,apiFetch,onBack,onRegisterLeaveGuard,readOnly=f
  return <section className="sample-review-frame" aria-label="客户选样业务">
   <header className="sample-review-detail-head">
    <button type="button" className="v2-icon-button shrink-0" onClick={()=>{if(canLeave())onBack();}} aria-label="返回列表" title="返回列表"><ActionIcon name="back"/></button>
-   <h2>{session.customerReference} · 选样明细</h2>
+   <h2 tabIndex={0} title={session.customerReference}>{session.customerReference} · 选样明细</h2>
    <span className="sample-review-meta sample-review-detail-order">选样单 #{session.id}</span>
-   <div className="sample-review-contact sample-review-detail-contact"><span className="sample-review-meta">联系人 {session.contactName??'未指定'}</span>
+   <div className="sample-review-contact sample-review-detail-contact"><span className="sample-review-meta" tabIndex={0} title={session.contactName??'未指定'}>联系人 {session.contactName??'未指定'}</span>
     {!readOnly&&session.customerId&&<button type="button" aria-label="编辑联系人" title="编辑联系人" className="v2-icon-button" onClick={()=>setEditingContact(true)}><ActionIcon name="edit"/></button>}
    </div>
    {readOnly&&<span className="sample-review-detail-readonly">只读</span>}

@@ -130,10 +130,19 @@ test('phone keeps long names compact and exposes full values in the existing det
  await page.screenshot({path:evidence+'-samples-360.png'});
  await name.click();
  const title=page.getByRole('heading',{name:customer+' · 选样明细',exact:true});
+ const header=page.locator('.sample-review-detail-head');
+ expect((await header.boundingBox())!.height).toBeLessThanOrEqual(56);
  for(const text of [title,page.getByText('联系人 '+contact,{exact:true})]){
   await expect(text).toBeVisible();
+  await expect(text).toHaveCSS('white-space','nowrap');
+  await expect(text).toHaveCSS('text-overflow','ellipsis');
+  await text.click();
+  await expect(text).toBeFocused();
   expect(await text.evaluate(el=>el.scrollWidth<=el.clientWidth&&el.scrollHeight<=el.clientHeight&&getComputedStyle(el).whiteSpace==='normal')).toBe(true);
  }
+ await title.focus();
+ await title.blur();
+ expect((await header.boundingBox())!.height).toBeLessThanOrEqual(56);
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
  await page.screenshot({path:evidence+'-sample-detail-360.png'});
 });
