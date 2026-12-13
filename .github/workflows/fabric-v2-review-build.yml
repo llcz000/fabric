@@ -108,21 +108,21 @@ jobs:
       - name: Compile frontend and backend (never start server)
         run: npm run build
 
-      # Preserve the former core workflow's unique checks on master pushes.
+      # Preserve the former core workflow's unique checks on master pushes and pull requests.
       - name: Build opt-in writable workbench outside production
-        if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+        if: github.event_name == 'pull_request' || github.ref == 'refs/heads/master'
         env:
           FABRIC_V2_WRITE_FRONTEND: I_ACKNOWLEDGE_V2_WRITE_SANDBOX
         run: node node_modules/vite/bin/vite.js build --config scripts/vite-v2-workbench.config.ts
 
       - name: Assert workbench is isolated from the production bundle
-        if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+        if: github.event_name == 'pull_request' || github.ref == 'refs/heads/master'
         run: |
           test ! -e dist/tools/v2-sandbox/entries/product-master-v2-workbench.html
           test -e tmp/v2-workbench-frontend-dist/tools/v2-sandbox/entries/product-master-v2-workbench.html
 
       - name: Enforce root and isolated HTML entry structure
-        if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+        if: github.event_name == 'pull_request' || github.ref == 'refs/heads/master'
         run: npm run structure:check
 
       - name: Save review build (no sourcemaps or runtime data)

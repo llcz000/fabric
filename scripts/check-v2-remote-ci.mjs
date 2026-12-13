@@ -17,7 +17,7 @@ export function verifyReviewWorkflow(text,{knowledgeCheck=currentKnowledgeCheck(
   [/^on:\s*$/m,'events'],
   [/^  push:\s*$/m,'push trigger'],
   [/^      - codex\/fabric-v2-integration-review-20261017\s*$/m,'review branch trigger'],
-  [/^  pull_request:\s*$/m,'PR trigger'],
+  [/^  pull_request:\r?\n    branches:\r?\n      - master\r?$/m,'master PR trigger'],
   [/^permissions:\s*\n  contents: read\s*$/m,'minimal token permissions'],
   [/^    runs-on: ubuntu-24\.04\s*$/m,'remote Ubuntu build'],
   [/^          persist-credentials: false\s*$/m,'no persisted git credential'],
@@ -48,7 +48,7 @@ export function verifyReviewWorkflow(text,{knowledgeCheck=currentKnowledgeCheck(
  assert.ok(text.includes('vite.js build --config scripts/vite-v2-sandbox.config.ts'),'Missing sandbox UI isolated build');
  assert.ok(text.includes('FABRIC_V2_SANDBOX_FRONTEND: I_ACKNOWLEDGE_SANDBOX'),'Missing sandbox UI build acknowledgement');
  assert.ok(text.includes('run: node --check scripts/document-output-browser-qa.mjs'),'Missing OUTPUT-01 browser QA syntax check');
- const masterPush="if: github.event_name == 'push' && github.ref == 'refs/heads/master'";
+ const masterReview="if: github.event_name == 'pull_request' || github.ref == 'refs/heads/master'";
  for(const [name,commands] of [
   ['Build opt-in writable workbench outside production',['FABRIC_V2_WRITE_FRONTEND: I_ACKNOWLEDGE_V2_WRITE_SANDBOX',
    'run: node node_modules/vite/bin/vite.js build --config scripts/vite-v2-workbench.config.ts']],
@@ -58,8 +58,8 @@ export function verifyReviewWorkflow(text,{knowledgeCheck=currentKnowledgeCheck(
   ['Enforce root and isolated HTML entry structure',['run: npm run structure:check']],
  ]){
   const step=text.split(/^      - name: /m).find(block=>block.startsWith(name+'\n')||block.startsWith(name+'\r\n'));
-  for(const entry of [masterPush,...commands])assert.ok(step?.split(/\r?\n/).some(line=>line.trim()===entry),
-   'Missing master push workbench/structure check: '+entry);
+  for(const entry of [masterReview,...commands])assert.ok(step?.split(/\r?\n/).some(line=>line.trim()===entry),
+   'Missing master push/PR workbench/structure check: '+entry);
  }
  const forbidden=[
   [/^\s*(?:environment|deployment|deploy):\s*\S*/im,'deploy job or environment'],

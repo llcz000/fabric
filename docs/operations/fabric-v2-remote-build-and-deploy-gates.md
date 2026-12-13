@@ -6,7 +6,7 @@
 
 工作流：.github/workflows/fabric-v2-review-build.yml，运行环境 ubuntu-24.04 / Node 24。
 
-- `master` 推送的通用校验仅由 review 工作流执行；它沿用隔离可写工作台构建、正式制品排除校验、HTML 结构校验。core 工作流仍处理原历史分支推送及目标为 `master` 的 PR。PR 两个检查身份暂保留，直到核对主分支所需状态检查，避免合并门禁失效。当前开发分支 `codex/fabric-single-root-20261024` 及原审查分支也运行 review 工作流。
+- `master` 推送及目标为 `master` 的 PR 均由一个 review 工作流执行，并保留隔离可写工作台构建、正式制品排除校验、HTML 结构校验；core 工作流只处理原历史分支推送。当前开发分支 `codex/fabric-single-root-20261024` 及原审查分支的推送仍运行 review 工作流，推送验证与 PR 的合并提交验证分别留证。若未来启用必需状态检查，以实际 review 运行生成的检查为准，不引用已退役的 core PR 检查。
 - npm ci 安装 package-lock.json 精确依赖，运行离线安全契约检查、npm run test:unit、后端/前端/脚本三个分片 TypeScript 检查、B1/B3 边界 TypeScript 检查、文档导航与 npm run build。
 - 成功时发布短期（7天） dist 审查制品，不上传 sourcemap、.env、数据库、上传文件或其他本机配置。
 - Token 仅 contents: read；Checkout 不持久化凭据。**没有 SSH/COS/MySQL 凭据、环境声明或部署任务**，远端构建不会修改 /opt/fabric、PM2 或现有 fabric_db。

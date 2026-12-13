@@ -19,12 +19,16 @@ test('review CI checks document navigation once through the knowledge command',(
  assert.throws(()=>verifyReviewWorkflow(onePath,{knowledgeCheck:'node scripts/check-fabric-v2-doc-navigation.mjs && node scripts/check-fabric-v2-doc-navigation.mjs'}),/navigation/i);
  assert.throws(()=>verifyReviewWorkflow(onePath.replace('      - name: Knowledge authority',redundant+'      - name: Knowledge authority')),/duplicate/i);
 });
-test('master push has one review pipeline without losing the isolated writable workbench check',()=>{
+test('master pushes and PRs have one review pipeline retaining workbench isolation',()=>{
  const core=readFileSync(new URL('../.github/workflows/fabric-v2-core-contracts.yml',import.meta.url),'utf8');
  const masterPush=core.match(/^  push:\r?\n    branches:.*$/m)?.[0];
  assert(masterPush);
  assert.doesNotMatch(masterPush,/\bmaster\b/);
- assert.match(core,/^  pull_request:\r?\n    branches: \[master\]/m);
+ assert.doesNotMatch(core,/^  pull_request(?:_target)?:/m);
+ assert.match(workflow,/^  pull_request:\r?\n    branches:\r?\n      - master\r?$/m);
+ const prTrigger="if: github.event_name == 'pull_request' || github.ref == 'refs/heads/master'";
+ assert.equal(workflow.split(/\r?\n/).filter(line=>line.trim()===prTrigger).length,3);
+ assert.throws(()=>verifyReviewWorkflow(workflow.replace(prTrigger,"if: github.ref == 'refs/heads/master'")),/workbench|structure/i);
  assert.match(workflow,/^  push:\r?\n    branches:\r?\n      - master\b/m);
  for(const command of ['npm ci','npm run knowledge:check','npm run test:unit','npm run build','npm run structure:check']){
   assert.equal(workflow.split(/\r?\n/).filter(line=>line.trim()==='run: '+command).length,1,command);
