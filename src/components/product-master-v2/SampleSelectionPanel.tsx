@@ -42,6 +42,16 @@ const errorText=(error:unknown):string=>{
  return status===401?'登录已失效，请重新登录':status===403||status===404?'无权查看或选样单不存在':'暂时无法读取选样资料';
 };
 const value=(text:string|null)=>text===null||text===''?'—':text;
+function sampleSourceStatus(group:SelectedCardRow,item:SelectedItem){
+ const labels=group.retired?[group.cardNo+' · 已失效']:[];
+ for(const source of item.sources){
+  if(source.cardId!==group.id){
+   labels.push('历史来源 '+source.cardNo+(source.retired?' · 已失效':''));
+  }
+ }
+ return labels.join('，');
+}
+
 export function SampleSelectionPanel({sessionId,load,removeItems,undoRemoval,readOnly=false,addManual,searchManual,resolveThumbnails,resolveImages,scanCard,onBusyChange,onRescan,onExport,initialPage}:SampleSelectionPanelProps){
  const toast=useToast();
  const [page,setPage]=useState<SampleSessionPage|null>(
@@ -227,6 +237,7 @@ export function SampleSelectionPanel({sessionId,load,removeItems,undoRemoval,rea
    pending={!!(resolveThumbnails&&item.current.patternImageAssetId&&!thumbnails?.urls.has(item.current.patternImageAssetId)&&!thumbnails?.failed.has(item.current.patternImageAssetId))}
    failed={!!item.current.patternImageAssetId&&!!thumbnails?.failed.has(item.current.patternImageAssetId)}
    reload={resolveThumbnails&&item.current.patternImageAssetId?async signal=>(await resolveThumbnails([item.current.patternImageAssetId!],signal)).get(item.current.patternImageAssetId!):undefined}
+   status={sampleSourceStatus(group,item)}
    onOpen={resolveImages?()=>setPreview(item):undefined} selected={selectedItems.includes(item.id)}>
    {checkbox(group,item)}
   </SampleProductTile>
