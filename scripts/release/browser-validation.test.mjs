@@ -1,7 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
-import {readFileSync} from 'node:fs';
+import {mkdirSync,mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {createHash} from 'node:crypto';
+import * as packageScope from './browser-validation.mjs';
 import {selectBrowserValidation,executeBrowserValidation,deletionGuidanceReviewedFiles,adminDocumentLookupReviewedFiles,manualSelectionReviewedFiles,patternSelectionReviewedFiles,documentProductPickerReviewedFiles,documentPickerContinuationReviewedFiles,releaseBasics} from './browser-validation.mjs';
 
 const gallery='src/components/product-master-v2/ModelGalleryV2.tsx';
@@ -100,6 +103,82 @@ test('governance is scoped by literal paths and never suppresses mixed business,
  assert.equal(selectBrowserValidation(missingTest).reason,'missing-required-check');
  assert.equal(selectBrowserValidation(governanceContext([tool],{fullUi:true})).mode,'full');
 });
+const hashPackage=bytes=>createHash('sha256').update(bytes).digest('hex');
+const basePackage={name:'fixture',scripts:{build:'vite build'},dependencies:{react:'19.2.0'}};
+const nextPackage={...basePackage,scripts:{...basePackage.scripts,'change:plan':'node scripts/fabric-change-router.mjs'}};
+function packageContext(previous=basePackage,candidate=nextPackage,extra=[]){
+ const ctx=governanceContext(['package.json',...extra]);
+ const pair={previous:Buffer.from(JSON.stringify(previous)),current:Buffer.from(JSON.stringify(candidate))};
+ for(const side of ['previous','current'])ctx[side].files.find(file=>file.path==='package.json').sha256=hashPackage(pair[side]);
+ return {...ctx,packageEvidence:pair};
+}
+test('hash-bound package dev-script additions run their checks without opening Playwright',()=>{
+ const plan=selectBrowserValidation(packageContext());
+ assert.equal(plan.mode,'none');
+ assert.equal(plan.reason,'development-governance-only');
+ assert.deepEqual(plan.releaseChecks,['change-router']);
+ assert.deepEqual(plan.packageImpact.changedScripts,['change:plan']);
+ assert.equal(plan.packageImpact.kind,'verified-development-scripts');
+ assert(plan.impact.find(p=>p.file==='package.json').areas.includes('development-governance'));
+ const mixed=selectBrowserValidation(packageContext(basePackage,nextPackage,[gallery]));
+ assert.equal(mixed.mode,'scoped');
+ assert.deepEqual(mixed.specs,[...smoke,gallerySpec].sort());
+ assert(mixed.releaseChecks.includes('change-router'));
+});
+test('package proof is tied to both manifests and cannot exempt runtime, lockfiles, hooks or unknown script values',()=>{
+ const first=packageContext();
+ for(const bad of [
+  {...first,packageEvidence:undefined},
+  {...first,packageEvidence:{...first.packageEvidence,previous:Buffer.from('{}')}},
+  {...first,packageEvidence:{...first.packageEvidence,current:Buffer.from('{}')}},
+  packageContext(basePackage,{...nextPackage,dependencies:{react:'19.3.0'}}),
+  packageContext(basePackage,{...nextPackage,scripts:{...nextPackage.scripts,build:'vite build --mode alt'}}),
+  packageContext(basePackage,{...nextPackage,scripts:{...nextPackage.scripts,'prebuild':'node scripts/dev.mjs'}}),
+  packageContext(basePackage,{...nextPackage,scripts:{...nextPackage.scripts,'change:plan':'node scripts/other.mjs'}}),
+  packageContext(nextPackage,basePackage),
+  packageContext(basePackage,nextPackage,['package-lock.json']),
+  {...first,fullUi:true},
+ ])assert.equal(selectBrowserValidation(bad).mode,'full');
+ const missing=packageContext();
+ missing.current.files=missing.current.files.filter(file=>file.path!=='scripts/fabric-change-router.test.mjs');
+ assert.equal(selectBrowserValidation(missing).reason,'added-or-removed-code');
+});
+test('all five known development commands select deduplicated governance checks, without weakening knowledge validation',()=>{
+ const oldKnowledge='node scripts/fabric-knowledge-graph.mjs audit && node scripts/check-fabric-v2-doc-navigation.mjs && node --test scripts/fabric-knowledge-graph.test.mjs';
+ const before={...basePackage,scripts:{...basePackage.scripts,'knowledge:check':oldKnowledge}};
+ const after={...before,scripts:{...before.scripts,'change:plan':'node scripts/fabric-change-router.mjs',
+  'test:change-router':'node --test scripts/fabric-change-router.test.mjs',
+  'dev-feedback':'node scripts/fabric-dev-feedback.mjs',
+  'test:dev-feedback':'node --test scripts/fabric-dev-feedback.test.mjs',
+  'knowledge:check':oldKnowledge+' && node --test scripts/fabric-change-router.test.mjs scripts/fabric-dev-feedback.test.mjs'}};
+ const p=selectBrowserValidation(packageContext(before,after));
+ assert.equal(p.mode,'none');
+ assert.equal(p.packageImpact.changedScripts.length,5);
+ assert.deepEqual(p.releaseChecks,['change-router','dev-feedback','knowledge-graph']);
+ assert.equal(selectBrowserValidation(packageContext(after,before)).mode,'full');
+ const hooked={...before,scripts:{...before.scripts,build:'npm run change:plan && vite build'}};
+ const hookedNext={...after,scripts:{...after.scripts,build:hooked.scripts.build}};
+ assert.equal(selectBrowserValidation(packageContext(hooked,hookedNext)).mode,'full');
+});
+
+test('package evidence requires a raw snapshot bound to the verified release baseline, not just a local file',()=>{
+ const dir=mkdtempSync(path.join(tmpdir(),'fabric-package-evidence-'));
+ try{
+  const c=packageContext(),release=path.join(dir,'artifacts/releases/verified-release/package');
+  mkdirSync(release,{recursive:true});
+  writeFileSync(path.join(dir,'package.json'),c.packageEvidence.current);
+  writeFileSync(path.join(release,'source-input-package.json'),c.packageEvidence.previous);
+  const old=hashPackage(c.packageEvidence.previous);
+  const base={releaseId:c.baselineReleaseId,packageSourceSha256:old};
+  assert.equal(packageScope.PACKAGE_INPUT_SNAPSHOT,'source-input-package.json');
+  assert.deepEqual(packageScope.readPackageEvidence({root:dir,baseline:base,context:c}),c.packageEvidence);
+  assert.equal(packageScope.readPackageEvidence({root:dir,baseline:{...base,packageSourceSha256:undefined},context:c}),null);
+  assert.equal(packageScope.readPackageEvidence({root:dir,baseline:{...base,releaseId:'other-release'},context:c}),null);
+  writeFileSync(path.join(release,packageScope.PACKAGE_INPUT_SNAPSHOT),'{}');
+  assert.equal(packageScope.readPackageEvidence({root:dir,baseline:base,context:c}),null);
+ }finally{rmSync(dir,{recursive:true,force:true});}
+});
+
 test('existing stylesheet-only visual changes skip Playwright suites but retain the release build',()=>{
  const css='src/components/product-master-v2/sampleDirectory.css';
  const plan=selectBrowserValidation(context([css]));

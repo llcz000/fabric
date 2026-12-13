@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {spawnSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
+import {isDeepStrictEqual} from 'node:util';
 
 export const releaseBasics=[
  {file:'tests/ui/internal-table-chrome.spec.ts',title:'shared column settings: keyboard escape closes and returns focus to trigger'},
@@ -407,13 +408,71 @@ function manifestFiles(manifest){
  }
  return result;
 }
-export function selectBrowserValidation({previous,current,baselineReleaseId,sourceSha256,migrations=[],fullUi=false,quickUi=false,customerHistoryHotfix=false}){
+export const PACKAGE_INPUT_SNAPSHOT='source-input-package.json';
+const packageBytesSha=bytes=>createHash('sha256').update(bytes).digest('hex');
+export function packageSourceHash(manifest){
+ const digest=manifestFiles(manifest).get('package.json');
+ return /^[a-f0-9]{64}$/.test(digest??'')?digest:null;
+}
+export function readPackageEvidence({root,baseline,context}){
+ const releaseId=context.baselineReleaseId;
+ if(baseline?.releaseId!==releaseId||typeof releaseId!=='string'||!/^[a-z0-9][a-z0-9_-]{0,63}$/.test(releaseId))return null;
+ const old=packageSourceHash(context.previous),next=packageSourceHash(context.current);
+ if(!old||!next||old===next||baseline.packageSourceSha256!==old)return null;
+ try{
+  const read=file=>{
+   const stat=fs.lstatSync(file);
+   if(!stat.isFile()||stat.size>1024*1024)throw Error('Missing or invalid package evidence');
+   return fs.readFileSync(file);
+  };
+  const previous=read(path.join(root,'artifacts','releases',releaseId,'package',PACKAGE_INPUT_SNAPSHOT));
+  const current=read(path.join(root,'package.json'));
+  return packageBytesSha(previous)===old&&packageBytesSha(current)===next?{previous,current}:null;
+ }catch{return null;}
+}
+const oldKnowledgeCommand='node scripts/fabric-knowledge-graph.mjs audit && node scripts/check-fabric-v2-doc-navigation.mjs && node --test scripts/fabric-knowledge-graph.test.mjs';
+const approvedPackageEdits=new Map([
+ ['change:plan',{before:undefined,after:'node scripts/fabric-change-router.mjs',checks:['change-router']}],
+ ['test:change-router',{before:undefined,after:'node --test scripts/fabric-change-router.test.mjs',checks:['change-router']}],
+ ['dev-feedback',{before:undefined,after:'node scripts/fabric-dev-feedback.mjs',checks:['dev-feedback']}],
+ ['test:dev-feedback',{before:undefined,after:'node --test scripts/fabric-dev-feedback.test.mjs',checks:['dev-feedback']}],
+ ['knowledge:check',{before:oldKnowledgeCommand,
+  after:oldKnowledgeCommand+' && node --test scripts/fabric-change-router.test.mjs scripts/fabric-dev-feedback.test.mjs',
+  checks:['knowledge-graph','change-router','dev-feedback']}],
+]);
+const plainRecord=value=>value!==null&&typeof value==='object'&&!Array.isArray(value);
+function packageDelta(evidence,oldSha,nextSha){
+ const fallback={kind:'conservative',reason:'missing-or-unverified-package-input',checks:[]};
+ if(!Buffer.isBuffer(evidence?.previous)||!Buffer.isBuffer(evidence?.current)||
+  packageBytesSha(evidence.previous)!==oldSha||packageBytesSha(evidence.current)!==nextSha)return fallback;
+ try{
+  const from=JSON.parse(evidence.previous.toString('utf8')),to=JSON.parse(evidence.current.toString('utf8'));
+  if(!plainRecord(from)||!plainRecord(to)||!plainRecord(from.scripts)||!plainRecord(to.scripts))return fallback;
+  const {scripts:before,...beforeConfig}=from,{scripts:after,...afterConfig}=to;
+  if(!isDeepStrictEqual(beforeConfig,afterConfig))return {...fallback,reason:'package-runtime-or-shared-fields-changed'};
+  const names=sortedUnique([...Object.keys(before),...Object.keys(after)]);
+  const changedScripts=names.filter(name=>before[name]!==after[name]);
+  const allowed=changedScripts.length>0&&changedScripts.every(name=>{
+   const rule=approvedPackageEdits.get(name);
+   return rule&&before[name]===rule.before&&after[name]===rule.after&&
+    !['pre'+name,'post'+name].some(hook=>Object.hasOwn(before,hook)||Object.hasOwn(after,hook))&&
+    !names.some(other=>other!==name&&!approvedPackageEdits.has(other)&&[before[other],after[other]]
+      .some(command=>typeof command==='string'&&command.includes(name)));
+  });
+  if(!allowed)return {...fallback,reason:'unreviewed-script-change-or-lifecycle-hook'};
+  return {kind:'verified-development-scripts',previousSha256:oldSha,candidateSha256:nextSha,changedScripts,
+   checks:sortedUnique(changedScripts.flatMap(name=>approvedPackageEdits.get(name).checks))};
+ }catch{return {...fallback,reason:'invalid-package-json'};}
+}
+export function selectBrowserValidation({previous,current,baselineReleaseId,sourceSha256,packageEvidence,migrations=[],fullUi=false,quickUi=false,customerHistoryHotfix=false}){
  const old=manifestFiles(previous),next=manifestFiles(current);
  const changedFiles=sortedUnique([...old.keys(),...next.keys()]).filter(p=>old.get(p)!==next.get(p));
  const specialistChanges=changedFiles.filter(p=>specialistSpecs.includes(p));
  const code=changedFiles.filter(p=>p!=='AGENTS.md'&&!p.startsWith('docs/')&&!specialistSpecs.includes(p));
  const governancePaths=new Set(governanceChecks.flatMap(check=>check.paths).filter(p=>code.includes(p)&&next.has(p)));
- const selectedGovernance=governanceChecks.filter(check=>check.paths.some(p=>governancePaths.has(p)));
+ const packageImpact=code.includes('package.json')?packageDelta(packageEvidence,old.get('package.json'),next.get('package.json')):null;
+ if(packageImpact?.kind==='verified-development-scripts')governancePaths.add('package.json');
+ const selectedGovernance=governanceChecks.filter(check=>check.paths.some(p=>governancePaths.has(p))||packageImpact?.checks.includes(check.id));
  const contractUnitFiles=code.filter(p=>selectionContractUnitPaths.has(p)&&old.has(p)&&next.has(p));
  const contractUnits=new Set(contractUnitFiles);
  const runtimeCode=code.filter(p=>!governancePaths.has(p)&&!contractUnits.has(p));
@@ -442,9 +501,9 @@ export function selectBrowserValidation({previous,current,baselineReleaseId,sour
  const useToolChecks=productImages||productDeletion||selected.some(profile=>profile.id==='pattern-library')||imageAssets||toolingOnly;
  const releaseChecks=[...(tooling.length?['node']:[]),...(tooling.some(p=>migrationToolPaths.includes(p))?['python']:[]),
   ...selectedGovernance.map(check=>check.id)];
- const base={version:1,rulesVersion:'fabric-browser-scope-v6',baselineReleaseId,candidateManifestSha256:sourceSha256,
+ const base={version:1,rulesVersion:'fabric-browser-scope-v7',baselineReleaseId,candidateManifestSha256:sourceSha256,
   changedFiles,migrations,profiles:[],specs:[],unitFiles:fabricChecks,postBuildScripts:[],releaseChecks,
-  priorities:priorities(),specialistChanges};
+  priorities:priorities(),specialistChanges,...(packageImpact?{packageImpact}:{})};
  const sampleExcelScope=Object.entries(sampleExcelSortFiles);
  const scopeSelector='scripts/release/browser-validation.mjs';
  if(!fullUi&&!migrations.length&&!specialistChanges.length&&baselineReleaseId===sampleExcelSortBaseline&&

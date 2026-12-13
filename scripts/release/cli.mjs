@@ -9,7 +9,7 @@ import {migrationIds,parseArgs,validateProfile,hash,collectBrowserFiles,verifyFi
 import {reviewContext} from './ui-quality-gate.mjs';
 import {seal as sealUiWorkflow,verify as verifyUiWorkflow} from '../ui-workflow-gate.mjs';
 import {reviewedSourceDiff,syncVerifiedPointer} from './source-automation.mjs';
-import {selectBrowserValidation,executeBrowserValidation,runBrowserWithProgress} from './browser-validation.mjs';
+import {selectBrowserValidation,executeBrowserValidation,runBrowserWithProgress,PACKAGE_INPUT_SNAPSHOT,packageSourceHash,readPackageEvidence} from './browser-validation.mjs';
 import {verifyPublishedWorkspace} from '../fabric-workspace.mjs';
 import {miniappManualPlan,miniappManualSource,requireMiniappManualReview} from './miniapp-manual-review.mjs';
 
@@ -117,7 +117,7 @@ function prepare(){
  const missingMigrations=candidate?migrationRequirements(candidate.changed,args.migrations):[];
  if(missingMigrations.length)throw Error(missingMigrations.join(' | '));
  const plannedBrowser=candidate&&!args.reusePrintReview&&!args.reuseGalleryReview&&!args.retryPrepared?
-  (args.manualMiniappUi?miniappManualPlan(candidate):selectBrowserValidation({...candidate,...args})):null;
+  (args.manualMiniappUi?miniappManualPlan(candidate):selectBrowserValidation({...candidate,...args,packageEvidence:readPackageEvidence({root,baseline,context:candidate})})):null;
  if(plannedBrowser?.mode==='full'&&!args.fullUi)
   throw Error('Browser scope requires confirmation before preparation. Register impact or explicitly pass --full-ui: '+JSON.stringify(plannedBrowser));
  const id=args.id??new Date().toISOString().replace(/[-:.]/g,'').toLowerCase().replace('z','')+'-'+randomBytes(4).toString('hex');
@@ -223,6 +223,13 @@ function prepare(){
   fs.mkdirSync(path.dirname(dest),{recursive:true});fs.writeFileSync(dest,data);files[name]={sha256,size:data.length};
  };
  for(const n of [...browserFiles,'dist/server.cjs'])add(n,path.join(appRoot,n),retry?.manifest.files[n]?.sha256);add('remote.py','scripts/release/remote.py');add('source-manifest.json',sourcePath);add('http-contract.json','scripts/release/http-contract.json');
+ // Keep the original build input as evidence, never as a runtime dependency.
+ const packageInputHash=packageSourceHash(source);
+ const reusedPackageSnapshot=reuse?path.join(reuse.pkg,PACKAGE_INPUT_SNAPSHOT):null;
+ if(!reuse||fs.existsSync(reusedPackageSnapshot)){
+  if(!packageInputHash)throw Error('Release source manifest lacks a verified package.json hash');
+  add(PACKAGE_INPUT_SNAPSHOT,reusedPackageSnapshot??path.join(root,'package.json'),packageInputHash);
+ }
  if(uiReport)add('ui-review.json',path.join(root,uiReport.report),uiReport.reportSha256);
  if(browserValidation.reusedBrowserEvidence){
   const {path:evidencePath,sha256}=browserValidation.reusedBrowserEvidence;
@@ -292,7 +299,7 @@ async function phases(run,last){
   const extra={resume:args.command==='resume'};let result;
   if(phase==='upload'){remote('stage',run);const c=transport();copy(run.archive,c.host+':'+profile.stageRoot+'/'+run.id+'/release.tar.gz',path.join(run.dir,'upload.log'));result=remote('unpack',run,extra);}
   else if(phase==='offsite')result=await offsite(run,run.phases.backup.result);
-  else if(phase==='verify'){result={remote:remote('verify',run,extra),independentPublic:await publicVerify(run)};const v=result.remote.version;write(baselinePath,{...run.manifest.baseline,index:v.index,backend:v.backend,releaseId:run.id,archiveSha256:run.archiveSha256,verifiedAt:new Date().toISOString()});}
+  else if(phase==='verify'){result={remote:remote('verify',run,extra),independentPublic:await publicVerify(run)};const v=result.remote.version;write(baselinePath,{...run.manifest.baseline,index:v.index,backend:v.backend,releaseId:run.id,archiveSha256:run.archiveSha256,packageSourceSha256:run.manifest.files[PACKAGE_INPUT_SNAPSHOT]?.sha256,verifiedAt:new Date().toISOString()});}
   else if(phase==='deploy'){
    if(!run.manifest.sourceGit?.commit)throw Error('Prepared release lacks a published Git source commit; prepare a new release');
    verifyPublishedWorkspace(root,{expectedCommit:run.manifest.sourceGit.commit});
@@ -325,13 +332,14 @@ async function main(){
   if(fs.existsSync(baselinePath)){
    const head=processRun('git',['rev-parse','HEAD']).trim();
    const draft=reviewedSourceDiff({root,head});
-   const context=reviewContext({pointer:draft.pointer,baseline:json(baselinePath)});
+   const baseline=json(baselinePath);
+   const context=reviewContext({pointer:draft.pointer,baseline});
    if(draft.changed.length){
     context.current={...context.current,files:[...draft.actual].map(([path,sha256])=>({path,sha256}))};
     context.sourceSha256=null; // A draft plan is never release evidence.
    }
    const plan=args.reuseGalleryReview?reuseGalleryBrowserReview(context,verifyUiWorkflow({root,active:root,pointer:draft.pointer}),head):
-    args.manualMiniappUi?miniappManualPlan(context):selectBrowserValidation({...context,...args});
+    args.manualMiniappUi?miniappManualPlan(context):selectBrowserValidation({...context,...args,packageEvidence:readPackageEvidence({root,baseline,context})});
    browserValidation={...plan,sourceReviewPending:draft.changed,missingMigrations:migrationRequirements(plan.changedFiles,args.migrations),
     explicitFullUiRequired:!args.fullUi&&plan.mode==='full',restoreRehearsalRequired:args.rehearse||args.migrations.length>0};
   }
