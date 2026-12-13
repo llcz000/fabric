@@ -11,5 +11,5 @@
     "evidence": "artifacts/releases/20261213t062456135-b7e0475b/release-result.json"
   },
   "role": "application",
-  "developmentRef": "codex/fabric-miniapp-release-20261129"
+  "developmentRef": "master"
 }
