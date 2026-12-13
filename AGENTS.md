@@ -40,15 +40,15 @@ D:/fabric 为唯一正式应用、规范和命令入口；src/server/scripts/doc
 
 **测试选择纪律**：路由器的 `selectedTests` 才是默认可执行的定向测试；`domainCandidateTestCount` 和知识图谱的领域推导测试只是检索候选，绝不是测试清单。P1 样式小修核对精确 diff、相关视口截图并确认无行为变化；P2 只运行精确伴随测试/明确 AC 标注测试；没有映射时补一个聚焦测试或报告缺口，不得用整域测试代替。P3 按风险执行安全、数据、事务、真实隔离数据库等专项；全量测试仅在高风险、跨域、共享入口或发布门禁明确要求时评估。代码/测试输入未变化，不重复已经通过的命令。
 
-**每个开发任务必须进入反馈账本**：开工时执行 `npm run dev-feedback -- begin --tier P2 --kind behavior --selector AC-164` 并保留返回的 RUN ID；发现流程/质量问题时用 `issue RUN --category ... --cause ... --fix ...` 记录，发生额外修复轮次用 `rework RUN --cause ...` 记录；收尾用 `finish RUN --status done|blocked|cancelled --context-files N [--changed-files N] [--test "实际命令"]`（仅在开工前工作区已有改动且能准确核对本任务文件数时使用覆盖值）。只有宿主明确提供真实 Token 数时才传 `--tokens N`，不得估算。账本只记录元数据，不保存提示词、客户资料或凭据。每完成 5 个任务或出现重复问题时查看 `npm run dev-feedback -- report`；报告会追踪同一根因在后续 5 个已完成任务中是否复发，样本不足标记 pending，不能把暂未复发夸大为已证明有效。将已证实的流程根因修入现有规则/工具，不新建日期复盘。
+**每个开发任务必须进入反馈账本**：开工时执行 `npm run dev-feedback -- begin --tier P2 --kind behavior --selector AC-164` 并保留返回的 RUN ID；发现流程/质量问题时用 `issue RUN --category ... --cause ... --fix ...` 记录，发生额外修复轮次用 `rework RUN --cause ...` 记录；收尾用 `finish RUN --status done|blocked|cancelled --context-files N [--changed-files N] [--test "实际命令"]`（仅在混有其它任务改动且能准确核对本任务范围时使用覆盖值）。只有宿主明确提供真实 Token 数时才传 `--tokens N`，不得估算。账本只记录元数据，不保存提示词、客户资料或凭据。每完成 5 个有效任务或出现重复问题时查看 `npm run dev-feedback -- report`；有效样本及复发口径见[开发与验证规范](docs/development/开发与验证规范.md#默认开发路由与自我反馈闭环)。将已证实的流程根因修入现有规则/工具，不新建日期复盘。
 
 **停止条件**：同一问题连续两轮修复仍失败，停止叠加补丁，重新复现并分析根因；测试环境/浏览器出现基础设施错误时先确认环境，不把连接失败当业务失败，也不继续跑剩余无效用例。
 
 ## UI Design 项目规范
 
-发布验收只使用已接入实际业务入口的正式组件和 CSS。提交用户前与确认稿逐屏比较桌面和手机，确定发布影响范围并完成回归；记录预览摘要、候选提交与用户确认。用户批准后发布同一候选，界面、交互或接线发生变更时重新交付验收。独立 HTML 原型只用于设计讨论。
+发布验收仅使用已接入实际业务入口的正式组件和 CSS；按 [UI/UX Gate](docs/ui-design/ux-delivery-gate.md) 的风险级别选择证据，不把桌面和手机逐屏回归套用到 P1-lite。用户批准后仅发布同一候选；影响已验收界面、交互或接线时重新验收。独立 HTML 原型只用于设计讨论。
 
-**Fabric UI 新会话启动门禁**：所有 UI 任务改码前执行 `npm run ui:preflight`，检查失败为 NO-GO；规范版本不一致时，经授权使用 `npm run ui:preflight -- --sync` 从根目录唯一权威规范同步后重试。先按 Change Router 分级：P1 仅 CSS/SCSS/SASS/LESS 样式小修，只读匹配的设计令牌/组件规则，不加载多套专家技能；P2/P3 新建或明显改版读取 `ux-delivery-gate.md`、`ui-page-visual-review.md`、`ui-review-checklist.md`，加载 fabric-ui-design、fabric-ui-ux-qa，重大视觉重排再按需加载 ui-ux-pro-max、frontend-design、web-design-guidelines。未能加载须记「未验证」。活动工作区以 `docs/project/fabric-v2-active-workspace.json` 为准，不允许修改旧根源码冒充上线代码。
+**Fabric UI 新会话启动门禁**：所有 UI 任务改码前执行 `npm run ui:preflight`，检查失败为 NO-GO；规范版本不一致时，经授权使用 `npm run ui:preflight -- --sync` 从根目录唯一权威规范同步后重试。先按 Change Router 分级：P1 仅 CSS/SCSS/SASS/LESS 样式小修，只读匹配的设计令牌/组件规则，不加载多套专家技能；P2/P3 新建或明显改版读取 `ux-delivery-gate.md`、`ui-page-visual-review.md`、`ui-review-checklist.md`，加载 fabric-ui-design、fabric-ui-ux-qa，重大视觉重排再按需加载 ui-ux-pro-max、frontend-design、web-design-guidelines。未能加载须记「未验证」。活动工作区以 `docs/project/fabric-v2-active-workspace.json` 为准，不允许修改旧根源码冒充上线代码。发布状态按[跨端状态核对](docs/operations/统一发布工具.md#git-源码与收尾)判定，不能仅凭当前检出或旧失败任务推断现网。
 
 **单轮 UI 交付强制收尾（按风险执行）**：P1 仅限已存在样式文件的纯 CSS 变更，必须核对精确 diff、确认没有事件/状态/数据/API变化，提供一个相关视口的真实截图和差异审查证据；使用 `npm run ui:template -- --lite --page 页面名称 --file src/...css` 与 `npm run ui:verify`，不要求独立 HTML 预览、Playwright 交互回归或第二张无关截图。P2/P3 新建或明显改版仍执行完整视觉、交互、窄屏、错误/取消/Esc/焦点及定向工程验收，使用完整 `ui:template` / `ui:verify`。浏览器 PASS 不替代视觉 PASS；截图 PASS 不替代行为测试。正式发布仍须用户明确授权并使用统一发布器；CSS-only P1 发布仍执行构建和必要发布检查，但不跑无关 Playwright 页面套件。
 

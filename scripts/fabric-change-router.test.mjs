@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import {execFileSync} from 'node:child_process';
 import {buildKnowledge} from './fabric-knowledge-graph.mjs';
 import {buildChangePlan,classifyChange} from './fabric-change-router.mjs';
 
@@ -23,6 +24,8 @@ function fixture(run) {
   put('src/catalog/Thing.css','.thing { margin: 0; }\n');
   put('src/catalog/Thing.test.tsx','// AC-01\n');
   put('src/catalog/Other.test.tsx','test("other",()=>{});\n');
+  put('scripts/local.mjs','export const local = true;\n');
+  put('scripts/local.test.mjs','test("local",()=>{});\n');
   put('server/customers/Customer.ts','export const Customer = true;\n');
   put('scripts/fabric-knowledge-registry.json',JSON.stringify(registry));
   try{run({root,put,registry});}finally{fs.rmSync(root,{recursive:true,force:true});}
@@ -43,6 +46,27 @@ test('new or missing stylesheet paths do not qualify for P1-lite',()=>{
   assert.equal(buildChangePlan(graph,'AC-01',{kind:'visual',files:['src/catalog/new.css']}).tier,'P2');
  });
 });
+test('a visual label cannot suppress companion tests on a P2 component edit',()=>{
+ fixture(({root})=>{
+  const plan=buildChangePlan(buildKnowledge(root),'AC-01',{kind:'visual',files:['src/catalog/Thing.tsx']});
+  assert.equal(plan.tier,'P2');
+  assert.deepEqual(plan.selectedTests,['src/catalog/Thing.test.tsx']);
+ });
+});
+
+test('a newly created stylesheet stays P2 even after it exists and is staged',()=>{
+ fixture(({root,put})=>{
+  const git=(...args)=>execFileSync('git',['-c','user.name=Fabric Test','-c','user.email=fabric@example.invalid',...args],{cwd:root,stdio:'ignore'});
+  git('init');git('add','.');git('commit','-m','Initial source');
+  put('src/catalog/new.css','.new { margin: 0; }');
+  const plan=file=>buildChangePlan(buildKnowledge(root),'AC-01',{kind:'visual',files:[file]});
+  assert.equal(plan('src/catalog/Thing.css').tier,'P1');
+  assert.equal(plan('src/catalog/new.css').tier,'P2');
+  git('add','src/catalog/new.css');
+  assert.equal(plan('src/catalog/new.css').tier,'P2');
+ });
+});
+
 test('high-risk paths override a low-risk visual label',()=>{
   assert.equal(classifyChange({kind:'visual',files:['server/access/roles.ts']}),'P3');
   assert.equal(classifyChange({kind:'visual',files:['server/product-master/schema.ts']}),'P3');
@@ -52,6 +76,13 @@ test('unknown or behavior changes default to P2, not unsafe P1',()=>{
   assert.equal(classifyChange({kind:'visual',files:['src/catalog/Thing.tsx']}),'P2');
   assert.equal(classifyChange({kind:'visual',files:['src/catalog/Thing.css']}),'P1');
   assert.equal(classifyChange({kind:'behavior',files:['src/catalog/Thing.tsx']}),'P2');
+});
+test('unmapped internal tooling reads only its source instead of the business requirements',()=>{
+ fixture(({root})=>{
+  const plan=buildChangePlan(buildKnowledge(root),'scripts/local.mjs',{kind:'behavior'});
+  assert.deepEqual(plan.readFirst,['scripts/local.mjs']);
+  assert.deepEqual(plan.selectedTests,['scripts/local.test.mjs']);
+ });
 });
 test('unsafe file paths are rejected before creating a plan',()=>{
   fixture(({root})=>assert.throws(()=>buildChangePlan(buildKnowledge(root),'AC-01',{files:['../outside.ts']}),/Unsafe/));

@@ -5,6 +5,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {buildKnowledge, impact} from './fabric-knowledge-graph.mjs';
 
@@ -44,6 +45,15 @@ function companionTests(root, files) {
   }
   return [...result].sort();
 }
+function existingStylesheets(root,files) {
+  if (files.some(file=>!fs.existsSync(path.join(root,file)))) return false;
+  // A non-Git snapshot can only evaluate its own files; an active checkout has a real HEAD baseline.
+  if (!fs.existsSync(path.join(root,'.git'))) return true;
+  const baseline=spawnSync('git',['--literal-pathspecs','ls-tree','-rz','--name-only','HEAD','--',...files],{cwd:root,encoding:'utf8'});
+  if (baseline.status!==0) return false;
+  const tracked=new Set(baseline.stdout.split('\0').filter(Boolean));
+  return files.every(file=>tracked.has(file));
+}
 export function buildChangePlan(graph,selector,options={}) {
   if (typeof selector!=='string' || !selector.trim()) throw new Error('Requirement ID, AC ID, or project-relative path required');
   const kind=options.kind??'unknown', files=[...new Set(options.files??[])];
@@ -51,13 +61,13 @@ export function buildChangePlan(graph,selector,options={}) {
   const report=impact(graph,selector), pathSelector=selector.includes('/');
   const effectiveFiles=[...new Set([...files,...(pathSelector?[selector.replace(/^\.\//,'')]:[])])];
   const classifiedTier=classifyChange({kind,files:effectiveFiles});
-  const tier=classifiedTier==='P1'&&effectiveFiles.some(file=>!fs.existsSync(path.join(graph.root,file)))?'P2':classifiedTier;
+  const tier=classifiedTier==='P1'&&!existingStylesheets(graph.root,effectiveFiles)?'P2':classifiedTier;
   const selected=new Set();
   const fileDomains=[...new Set(effectiveFiles.filter(file=>fs.existsSync(path.join(graph.root,file))).flatMap(file=>impact(graph,file).domainIds))];
   const actualDomains=fileDomains.length?fileDomains:report.domainIds;
   const acceptanceIds=selector.startsWith('AC-')?[selector]:(pathSelector?[]:report.acceptanceIds);
   const requirementIds=pathSelector?[]:report.requirementIds;
-  if (!VISUAL.has(kind)) {
+  if (tier!=='P1') {
     for (const file of companionTests(graph.root,effectiveFiles)) selected.add(file);
     // For IDs, only explicit AC-to-test annotations are selectable.
     // For source-path selectors, ignore domain-wide inferred test associations.
@@ -74,8 +84,9 @@ export function buildChangePlan(graph,selector,options={}) {
       : ['Run selected tests plus relevant security/data/transaction checks','Verify database/migration behavior in an authorized isolated environment when applicable','Review rollback and permission boundaries'];
   return {
     selector,kind,tier,requirementIds,acceptanceIds,domains:actualDomains,
-    readFirst:tier==='P1'?[...effectiveFiles]:['docs/project/项目需求总览.md (matching requirement section only)',
-      ...(selector.startsWith('AC-')||report.acceptanceIds.length?['docs/product-master/product-master-v2-requirements.md (matching AC rows only)']:[]),
+    readFirst:tier==='P1'?[...effectiveFiles]:[
+      ...(requirementIds.length?['docs/project/项目需求总览.md (matching requirement section only)']:[]),
+      ...(acceptanceIds.length?['docs/product-master/product-master-v2-requirements.md (matching AC rows only)']:[]),
       ...effectiveFiles],
     optionalDocumentCandidates:tier==='P1'?['docs/ui-design/design-system.md','docs/ui-design/component-rules.md']:
       report.documents.filter(file=>!['docs/project/项目需求总览.md','docs/product-master/product-master-v2-requirements.md'].includes(file)).slice(0,3),

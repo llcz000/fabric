@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import {execFileSync} from 'node:child_process';
 import {recordBegin,recordIssue,recordRework,recordFinish,summarizeEvents} from './fabric-dev-feedback.mjs';
 
 test('development feedback records a minimal task lifecycle without storing prompts',()=>{
@@ -51,6 +52,70 @@ test('feedback report checks whether a fixed root cause recurs in the next five 
  assert.equal(summarizeEvents(recurring).rootCauseFollowup[0].status,'recurrence-detected');
 });
 
+function feedbackWindow({originStatus='done',fix='rule-updated',tasks=[]}={}) {
+ const rows=[];
+ const at=second=>new Date(Date.UTC(2026,11,13,0,0,second)).toISOString();
+ const begin=(run,start,kind='behavior')=>rows.push({type:'begin',run,tier:'P2',kind,observedAt:at(start)});
+ const issue=(run,time,fix)=>rows.push({type:'issue',run,category:'overbroad-tests',cause:'gate-overreach',fix,observedAt:at(time)});
+ const finish=(run,end,status)=>rows.push({type:'finish',run,status,contextFiles:null,tokens:null,tests:[],changedFiles:1,observedAt:at(end)});
+ begin('dev-origin',0,'governance');
+ issue('dev-origin',2,fix);
+ finish('dev-origin',10,originStatus);
+ tasks.forEach(({start=12,end=20,status='done',kind='behavior',recurs=false},i)=>{
+  const run='dev-later-'+i;
+  begin(run,start,kind);
+  if(recurs)issue(run,end-1,'not-fixed');
+  finish(run,end,status);
+ });
+ rows.sort((a,b)=>a.observedAt.localeCompare(b.observedAt));
+ return summarizeEvents(rows).rootCauseFollowup[0];
+}
+
+test('blocked, cancelled, governance and pre-fix tasks do not confirm a fix',()=>{
+ const result=feedbackWindow({tasks:[{status:'blocked'},{status:'cancelled'},{kind:'governance'},{start:5},{start:10},{}]});
+ assert.equal(result.followUpCompletedTasks,1);
+ assert.equal(result.status,'pending-follow-up');
+});
+
+test('five eligible completions count only after the originating fix task succeeds',()=>{
+ const tasks=Array.from({length:5},()=>({}));
+ assert.equal(feedbackWindow({tasks}).status,'no-repeat-observed-after-5-tasks');
+ assert.equal(feedbackWindow({tasks,originStatus:'blocked'}).status,'pending-follow-up');
+ assert.equal(feedbackWindow({tasks,fix:'not-fixed'}).status,'pending-follow-up');
+});
+
+test('an observed recurrence still surfaces when the follow-up task is blocked',()=>{
+ const result=feedbackWindow({tasks:[{status:'blocked',recurs:true}]});
+ assert.equal(result.followUpCompletedTasks,0);
+ assert.equal(result.status,'recurrence-detected');
+});
+
+test('report separates successful completions from all closed tasks',()=>{
+ const rows=['done','blocked','cancelled'].flatMap((status,i)=>[
+  {type:'begin',run:'dev-status-'+i,tier:'P2',kind:'behavior',observedAt:'2026-12-13T00:00:00Z'},
+  {type:'finish',run:'dev-status-'+i,status,contextFiles:null,tokens:null,tests:[],changedFiles:0,observedAt:'2026-12-13T00:00:01Z'}
+ ]);
+ const report=summarizeEvents(rows);
+ assert.equal(report.completedRuns,1);
+ assert.equal(report.closedRuns,3);
+ assert.deepEqual(report.statusCounts,{done:1,blocked:1,cancelled:1});
+});
+test('files committed during a task still count in a clean checkout',()=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'fabric-dev-committed-'));
+ const git=(...args)=>execFileSync('git',['-c','user.name=Fabric Test','-c','user.email=fabric@example.invalid',...args],{cwd:dir,stdio:'ignore'});
+ try {
+  git('init');
+  fs.writeFileSync(path.join(dir,'.gitignore'),'events.jsonl\n');
+  fs.writeFileSync(path.join(dir,'source.mjs'),'export const state=1;\n');
+  git('add','.');git('commit','-m','Initial source');
+  const file=path.join(dir,'events.jsonl');
+  const run=recordBegin(file,dir,{tier:'P2',kind:'behavior',selector:'source.mjs'});
+  fs.writeFileSync(path.join(dir,'source.mjs'),'export const state=2;\n');
+  git('add','source.mjs');git('commit','-m','Complete change');
+  assert.equal(recordFinish(file,dir,run,{status:'done'}).averageChangedFiles,1);
+ } finally { fs.rmSync(dir,{recursive:true,force:true}); }
+});
+
 test('P1 feedback metric distinguishes targeted browser specs from full-suite commands',()=>{
  const make=command=>summarizeEvents([
   {type:'begin',run:'dev-scope-1',tier:'P1',kind:'visual',selector:'AC-01',observedAt:'2026-12-13T00:00:00.000Z'},
@@ -59,6 +124,7 @@ test('P1 feedback metric distinguishes targeted browser specs from full-suite co
  assert.equal(make('npm run test:ui:ux -- tests/foo.spec.ts'),0);
  assert.equal(make('npm run test:ui:ux'),1);
  assert.equal(make('npm run test:unit'),1);
+ assert.equal(make('npm run test:unit -- src/lib/foo.test.ts'),0);
 });
 
   test('actual token count remains unknown unless explicitly supplied',()=>{

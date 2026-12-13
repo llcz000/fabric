@@ -2,8 +2,8 @@
 
 **唯一 UI 交付门禁**：适用于新建或明显改动的 Fabric Web UI。业务规则只读取[唯一需求总览](../project/项目需求总览.md)，复用[fabric-ui-design](../../.agents/skills/fabric-ui-design/SKILL.md)；此流程不授权生产部署。
 
-## 每次必须执行
-组件、正式页面视觉、交互与浏览器回归必须在同一轮交付。实际视觉核对方法见[单轮页面审查方法](ui-page-visual-review.md)，具体检查项只在[UI清单](ui-review-checklist.md)维护；普通字段修改不强制A/B。
+## 按风险级别执行
+P1-lite 只核对实际页面的一个相关视口与精确样式 diff；P2/P3 才按实际影响组合视觉、交互及浏览器证据。实际视觉核对方法见[单轮页面审查方法](ui-page-visual-review.md)，具体检查项只在[UI清单](ui-review-checklist.md)维护；普通字段修改不强制A/B。
 先依 [内部效率与客户分享定位](product-positioning.md) 判定页面类型：内部操作/色卡链接客户展示。内部页面不借客户展示名义添加大 Hero、营销介绍或无关图片；客户页不泄露内部管理字段。
 1. **理解实际任务**：先确认当前源码和最新要求，写清操作者、目标、最短操作路径，列出旧页面已批准的内容。
 2. **设计前**：加载 `fabric-ui-design` → `ui-ux-pro-max`（按需一条 UX 搜索）→ `frontend-design`（需要视觉重排时），禁止无依据生成平行样式。记录筛选、弹窗、空态、错误、取消、键盘行为。
@@ -12,7 +12,7 @@
 4. **浏览器证据（P2/P3）**：使用 Playwright + 预构建的隔离本机静态评审页面，按受影响 spec 执行定向检查，覆盖主路径及必要的空态/关闭/焦点/窄屏。P1-lite 不改变行为，使用一个相关视口截图和精确 diff 复核；一旦发现 TSX/JSX、事件、状态或数据变化，立即升级 P2。代码检查不是视觉接受。
 5. **验收报告**：P2/P3 按[UI 清单](ui-review-checklist.md)分别记录视觉、浏览器和工程 PASS / FAIL / 未验证；P1-lite 必须有一个真实截图、精确变更文件清单、样式-only 声明和 diff-review 证据。任何必要证据缺失均 NO-GO；P1-lite 不得用于行为变更。
    - **双重关卡**：视觉评审检查层级、留白、文字尺寸、色彩对比、素材真实性及桌面/手机截图；交互测试单独记录主路径、取消/失败、键盘、焦点和响应式行为。两者分别给出 PASS/待批准/FAIL，不能互相替代。
-6. **用户验收与发布**。发布验收页由已接入实际业务入口的正式组件和 CSS 构建，使用脱敏数据或授权测试环境。交付前完成与确认稿的桌面、手机逐屏核对及受影响回归，提前确定需定向还是全量回归。登记验收页摘要、候选提交与用户确认。用户说“可以上线”后发布同一候选；若页面、交互或接线发生变化，先更新候选并重新交付验收。独立方案稿只用于讨论设计。
+6. **用户验收与发布**。发布验收页由已接入实际业务入口的正式组件和 CSS 构建，使用脱敏数据或授权测试环境。按本节风险等级和实际设备影响核对确认稿；P1-lite 不做双端逐屏核对，P2/P3 也不默认全量回归。登记验收页摘要、候选提交与用户确认。用户说“可以上线”后发布同一候选；若页面、交互或接线发生变化，先更新候选并重新交付验收。独立方案稿只用于讨论设计。
 
 ## 可交互页面证据
 
@@ -35,7 +35,7 @@
 3. **先核对并更新候选源码清单**：先运行 `node scripts/ui-workflow-gate.mjs inspect` 区分 `source-refresh-required`（清单过期，列出遗漏/变更UI）、`review-required`（清单已新鲜，需相应评审）和 `no-ui-changes`（与已核验发布无UI差异）。`verify/template` 在使用评审前会核对实际全部UI源码，不允许旧清单漏记新增文件；实际UI与候选及已发布版本均一致时，`verify` 返回 `required:false`，不复用旧报告冒充本轮评审。进入活动工作区执行 `node scripts/release/source-automation.mjs inspect` 查看全部变更；人工逐个核对后执行 `node scripts/release/source-automation.mjs accept <inspect列出的全部精确变更路径>`（必须完整审查，拒绝自动接受未知文件）。确保 `sourceManifest` 指向本轮候选完整源文件身份，且上一已验证发布的源码清单可读；旧指针、过期快照不能进入交付。报告必须覆盖候选相对已验证发布的**全部**前端变更文件，不能只挑几个已经测试的路径。
 **P1-lite 模板例外**：仅对已存在的纯样式文件使用 `npm run ui:template -- --lite --page 页面名称 --file src/...css`。只需一个相关视口 PNG、`visual.viewport`、`scopeConfirmation=visual-only-no-behavior-change` 和真实 diff-review 证据；不要求交互预览或浏览器证据。此例外不适用于 TSX/JSX、结构、交互、数据或 API 改动。
 
-4. **自动创建未通过的报告模板**：`npm run ui:template -- --page 新建单据 --file src/components/.../File.tsx`（多个实际变更文件重复 `--file`）。生成 `artifacts/ui-workflow/<评审标识>.json`，初始均为 not-verified，**不得直接当 PASS**。填入实际评审人、独立视觉 PASS 与至少两张真实 PNG（必须同时覆盖桌面宽 ≥1000px、窄屏宽 ≤600px，可另含弹窗），`visual.screenshots` 的每项为 `{\"path\":\"artifacts/...png\",\"sha256\":\"真实文件SHA256\"}`；浏览器测试 JSON 含 `checks` 非空数组和 `errors` 空数组，`interaction.browserEvidence` 与 `interaction.browserSha256` 对应实际文件；`engineering.evidence` 每项为 `{\"path\":\"artifacts/...log\",\"sha256\":\"真实文件SHA256\"}`，至少一项，保存测试/构建日志并禁止事后无痕替换。`uiRulesSha256`、`candidateManifestSha256`、`uiSourceSha256`、`reviewIdentity` 均由模板初始写入，审查后不得擅自重写以绕过过期证据。评审标识绑定已验证发布基线、候选清单内容和 UI 规则，Git 提交只刷新清单提交元数据时沿用同一报告。发布器直接封存并收录已核验报告，另行运行浏览器回归。用户签收只能是 `pending` 或 `not-attested-by-tool`，`unverified=[]` 且 `releaseReady=false`；任何证据状态不满足均 NO-GO。
+4. **P2/P3 自动创建未通过的报告模板**：`npm run ui:template -- --page 新建单据 --file src/components/.../File.tsx`（多个实际变更文件重复 `--file`）。生成 `artifacts/ui-workflow/<评审标识>.json`，初始均为 not-verified，**不得直接当 PASS**。填入实际评审人、独立视觉 PASS 与至少两张真实 PNG（必须同时覆盖桌面宽 ≥1000px、窄屏宽 ≤600px，可另含弹窗），`visual.screenshots` 的每项为 `{\"path\":\"artifacts/...png\",\"sha256\":\"真实文件SHA256\"}`；浏览器测试 JSON 含 `checks` 非空数组和 `errors` 空数组，`interaction.browserEvidence` 与 `interaction.browserSha256` 对应实际文件；`engineering.evidence` 每项为 `{\"path\":\"artifacts/...log\",\"sha256\":\"真实文件SHA256\"}`，至少一项，保存测试/构建日志并禁止事后无痕替换。`uiRulesSha256`、`candidateManifestSha256`、`uiSourceSha256`、`reviewIdentity` 均由模板初始写入，审查后不得擅自重写以绕过过期证据。评审标识绑定已验证发布基线、候选清单内容和 UI 规则，Git 提交只刷新清单提交元数据时沿用同一报告。发布器直接封存并收录已核验报告，另行运行浏览器回归。用户签收只能是 `pending` 或 `not-attested-by-tool`，`unverified=[]` 且 `releaseReady=false`；任何证据状态不满足均 NO-GO。
 5. **任务完成前**执行 `npm run ui:verify`。已完成实际审查并填好的PASS报告可运行 `npm run ui:seal` 保存候选专属截图快照；seal先验证整份证据，只修改快照路径，不提升任何未通过状态，也不代签用户接受。统一发布器在完整浏览器回归前自动seal，回归后再次verify，防止通用截图被覆盖造成重复准备。它验证规范/技能 SHA、候选与已发布清单的 UI 变更范围、UI 文件 SHA、截图/浏览器/工程证据及状态，缺失/过期/FAIL 一律 NO-GO。脚本仅可将工作流标为本地候选已检，不会代替用户签收，报告 `userAcceptance` 必须保持 pending 或 not-attested-by-tool，`releaseReady=false`。
 6. **发布前**现有统一发布器 `scripts/release/cli.mjs prepare` 强制运行只读 preflight，以及 UI 变更时的 `ui:verify`。保留源码绑定的视觉证据，浏览器按实际范围重新执行并记录结果。纯后端任务单独记录实际选中的浏览器验证范围。生产部署仍需用户明确授权。
 

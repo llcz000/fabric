@@ -15,7 +15,12 @@ const STATUSES=new Set(['done','blocked','cancelled']);
 const CATEGORIES=new Set(['overread-context','overbroad-tests','scope-creep','regression','stale-knowledge','missing-coverage','repeated-failure','release-mismatch','other']);
 const CAUSES=new Set(['missing-router','domain-candidate-as-test','no-source-of-truth','stale-static-brief','unclear-acceptance','wrong-impact-map','missing-regression-test','shared-entrypoint','gate-overreach','missing-feedback-loop','stale-knowledge-entry','feedback-metric-bug','unknown']);
 const FIXES=new Set(['router-added','rule-updated','test-mapping-added','doc-pruned','code-fixed','manual-review','not-fixed']);
-const isFullSuiteCommand=command=>/test:all|test:unit/i.test(command)||(/test:ui:ux/i.test(command)&&!/--\s+tests\/[\s\S]*?\.spec\.ts/i.test(command));
+const isFullSuiteCommand=command=>{
+  if (/\btest:all\b/i.test(command)) return true;
+  if (!/\btest:(?:unit|ui:ux)\b/i.test(command)) return false;
+  const selectors=command.split(/\s--\s/,2)[1]??'';
+  return !/(?:^|\s)["']?(?:\.\/)?(?:src|server|tests|scripts|tools)[/\\][^\s"']+\.(?:test|spec)\.[cm]?[jt]sx?(?=["']?(?:\s|$))/i.test(selectors);
+};
 const now=()=>new Date().toISOString();
 const safeRelative=value=>typeof value==='string'&&value.length>0&&!path.posix.isAbsolute(value)&&!value.includes('\\')&&!value.split('/').some(part=>!part||part==='.'||part==='..')&&path.posix.normalize(value)===value;
 function gitState(root) {
@@ -67,20 +72,26 @@ export function summarizeEvents(events) {
         contextFiles:finish.contextFiles,tests:tests.length,rework,changedFiles:finish.changedFiles});
     }
   }
-  const runOrder=new Map([...byRun.keys()].map((run,index)=>[run,index]));
-  const issueRecords=[];
-  for(const [run,rows] of byRun) for(const issue of rows.filter(row=>row.type==='issue'))
-    issueRecords.push({...issue,run});
+  const issueRecords=events.filter(event=>event.type==='issue'&&byRun.get(event.run)?.some(row=>row.type==='begin'));
+  const startedAt=run=>{
+    const begin=byRun.get(run)?.find(row=>row.type==='begin');
+    return Date.parse(begin?.startedAt??begin?.observedAt);
+  };
   const rootCauseFollowup=issueRecords.map(issue=>{
-    const index=runOrder.get(issue.run);
-    const laterCompleted=completed.filter(item=>runOrder.get(item.run)>index).length;
-    const recurrence=issueRecords.some(other=>runOrder.get(other.run)>index&&other.category===issue.category&&other.cause===issue.cause);
+    const finish=byRun.get(issue.run).find(row=>row.type==='finish');
+    const fixed=finish?.status==='done'&&!['not-fixed','manual-review'].includes(issue.fix);
+    const fixAvailableAt=fixed?Date.parse(finish.finishedAt??finish.observedAt):NaN;
+    const laterCompleted=completed.filter(item=>item.run!==issue.run&&item.status==='done'&&item.kind!=='governance'&&
+      startedAt(item.run)>fixAvailableAt).length;
+    // A repeat is actionable even when that task blocks or no fix has been confirmed yet.
+    const recurrence=issueRecords.some(other=>other.run!==issue.run&&other.category===issue.category&&other.cause===issue.cause&&
+      Date.parse(other.observedAt)>Math.max(Date.parse(issue.observedAt),Number.isFinite(fixAvailableAt)?fixAvailableAt:0));
     return {run:issue.run,category:issue.category,cause:issue.cause,fix:issue.fix,followUpCompletedTasks:laterCompleted,
       status:recurrence?'recurrence-detected':laterCompleted>=5?'no-repeat-observed-after-5-tasks':'pending-follow-up'};
   });
   const average=(total,count)=>count?Math.round((total/count)*10)/10:null;
   const statusCounts=Object.fromEntries([...STATUSES].map(status=>[status,completed.filter(item=>item.status===status).length]));
-  return {sampleRuns:byRun.size,completedRuns:completed.length,statusCounts,averageElapsedSeconds:average(completed.reduce((s,x)=>s+x.elapsedSeconds,0),completed.length),
+  return {sampleRuns:byRun.size,closedRuns:completed.length,completedRuns:statusCounts.done,statusCounts,averageElapsedSeconds:average(completed.reduce((s,x)=>s+x.elapsedSeconds,0),completed.length),
     averageContextFiles:average(contextTotal,contextSamples),averageTestCommands:average(testCommands,completed.length),
     averageChangedFiles:average(completed.reduce((sum,item)=>sum+item.changedFiles,0),completed.length),
     averageRework:average(completed.reduce((sum,item)=>sum+item.rework,0),completed.length),p1FullSuiteViolations:fullSuiteP1,
@@ -145,6 +156,11 @@ export function recordFinish(file,root,run,options) {
   const current=new Map(state.files.map(item=>[item.path,item.sha256]));
   const changed=new Set(state.paths.filter(file=>!baseline.has(file)));
   for(const [file,sha256] of baseline) if(current.get(file)!==sha256) changed.add(file);
+  if(changedFilesOverride===null&&begin.head&&state.head&&begin.head!==state.head){
+    const committed=spawnSync('git',['diff','--name-only','--no-renames','-z',begin.head,state.head,'--'],{cwd:root,encoding:'utf8'});
+    if(committed.status!==0) throw new Error('Cannot measure committed files; supply --changed-files after reviewing the diff');
+    for(const file of committed.stdout.split('\0').filter(Boolean)) changed.add(file);
+  }
   const changedFiles=changedFilesOverride??changed.size;
   const tests=options.tests??[];
   if(tests.some(test=>typeof test!=='string'||test.length>160)) throw new Error('Test command labels must be <=160 characters');
