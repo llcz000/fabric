@@ -179,6 +179,11 @@ test('current sample homepage routes to cards and its annotated Edge cases remai
  assert.deepEqual(impact(graph,component).domainIds,['cards']);
  assert(impact(graph,'V2-09').sources.includes(component));
  assert(impact(graph,'AC-164').directTests.includes(browser));
+ // The delayed write boundary and the production QR response contract must be
+ // discoverable together when AC-163 changes, not just found by full CI.
+ for(const file of ['src/components/customers/sampleCustomerIntegration.test.ts','src/lib/sampleCardScanLink.test.ts','tests/ui/scan-selection.spec.ts'])
+  assert(impact(graph,'AC-163').directTests.includes(file),'Missing direct AC-163 test: '+file);
+ assert.deepEqual(impact(graph,'src/lib/sampleCardScanLink.ts').domainIds,['cards']);
  assert(impact(graph,'AC-164').tests.includes(browser));
  assert(impact(graph,browser).domainIds.includes('cards'));
  assert(impact(graph,'tools/ui-preview/scanSelectionReview.tsx').domainIds.includes('cards'));

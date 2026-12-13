@@ -325,6 +325,8 @@
         "src/components/product-master-v2/SampleCardLibraryV2.tsx",
         "src/components/product-master-v2/SampleCardPatternsDialog.tsx",
         "src/components/product-master-v2/SampleCardQr.tsx",
+        "src/lib/sampleCardScanLink.ts",
+        "src/lib/sampleCardScanLink.test.ts",
         "src/components/product-master-v2/SampleCardScanLanding.tsx",
         "src/components/product-master-v2/SampleCardTable.tsx",
         "src/components/product-master-v2/SampleOperationsPanel.test.ts",
