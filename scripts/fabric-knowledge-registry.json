@@ -452,6 +452,28 @@
       ]
     },
     {
+      "id": "development-governance",
+      "kind": "tooling",
+      "name": "开发与知识治理（非业务）",
+      "req": [],
+      "source": [
+        "scripts/check-fabric-v2-doc-navigation.mjs",
+        "scripts/check-v2-remote-ci.mjs",
+        "scripts/check-v2-remote-ci.test.mjs",
+        "scripts/fabric-change-router.mjs",
+        "scripts/fabric-change-router.test.mjs",
+        "scripts/fabric-dev-feedback.mjs",
+        "scripts/fabric-dev-feedback.test.mjs",
+        "scripts/fabric-knowledge-graph.mjs",
+        "scripts/fabric-knowledge-graph.test.mjs",
+        "scripts/fabric-knowledge-registry.json"
+      ],
+      "docs": [
+        "docs/development/开发与验证规范.md",
+        "docs/maintenance/知识维护规则.md"
+      ]
+    },
+    {
       "id": "operations",
       "name": "可靠性/安全/部署",
       "req": [

@@ -2,8 +2,9 @@
 # workbench build and tests; no database/COS/production deploy step.
 name: Fabric V2 core contracts (no deploy)
 on:
+  # Master pushes are handled by the review workflow. Keep the existing PR check identity.
   push:
-    branches: [master, codex/fabric-v2-phase1-core-merge-20261017, codex/fabric-v2-batch3-business-20261017]
+    branches: [codex/fabric-v2-phase1-core-merge-20261017, codex/fabric-v2-batch3-business-20261017]
   pull_request:
     branches: [master]
 permissions:

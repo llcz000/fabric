@@ -166,7 +166,10 @@ export function buildKnowledge(root = ROOT, override = undefined) {
   for (const domain of domainDefs) {
     if (!domain.id || domainIds.has(domain.id)) fail('Duplicate/invalid domain ' + domain.id);
     domainIds.add(domain.id);
-    if (!domain.name || !domain.docs?.length || !domain.req?.length) fail('Domain missing name, documents, or requirements: ' + domain.id);
+    const tooling=domain.kind==='tooling';
+    if (!domain.name || !domain.docs?.length || !Array.isArray(domain.req) || (!tooling&&!domain.req.length))
+      fail('Domain missing name, documents, or requirements: ' + domain.id);
+    if (tooling&&domain.req?.length) fail('Tooling domain cannot claim business requirements: ' + domain.id);
     const owned = new Set();
     for (const r of domain.req || []) {
       const found = reqIds.filter(id => assigned(r, id));
@@ -178,8 +181,14 @@ export function buildKnowledge(root = ROOT, override = undefined) {
     for (const entry of [...(domain.source || []),...(domain.exclusiveSource || [])]) {
       if (!sourceBinding(entry)) { fail('Unsafe source binding: ' + entry); continue; }
       const absolute = path.join(root, entry);
+      if (tooling&&(!/^scripts\/(?:[a-z0-9._-]+\/)*[a-z0-9._-]+\.(?:mjs|json)$/i.test(entry)||
+        (fs.existsSync(absolute)&&!fs.lstatSync(absolute).isFile()))) {
+        fail('Tooling domain requires explicit tool files: ' + entry);
+        continue;
+      }
       if (!fs.existsSync(absolute)) { fail('Missing source binding: ' + domain.id + ':' + entry); continue; }
-      sourcePaths.push(...walk(absolute, root).filter(x => /\.[cm]?[jt]sx?$|\.(?:html|css|scss|sass|less)$/.test(x)));
+      if (tooling) sourcePaths.push(entry);
+      else sourcePaths.push(...walk(absolute, root).filter(x => /\.[cm]?[jt]sx?$|\.(?:html|css|scss|sass|less)$/.test(x)));
     }
     domainSources.set(domain.id, uniq(sourcePaths));
     if (!domain.planned && !sourcePaths.length) fail('Active domain has no code binding: ' + domain.id);

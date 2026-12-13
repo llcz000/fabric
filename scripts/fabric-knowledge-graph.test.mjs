@@ -184,6 +184,32 @@ test('current sample homepage routes to cards and its annotated Edge cases remai
  assert(impact(graph,'tools/ui-preview/scanSelectionReview.tsx').domainIds.includes('cards'));
 });
 
+test('development governance has a discoverable domain without pretending to implement a business requirement',()=>{
+ const graph=buildKnowledge();
+ assert.deepEqual(graph.errors,[]);
+ for(const file of ['scripts/fabric-change-router.mjs','scripts/fabric-dev-feedback.mjs',
+  'scripts/check-v2-remote-ci.mjs','scripts/fabric-knowledge-registry.json']){
+  const report=impact(graph,file);
+  assert.deepEqual(report.domainIds,['development-governance'],file);
+  assert.deepEqual(report.requirementIds,[]);
+  assert.deepEqual(report.directTests,[]);
+  assert(report.documents.includes('docs/development/开发与验证规范.md'));
+ }
+});
+
+test('tooling-only domains may claim only explicit tool files and no business requirement',()=>{
+ fixture(({root,put,reg,nav})=>{
+  put('scripts/tool.mjs','export const tool=1;');
+  const domain={id:'tooling',kind:'tooling',name:'工具治理',req:[],source:['scripts/tool.mjs'],docs:[nav]};
+  reg.domains.push(domain);
+  assert.deepEqual(buildKnowledge(root,reg).errors,[]);
+  put('scripts/tool-group/extra.mjs','export const extra=1;');
+  domain.source=['scripts/tool-group'];
+  assert(buildKnowledge(root,reg).errors.some(e=>/explicit tool files/i.test(e)));
+  domain.source=['scripts/tool.mjs'];domain.req=['REQ-01'];
+  assert(buildKnowledge(root,reg).errors.some(e=>/tooling domain cannot claim/i.test(e)));
+ });
+});
 test('manifest comparison isolates new task changes without relying on the dirty Git baseline',()=>{
  fixture(({root,put,business})=>{
   const hash=p=>createHash('sha256').update(fs.readFileSync(path.join(root,p))).digest('hex');

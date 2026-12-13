@@ -222,6 +222,18 @@ const sharedImageSchema=['server/product-master/schema.ts','server/product-maste
  'server/product-master/schemaContract.test.ts','server/product-master/v2ProductionMigration.ts'];
 const fabricSchemaUnits=['server/product-master/fabricNumberSchema.test.ts','server/product-master/fabrics.test.ts',
  'server/product-master/fabricExcelPreview.test.ts','server/product-master/fabricExcelImport.test.ts'];
+// Exact development-only files. Unknown siblings, deletions and runtime tooling stay fail-closed.
+const governanceChecks=[
+ {id:'change-router',paths:['scripts/fabric-change-router.mjs','scripts/fabric-change-router.test.mjs'],
+  commands:[['--test','scripts/fabric-change-router.test.mjs']]},
+ {id:'dev-feedback',paths:['scripts/fabric-dev-feedback.mjs','scripts/fabric-dev-feedback.test.mjs'],
+  commands:[['--test','scripts/fabric-dev-feedback.test.mjs']]},
+ {id:'knowledge-graph',paths:['scripts/fabric-knowledge-graph.mjs','scripts/fabric-knowledge-graph.test.mjs','scripts/check-fabric-v2-doc-navigation.mjs'],
+  commands:[['scripts/fabric-knowledge-graph.mjs','audit'],['scripts/check-fabric-v2-doc-navigation.mjs'],
+   ['--test','scripts/fabric-knowledge-graph.test.mjs','scripts/fabric-change-router.test.mjs']]},
+ {id:'review-ci',paths:['scripts/check-v2-remote-ci.mjs','scripts/check-v2-remote-ci.test.mjs'],
+  commands:[['scripts/check-v2-remote-ci.mjs'],['--test','scripts/check-v2-remote-ci.test.mjs']]},
+];
 const releaseToolPaths=['scripts/release/cli.mjs','scripts/release/core.mjs','scripts/release/release.test.mjs',
  'scripts/release/browser-validation.mjs','scripts/release/browser-validation.test.mjs',
  'scripts/serve-ui-ux-pilot.mjs','playwright.ui.config.ts'];
@@ -397,6 +409,9 @@ export function selectBrowserValidation({previous,current,baselineReleaseId,sour
  const changedFiles=sortedUnique([...old.keys(),...next.keys()]).filter(p=>old.get(p)!==next.get(p));
  const specialistChanges=changedFiles.filter(p=>specialistSpecs.includes(p));
  const code=changedFiles.filter(p=>p!=='AGENTS.md'&&!p.startsWith('docs/')&&!specialistSpecs.includes(p));
+ const governancePaths=new Set(governanceChecks.flatMap(check=>check.paths).filter(p=>code.includes(p)&&next.has(p)));
+ const selectedGovernance=governanceChecks.filter(check=>check.paths.some(p=>governancePaths.has(p)));
+ const runtimeCode=code.filter(p=>!governancePaths.has(p));
  const businessChange=code.some(p=>/^(src|server)\//.test(p)&&!p.includes('.test.'));
  const sampleUiChange=code.some(p=>p.startsWith('src/')&&!p.includes('.test.')&&sampleSelectionPaths.has(p));
  const deletionChange=code.some(p=>productDeletionPaths.includes(p)&&/^(src|server)\//.test(p)&&!p.includes('.test.'));
@@ -418,10 +433,11 @@ export function selectBrowserValidation({previous,current,baselineReleaseId,sour
  const hasSharedImageSchema=code.some(p=>sharedImageSchema.includes(p));
  const fabricChecks=code.some(p=>/^(?:server\/product-master\/(?:schema|fabrics|fabricExcelImport|fabricExcelPreview|fabricNumberSchema)\.ts)$/.test(p))?fabricSchemaUnits:[];
  const tooling=code.filter(p=>releaseToolPaths.includes(p)||migrationToolPaths.includes(p));
- const toolingOnly=tooling.length===code.length;
+ const toolingOnly=tooling.length===runtimeCode.length;
  const useToolChecks=productImages||productDeletion||selected.some(profile=>profile.id==='pattern-library')||imageAssets||toolingOnly;
- const releaseChecks=[...(tooling.length?['node']:[]),...(tooling.some(p=>migrationToolPaths.includes(p))?['python']:[])];
- const base={version:1,rulesVersion:'fabric-browser-scope-v4',baselineReleaseId,candidateManifestSha256:sourceSha256,
+ const releaseChecks=[...(tooling.length?['node']:[]),...(tooling.some(p=>migrationToolPaths.includes(p))?['python']:[]),
+  ...selectedGovernance.map(check=>check.id)];
+ const base={version:1,rulesVersion:'fabric-browser-scope-v5',baselineReleaseId,candidateManifestSha256:sourceSha256,
   changedFiles,migrations,profiles:[],specs:[],unitFiles:fabricChecks,postBuildScripts:[],releaseChecks,
   priorities:priorities(),specialistChanges};
  const sampleExcelScope=Object.entries(sampleExcelSortFiles);
@@ -457,6 +473,7 @@ export function selectBrowserValidation({previous,current,baselineReleaseId,sour
   code.length===printRegistration.length&&printRegistration.every(p=>code.includes(p));
  const sampleTileRelease=baselineReleaseId==='20261212t123231588-b2f0e241'&&code.includes(sampleTile)&&code.includes(sampleTileSpec);
  const impact=code.map(file=>({file,areas:sortedUnique([
+  ...(governancePaths.has(file)?['development-governance']:[]),
   ...(sampleTileRelease&&sampleTileCompanions.has(file)&&sampleTileCompanions.get(file)===next.get(file)?['sample-selection-ui']:[]),
   ...applied.filter(profile=>profile.paths.includes(file)||
    profile.id==='sample-selection-ui'&&sampleSelectionPaths.has(file)).map(profile=>profile.id),
@@ -470,11 +487,13 @@ export function selectBrowserValidation({previous,current,baselineReleaseId,sour
  ])}));
  const unmappedFiles=impact.filter(entry=>!entry.areas.length).map(entry=>entry.file);
  base.impact=impact;
- const knownAddition=p=>productImagePaths.includes(p)||registeredPatternAdditions.includes(p)||p===productGridComponent||p===productGridSpec||[sampleReviewStyles,sampleTile,sampleTileSpec].includes(p);
+ const knownAddition=p=>governancePaths.has(p)||productImagePaths.includes(p)||registeredPatternAdditions.includes(p)||p===productGridComponent||p===productGridSpec||[sampleReviewStyles,sampleTile,sampleTileSpec].includes(p);
  const unscopedChanges=code.filter(p=>!next.has(p)||!old.has(p)&&!knownAddition(p)&&p!==productDeletionSchema);
- const stylesheetOnly=code.length>0&&code.every(p=>/^src\/.*\.(?:css|scss|sass|less)$/i.test(p)&&old.has(p)&&next.has(p));
-  if(stylesheetOnly&&!migrations.length&&!specialistChanges.length&&!fullUi&&!unscopedChanges.length&&!unmappedMigrations.length)
-   return {...base,mode:'none',reason:'stylesheet-only-visual-change',profiles:['stylesheet-visual-review'],specs:[],unitFiles:[],postBuildScripts:[],releaseChecks:[]};
+ const stylesheetOnly=runtimeCode.length>0&&runtimeCode.every(p=>/^src\/.*\.(?:css|scss|sass|less)$/i.test(p)&&old.has(p)&&next.has(p));
+ const governanceMissing=sortedUnique(selectedGovernance.flatMap(check=>[...check.paths,
+  ...check.commands.flatMap(command=>command.filter(arg=>arg.startsWith('scripts/')))]).filter(file=>!next.has(file)));
+  if(stylesheetOnly&&!migrations.length&&!specialistChanges.length&&!fullUi&&!unscopedChanges.length&&!unmappedMigrations.length&&!governanceMissing.length)
+   return {...base,mode:'none',reason:'stylesheet-only-visual-change',profiles:['stylesheet-visual-review'],specs:[],unitFiles:[],postBuildScripts:[],releaseChecks};
   const imageNeighbors=productImages?[
   ...productImageSpecs.filter(file=>code.includes(file)),
   ...(code.includes('src/components/product-master-v2/PatternColorwayEditor.tsx')?[patternDimensionsSpec]:[]),
@@ -488,7 +507,7 @@ export function selectBrowserValidation({previous,current,baselineReleaseId,sour
   ...fabricChecks]);
  const postBuildScripts=sortedUnique(applied.flatMap(p=>p.postBuildScripts));
  const required=[...specs,...unitFiles,...postBuildScripts];
- const missingChecks=required.filter(p=>!next.has(p)||!old.has(p)&&!knownAddition(p));
+ const missingChecks=sortedUnique([...required.filter(p=>!next.has(p)||!old.has(p)&&!knownAddition(p)),...governanceMissing]);
  let result;
  if(fullUi)result={...base,mode:'full',reason:'explicit-full-ui',priorities:priorities(releaseBasics,'all-affected-and-extended')};
  else if(unmappedMigrations.length)result={...base,mode:'full',reason:'unmapped-migrations',unmappedMigrations,unmappedFiles};
@@ -496,8 +515,8 @@ export function selectBrowserValidation({previous,current,baselineReleaseId,sour
  else if(unscopedChanges.length)result={...base,mode:'full',reason:'added-or-removed-code',unscopedChanges,unmappedFiles};
  else if(unmappedFiles.length||hasSharedImageSchema&&!imageMigration)result={...base,mode:'full',reason:'unmapped-or-shared-code',unmappedFiles};
  else if(missingChecks.length)result={...base,mode:'full',reason:'missing-required-check',missingChecks};
- else if(!specs.length)result={...base,mode:'none',reason:imageAssets?'server-image-assets-only-no-ui-impact':'release-tooling-only',
-  profiles:imageAssets?['image-asset-ingestion']:[],unitFiles};
+ else if(!specs.length)result={...base,mode:'none',reason:!runtimeCode.length?'development-governance-only':imageAssets?'server-image-assets-only-no-ui-impact':'release-tooling-only',
+  profiles:imageAssets?['image-asset-ingestion']:!runtimeCode.length?['development-governance']:[],unitFiles};
  else result={...base,mode:'scoped',reason:'exact-registered-page-scope',profiles:sortedUnique(applied.length?applied.map(p=>p.id):imageAssets?['image-asset-ingestion']:[]),
   specs,unitFiles,postBuildScripts,priorities:priorities(releaseBasics,affectedSpecs)};
  if(quickUi&&(result.mode==='full'||!code.length))throw Error('--quick-ui requires a registered impact scope: '+JSON.stringify(result));
@@ -519,6 +538,18 @@ export function executeBrowserValidation(plan,{root,dir,execPath=process.execPat
   {log:path.join(dir,'release-scope-check.log'),label:'releaseScopeCheck'});
  if(plan.releaseChecks?.includes('python'))run('python',['scripts/release/remote_test.py'],
   {log:path.join(dir,'release-remote-check.log'),label:'releaseRemoteCheck'});
+ const governanceUnitFiles=new Set();
+ const governanceCommands=new Map();
+ for(const check of governanceChecks)if(plan.releaseChecks?.includes(check.id)){
+  for(const args of check.commands){
+   if(args[0]==='--test')args.slice(1).forEach(file=>governanceUnitFiles.add(file));
+   else governanceCommands.set(JSON.stringify(args),args);
+  }
+ }
+ for(const [index,args] of [...governanceCommands.values()].entries())run(execPath,args,
+  {log:path.join(dir,'governance-check-'+index+'.log'),label:'developmentGovernanceCheck'});
+ if(governanceUnitFiles.size)run(execPath,['--test',...sortedUnique(governanceUnitFiles)],
+  {log:path.join(dir,'governance-unit.log'),label:'developmentGovernanceCheck'});
  if(plan.unitFiles.length)run(execPath,['scripts/run-ts-tests.mjs',...plan.unitFiles],
   {log:path.join(dir,'ui-focused-unit.log'),label:'uiFocusedUnit'});
  buildCandidate();

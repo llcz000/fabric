@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
+import {readFileSync} from 'node:fs';
 import {selectBrowserValidation,executeBrowserValidation,deletionGuidanceReviewedFiles,adminDocumentLookupReviewedFiles,manualSelectionReviewedFiles,patternSelectionReviewedFiles,documentProductPickerReviewedFiles,documentPickerContinuationReviewedFiles,releaseBasics} from './browser-validation.mjs';
 
 const gallery='src/components/product-master-v2/ModelGalleryV2.tsx';
@@ -45,6 +46,60 @@ function context(changes,options={}){
  return {previous,current,baselineReleaseId:'verified-release',sourceSha256:'candidate-sha',...options};
 }
 
+const governancePaths=['scripts/fabric-change-router.mjs','scripts/fabric-change-router.test.mjs',
+ 'scripts/fabric-dev-feedback.mjs','scripts/fabric-dev-feedback.test.mjs',
+ 'scripts/fabric-knowledge-graph.mjs','scripts/fabric-knowledge-graph.test.mjs',
+ 'scripts/check-v2-remote-ci.mjs','scripts/check-v2-remote-ci.test.mjs','scripts/check-fabric-v2-doc-navigation.mjs'];
+test('release governance scope is discoverable in the knowledge registry without bypassing review of the registry itself',()=>{
+ const registry=JSON.parse(readFileSync(new URL('../fabric-knowledge-registry.json',import.meta.url),'utf8'));
+ const domain=registry.domains.find(domain=>domain.id==='development-governance');
+ assert.deepEqual([...domain.source].sort(),[...governancePaths,'scripts/fabric-knowledge-registry.json'].sort());
+ assert.equal(selectBrowserValidation(context(['scripts/fabric-knowledge-registry.json'])).mode,'full');
+});
+function governanceContext(changes, options={}){
+ const ctx=context(changes,options);
+ for(const side of ['current','previous'])for(const name of governancePaths){
+  if(!ctx[side].files.some(file=>file.path===name))ctx[side].files.push({path:name,sha256:'old'});
+ }
+ return ctx;
+}
+test('exact development-governance changes run targeted checks and build without Playwright',()=>{
+ const ctx=governanceContext(governancePaths,{quickUi:true});
+ ctx.previous.files=ctx.previous.files.filter(file=>!file.path.startsWith('scripts/fabric-dev-feedback.'));
+ const plan=selectBrowserValidation(ctx);
+ assert.equal(plan.mode,'none');
+ assert.equal(plan.reason,'development-governance-only');
+ assert.deepEqual(plan.specs,[]);
+ assert(plan.impact.every(file=>file.areas.includes('development-governance')));
+ const root=path.resolve('fixture-root'),steps=[],commands=[];
+ executeBrowserValidation(plan,{root,dir:root,buildCandidate(){steps.push('build');},run(_exe,args,options){
+  steps.push(options.label);commands.push(args);
+ }});
+ assert.equal(steps.at(-1),'build');
+ assert(!steps.includes('uiBrowserTests'));
+ for(const required of ['scripts/fabric-change-router.test.mjs','scripts/fabric-dev-feedback.test.mjs',
+  'scripts/fabric-knowledge-graph.test.mjs','scripts/check-v2-remote-ci.test.mjs','scripts/check-fabric-v2-doc-navigation.mjs']){
+  assert(commands.some(args=>args.includes(required)),required);
+  assert.equal(commands.flat().filter(arg=>arg===required).length,1,required+' must not run twice');
+ }
+});
+test('governance is scoped by literal paths and never suppresses mixed business, shared or missing checks',()=>{
+ const tool=governancePaths[0];
+ const mixed=selectBrowserValidation(governanceContext([tool,gallery]));
+ assert.equal(mixed.mode,'scoped');
+ assert.deepEqual(mixed.specs,[...smoke,gallerySpec].sort());
+ assert(mixed.releaseChecks.includes('change-router'));
+ for(const risky of ['package.json','scripts/release/cli.mjs','scripts/ui-workflow-gate.mjs','scripts/fabric-change-router-extra.mjs']){
+  assert.equal(selectBrowserValidation(governanceContext([tool,gallery,risky])).mode,'full',risky);
+ }
+ const removed=governanceContext([tool]);
+ removed.current.files=removed.current.files.filter(file=>file.path!==tool);
+ assert.equal(selectBrowserValidation(removed).mode,'full');
+ const missingTest=governanceContext([tool]);
+ for(const side of ['previous','current'])missingTest[side].files=missingTest[side].files.filter(file=>file.path!==governancePaths[1]);
+ assert.equal(selectBrowserValidation(missingTest).reason,'missing-required-check');
+ assert.equal(selectBrowserValidation(governanceContext([tool],{fullUi:true})).mode,'full');
+});
 test('existing stylesheet-only visual changes skip Playwright suites but retain the release build',()=>{
  const css='src/components/product-master-v2/sampleDirectory.css';
  const plan=selectBrowserValidation(context([css]));

@@ -48,6 +48,19 @@ export function verifyReviewWorkflow(text,{knowledgeCheck=currentKnowledgeCheck(
  assert.ok(text.includes('vite.js build --config scripts/vite-v2-sandbox.config.ts'),'Missing sandbox UI isolated build');
  assert.ok(text.includes('FABRIC_V2_SANDBOX_FRONTEND: I_ACKNOWLEDGE_SANDBOX'),'Missing sandbox UI build acknowledgement');
  assert.ok(text.includes('run: node --check scripts/document-output-browser-qa.mjs'),'Missing OUTPUT-01 browser QA syntax check');
+ const masterPush="if: github.event_name == 'push' && github.ref == 'refs/heads/master'";
+ for(const [name,commands] of [
+  ['Build opt-in writable workbench outside production',['FABRIC_V2_WRITE_FRONTEND: I_ACKNOWLEDGE_V2_WRITE_SANDBOX',
+   'run: node node_modules/vite/bin/vite.js build --config scripts/vite-v2-workbench.config.ts']],
+  ['Assert workbench is isolated from the production bundle',[
+   'test ! -e dist/tools/v2-sandbox/entries/product-master-v2-workbench.html',
+   'test -e tmp/v2-workbench-frontend-dist/tools/v2-sandbox/entries/product-master-v2-workbench.html']],
+  ['Enforce root and isolated HTML entry structure',['run: npm run structure:check']],
+ ]){
+  const step=text.split(/^      - name: /m).find(block=>block.startsWith(name+'\n')||block.startsWith(name+'\r\n'));
+  for(const entry of [masterPush,...commands])assert.ok(step?.split(/\r?\n/).some(line=>line.trim()===entry),
+   'Missing master push workbench/structure check: '+entry);
+ }
  const forbidden=[
   [/^\s*(?:environment|deployment|deploy):\s*\S*/im,'deploy job or environment'],
   [/\$\{\{\s*(?:secrets|vars)\./i,'external credentials'],
