@@ -19,14 +19,42 @@ test('returning to the selection list does not ask for confirmation and shows on
  await expect(page.getByRole('alertdialog')).toHaveCount(0);
  await expect(page.getByRole('button',{name:'选样明细 林女士',exact:true})).toBeVisible();
  const notices=page.getByRole('region',{name:'操作提示'});await expect(notices.getByText('已保存',{exact:true})).toHaveCount(1);
-});test('scanned selection tiles show product number and fabric name and open product details',async({page})=>{
- await ready(page);
- const tile=page.locator('.sample-review-card .sample-product-tile').first();
+});
+
+test('mobile scan toggles a whole tile once and saves the subset before detail preview',async({page})=>{
+ await page.setViewportSize({width:360,height:800});
+ await page.goto(entry+'?directory');
+ await page.getByRole('button',{name:'新建选样单',exact:true}).click();
+ await page.getByRole('button',{name:/林女士.*选择/}).click();
+ await enterCode(page,'SCAN_FIXTURE_FIRST_CARD_TOKEN_12345');
+ const card=page.getByRole('article',{name:'色卡 G0886-F018'});
+ const tile=card.locator('.sample-product-tile').first();
+ const box=tile.getByRole('checkbox');
+ const finish=page.getByRole('button',{name:'完成选样',exact:true});
+ const preview=page.locator('[data-v2-image-dialog]');
  await expect(tile.locator('.sample-product-tile-label b')).toHaveText('G0886-1-F018');
  await expect(tile.locator('.sample-product-tile-label span')).not.toBeEmpty();
- await tile.locator('.sample-product-tile-image button').click();
- const preview=page.locator('[data-v2-image-dialog]');await expect(preview).toBeVisible();
- await page.keyboard.press('Escape');await expect(preview).toHaveCount(0);
+ await expect(card.getByText('已选 6/6')).toBeVisible();
+ await tile.getByRole('img').tap();
+ await expect(preview).toHaveCount(0);
+ await expect(box).not.toBeChecked();
+ await expect(card.getByText('已选 5/6')).toBeVisible();
+ await expect(finish).toBeEnabled();
+ await tile.getByText('G0886-1-F018').tap();
+ await expect(box).toBeChecked();
+ await expect(card.getByText('已选 6/6')).toBeVisible();
+ await expect(finish).toBeEnabled();
+ await box.tap();
+ await expect(box).not.toBeChecked();
+ await expect(card.getByText('已选 5/6')).toBeVisible();
+ await finish.tap();
+ const recent=page.locator('[data-sample-session-row][data-recent=true]');
+ await expect(recent.locator('.sample-directory-number')).toHaveText('#12');
+ await recent.getByRole('button',{name:'选样明细 林女士',exact:true}).tap();
+ await expect(page.locator('[data-selection-item]')).toHaveCount(5);
+ await expect(page.getByText('G0886-1-F018',{exact:true})).toHaveCount(0);
+ await page.locator('.sample-review-detail-grid .sample-product-tile-image button').first().tap();
+ await expect(preview).toBeVisible();
 });
 
 test('mobile focused selection hides the 已选色卡 heading to preserve a content row',async({page})=>{

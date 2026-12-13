@@ -32,7 +32,9 @@ test('sample tiles keep checks in the upper right, use black product numbers and
  await expect(back).toHaveAttribute('title','返回列表');
  await expect(header.locator('.sample-review-detail-order')).toBeVisible();
  await expect(header.getByText(/联系人/)).toBeVisible();
- expect((await header.boundingBox())!.height).toBeLessThanOrEqual(56);
+ expect((await header.boundingBox())!.height).toBeLessThanOrEqual(45);
+ expect((await back.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+ await expect(page.locator('.sample-review-frame')).toHaveCSS('padding-top','0px');
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
 
  const detailTile=page.locator('.sample-review-detail-grid .sample-product-tile').first();

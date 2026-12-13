@@ -38,6 +38,7 @@ export function FocusedSampleSelection({session,prepared,apiFetch,initialCardTok
  const [urls,setUrls]=useState(new Map<string,string>()),[hidden,setHidden]=useState<string[]>([]),[newest,setNewest]=useState('');
  const [emptyRescan,setEmptyRescan]=useState<{cardId:string;productIds:string[]}|null>(null);
  const [manualQuery,setManualQuery]=useState<string|null>(null);
+ const [scanMode,setScanMode]=useState(Boolean(initialCardToken));
  const [preview,setPreview]=useState<{card:ScanSelectionCard;product:ScanSelectionCard['products'][number]}|null>(null);
 
  const [pendingChoice,setPendingChoice]=useState<{id:string;selected:boolean}|null>(null);
@@ -120,6 +121,7 @@ export function FocusedSampleSelection({session,prepared,apiFetch,initialCardTok
   if(pendingWrite.current)return;
   const cardToken=readSampleCardScanToken(value);
   if(!cardToken){setError('色卡编码无效，请重新扫码');return;}
+  setScanMode(true);
   let message='';
   void mutate(async signal=>{
    if(!saved.current){await start({cardToken},signal);message='已加入整张色卡';return;}
@@ -209,11 +211,17 @@ export function FocusedSampleSelection({session,prepared,apiFetch,initialCardTok
     {card.retired&&<p className="mb-2 text-xs text-amber-800">色卡已失效，保留原选样。</p>}
     <div className="sample-review-swatches">{card.products.map(product=>{
      const on=selected.has(product.id);
+     const disabled=readOnly||!!card.retired&&!on;
+     const changeChoice=disabled||blocked?undefined:()=>toggle(card,product.id);
      return <div key={product.id} className="sample-review-tile">
       <SampleProductTile productNo={product.productNo} fabricName={card.fabricName} patternNo={product.patternNo} assetId={product.patternImageAssetId}
-       url={product.patternImageAssetId?urls.get(product.patternImageAssetId):undefined} onOpen={()=>setPreview({card,product})} selected={on}>
-       <label className="sample-review-remove-choice" title="选择配色"><input type="checkbox" aria-label={'配色 '+product.patternNo} checked={on}
-        disabled={readOnly||card.retired&&!on} aria-disabled={blocked||readOnly||card.retired&&!on} onChange={()=>{if(!blocked&&!readOnly&&(!card.retired||on))toggle(card,product.id);}}/></label>
+       url={product.patternImageAssetId?urls.get(product.patternImageAssetId):undefined} selected={on}
+       onOpen={scanMode?undefined:()=>setPreview({card,product})}
+       onTileClick={scanMode?changeChoice:undefined}>
+       <label className="sample-review-remove-choice" title="选择配色" onClick={event=>event.stopPropagation()}>
+        <input type="checkbox" aria-label={'配色 '+product.patternNo} checked={on}
+         disabled={disabled} aria-disabled={disabled||blocked} onChange={()=>changeChoice?.()}/>
+       </label>
       </SampleProductTile>
      </div>;
     })}</div>

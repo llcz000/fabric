@@ -66,7 +66,8 @@ body:has(.sample-review-finish) .toast-region{bottom:calc(108px + env(safe-area-
 .sample-review-catalog-scroll{min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-gutter:stable;padding:4px}
 .sample-review-catalog-grid{grid-template-columns:repeat(10,minmax(0,1fr))}
 .sample-review-catalog-foot{justify-content:flex-end;flex-wrap:wrap;margin-top:8px;padding-top:8px;border-top:1px solid var(--sample-line)}
-.sample-review-detail-head{display:flex;align-items:center;flex-wrap:nowrap;gap:10px;min-width:0;padding-bottom:12px;border-bottom:1px solid var(--sample-line)}
+.sample-review-frame:has(>.sample-review-detail-head){padding-top:0}
+.sample-review-detail-head{display:flex;align-items:center;flex-wrap:nowrap;gap:10px;min-width:0;border-bottom:1px solid var(--sample-line)}
 .sample-review-detail-head h2{flex:0 1 auto;min-width:0;margin:0;font-size:20px;line-height:1.25;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sample-review-detail-head .sample-review-meta{margin:0;line-height:1.3}
 .sample-review-detail-order{flex:0 0 auto;white-space:nowrap;font-size:13px;font-variant-numeric:tabular-nums}
@@ -93,7 +94,7 @@ body:has(.sample-review-finish) .toast-region{bottom:calc(108px + env(safe-area-
 .sample-product-tile-image button{display:block;width:100%;border-radius:4px}
 .sample-product-tile-image button:focus-visible{outline:2px solid var(--sample-blue);outline-offset:2px}
 .sample-review-views button[aria-pressed=true]{color:var(--sample-blue);background:var(--sample-selected);border-color:var(--sample-blue)}
-.sample-review-detail-toolbar{flex-wrap:wrap}
+.sample-review-detail-toolbar{flex-wrap:wrap;border-top:0;padding-block:6px;margin-bottom:8px}
 .sample-review-summary{display:grid;align-items:center;min-height:44px;min-width:152px}
 .sample-review-summary>*{grid-area:1/1}
 .sample-review-summary button{justify-self:end}
@@ -113,7 +114,7 @@ body:has(.sample-review-finish) .toast-region{bottom:calc(108px + env(safe-area-
 @media(max-width:900px){.sample-review-catalog-grid{grid-template-columns:repeat(6,minmax(0,1fr))}}
 @media(max-width:660px){
  .sample-review-frame{max-width:400px;padding:16px 0 0}
- .sample-review-detail-head{gap:4px;padding-bottom:8px}
+ .sample-review-detail-head{gap:4px}
  .sample-review-detail-head h2{font-size:14px;letter-spacing:-.02em}
  .sample-review-detail-order{max-width:66px;overflow:hidden;text-overflow:ellipsis;font-size:11px}
  .sample-review-detail-contact .sample-review-meta{max-width:82px;overflow:hidden;text-overflow:ellipsis;font-size:11px}
