@@ -1,26 +1,14 @@
 import React,{useEffect,useMemo,useRef,useState} from 'react';
-import {useV2LeaveProtection,useV2DiscardGuard} from '../product-master-v2/useV2LeaveProtection';
 import {RefreshCw} from 'lucide-react';
 import {CustomerProfileDialog,type CustomerDialogMode} from './CustomerProfileDialog';
 import {useConfirm} from '../ui/ConfirmDialog';
 import {customerButton as button,customerPrimaryButton as primaryButton,customerField as field} from './CustomerProfileForm';
-import {CustomerChoice,type CustomerChoiceValue} from './CustomerChoice';
-import {createCustomerClient,CustomerHttpError,customerError,emptyCustomerProfile,type CustomerClient,type CustomerDTO,type CustomerSession,type Page,type CustomerActivity} from './customerModel';
+import {createCustomerClient,CustomerHttpError,customerError,emptyCustomerProfile,type CustomerClient,type CustomerDTO,type Page,type CustomerActivity} from './customerModel';
 function useScope(){const scope=useRef(new AbortController());useEffect(()=>{const controller=new AbortController();scope.current=controller;return()=>controller.abort();},[]);return scope;}
 function IdentityScope({apiFetch,children}:{apiFetch:typeof fetch;children:React.ReactNode}){const identity=useRef({fetch:apiFetch,revision:0});if(identity.current.fetch!==apiFetch)identity.current={fetch:apiFetch,revision:identity.current.revision+1};return <React.Fragment key={identity.current.revision}>{children}</React.Fragment>;}
 function Pager({offset,total,busy,onChange}:{offset:number;total:number;busy?:boolean;onChange(offset:number):void}){return <footer className="flex items-center justify-between gap-2 py-3 text-sm"><span>共 {total} 条</span><div className="flex gap-2"><button type="button" className={button} disabled={busy||offset===0} onClick={()=>onChange(Math.max(0,offset-20))}>上一页</button><button type="button" className={button} disabled={busy||offset+20>=total} onClick={()=>onChange(offset+20)}>下一页</button></div></footer>;}
 
 
-export function CustomerSessionPicker(props:{apiFetch:typeof fetch;onCreated(session:CustomerSession):void;onClose():void}){return <IdentityScope apiFetch={props.apiFetch}><SessionPicker {...props}/></IdentityScope>;}
-function SessionPicker({apiFetch,onCreated,onClose}:{apiFetch:typeof fetch;onCreated(session:CustomerSession):void;onClose():void}){
- const api=useMemo(()=>createCustomerClient(apiFetch),[apiFetch]),scope=useScope(),dialog=useRef<HTMLDialogElement>(null),pending=useRef(false);
- const [choice,setChoice]=useState<CustomerChoiceValue|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState('');
- const dirty=!!choice;useV2LeaveProtection(dirty,busy);const canLeave=useV2DiscardGuard(dirty,busy,{title:'放弃尚未保存的客户选择？'});
- useEffect(()=>{const node=dialog.current,before=typeof document==='undefined'?null:document.activeElement;node?.showModal();return()=>{node?.close();if(typeof HTMLElement!=='undefined'&&before instanceof HTMLElement&&before.isConnected)before.focus();};},[]);
- const close=async()=>{if(!pending.current&&await canLeave())onClose();};
- async function submit(e:React.FormEvent){e.preventDefault();if(pending.current||!choice||scope.current.signal.aborted)return;pending.current=true;setBusy(true);setError('');try{const result=await api.createSession('customerId' in choice?{customerId:choice.customerId}:choice,scope.current.signal);if(!scope.current.signal.aborted)onCreated(result.session);}catch(e){if(!scope.current.signal.aborted)setError(customerError(e));}finally{pending.current=false;if(!scope.current.signal.aborted)setBusy(false);}}
- return <dialog ref={dialog} aria-label="选择客户并新建选样" className="m-auto max-h-[90vh] w-[min(94vw,820px)] overflow-auto rounded-xl border bg-white p-5 shadow-xl backdrop:bg-black/30" onCancel={e=>{if(e.target!==e.currentTarget)return;e.preventDefault();void close();}}><header className="mb-4 flex justify-between gap-2"><h2 className="text-lg font-semibold">新建选样</h2><button type="button" className={button} disabled={busy} onClick={close}>关闭</button></header><form aria-label="选择客户并新建选样" className="space-y-4" onSubmit={submit}><CustomerChoice apiFetch={apiFetch} value={choice} onChange={setChoice} disabled={busy}/>{error&&<p role="alert" className="text-rose-700">{error}</p>}<p className="text-sm text-slate-500">快速建档与选样同时保存；取消不会创建客户。</p><footer className="flex justify-end gap-2"><button type="button" className={button} disabled={busy} onClick={close}>取消</button><button className={primaryButton} disabled={busy||!choice}>{busy?'正在创建…':'创建选样单'}</button></footer></form></dialog>;
-}
 type WorkspaceProps={apiFetch:typeof fetch;onOpenSession?(id:string):void;onOpenDocument?(id:string):void};
 export function CustomerWorkspace(props:WorkspaceProps){return <IdentityScope apiFetch={props.apiFetch}><CapabilityWorkspace {...props}/></IdentityScope>;}
 function CapabilityWorkspace(props:WorkspaceProps){

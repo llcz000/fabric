@@ -379,6 +379,9 @@ profiles.push({
 });
 // These leaves have separate coverage. A shared selection shell, tile or style still
 // uses the encompassing profile so a cross-flow change cannot use the narrow route.
+const selectionContractUnitPaths=new Set([
+ 'src/components/customers/sampleCustomerIntegration.test.ts','src/lib/sampleCardScanLink.test.ts',
+]);
 const sampleSelectionRoot='src/components/product-master-v2/';
 const sampleSelectionLeaves=[
  {id:'sample-selection-scan',paths:[sampleSelectionRoot+'FocusedSampleSelection.tsx'],
@@ -411,7 +414,9 @@ export function selectBrowserValidation({previous,current,baselineReleaseId,sour
  const code=changedFiles.filter(p=>p!=='AGENTS.md'&&!p.startsWith('docs/')&&!specialistSpecs.includes(p));
  const governancePaths=new Set(governanceChecks.flatMap(check=>check.paths).filter(p=>code.includes(p)&&next.has(p)));
  const selectedGovernance=governanceChecks.filter(check=>check.paths.some(p=>governancePaths.has(p)));
- const runtimeCode=code.filter(p=>!governancePaths.has(p));
+ const contractUnitFiles=code.filter(p=>selectionContractUnitPaths.has(p)&&old.has(p)&&next.has(p));
+ const contractUnits=new Set(contractUnitFiles);
+ const runtimeCode=code.filter(p=>!governancePaths.has(p)&&!contractUnits.has(p));
  const businessChange=code.some(p=>/^(src|server)\//.test(p)&&!p.includes('.test.'));
  const sampleUiChange=code.some(p=>p.startsWith('src/')&&!p.includes('.test.')&&sampleSelectionPaths.has(p));
  const deletionChange=code.some(p=>productDeletionPaths.includes(p)&&/^(src|server)\//.test(p)&&!p.includes('.test.'));
@@ -437,7 +442,7 @@ export function selectBrowserValidation({previous,current,baselineReleaseId,sour
  const useToolChecks=productImages||productDeletion||selected.some(profile=>profile.id==='pattern-library')||imageAssets||toolingOnly;
  const releaseChecks=[...(tooling.length?['node']:[]),...(tooling.some(p=>migrationToolPaths.includes(p))?['python']:[]),
   ...selectedGovernance.map(check=>check.id)];
- const base={version:1,rulesVersion:'fabric-browser-scope-v5',baselineReleaseId,candidateManifestSha256:sourceSha256,
+ const base={version:1,rulesVersion:'fabric-browser-scope-v6',baselineReleaseId,candidateManifestSha256:sourceSha256,
   changedFiles,migrations,profiles:[],specs:[],unitFiles:fabricChecks,postBuildScripts:[],releaseChecks,
   priorities:priorities(),specialistChanges};
  const sampleExcelScope=Object.entries(sampleExcelSortFiles);
@@ -474,6 +479,7 @@ export function selectBrowserValidation({previous,current,baselineReleaseId,sour
  const sampleTileRelease=baselineReleaseId==='20261212t123231588-b2f0e241'&&code.includes(sampleTile)&&code.includes(sampleTileSpec);
  const impact=code.map(file=>({file,areas:sortedUnique([
   ...(governancePaths.has(file)?['development-governance']:[]),
+  ...(contractUnits.has(file)?['sample-selection-contract-unit']:[]),
   ...(sampleTileRelease&&sampleTileCompanions.has(file)&&sampleTileCompanions.get(file)===next.get(file)?['sample-selection-ui']:[]),
   ...applied.filter(profile=>profile.paths.includes(file)||
    profile.id==='sample-selection-ui'&&sampleSelectionPaths.has(file)).map(profile=>profile.id),
@@ -493,7 +499,7 @@ export function selectBrowserValidation({previous,current,baselineReleaseId,sour
  const governanceMissing=sortedUnique(selectedGovernance.flatMap(check=>[...check.paths,
   ...check.commands.flatMap(command=>command.filter(arg=>arg.startsWith('scripts/')))]).filter(file=>!next.has(file)));
   if(stylesheetOnly&&!migrations.length&&!specialistChanges.length&&!fullUi&&!unscopedChanges.length&&!unmappedMigrations.length&&!governanceMissing.length)
-   return {...base,mode:'none',reason:'stylesheet-only-visual-change',profiles:['stylesheet-visual-review'],specs:[],unitFiles:[],postBuildScripts:[],releaseChecks};
+   return {...base,mode:'none',reason:'stylesheet-only-visual-change',profiles:['stylesheet-visual-review'],specs:[],unitFiles:contractUnitFiles,postBuildScripts:[],releaseChecks};
   const imageNeighbors=productImages?[
   ...productImageSpecs.filter(file=>code.includes(file)),
   ...(code.includes('src/components/product-master-v2/PatternColorwayEditor.tsx')?[patternDimensionsSpec]:[]),
@@ -503,7 +509,7 @@ export function selectBrowserValidation({previous,current,baselineReleaseId,sour
   ...(sampleUiChange&&code.includes('tests/ui/acceptance-layout.spec.ts')?['tests/ui/acceptance-layout.spec.ts']:[])]:[];
  const affectedSpecs=sortedUnique([...applied.flatMap(p=>p.specs),...imageNeighbors,...editedBrowserSpecs]);
  const specs=applied.length||affectedSpecs.length?sortedUnique([...smoke,...affectedSpecs]):[];
- const unitFiles=sortedUnique([...applied.flatMap(p=>p.unitFiles),...(imageAssets?imageAssetChecks:[]),
+ const unitFiles=sortedUnique([...contractUnitFiles,...applied.flatMap(p=>p.unitFiles),...(imageAssets?imageAssetChecks:[]),
   ...fabricChecks]);
  const postBuildScripts=sortedUnique(applied.flatMap(p=>p.postBuildScripts));
  const required=[...specs,...unitFiles,...postBuildScripts];
@@ -515,8 +521,11 @@ export function selectBrowserValidation({previous,current,baselineReleaseId,sour
  else if(unscopedChanges.length)result={...base,mode:'full',reason:'added-or-removed-code',unscopedChanges,unmappedFiles};
  else if(unmappedFiles.length||hasSharedImageSchema&&!imageMigration)result={...base,mode:'full',reason:'unmapped-or-shared-code',unmappedFiles};
  else if(missingChecks.length)result={...base,mode:'full',reason:'missing-required-check',missingChecks};
- else if(!specs.length)result={...base,mode:'none',reason:!runtimeCode.length?'development-governance-only':imageAssets?'server-image-assets-only-no-ui-impact':'release-tooling-only',
-  profiles:imageAssets?['image-asset-ingestion']:!runtimeCode.length?['development-governance']:[],unitFiles};
+ else if(!specs.length)result={...base,mode:'none',
+  reason:!runtimeCode.length&&contractUnitFiles.length?'registered-unit-tests-only':!runtimeCode.length?'development-governance-only':imageAssets?'server-image-assets-only-no-ui-impact':'release-tooling-only',
+  profiles:sortedUnique([...(imageAssets?['image-asset-ingestion']:[]),
+   ...(!runtimeCode.length&&governancePaths.size?['development-governance']:[]),
+   ...(contractUnitFiles.length?['sample-selection-contract-unit']:[])]),unitFiles};
  else result={...base,mode:'scoped',reason:'exact-registered-page-scope',profiles:sortedUnique(applied.length?applied.map(p=>p.id):imageAssets?['image-asset-ingestion']:[]),
   specs,unitFiles,postBuildScripts,priorities:priorities(releaseBasics,affectedSpecs)};
  if(quickUi&&(result.mode==='full'||!code.length))throw Error('--quick-ui requires a registered impact scope: '+JSON.stringify(result));

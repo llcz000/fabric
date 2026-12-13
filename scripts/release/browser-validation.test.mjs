@@ -302,6 +302,37 @@ test('isolated scan, visual picker and detail changes retain their own paths and
   assert.deepEqual(plan.unitFiles,units);
  }
 });
+const selectionContractTests=['src/components/customers/sampleCustomerIntegration.test.ts','src/lib/sampleCardScanLink.test.ts'];
+test('changes to the registered existing selection unit tests do not activate Playwright',()=>{
+ const plan=selectBrowserValidation(selectionContext(selectionContractTests,{quickUi:true}));
+ assert.equal(plan.mode,'none');
+ assert.equal(plan.reason,'registered-unit-tests-only');
+ assert.deepEqual(plan.unitFiles,[...selectionContractTests].sort());
+ assert.deepEqual(plan.specs,[]);
+ assert(plan.impact.every(({areas})=>areas.includes('sample-selection-contract-unit')));
+ const root=path.resolve('fixture-root'),steps=[];
+ executeBrowserValidation(plan,{root,dir:root,buildCandidate(){steps.push(['build']);},run(_exe,args){steps.push(args);}});
+ assert.deepEqual(steps,[['scripts/run-ts-tests.mjs',...plan.unitFiles],['build']]);
+});
+test('registered unit changes retain mixed business scopes and cannot bless new, deleted or unknown files',()=>{
+ const mixed=selectBrowserValidation(selectionContext([selectionContractTests[0],selectionFolder+'FocusedSampleSelection.tsx']));
+ assert.equal(mixed.mode,'scoped');
+ assert.deepEqual(mixed.specs,[...smoke,selectionScan,selectionDirectory].sort());
+ assert(mixed.unitFiles.includes(selectionContractTests[0]));
+ const css=selectBrowserValidation(selectionContext([selectionContractTests[1],selectionFolder+'sampleReview.css']));
+ assert.equal(css.mode,'none');
+ assert.deepEqual(css.unitFiles,[selectionContractTests[1]]);
+ for(const side of ['previous','current']){
+  const ctx=selectionContext(selectionContractTests);
+  ctx[side].files=ctx[side].files.filter(file=>file.path!==selectionContractTests[0]);
+  assert.equal(selectBrowserValidation(ctx).mode,'full');
+ }
+ for(const file of ['src/lib/sampleCardScanLink.ts','src/lib/unknown.test.ts','package.json']){
+  assert.equal(selectBrowserValidation(selectionContext([...selectionContractTests,file])).mode,'full',file);
+ }
+ assert.equal(selectBrowserValidation(selectionContext(selectionContractTests,{fullUi:true})).mode,'full');
+});
+
 test('an edited registered browser spec executes even alongside a different business area',()=>{
  const plan=selectBrowserValidation(selectionContext([gallery,selectionScan]));
  assert.equal(plan.mode,'scoped');

@@ -26,7 +26,7 @@ function assertAtomicWrite(writes:Write[],initialSelection:InitialSampleSelectio
  assert.deepEqual({path,payload},{path:atomicPath,payload:{customerId:'1',initialSelection}});
 }
 
-async function directory(t:TestContext){
+async function directory(t:TestContext,{loseFirstWriteReply=false}={}){
  const events=new EventTarget();
  const globals=new Map<string,unknown>([
   ['document',{activeElement:null,addEventListener:events.addEventListener.bind(events),removeEventListener:events.removeEventListener.bind(events)}],
@@ -49,6 +49,7 @@ async function directory(t:TestContext){
   if(init?.method==='POST'){
    assert.equal(path,atomicPath);
    writes.push({path,body:JSON.parse(String(init.body))});
+   if(loseFirstWriteReply&&writes.length===1)throw Error('response lost after dispatch');
    return Response.json({customer,session});
   }
   if(path==='/api/v2/customers/capability')return Response.json({enabled:true});
@@ -93,6 +94,21 @@ test('customer choice, invalid scan and leaving do not create an order; a first 
  await chooseCustomer();
  await act(async()=>root.findByType(CardPhotoInput).props.onDecoded(token));
  assertAtomicWrite(writes,{cardToken:token});
+ assert.equal(root.findByProps({'aria-label':'配色 G0001-1'}).props.checked,true);
+});
+
+test('repeat scan while first write is unresolved is ignored and explicit retry reuses its request id',async t=>{
+ const {root,click,chooseCustomer,writes}=await directory(t,{loseFirstWriteReply:true});
+ await chooseCustomer();
+ await act(async()=>{
+  const decode=root.findByType(CardPhotoInput).props.onDecoded;
+  decode(token);
+  decode(token);
+ });
+ assertAtomicWrite(writes,{cardToken:token});
+ await click('重试保存');
+ assert.equal(writes.length,2);
+ assert.deepEqual(writes[1],writes[0]);
  assert.equal(root.findByProps({'aria-label':'配色 G0001-1'}).props.checked,true);
 });
 

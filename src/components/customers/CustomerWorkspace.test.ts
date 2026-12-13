@@ -2,7 +2,7 @@ import test,{after} from 'node:test';
 import assert from 'node:assert/strict';
 import React from 'react';
 import {act,create,type ReactTestRenderer} from 'react-test-renderer';
-import {CustomerSessionPicker,CustomerWorkspace} from './CustomerWorkspace';
+import {CustomerWorkspace} from './CustomerWorkspace';
 import {CustomerProfileForm} from './CustomerProfileForm';
 import {ConfirmProvider} from '../ui/ConfirmDialog';
 import {V2LeaveContext,readLeaveState,type LeaveRegistry} from '../product-master-v2/useV2LeaveProtection';
@@ -43,13 +43,6 @@ test('a revoked directory request removes previously visible customer data',asyn
  const r=await mount(React.createElement(CustomerWorkspace,{apiFetch:api}));
  try{await act(async()=>button(r,'刷新').props.onClick());assert.doesNotMatch(JSON.stringify(r.toJSON()),/已有客户/);assert(r.root.findByProps({role:'alert'}));}finally{await act(async()=>r.unmount());}
 });
-test('picker searches existing customers then opens actual returned session once despite double submit',async()=>{
- const writes:any[]=[];let opened:any;const api:typeof fetch=async(url,init)=>{if(String(url).includes('with-sample-session')){writes.push(JSON.parse(String(init?.body)));return Response.json({customer,session:{id:'8',customerReference:'已有客户',status:'open'}});}return Response.json({items:[customer],total:1,limit:20,offset:0});};
- const r=await mount(React.createElement(CustomerSessionPicker,{apiFetch:api,onCreated:s=>{opened=s;},onClose(){}}));
- await act(async()=>button(r,'选择').props.onClick());const form=r.root.findAllByType('form').find(n=>n.props['aria-label']==='选择客户并新建选样')!;
- await act(async()=>{const a=form.props.onSubmit({preventDefault(){}});void form.props.onSubmit({preventDefault(){}});await a;});
- assert.equal(writes.length,1);assert.equal(writes[0].customerId,'1');assert.equal(opened.id,'8');await act(async()=>r.unmount());
-});
 test('workspace creates a minimal real profile and preserves draft on conflict',async()=>{
  let posted:any;const api:typeof fetch=async(url,init)=>{if(String(url).includes('capability'))return Response.json({enabled:true});if(init?.method==='POST'){posted=JSON.parse(String(init.body));return Response.json({error:'secret stack'}, {status:409});}return Response.json({items:[],total:0,limit:20,offset:0});};
  const r=await mount(React.createElement(CustomerWorkspace,{apiFetch:api}));await act(async()=>button(r,'新建客户').props.onClick());
@@ -71,14 +64,6 @@ test('identity change clears customer state and ignores an older list response',
  let resolve!:(r:Response)=>void;const oldPage=new Promise<Response>(r=>{resolve=r;});const oldApi:typeof fetch=async url=>String(url).includes('capability')?Response.json({enabled:true}):oldPage;
  const r=await mount(React.createElement(CustomerWorkspace,{apiFetch:oldApi}));const newApi:typeof fetch=async url=>Response.json(String(url).includes('capability')?{enabled:true}:{items:[],total:0,offset:0,limit:20});
  await act(async()=>r.update(React.createElement(CustomerWorkspace,{apiFetch:newApi})));await act(async()=>resolve(Response.json({items:[customer],total:1,offset:0,limit:20})));assert.doesNotMatch(JSON.stringify(r.toJSON()),/已有客户/);await act(async()=>r.unmount());
-});
-test('quick create submits only validated minimal profile and retains request id for uncertain retry',async()=>{
- const writes:any[]=[];let opened=0;const api:typeof fetch=async(_url,init)=>{if(init?.method==='POST'){writes.push(JSON.parse(String(init.body)));if(writes.length===1)throw Error('network lost after commit');return Response.json({customer,session:{id:'8',customerReference:'快速客户',status:'open'}});}return Response.json({items:[],total:0,offset:0,limit:20});};
- const r=await mount(React.createElement(CustomerSessionPicker,{apiFetch:api,onCreated(){opened++;},onClose(){}}));await act(async()=>button(r,'快速建档').props.onClick());
- const submit=()=>r.root.findByProps({'aria-label':'选择客户并新建选样',className:'space-y-4'}).props.onSubmit({preventDefault(){}});
- await act(async()=>submit());assert.equal(writes.length,0);
- for(const [label,value] of [['客户名称','快速客户'],['联系人1微信','customerwx']])await act(async()=>r.root.findByProps({'aria-label':label}).props.onChange({target:{value}}));
- await act(async()=>submit());await act(async()=>submit());assert.equal(writes.length,2);assert.equal(writes[0].requestId,writes[1].requestId);assert.equal(writes[0].profile.contacts[0].name,'');assert.equal(writes[0].profile.invoiceTitle,null);assert.equal(opened,1);await act(async()=>r.unmount());
 });
 test('revoked access during profile save removes private customer details',async()=>{
  const api:typeof fetch=async(url,init)=>{if(String(url).includes('capability'))return Response.json({enabled:true});if(init?.method==='PATCH')return Response.json({error:'internal SQL'},{status:403});if(String(url).endsWith('/customers/1'))return Response.json(customer);return Response.json({items:[customer],total:1,offset:0,limit:20});};
