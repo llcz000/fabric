@@ -2,6 +2,12 @@
 **2026-10-24 单一正式检出规范**：`D:/fabric` 同时是唯一控制入口与正式应用源码工作树，源码 `src/`、`server/`、`server.ts`、`scripts/`、`docs/` 在同一根目录。不得再从 `.agent-workspaces/v2-quality-20261020` 读取或写入现行业务代码，旧 Controller/Active 双工作树模式已废弃。临时并行任务另建 `fabric/parallel/*` worktree，审查合并后退役。开发、源码身份、构建、测试及发布预检均从 `D:/fabric` 运行，生产部署仍需独立授权。
 
 
+## Windows 构建与验证的进程选择
+
+- Fabric 的本地构建、测试、Git 和发布命令优先用 WebCodex 的 `run_process` 直接运行 `node`、`npm.cmd` 或 `git`，参数逐项传入。已有任务按原 Job ID 跟进，避免用 PowerShell 再包装或重复启动同一任务。
+- 确需 PowerShell 7 时，在父进程创建 `pwsh` 前将子进程环境的 `POWERSHELL_TELEMETRY_OPTOUT` 设为 `1`。启动后再写入命令或配置文件无法阻止本次启动遥测。无法控制启动环境时，优先使用可直接执行的无遥测工具。
+- 保留自动审批、网络限制和原有验证范围。遇到外发拦截先核对进程、目的地址和实际任务状态，禁止放行未知载荷或改用其他通道发送。能离线完成的验证仅使用本地资源。
+
 ## 知识治理强制前置 Gate
 
 **唯一业务事实**是 `docs/project/项目需求总览.md` 按ID维护的规则；`docs/product-master/product-master-v2-requirements.md` 已改为只含AC验收，不再作为第二份业务需求。每次改需求先运行 `npm run knowledge:impact -- 需求ID`，改 AC 则使用 `npm run knowledge:impact -- AC-编号`；每条 AC 的第二列必须列出有效当前需求 ID；修改后执行 `npm run knowledge:changed` 和 `npm run knowledge:check`，按影响域人工核对代码、测试与权限/数据迁移风险。知识图谱可用 `npm run knowledge:map`、`node scripts/fabric-knowledge-graph.mjs map --mermaid` 或 `--json` 动态查看，图谱候选关系不是已验证的代码覆盖。
