@@ -35,8 +35,7 @@ export function FocusedSampleSelection({session,prepared,apiFetch,initialCardTok
  const title=prepared?.customerReference??session?.customerReference;
  const [data,setData]=useState<ScanSelectionData|null>(null);
  const [busy,setBusy]=useState(false),[photoBusy,setPhotoBusy]=useState(false),[error,setError]=useState(''),[revoked,setRevoked]=useState(false);
- const [urls,setUrls]=useState(new Map<string,string>()),[hidden,setHidden]=useState<string[]>([]),[newest,setNewest]=useState('');
- const [emptyRescan,setEmptyRescan]=useState<{cardId:string;productIds:string[]}|null>(null);
+ const [urls,setUrls]=useState(new Map<string,string>()),[newest,setNewest]=useState('');
  const [manualQuery,setManualQuery]=useState<string|null>(null);
  const [scanMode,setScanMode]=useState(Boolean(initialCardToken));
  const [preview,setPreview]=useState<{card:ScanSelectionCard;product:ScanSelectionCard['products'][number]}|null>(null);
@@ -57,7 +56,7 @@ export function FocusedSampleSelection({session,prepared,apiFetch,initialCardTok
   document.addEventListener('keydown',cancel);
   return()=>document.removeEventListener('keydown',cancel);
  },[manualQuery,canLeave,onFinish]);
- const revoke=()=>{pendingWrite.current=null;setRevoked(true);setData(null);setUrls(new Map());setHidden([]);setManualQuery(null);setEmptyRescan(null);setPreview(null);};
+ const revoke=()=>{pendingWrite.current=null;setRevoked(true);setData(null);setUrls(new Map());setManualQuery(null);setPreview(null);};
  const reload=useCallback(async(signal:AbortSignal)=>{
   if(!saved.current)return;
   const latest=await loadScanSelection(apiFetch,saved.current.id,signal);
@@ -127,9 +126,8 @@ export function FocusedSampleSelection({session,prepared,apiFetch,initialCardTok
    if(!saved.current){await start({cardToken},signal);message='已加入整张色卡';return;}
    const result=await operations.scan(saved.current.id,cardToken,signal);
    if(signal.aborted)return;
-   setNewest(result.cardId);setHidden(before=>before.filter(id=>id!==result.cardId));
+   setNewest(result.cardId);
    const count=result.addedProductIds.length+result.alreadySelectedProductIds.length;
-   setEmptyRescan(count?null:{cardId:result.cardId,productIds:result.resolvedProductIds});
    if(count)message=result.addedProductIds.length?'已加入 '+result.addedProductIds.length+' 个配色':'本卡已选 '+count+' 个配色';
   },!saved.current).then(ok=>{if(ok&&message)toast.success(message);});
  }
@@ -144,13 +142,14 @@ export function FocusedSampleSelection({session,prepared,apiFetch,initialCardTok
    if(saved.current)await selection.addManual(saved.current.id,card.id,productIds);
    else await start({cardId:card.id,productIds},signal);
    if(signal.aborted)return;
-   setNewest(card.id);setHidden(before=>before.filter(id=>id!==card.id));setEmptyRescan(value=>value?.cardId===card.id?null:value);
+   setNewest(card.id);
   });
  }
  function toggle(card:ScanSelectionCard,productId:string){
   const item=data?.items.find(i=>i.productId===productId),id=saved.current?.id;
   if(blocked)return;
   if(!id||!item){void addManual(card,[productId]);return;}
+  if(!card.products.some(p=>p.id!==productId&&selected.has(p.id))){removeCard(card);return;}
   setPendingChoice({id:productId,selected:false});
   void mutate(async()=>{await selection.remove(id,item.id);},true);
  }
@@ -162,20 +161,18 @@ export function FocusedSampleSelection({session,prepared,apiFetch,initialCardTok
   let events:string[]|undefined;
   void mutate(async()=>{events=(await selection.removeItems!(id,itemIds,true)).eventIds;}).then(ok=>{
    if(!ok)return;
-   setHidden(before=>[...before,card.id]);setEmptyRescan(null);
-   toast.show('已移除该色卡','success',events?{duration:10000,action:{label:'撤销',run:()=>{
+   toast.show('已移除色卡 '+card.cardNo,'success',events?{duration:10000,action:{label:'撤销',run:()=>{
     if(scope.current.signal.aborted)return;
     if(locked.current){toast.info('请完成当前操作后再撤销');return;}
     void mutate(async()=>{await selection.undoRemoval?.(id,events!);}).then(restored=>{
-     if(restored){setHidden(before=>before.filter(cardId=>cardId!==card.id));toast.success('已撤销移除');}
+     if(restored)toast.success('已撤销移除');
     });
    }}}:undefined);
   });
  }
  const selected=new Set(data?.items.map(i=>i.productId)??[]);
  if(pendingChoice&&!pendingChoice.selected)selected.delete(pendingChoice.id);
- const selectedCards=data?.cards.filter(card=>card.products.some(p=>selected.has(p.id))).length??0;
- const cards=(data?.cards??[]).filter(card=>!hidden.includes(card.id)&&(card.id===newest||card.products.some(p=>selected.has(p.id))));
+ const cards=(data?.cards??[]).filter(card=>card.products.some(p=>selected.has(p.id)));
  cards.sort((a,b)=>a.id===newest?-1:b.id===newest?1:0);
  if(revoked)return <section className="p-4"><p role="alert">当前选样不可访问，请核对权限。</p><button className={button} onClick={()=>onFinish()}>返回客户选样</button></section>;
 
@@ -198,16 +195,11 @@ export function FocusedSampleSelection({session,prepared,apiFetch,initialCardTok
   {!cards.length&&(!saved.current||data)&&<div className="sample-review-empty"><strong>还没有选中配色</strong><p><span className="sample-review-mouse-guide">点击「看图选样」，挑选本单所需配色。</span><span className="sample-review-touch-guide">扫码默认加入整卡全部配色，可手动取消；也可看图挑选。</span></p></div>}
   <div className="sample-review-cards">{cards.map(card=>{
    const count=card.products.filter(p=>selected.has(p.id)).length;
-   const recovery=emptyRescan?.cardId===card.id?emptyRescan:null;
    return <article key={card.id} aria-label={'色卡 '+card.cardNo} className="sample-review-card">
     <header className="sample-review-card-top"><div><h3>{card.cardNo}</h3><div className="sample-review-meta text-sm">{card.fabricName}，<span>已选 {count}/{card.products.length}</span></div></div>
-     {!readOnly&&!!count&&<button type="button" aria-label={'移除色卡 '+card.cardNo} disabled={blocked} onClick={()=>removeCard(card)} className="sample-review-button sample-review-danger">移除色卡</button>}
+     {!readOnly&&card.products.length>1&&<button type="button" aria-label={'移除色卡 '+card.cardNo} disabled={blocked} onClick={()=>removeCard(card)} className="sample-review-button sample-review-danger">移除色卡</button>}
     </header>
 
-    {recovery&&!count&&<div className="mb-2 flex flex-wrap items-center gap-2 text-sm"><span>本卡当前未选配色</span>
-     <button type="button" className={button} disabled={blocked} onClick={()=>void addManual(card,recovery.productIds)}>重新加入整卡</button>
-     <button type="button" className={button} disabled={blocked} onClick={()=>setManualQuery(card.cardNo)}>重新选配色</button>
-    </div>}
     {card.retired&&<p className="mb-2 text-xs text-amber-800">色卡已失效，保留原选样。</p>}
     <div className="sample-review-swatches">{card.products.map(product=>{
      const on=selected.has(product.id);
@@ -234,7 +226,7 @@ export function FocusedSampleSelection({session,prepared,apiFetch,initialCardTok
    fabricName:preview.card.fabricName,composition:preview.card.composition,weightValue:preview.card.weightValue,weightUnit:preview.card.weightUnit,widthCm:preview.card.widthCm}}
    resolveImages={images} thumbnail={preview.product.patternImageAssetId?urls.get(preview.product.patternImageAssetId):undefined} onClose={()=>setPreview(null)}/>}
   <footer className="sample-review-finish">
-   <p className="sample-review-meta">已选 {selectedCards} 张色卡，{selected.size} 个配色</p>
+   <p className="sample-review-meta">已选 {cards.length} 张色卡，{selected.size} 个配色</p>
    <div className="sample-review-finish-actions">
     <button type="button" className="sample-review-button sample-review-quiet" disabled={!canLeave()} onClick={()=>{
      if(saved.current){toast.success('已保存');onFinish(saved.current);}else onFinish();

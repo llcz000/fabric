@@ -166,9 +166,11 @@ export async function applySampleCardScan(tx:SampleTx,actor:AppPrincipal,input:C
    [input.sessionId]);
   const saved=readRows(oldRaw);
   const removedIds=new Set(saved.filter(row=>row.removed_at!=null).map(row=>id(row.product_id)));
-  // An unchecked colorway is a deliberate choice. Rescans may append new products,
-  // but only an explicit manual selection may restore a removed row.
-  const selected:SavedSampleProduct[]=saved.map(row=>({productId:id(row.product_id)}));
+  // A cleared card starts fresh. For a partially selected card, keep all previous
+  // choices (including exclusions) and only append genuinely new colorways.
+  const activeIds=new Set(saved.filter(row=>row.removed_at==null).map(row=>id(row.product_id)));
+  const hasSelection=available.some(row=>activeIds.has(id(row.id)));
+  const selected:SavedSampleProduct[]=(hasSelection?saved:[]).map(row=>({productId:id(row.product_id)}));
   let plan;
   try {plan=planCardScan({id:cardId,fabricId,masterIds},available.map(pick),selected);}
   catch {throw new SampleScanError(409,'Card/product scope inconsistent');}
@@ -181,6 +183,11 @@ export async function applySampleCardScan(tx:SampleTx,actor:AppPrincipal,input:C
      JSON.stringify(plan.newlyAdded.map(x=>x.productId))]);
   const eventId=id((scanInsert as {insertId:unknown}).insertId);
   for(const item of plan.newlyAdded){
+   if(removedIds.has(item.productId)){
+    const [restored]=await tx.query('UPDATE customer_sample_items SET removed_at=NULL,removed_by_user_id=NULL WHERE session_id=? AND product_id=? AND removed_at IS NOT NULL',[input.sessionId,item.productId]);
+    if((restored as {affectedRows:number}).affectedRows!==1)throw new SampleScanError(409,'Card selection changed');
+    continue;
+   }
    await tx.query(`INSERT INTO customer_sample_items
     (session_id,product_id,selected_by_user_id)
     VALUES (?,?,?)`,[input.sessionId,item.productId,actor.userId]);

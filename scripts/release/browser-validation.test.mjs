@@ -174,7 +174,7 @@ test('sample review layout, acceptance updates and review-only rules use affecte
  const styles=folder+'sampleReview.css',panel=folder+'SampleSelectionPanel.tsx';
  const checks=['sample-product-tile','acceptance-layout','card-colorway-flow','sample-directory','scan-selection','sample-card-review','sample-preparation'].map(p=>'tests/ui/'+p+'.spec.ts');
  const units=['ManualSelectionPane','SampleBusinessWorkspaceV2','SampleSelectionPanel'].map(p=>folder+p+'.test.ts');
- units.push('server/customer-samples/scanRepository.test.ts');
+ units.push('server/customer-samples/scanRepository.test.ts','server/customer-samples/cardScan.test.ts','server/customer-samples/cardScanRoutes.test.ts');
  const selector='scripts/release/browser-validation.mjs';
  const scenario=(extras=[])=>{
   const ctx=context([styles,panel,'tests/ui/acceptance-layout.spec.ts',selector,'AGENTS.md',...extras]);
@@ -187,6 +187,12 @@ test('sample review layout, acceptance updates and review-only rules use affecte
  };
  const plan=selectBrowserValidation(scenario());
  assert.equal(plan.mode,'scoped');
+ const scan=selectBrowserValidation(scenario(['server/customer-samples/scanRepository.ts',
+  'server/customer-samples/scanRepository.test.ts',folder+'SampleSelectionWorkspaceV2.tsx','tools/ui-preview/scanSelectionReview.tsx']));
+ assert.equal(scan.mode,'scoped');
+ for(const unit of units)assert.ok(scan.unitFiles.includes(unit));
+ assert.ok(scan.specs.includes('tests/ui/scan-selection.spec.ts'));
+ assert.equal(selectBrowserValidation(scenario(['server/customer-samples/unmapped.ts'])).mode,'full');
  assert.deepEqual(plan.profiles,['sample-selection-ui']);
  assert.deepEqual(plan.specs,[...new Set([...checks,...smoke])].sort());
  assert.deepEqual(plan.releaseChecks,['node']);

@@ -349,6 +349,8 @@ const sampleTileCompanions=new Map([
 profiles.push({
  id:'sample-selection-ui',
  paths:[
+  'server/customer-samples/scanRepository.ts','server/customer-samples/scanRepository.test.ts',
+  'src/components/product-master-v2/SampleSelectionWorkspaceV2.tsx','tools/ui-preview/scanSelectionReview.tsx',
   'src/components/product-master-v2/FocusedSampleSelection.tsx',
   'src/components/product-master-v2/ManualSelectionPane.tsx',
   'src/components/product-master-v2/ManualSelectionPane.test.ts',
@@ -366,6 +368,7 @@ profiles.push({
  unitFiles:[
   'src/components/product-master-v2/ManualSelectionPane.test.ts','src/components/product-master-v2/SampleBusinessWorkspaceV2.test.ts',
   'src/components/product-master-v2/SampleSelectionPanel.test.ts','server/customer-samples/scanRepository.test.ts',
+  'server/customer-samples/cardScan.test.ts','server/customer-samples/cardScanRoutes.test.ts',
  ],
  postBuildScripts:[],
 });

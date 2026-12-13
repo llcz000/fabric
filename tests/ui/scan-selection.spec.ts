@@ -107,9 +107,55 @@ test('new scans appear first, whole-card removal and undo preserve the previous 
  await page.getByRole('button',{name:'撤销'}).click();await expect(page.getByText('已选 5/6')).toBeVisible();await expect(page.getByRole('checkbox',{name:'配色 G0886-2',exact:true})).not.toBeChecked();
  await page.getByRole('button',{name:'移除色卡 G0886-F018'}).click();
  const card=page.getByRole('article',{name:'色卡 G0886-F018'});await expect(card).toHaveCount(0);
- await enterCode(page,'SCAN_FIXTURE_FIRST_CARD_TOKEN_12345');await expect(card.getByText('已选 0/6')).toBeVisible();
- await card.getByRole('checkbox',{name:'配色 G0886-2',exact:true}).click();
- await expect(card.getByText('已选 1/6')).toBeVisible();
+ await enterCode(page,'SCAN_FIXTURE_FIRST_CARD_TOKEN_12345');await expect(card.getByText('已选 6/6')).toBeVisible();
+ await expect(card.locator('input:checked')).toHaveCount(6);
+ await expect(page.getByRole('button',{name:/重新加入整卡|重新选配色/})).toHaveCount(0);
+ await expect(page.getByText(/当前未选配色/)).toHaveCount(0);
+});
+
+test('last choice removes the only card and either position in a multi-card order, undo restores just that subset',async({page})=>{
+ await page.setViewportSize({width:360,height:800});
+ await page.goto(entry+'?directory&manyCandidates');
+ await page.getByRole('button',{name:'新建选样单',exact:true}).click();
+ await page.getByRole('button',{name:/林女士.*选择/}).click();
+ await page.getByRole('button',{name:'看图选样',exact:true}).click();
+ const picker=page.getByRole('dialog',{name:'看图选样'});
+ await picker.getByRole('checkbox',{name:'配色 G9023-1-F018',exact:true}).check();
+ await picker.getByRole('button',{name:'加入选样',exact:true}).click();
+ const first=page.getByRole('article',{name:'色卡 G9023-F018'});
+ const other=page.getByRole('article',{name:'色卡 G0626-F018'});
+ const finish=page.getByRole('button',{name:'完成选样'});
+ const undo=page.getByRole('button',{name:'撤销',exact:true});
+ await expect(first.getByText('已选 1/1')).toBeVisible();
+ await expect(first.getByRole('button',{name:/移除色卡/})).toHaveCount(0);
+ await first.getByRole('checkbox').tap();
+ await expect(first).toHaveCount(0);
+ await expect(page.getByText('还没有选中配色')).toBeVisible();
+ await expect(page.getByText('已选 0 张色卡，0 个配色')).toBeVisible();
+ await expect(finish).toBeDisabled();
+ await undo.tap();
+ await expect(first.getByText('已选 1/1')).toBeVisible();
+ await enterCode(page,'SCAN_FIXTURE_SECOND_CARD_TOKEN_12345');
+ await expect(other.getByText('已选 3/3')).toBeVisible();
+ await first.getByRole('img').tap();
+ await expect(first).toHaveCount(0);
+ await expect(page.getByText('已选 1 张色卡，3 个配色')).toBeVisible();
+ await undo.tap();
+ await expect(first.getByText('已选 1/1')).toBeVisible();
+ const choices=other.getByRole('checkbox');
+ for(const i of [0,1,2]){
+  await expect(finish).toBeEnabled();
+  await choices.nth(i).tap();
+ }
+ await expect(other).toHaveCount(0);
+ await expect(page.getByText('已选 1 张色卡，1 个配色')).toBeVisible();
+ await undo.tap();
+ await expect(other.getByText('已选 1/3')).toBeVisible();
+ await expect(choices.nth(2)).toBeChecked();
+ await expect(page.getByText('已选 2 张色卡，2 个配色')).toBeVisible();
+ await finish.tap();
+ await page.locator('[data-sample-session-row][data-recent=true]').getByRole('button',{name:'选样明细 林女士'}).tap();
+ await expect(page.locator('[data-selection-item]')).toHaveCount(2);
 });
 test('camera cancel and Escape keep selection, restore focus and never write',async({page})=>{
  await ready(page);await page.evaluate(()=>{Object.defineProperty(navigator,'mediaDevices',{configurable:true,value:{getUserMedia:async()=>{throw Object.assign(Error('denied'),{name:'NotAllowedError'});}}});});
