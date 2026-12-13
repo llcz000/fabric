@@ -172,12 +172,12 @@ test('added/deleted registered paths and missing selected tests cannot use scope
 test('sample review layout, acceptance updates and review-only rules use affected browser coverage',()=>{
  const folder='src/components/product-master-v2/';
  const styles=folder+'sampleReview.css',panel=folder+'SampleSelectionPanel.tsx';
- const checks=['acceptance-layout','card-colorway-flow','sample-directory','scan-selection','sample-card-review','sample-preparation'].map(p=>'tests/ui/'+p+'.spec.ts');
+ const checks=['sample-product-tile','acceptance-layout','card-colorway-flow','sample-directory','scan-selection','sample-card-review','sample-preparation'].map(p=>'tests/ui/'+p+'.spec.ts');
  const units=['ManualSelectionPane','SampleBusinessWorkspaceV2','SampleSelectionPanel'].map(p=>folder+p+'.test.ts');
  units.push('server/customer-samples/scanRepository.test.ts');
  const selector='scripts/release/browser-validation.mjs';
  const scenario=(extras=[])=>{
-  const ctx=context([styles,panel,checks[0],selector,'AGENTS.md',...extras]);
+  const ctx=context([styles,panel,'tests/ui/acceptance-layout.spec.ts',selector,'AGENTS.md',...extras]);
   ctx.previous.files=ctx.previous.files.filter(entry=>entry.path!==styles);
   for(const name of [...checks,...units].filter(name=>!ctx.current.files.some(entry=>entry.path===name))){
    ctx.previous.files.push({path:name,sha256:'old'});
@@ -191,6 +191,21 @@ test('sample review layout, acceptance updates and review-only rules use affecte
  assert.deepEqual(plan.specs,[...new Set([...checks,...smoke])].sort());
  assert.deepEqual(plan.releaseChecks,['node']);
  assert.equal(selectBrowserValidation(scenario(['scripts/release/cli.mjs'])).mode,'full');
+ const tile=folder+'SampleProductTile.tsx',spec='tests/ui/sample-product-tile.spec.ts';
+ const toast='src/components/ui/Toast.tsx',registry='scripts/fabric-knowledge-registry.json';
+ const batch=scenario([tile,spec,toast,registry]);
+ batch.previous.files=batch.previous.files.filter(entry=>![tile,spec].includes(entry.path));
+ batch.current.files.find(entry=>entry.path===toast).sha256='407a8a304c6132eb84b1b9e15e4734dc86cba54cb9e0910402029c3ab2dc97c5';
+ batch.current.files.find(entry=>entry.path===registry).sha256='06fa689a0969ee903993ead505cdd26ea5619e96bbfd4d414354c152ae22e678';
+ assert.equal(selectBrowserValidation(batch).mode,'full');
+ batch.baselineReleaseId='20261212t123231588-b2f0e241';
+ assert.equal(selectBrowserValidation(batch).mode,'scoped');
+ assert.ok(selectBrowserValidation(batch).specs.includes(spec));
+ for(const name of [toast,registry]){
+  const drift=structuredClone(batch);
+  drift.current.files.find(entry=>entry.path===name).sha256='unreviewed';
+  assert.equal(selectBrowserValidation(drift).mode,'full');
+ }
 });
 test('migration and explicit full UI overrides cannot be downgraded by quick UI; documents alone need no browser run',()=>{
  assert.equal(selectBrowserValidation(context([gallery],{migrations:['model-gallery']})).mode,'full');

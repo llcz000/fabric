@@ -339,6 +339,13 @@ const profiles=[{
  postBuildScripts:[],
 }];
 const sampleReviewStyles='src/components/product-master-v2/sampleReview.css';
+const sampleTile='src/components/product-master-v2/SampleProductTile.tsx';
+const sampleTileSpec='tests/ui/sample-product-tile.spec.ts';
+// Only the reviewed Toast class hook and the two sample coverage registry entries.
+const sampleTileCompanions=new Map([
+ ['src/components/ui/Toast.tsx','407a8a304c6132eb84b1b9e15e4734dc86cba54cb9e0910402029c3ab2dc97c5'],
+ ['scripts/fabric-knowledge-registry.json','06fa689a0969ee903993ead505cdd26ea5619e96bbfd4d414354c152ae22e678'],
+]);
 profiles.push({
  id:'sample-selection-ui',
  paths:[
@@ -348,12 +355,12 @@ profiles.push({
   'src/components/product-master-v2/SampleBusinessWorkspaceV2.tsx',
   'src/components/product-master-v2/SampleSelectionPanel.tsx',
   'src/components/product-master-v2/SampleSelectionPanel.test.ts',
-  sampleReviewStyles,
+  sampleReviewStyles,sampleTile,sampleTileSpec,
   'tests/ui/card-colorway-flow.spec.ts',
   'tests/ui/sample-directory.spec.ts','tests/ui/scan-selection.spec.ts',
  ],
  specs:[
-  'tests/ui/acceptance-layout.spec.ts','tests/ui/card-colorway-flow.spec.ts','tests/ui/sample-directory.spec.ts',
+  sampleTileSpec,'tests/ui/acceptance-layout.spec.ts','tests/ui/card-colorway-flow.spec.ts','tests/ui/sample-directory.spec.ts',
   'tests/ui/scan-selection.spec.ts','tests/ui/sample-card-review.spec.ts','tests/ui/sample-preparation.spec.ts',
  ],
  unitFiles:[
@@ -434,7 +441,9 @@ export function selectBrowserValidation({previous,current,baselineReleaseId,sour
  const printRegistration=[printView,printQa,...scopeRegistrationTools];
  const registeringPrintScope=quickUi&&baselineReleaseId===printRegistrationBaseline&&
   code.length===printRegistration.length&&printRegistration.every(p=>code.includes(p));
+ const sampleTileRelease=baselineReleaseId==='20261212t123231588-b2f0e241'&&code.includes(sampleTile)&&code.includes(sampleTileSpec);
  const impact=code.map(file=>({file,areas:sortedUnique([
+  ...(sampleTileRelease&&sampleTileCompanions.has(file)&&sampleTileCompanions.get(file)===next.get(file)?['sample-selection-ui']:[]),
   ...selected.filter(profile=>profile.paths.includes(file)).map(profile=>profile.id),
   ...(businessChange&&browserSpecs.includes(file)?['browser-coverage']:[]),
   ...(sampleUiChange&&file==='tests/ui/acceptance-layout.spec.ts'?['sample-selection-ui']:[]),
@@ -446,7 +455,7 @@ export function selectBrowserValidation({previous,current,baselineReleaseId,sour
  ])}));
  const unmappedFiles=impact.filter(entry=>!entry.areas.length).map(entry=>entry.file);
  base.impact=impact;
- const knownAddition=p=>productImagePaths.includes(p)||registeredPatternAdditions.includes(p)||p===productGridComponent||p===productGridSpec||p===sampleReviewStyles;
+ const knownAddition=p=>productImagePaths.includes(p)||registeredPatternAdditions.includes(p)||p===productGridComponent||p===productGridSpec||[sampleReviewStyles,sampleTile,sampleTileSpec].includes(p);
  const unscopedChanges=code.filter(p=>!next.has(p)||!old.has(p)&&!knownAddition(p)&&p!==productDeletionSchema);
  const imageNeighbors=productImages?[
   ...productImageSpecs.filter(file=>code.includes(file)),
