@@ -16,6 +16,12 @@
       "purpose": "当前长期有效的navigation知识"
     },
     {
+      "path": "docs/marketing/印花面料推广与获客.md",
+      "role": "procedure",
+      "owner": "all",
+      "purpose": "Fabricplay 设计与业务共用的内容研究、推广实验和获客衡量方法，独立于系统需求"
+    },
+    {
       "path": "docs/project/项目需求总览.md",
       "role": "business",
       "owner": "all",
