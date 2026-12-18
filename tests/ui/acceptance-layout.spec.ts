@@ -228,6 +228,20 @@ test('AC-142 dashboard selection ranking follows filters and recovers independen
   await expect(rows.nth(5)).toContainText('暂无图片');
   await panel.scrollIntoViewIfNeeded();
   await expect.poll(()=>panel.locator('img').evaluateAll(imgs=>imgs.filter(img=>(img as HTMLImageElement).naturalWidth>0).length)).toBe(19);
+  const tiles=await rows.evaluateAll(nodes=>nodes.map(node=>{
+   const {x,y,bottom}=node.getBoundingClientRect();
+   return {x,y,bottom,count:node.textContent?.match(/选样次数(\d+)\s*次/)?.[1],
+    overflow:node.scrollWidth>node.clientWidth};
+  }));
+  const columns=width===1440?10:3;
+  expect(tiles.filter(tile=>tile.y===tiles[0].y)).toHaveLength(columns);
+  for(const [i,tile] of tiles.entries()){
+   expect(tile.count).toBe(String(42-i*2));
+   expect(tile.overflow).toBe(false);
+   if(i%columns)expect(tile.x).toBeGreaterThan(tiles[i-1].x);
+   else if(i)expect(tile.y).toBeGreaterThan(tiles[i-1].bottom);
+  }
+  expect((await rows.first().getByRole('img').boundingBox())!.width).toBeGreaterThan(90);
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
   await panel.screenshot({path:evidence+'-ranking-'+width+'.png'});
   await page.evaluate(()=>{(window as any).documentQa.failImages=true;});
