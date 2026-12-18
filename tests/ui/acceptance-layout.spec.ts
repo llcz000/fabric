@@ -223,7 +223,7 @@ test('AC-142 dashboard selection ranking follows filters and recovers independen
   const panel=page.getByRole('region',{name:'色卡花型选样排行'});
   const rows=panel.getByRole('listitem');
   await expect(rows).toHaveCount(20);
-  await expect(rows.first()).toContainText('G0393-1-F001人丝顺纡绉选样次数42 次');
+  await expect(rows.first()).toHaveText('G0393-1-F001人丝顺纡绉选样次数42 次');
   await expect(rows.last()).toContainText('G0374-2-F004');
   await expect(rows.nth(5)).toContainText('暂无图片');
   await panel.scrollIntoViewIfNeeded();
@@ -231,12 +231,14 @@ test('AC-142 dashboard selection ranking follows filters and recovers independen
   const tiles=await rows.evaluateAll(nodes=>nodes.map(node=>{
    const {x,y,bottom}=node.getBoundingClientRect();
    return {x,y,bottom,count:node.textContent?.match(/选样次数(\d+)\s*次/)?.[1],
+    thumbnailText:node.querySelector('.v2-sample-thumb')?.parentElement?.textContent,
     overflow:node.scrollWidth>node.clientWidth};
   }));
   const columns=width===1440?10:3;
   expect(tiles.filter(tile=>tile.y===tiles[0].y)).toHaveLength(columns);
   for(const [i,tile] of tiles.entries()){
    expect(tile.count).toBe(String(42-i*2));
+   expect(tile.thumbnailText).toBe(i===5?'暂无图片':'');
    expect(tile.overflow).toBe(false);
    if(i%columns)expect(tile.x).toBeGreaterThan(tiles[i-1].x);
    else if(i)expect(tile.y).toBeGreaterThan(tiles[i-1].bottom);
