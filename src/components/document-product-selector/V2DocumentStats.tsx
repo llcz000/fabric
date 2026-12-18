@@ -1,11 +1,12 @@
 import {ActionIcon} from '../product-master-v2/ActionIcon';
+import {SelectionRanking} from './SelectionRanking';
 import React,{useEffect,useMemo,useState} from 'react';
 import {loadDocumentStats,type DocumentStatsData,type DocumentStatsTotals} from './documentStatsModel';
 import {computeTrend,formatTrend,previousRange,quickRanges,type DateRange,type QuickRangeKey,type Trend} from './documentStatsTrend';
 import {SwatchBook,Truck,Wallet,TrendingUp,Clock3,ArrowUpRight,ArrowDownRight,Minus} from 'lucide-react';
 
 const fmt=(number:number)=>number.toFixed(2);
-const todayISO=()=>new Date().toISOString().slice(0,10);
+const todayISO=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Shanghai'}).format(new Date());
 
 /** 环比徽标。无基期时不渲染，避免把「无数据」误读成「零增长」。 */
 function TrendBadge({trend,label}:{trend:Trend;label:string}){
@@ -132,8 +133,9 @@ export function DocumentStatsResults({data,onProduct,onDocument}:{
  </div>;
 }
 
-export function V2DocumentStats({apiFetch,onProduct,onDocument}:{
+export function V2DocumentStats({apiFetch,onProduct,onDocument,resolveImages}:{
  apiFetch:typeof fetch;onProduct:(name:string)=>void;onDocument:(id:string)=>void;
+ resolveImages?:React.ComponentProps<typeof SelectionRanking>['resolveImages'];
 }){
  const [from,setFrom]=useState(''),[to,setTo]=useState('');
  const [range,setRange]=useState<DateRange>({from:'',to:''});
@@ -158,7 +160,7 @@ export function V2DocumentStats({apiFetch,onProduct,onDocument}:{
   setQuick(key);setFrom(option.range.from);setTo(option.range.to);setRange(option.range);
  };
  return <section className="space-y-4 p-3 text-slate-900 sm:p-6" aria-label="V2经营统计">
-  <header className="v2-stats-header"><h2 className="text-xl font-semibold">经营大盘</h2><p className="mt-1 text-xs text-slate-500">按开单日期统计当前账号可查看的单据</p></header>
+  <header className="v2-stats-header"><h2 className="text-xl font-semibold">经营大盘</h2><p className="mt-1 text-xs text-slate-500">单据按开单日期，客户选样按选样单创建日期统计，仅显示当前账号可查看的数据</p></header>
   <div className="v2-stats-filters rounded-xl border bg-white p-4">
    <div className="v2-stats-quick" role="group" aria-label="快捷时间区间">
     {ranges.map(option=>
@@ -176,5 +178,6 @@ export function V2DocumentStats({apiFetch,onProduct,onDocument}:{
   {loading&&<p role="status">正在获取当前账号统计…</p>}
   {error&&<p role="alert" className="text-rose-700">{error}</p>}
   {data&&!loading&&!error&&<DocumentStatsResults data={data} onProduct={onProduct} onDocument={onDocument}/>}
+  <SelectionRanking apiFetch={apiFetch} range={range} resolveImages={resolveImages}/>
  </section>;
 }

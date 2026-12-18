@@ -216,6 +216,42 @@ test('dashboard date actions fit both viewports and meet the button size rules',
  }
 });
 
+test('AC-142 dashboard selection ranking follows filters and recovers independently',async({page})=>{
+ for(const width of [1440,360]){
+  await page.setViewportSize({width,height:900});
+  await page.goto(entry+'chrome.html?stats');
+  const panel=page.getByRole('region',{name:'色卡花型选样排行'});
+  const rows=panel.getByRole('listitem');
+  await expect(rows).toHaveCount(20);
+  await expect(rows.first()).toContainText('G0393-1-F001人丝顺纡绉选样次数42 次');
+  await expect(rows.last()).toContainText('G0374-2-F004');
+  await expect(rows.nth(5)).toContainText('暂无图片');
+  await panel.scrollIntoViewIfNeeded();
+  await expect.poll(()=>panel.locator('img').evaluateAll(imgs=>imgs.filter(img=>(img as HTMLImageElement).naturalWidth>0).length)).toBe(19);
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  await panel.screenshot({path:evidence+'-ranking-'+width+'.png'});
+  await page.evaluate(()=>{(window as any).documentQa.failImages=true;});
+  await page.getByRole('button',{name:'近 7 天'}).click();
+  await expect(rows).toHaveCount(3);
+  expect(await page.evaluate(()=>(window as any).documentQa.rankUrl)).toMatch(/ranking\?from=\d{4}-\d\d-\d\d&to=\d{4}-\d\d-\d\d$/);
+  await expect(rows.first()).toContainText('42 次');
+  await page.evaluate(()=>{(window as any).documentQa.failImages=false;});
+  await rows.first().getByRole('button',{name:/重试花型/}).press('Enter');
+  await expect(rows.first().getByRole('img')).toBeVisible();
+  await page.getByLabel('截止日期').fill('');
+  await page.getByRole('button',{name:'查询统计'}).click();
+  await expect(panel).toContainText('所选时段暂无选样记录');
+  await page.evaluate(()=>{(window as any).documentQa.fail=true;});
+  await page.getByRole('button',{name:'重置'}).click();
+  await expect(panel.getByRole('alert')).toContainText('选样排行读取失败');
+  await expect(page.getByRole('region',{name:'核心经营指标'})).toBeVisible();
+  await page.evaluate(()=>{(window as any).documentQa.fail=false;});
+  await panel.getByRole('button',{name:'重试'}).press('Enter');
+  await expect(panel.getByRole('heading')).toBeFocused();
+  await expect(rows).toHaveCount(20);
+ }
+});
+
 test('phone preview exposes the paper type for samples, sales and deposits',async({page})=>{
  await page.setViewportSize({width:360,height:800});
  for(const [type,title] of [['sample','样布码单'],['bulk','销售发货码单'],['deposit','定金单']]){

@@ -7,7 +7,12 @@ import type {DocumentStatsData} from '../../src/components/document-product-sele
 import type {CompanyProfile} from '../../src/types';
 import type {DocumentPrintModel} from '../../src/lib/documentPrintModel';
 
-const qa={deleted:false,deletes:0,fail:false};
+const qa={deleted:false,deletes:0,fail:false,rankUrl:'',failImages:false};
+const swatches=[
+ new URL('./assets/miniapp/fabric-a.webp',import.meta.url).href,
+ new URL('./assets/miniapp/fabric-b.webp',import.meta.url).href,
+ new URL('./assets/miniapp/detail.webp',import.meta.url).href
+];
 (window as any).documentQa=qa;
 const json=(data:unknown,status=200)=>new Response(JSON.stringify(data),{status,headers:{'Content-Type':'application/json'}});
 const documentType=new URLSearchParams(location.search).get('type');
@@ -34,10 +39,26 @@ const apiFetch=(async(input,init)=>{
  }
  if(url==='/api/v2/documents/47/print-model?preview=1')return json(printModel);
  if(url.startsWith('/api/v2/documents/stats'))return json(stats);
+ if(url.startsWith('/api/v2/customer-samples/selection-ranking')){
+  qa.rankUrl=url;
+  if(qa.fail)return json({},503);
+  const query=new URL(url,location.href).searchParams;
+  const length=query.has('from')?(query.has('to')?3:0):20;
+  return json({items:Array.from({length},(_,i)=>({
+   productNo:'G0'+(393-i)+'-'+(1+i%3)+'-F00'+(1+i%4),
+   fabricName:['人丝顺纡绉','棉麻印花','轻薄雪纺','长品名测试双层印花提花面料'][i%4],
+   patternImageAssetId:i===5?null:'00000000-0000-4000-8000-00000000000'+i%3,
+   selectionCount:42-i*2
+  }))});
+ }
  if(url.includes('matching-totals'))return json({matchingLineCount:qa.deleted?0:1,metersTotal:10,piecesTotal:1,amountTotal:200});
  return json({total:qa.deleted?0:1,limit:20,offset:0,items:qa.deleted?[]:[{id:'47',orderNo:'XS20261029-047',date:'2026-10-29',receivingUnit:'测试客户',type,totalMeters:10,totalPieces:1,totalAmount:200,settled:false}]});
 }) as typeof fetch;
-export function DocumentStatsReview(){return <V2DocumentStats apiFetch={apiFetch} onProduct={()=>{}} onDocument={()=>{}}/>;}
+export function DocumentStatsReview(){return <V2DocumentStats apiFetch={apiFetch} onProduct={()=>{}} onDocument={()=>{}}
+ resolveImages={async(_,ids,variant)=>{
+  if(variant!=='thumbnail'||new Set(ids).size!==ids.length)throw Error('Expected unique thumbnail requests');
+  return new Map(ids.filter(id=>!qa.failImages||!id.endsWith('0')).map(id=>[id,swatches[Number(id.slice(-1))]]));
+ }}/>;}
 export function DocumentBrowserReview(){return <V2DocumentBrowser apiFetch={apiFetch} role="admin" companyProfile={{} as CompanyProfile}/>;}
 const previewFetch:typeof fetch=(input,init)=>fetch(String(input),init);
 export function DocumentPickerReview(){

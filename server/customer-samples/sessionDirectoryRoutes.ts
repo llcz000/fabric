@@ -4,7 +4,7 @@ import {readPreparationSummary} from './sessionPreparation';
 import {Router,json,type RequestHandler,type ErrorRequestHandler} from 'express';
 import type {AppPrincipal} from '../access/types';
 import type {SamplePool} from './scanRepository';
-import {createSampleSession,listSampleSessions,readShipmentProgress,updateSampleSession,deleteSampleSession} from './sessionDirectory';
+import {createSampleSession,listSampleSessions,readShipmentProgress,updateSampleSession,deleteSampleSession,selectionRanking} from './sessionDirectory';
 import {SampleSessionManualError} from './sessionManual';
 export function createSampleSessionDirectoryRouter(authenticate:RequestHandler,pool:SamplePool,scanOrigin=process.env.FABRIC_V2_PUBLIC_ORIGIN):Router{
  const router=Router();router.use((_req,res,next)=>{res.setHeader('Cache-Control','no-store');next();});
@@ -41,6 +41,10 @@ export function createSampleSessionDirectoryRouter(authenticate:RequestHandler,p
    res.setHeader('Content-Type','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
    res.setHeader('Content-Disposition','attachment; filename="sample-cards.xlsx"');res.send(bytes);
   }catch(error){failure(res,error);}
+ });
+ router.get('/selection-ranking',authenticate,async(req,res)=>{
+  try{res.json(await selectionRanking(pool,res.locals.principal as AppPrincipal,req.query));}
+  catch(error){failure(res,error);}
  });
  router.get('/sessions',authenticate,async(req,res)=>{
   const query=req.query;

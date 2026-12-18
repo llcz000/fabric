@@ -70,6 +70,8 @@ PRD-08 / AC-161：`pattern-catalog` 的 `productCount` 由服务端按母版全�
 
 ## 色卡、扫码与选样
 
+- STATS-01 / AC-142 的 `GET /api/v2/customer-samples/selection-ranking` 仅接受可选的 `from`、`to`（北京时间自然日，含首尾）。身份复核后沿用选样目录的客户档案或独立选样单授权，在数据库内按产品统计不同选样单数。返回 `items[]`，每项仅含 `productNo`、`fabricName`、`patternImageAssetId`（可空）和 `selectionCount`。缩略图由现有图片接口按需签名。无单据、客户明细或写入，无结构变更。
+
 - 选样目录按创建时间及ID倒序，返回现有createdOn和新增createdAt（UTC ISO，界面按上海时区显示日期）、selectedCardCount（当前有选配色的来源卡数）和 selectedProductCount（当前未移除的产品款数）；以 created_at、id 倒序分页，默认20单/页，客户搜索在服务端全量授权范围内筛选；新增选样单日均5～10条、年约1800～3650条，不向前端一次返回历史全量，排序与用户授权访问通过索引优化；无数据迁移。同一客户重复新建始终为独立单。
 - GET /api/v2/products 新增可选sort=numberAsc|numberDesc，缺省保留原默认顺序；按母版数字、配色数字、产品ID排序后LIMIT/OFFSET，不用面料后缀作排序键。GET /api/v2/sample-cards 接受sort=newest|numberAsc|numberDesc，按母版数字及卡ID排序，缺省仍新增时间倒序；花型原numberAsc/numberDesc沿用。排序值严格白名单、重复/未知值拒绝，不影响导出字段或现有编号。
 - 内部 GET /api/v2/products 返回 `hasOrderReference` 供产品删除交互使用，通过既有 `order_items.v2_product_id` 索引与删除保护使用同一引用条件。保留可选 `orderStatus=all|ordered|unordered` 及 Excel 开单状态字段的接口兼容性。产品列表的单据入口按产品 ID 进入单据查询。单据列表、匹配汇总和匹配明细 API 接收 `productId` 时只允许管理员，业务员请求返回 403；常规查询仍按原归属权限。无需数据库迁移。

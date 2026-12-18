@@ -111,6 +111,56 @@ export async function listSampleSessions(pool:SamplePool,actor:AppPrincipal,inpu
   return {items,total,limit,offset};
  });
 }
+export interface SelectionRank {
+ productNo:string;
+ fabricName:string;
+ patternImageAssetId:string|null;
+ selectionCount:number;
+}
+
+export async function selectionRanking(pool:SamplePool,actor:AppPrincipal,query:Record<string,unknown>){
+ const {from,to}=query;
+ function midnight(value:unknown){
+  if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(value)||
+     !Number.isFinite(Date.parse(value))||new Date(value).toISOString().slice(0,10)!==value)throw invalid();
+  return Date.parse(value+'T00:00:00+08:00')/1000;
+ }
+ if(Object.keys(query).some(k=>k!=='from'&&k!=='to'))throw invalid();
+ const start=from===undefined?null:midnight(from),end=to===undefined?null:midnight(to);
+ if(start!==null&&end!==null&&start>end)throw invalid();
+ return transaction(pool,async tx=>{
+  await lockSelectionIdentity(tx,actor);
+  const scope=tx.customerProfilesEnabled?sampleSessionScope(actor):{
+   sql:'EXISTS (SELECT 1 FROM customer_sample_session_access a WHERE a.session_id=s.id AND a.user_id=? AND a.can_manage=1)',
+   args:[actor.userId]
+  };
+  const where=['s.deleted_at IS NULL','i.removed_at IS NULL',scope.sql];
+  const args:unknown[]=[...scope.args];
+  // Match the selection directory's createdAt instant, including the full last Shanghai day.
+  if(start!==null){where.push('UNIX_TIMESTAMP(s.created_at)>=?');args.push(start);}
+  if(end!==null){where.push('UNIX_TIMESTAMP(s.created_at)<?');args.push(end+86400);}
+  // One vote per session and product, independent of scans, sources and re-selections.
+  const [raw]=await tx.query(`SELECT p.product_no,f.fabric_name,c.pattern_image_asset_id,
+    COUNT(DISTINCT s.id) AS selection_count
+   FROM customer_sample_sessions s
+   JOIN customer_sample_items i ON i.session_id=s.id
+   JOIN v2_products p ON p.id=i.product_id
+   JOIN v2_fabrics f ON f.id=p.fabric_id
+   JOIN pattern_colorways c ON c.id=p.pattern_colorway_id
+   WHERE ${where.join(' AND ')}
+   GROUP BY p.id,p.product_no,f.fabric_name,c.pattern_image_asset_id
+   ORDER BY selection_count DESC,p.product_no ASC,p.id ASC LIMIT 20`,args);
+  const items=selectionRows(raw).map((row):SelectionRank=>{
+   const {product_no:productNo,fabric_name:fabricName,pattern_image_asset_id:patternImageAssetId}=row;
+   if(typeof productNo!=='string'||!productNo.trim()||typeof fabricName!=='string'||!fabricName.trim())
+    throw new SampleSessionManualError(409);
+   const asset=typeof patternImageAssetId==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(patternImageAssetId)
+    ?patternImageAssetId:null;
+   return {productNo,fabricName,patternImageAssetId:asset,selectionCount:count(row.selection_count)};
+  });
+  return {items};
+ });
+}
 export async function readShipmentProgress(pool:SamplePool,actor:AppPrincipal,sessionId:string):Promise<SampleShipmentProgress>{
  if(!validSelectionId(sessionId))throw invalid();
  return transaction(pool,async tx=>{
