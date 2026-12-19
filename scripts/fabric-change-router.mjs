@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
-import {buildKnowledge, impact, isRootInput} from './fabric-knowledge-graph.mjs';
+import {buildKnowledge, impact, isRootInput, isProjectSkill} from './fabric-knowledge-graph.mjs';
 import {releasePathHints} from './release/browser-validation.mjs';
 
 const VISUAL = new Set(['visual','copy','layout','style']);
@@ -34,6 +34,22 @@ export function classifyChange({kind='unknown',files=[]}={}) {
   if (P3.has(kind) || paths.some(highRiskPath)) return 'P3';
   if (VISUAL.has(kind) && paths.length && paths.every(uiOnlyPath)) return 'P1';
   return 'P2';
+}
+// Recommendations only. Classification and the release gates stay independent.
+function workflowSkills(tier,kind,files,ids){
+  if(kind==='release')return ['fabric-release'];
+  const names=['fabric-development'];
+  if(tier==='P1')return names;
+  const matches=re=>files.some(file=>!isTest(file)&&re.test(file));
+  // This directory also contains the miniapp admin, sample sessions and members.
+  const catalog=/^src\/components\/product-master-v2\/(?:batch|catalog|fabric|library|model|pattern|product|relatedProducts|topic|colorway)/i;
+  if(matches(catalog)||matches(/^server\/(?:product-master|image-assets)\//)||
+    matches(/^src\/components\/(?:product-library\/|ProductLibrary\.tsx|document-product-selector\/.*(?:Picker|Selector))/)||
+    matches(/^src\/.*(?:FabricExcel|ImageAsset)/)||
+    ids.some(id=>/^(?:(?:PRD|PAT|FAB|EX|IMG)-|V2-(?:0[1-7]|15)$)/.test(id)))names.push('fabric-product-master-v2');
+  if(matches(/^miniprogram\/.*\.(?:wxml|wxss|js|ts|json)$|^src\/.*[Mm]ini[Aa]pp/))names.push('fabric-miniapp-ui');
+  if(matches(/^src\/.*\.(?:tsx|jsx|css|scss|sass|less)$|^tools\/ui-preview\/.*\.tsx$/))names.push('fabric-ui-design','fabric-ui-ux-qa');
+  return names;
 }
 function companionTests(root, files) {
   const result=new Set();
@@ -101,7 +117,8 @@ export function buildChangePlan(graph,selector,options={}) {
     optionalDocumentCandidates:tier==='P1'?['docs/ui-design/design-system.md','docs/ui-design/component-rules.md']:
       report.documents.filter(file=>!['docs/project/项目需求总览.md','docs/product-master/product-master-v2-requirements.md'].includes(file)).slice(0,3),
     selectedTests,domainCandidateTestCount:candidateCount,domainCandidateTestsAreNotSelected:true,requiredChecks,
-    fullSuiteReviewRequired,releaseReview:releasePathHints(effectiveFiles),
+    skills:workflowSkills(tier,kind,effectiveFiles,requirementIds),
+    fullSuiteReviewRequired,releaseReview:releasePathHints(effectiveFiles.filter(file=>!isProjectSkill(file))),
     fullSuiteReason:fullSuiteReviewRequired?'High-risk, cross-domain, or shared-entrypoint change: assess the relevant full-suite gate; do not blindly run every suite.':null,
     doNotDoByDefault:['Do not run domain-inferred candidate tests; they are not task-specific selections.',
       'Do not run the full suite for P1 changes.','Do not repeat a passed command unless relevant source/test inputs changed.',
@@ -126,6 +143,7 @@ function parseArgs(argv) {
 export function formatPlan(p) {
   const list=a=>a.length?a.map(x=>'- '+x).join('\n'):'- None';
   return ['Fabric change plan','Tier: '+p.tier+' | Kind: '+p.kind,'Selector: '+p.selector,
+    'Project skills (suggested, no authorization): '+p.skills.join(', '),
     'Requirements: '+(p.requirementIds.join(', ')||'unmapped'),'ACs: '+(p.acceptanceIds.join(', ')||'none mapped'),
     'Domains: '+(p.domains.join(', ')||'unmapped'),'Read only:',list(p.readFirst),
     'Optional references (only if a concrete gap remains):',list(p.optionalDocumentCandidates),

@@ -6,6 +6,25 @@ import path from 'node:path';
 import {execFileSync} from 'node:child_process';
 import {recordBegin,recordIssue,recordRework,recordFinish,summarizeEvents} from './fabric-dev-feedback.mjs';
 
+test('workflow metrics separate observed use, missing evidence and comparable tasks',()=>{
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'fabric-workflow-'));
+  const file=path.join(dir,'events.jsonl');
+  try {
+    for(const [workflow,kind,pass] of [['docs','behavior'],['skills','behavior','no'],[undefined,'behavior'],['skills','governance','yes']]){
+      const run=recordBegin(file,dir,{tier:'P2',kind,selector:'AC-164'});
+      assert.throws(()=>recordFinish(file,dir,run,{status:'done',workflow:'guessed'}),/workflow/);
+      recordFinish(file,dir,run,{status:'done',workflow,'first-pass':pass,tests:['check','check'],'context-files':'4'});
+    }
+    const rows=summarizeEvents(fs.readFileSync(file,'utf8').trim().split('\n').map(JSON.parse)).workflowMetrics;
+    assert.deepEqual(rows.map(r=>r.workflow).sort(),['docs','skills']);
+    for(const r of rows){
+      assert.equal(r.samples,1);assert.equal(r.averageRepeatedCommands,1);
+      assert.equal(r.averageContextFiles,4);assert.equal(r.noReworkCount,1);
+      assert.equal(r.firstPassRate,r.workflow==='skills'?0:null);
+    }
+  }finally{fs.rmSync(dir,{recursive:true,force:true});}
+});
+
 test('development feedback records a minimal task lifecycle without storing prompts',()=>{
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'fabric-dev-feedback-'));
   const file=path.join(dir,'events.jsonl');

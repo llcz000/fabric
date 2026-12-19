@@ -4,6 +4,8 @@
 
 ## 每项开发按此顺序执行
 
+开发用 fabric-development，发布分析或执行用 fabric-release。按 change:plan 的 skills 结合实际范围补充专项。优先加载项目技能，缺失读 `.agents/skills/<名称>/SKILL.md`。同轮去重，冲突以现行规范和程序门禁为准。
+
 1. **定位**　核对 Git 现有改动，从[首页](docs/00-首页.md)查[现状](docs/project/项目现状.md)、对应设计和最近 1～2 条[复盘](docs/retrospectives/README.md)。只读相关章节。
 2. **计划**　代码、配置和工程文档先运行 `npm run change:plan -- <ID或路径> --kind <类型> [--file 相对路径]`。按实际文件重新分级，范围改变就重算。
 3. **记账**　`npm run dev-feedback -- begin --tier <等级> --kind <类型> --selector <ID或路径>`，保留 RUN。流程整改用 governance。问题、返工及收尾见[反馈](docs/development/开发与验证规范.md#反馈账本)。

@@ -30,9 +30,33 @@ function fixture(run) {
   put('scripts/fabric-knowledge-registry.json',JSON.stringify(registry));
   try{run({root,put,registry});}finally{fs.rmSync(root,{recursive:true,force:true});}
 }
+test('Fabric skills select only applicable workflows and keep release authorization separate',()=>fixture(({root,put})=>{
+  const dev='fabric-development', rel='fabric-release', ui=['fabric-ui-design','fabric-ui-ux-qa'];
+  const master='fabric-product-master-v2', mini='fabric-miniapp-ui';
+  const plan=(files,kind='behavior')=>buildChangePlan(buildKnowledge(root),'scripts/local.mjs',{kind,files});
+  assert.deepEqual(plan(['src/components/SelectionRanking.tsx']).skills,[dev,...ui]);
+  assert.deepEqual(plan(['src/components/product-master-v2/FabricLibraryV2.tsx']).skills,[dev,master,...ui]);
+  assert.deepEqual(plan(['src/components/product-master-v2/MiniappWorkspace.tsx']).skills,[dev,mini,...ui]);
+  assert.deepEqual(plan(['src/components/product-master-v2/V2MemberManager.tsx']).skills,[dev,...ui]);
+  assert.deepEqual(plan(['server/product-master/productsV2.ts']).skills,[dev,master]);
+  assert.deepEqual(plan(['miniprogram/pages/home/index.wxml']).skills,[dev,mini]);
+  assert.deepEqual(plan(['miniprogram/app.wxss','src/App.tsx']).skills,[dev,mini,...ui]);
+  assert.deepEqual(plan(['server/migrations/alter.sql']).skills,[dev]);
+  assert.deepEqual(plan(['src/components/Card.test.tsx']).skills,[dev]);
+  assert.deepEqual(plan(['src/components/customer-share/Card.tsx']).skills,[dev,...ui]);
+  assert.deepEqual(plan(['src/components/document-product-selector/ProductSelectorDialog.tsx']).skills,[dev,master,...ui]);
+  assert.deepEqual(plan([],'release').skills,[rel]);
+  const skill='.agents/skills/fabric-release/SKILL.md';
+  put(skill,'local fixture');
+  const tooling=buildChangePlan(buildKnowledge(root),skill,{kind:'governance'});
+  assert.deepEqual(tooling.skills,[dev]);
+  assert.deepEqual(tooling.releaseReview.unregistered,[]);
+  assert.throws(()=>buildChangePlan(buildKnowledge(root),'.agents/skills/unknown/SKILL.md'));
+}));
+
 test('visual-only UI edits use P1 and never auto-select domain candidate tests',()=>{
   fixture(({root})=>{const p=buildChangePlan(buildKnowledge(root),'AC-01',{kind:'visual',files:['src/catalog/Thing.css']});
-    assert.equal(p.tier,'P1');assert.deepEqual(p.selectedTests,[]);assert.equal(p.domainCandidateTestCount,2);
+    assert.equal(p.tier,'P1');assert.deepEqual(p.skills,['fabric-development']);assert.deepEqual(p.selectedTests,[]);assert.equal(p.domainCandidateTestCount,2);
     assert.equal(p.domainCandidateTestsAreNotSelected,true);assert.equal(p.fullSuiteReviewRequired,false);});
 });
 test('behavior changes select only exact companion and AC-mapped tests',()=>{

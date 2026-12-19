@@ -14,6 +14,9 @@ test('workflow entry points keep common decisions visible and reject conflicting
   bad('AGENTS.md',s=>'\n'.repeat(30)+s,/change:plan/);
   bad('AGENTS.md',s=>s.replaceAll('workspace:verify','skip'),/workspace:verify/);
   bad('AGENTS.md',s=>s.replaceAll('独立授权','自动授权'),/独立授权/);
+  bad('.agents/skills/fabric-release/SKILL.md',s=>s.replaceAll('missingChecks','ignored'),/missingChecks/);
+  bad('.agents/skills/fabric-development/SKILL.md',s=>s.replace('name: fabric-development','name: unknown'),/fabric-development/);
+  bad('.agents/skills/fabric-ui-ux-qa/SKILL.md',s=>s+'\n`npm run test:ui:ux`',/test:ui:ux/);
   bad('docs/development/开发与验证规范.md',s=>s+'\n| 单元与集成行为 | npm.cmd run test:unit |',/test:unit/);
   bad('docs/operations/运行与部署.md',s=>s+'\n其他运行代码或迁移执行完整回归',/重复定义/);
   bad('docs/operations/统一发布工具.md',s=>s.replaceAll('missingChecks','ignored'),/missingChecks/);

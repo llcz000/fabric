@@ -14,6 +14,9 @@ const safeRead = (root, rel) => fs.readFileSync(path.join(root, rel), 'utf8');
 const unix = (p) => p.replace(/\\/g, '/');
 const rootFiles=new Set(['AGENTS.md','server.ts','package.json','package-lock.json','tsconfig.json','vite.config.ts','playwright.ui.config.ts']);
 export const isRootInput=file=>rootFiles.has(file);
+const projectSkills=new Map(['development','release','product-master-v2','ui-design','ui-ux-qa','miniapp-ui']
+  .map(s=>['.agents/skills/fabric-'+s+'/SKILL.md','fabric-'+s]));
+export const isProjectSkill=file=>projectSkills.has(file);
 const isTest = (p) => /\.(?:test|spec)\.[cm]?[jt]sx?$/.test(p);
 const idSort = (a, b) => a.localeCompare(b, 'en', { numeric: true });
 const uniq = (xs) => [...new Set(xs)].sort(idSort);
@@ -290,7 +293,7 @@ function affected(graph, reqIds, paths, exactAcceptanceIds=[]) {
     const annotated=uniq(paths.flatMap(file=>graph.testAcceptance.get(file)||[]));
     reqIds=annotated.length?uniq(annotated.flatMap(ac=>graph.acLinks.get(ac)||[])):graph.reqIds.filter(id=>graph.registry.domains.some(d=>domains.has(d.id)&&d.req.some(rule=>assigned(rule,id))));
   }
-  const docPaths = new Set(paths.filter(p=>p.startsWith('docs/') && fs.existsSync(path.join(graph.root,p))));
+  const docPaths = new Set(paths.filter(p=>(p.startsWith('docs/')||isProjectSkill(p)) && fs.existsSync(path.join(graph.root,p))));
   const codePaths = new Set(), testPaths = new Set();
   for (const domain of graph.registry.domains.filter(d=>domains.has(d.id))) {
     domain.docs.forEach(d=>docPaths.add(d));
@@ -311,7 +314,7 @@ export function impact(graph, selector) {
   const file=unix(selector).replace(/^\.\//,'');
   if (file===graph.registry.canonicalRequirementFile) return affected(graph,graph.reqIds,[file]);
   if (file===graph.registry.acceptanceFile) return affected(graph,uniq([...graph.acLinks.values()].flat()),[file]);
-  if ((!isRootInput(file)&&!file.startsWith('docs/') && !sourceBinding(file))||file.split('/').some(x=>!x||x==='.'||x==='..')) {
+  if ((!isRootInput(file)&&!isProjectSkill(file)&&!file.startsWith('docs/') && !sourceBinding(file))||file.split('/').some(x=>!x||x==='.'||x==='..')) {
     throw Error('Expected canonical requirement ID or project-relative file path: '+selector);
   }
   if (!fs.existsSync(path.join(graph.root,file))) throw Error('Not found: '+file);
@@ -399,6 +402,27 @@ export function auditWorkflow(read) {
   requireIn('运行与部署',ops,['统一发布工具.md#自动浏览器验证范围']);
   if(/--full-ui|(?:其他运行代码|迁移).{0,16}(?:完整|全量)回归/.test(ops))
     throw Error('运行与部署重复定义浏览器范围，请链接统一发布工具');
+  requireIn('AGENTS.md',entry,['fabric-development','fabric-release','skills']);
+  const contracts={
+    'fabric-development':['selectedTests','releaseReview','Job','两轮','workspace:verify','--workflow'],
+    'fabric-release':['独立授权','missingChecks','missingMigrations','automaticReason','--full-ui','备份','回退','status'],
+    'fabric-ui-design':['P1-lite','P2/P3','ui:preflight'],
+    'fabric-ui-ux-qa':['P1-lite','P2/P3','ui:verify','Playwright'],
+    'fabric-product-master-v2':['fabric-development','项目需求总览.md','Mandatory doc-lifecycle handoff'],
+    'fabric-miniapp-ui':['P1-lite','微信','真机','fabric-development']
+  };
+  for(const [file,name] of projectSkills){
+    const body=read(file).replace(/\r\n/g,'\n');
+    if(!body.startsWith('---\nname: '+name+'\ndescription: ')||!/^description: [^\n]{20,}\n---\n\n# /m.test(body))
+      throw Error(file+' invalid skill identity or description');
+    requireIn(file,body,contracts[name]);
+    if(/\bnpm(?:\.cmd)? run test:ui:ux\s*(?:`|$)/m.test(body))throw Error(file+' unscoped test:ui:ux');
+    for(const [,link] of body.matchAll(/\]\(([^)]+)\)/g)){
+      const target=path.posix.normalize(path.posix.join(path.posix.dirname(file),link.split('#')[0]));
+      if(!target.startsWith('docs/')&&!isProjectSkill(target))throw Error(file+' unexpected reference '+target);
+      read(target);
+    }
+  }
 }
 function main() {
   const [command='audit',...argv] = process.argv.slice(2);

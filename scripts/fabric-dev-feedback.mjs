@@ -73,6 +73,20 @@ export function summarizeEvents(events) {
         contextFiles:finish.contextFiles,tests:tests.length,rework,changedFiles:finish.changedFiles});
     }
   }
+  // Missing workflow evidence is unknown, including all legacy runs.
+  const cohorts=new Map();
+  for(const task of completed){
+    if(task.status!=='done'||task.kind==='governance')continue;
+    const rows=byRun.get(task.run),finish=rows.find(row=>row.type==='finish');
+    const workflow=finish.workflow;
+    if(!['docs','skills'].includes(workflow))continue;
+    const {kind,tier}=task,key=JSON.stringify([kind,tier,workflow]);
+    const group=cohorts.get(key)??{kind,tier,workflow,tasks:[]};
+    const tests=finish.tests??[];
+    group.tasks.push({...task,firstPass:finish.firstPass,repeated:tests.length-new Set(tests).size,
+      broad:rows.some(row=>row.type==='issue'&&row.category==='overbroad-tests')});
+    cohorts.set(key,group);
+  }
   const issueRecords=events.filter(event=>event.type==='issue'&&byRun.get(event.run)?.some(row=>row.type==='begin'));
   const startedAt=run=>{
     const begin=byRun.get(run)?.find(row=>row.type==='begin');
@@ -92,7 +106,18 @@ export function summarizeEvents(events) {
   });
   const average=(total,count)=>count?Math.round((total/count)*10)/10:null;
   const statusCounts=Object.fromEntries([...STATUSES].map(status=>[status,completed.filter(item=>item.status===status).length]));
-  return {sampleRuns:byRun.size,closedRuns:completed.length,completedRuns:statusCounts.done,statusCounts,averageElapsedSeconds:average(completed.reduce((s,x)=>s+x.elapsedSeconds,0),completed.length),
+  const workflowMetrics=[...cohorts.values()].map(({tasks,...key})=>{
+    const mean=field=>{
+      const values=tasks.map(t=>t[field]).filter(Number.isFinite);
+      return average(values.reduce((sum,v)=>sum+v,0),values.length);
+    };
+    const observed=tasks.filter(t=>typeof t.firstPass==='boolean');
+    return {...key,samples:tasks.length,averageElapsedSeconds:mean('elapsedSeconds'),averageContextFiles:mean('contextFiles'),
+      firstPassSamples:observed.length,firstPassRate:observed.length?observed.filter(t=>t.firstPass).length/observed.length:null,
+      averageRepeatedCommands:mean('repeated'),averageRework:mean('rework'),noReworkCount:tasks.filter(t=>!t.rework).length,
+      overbroadTestTasks:tasks.filter(t=>t.broad).length};
+  });
+  return {workflowMetrics,sampleRuns:byRun.size,closedRuns:completed.length,completedRuns:statusCounts.done,statusCounts,averageElapsedSeconds:average(completed.reduce((s,x)=>s+x.elapsedSeconds,0),completed.length),
     averageContextFiles:average(contextTotal,contextSamples),averageTestCommands:average(testCommands,completed.length),
     averageChangedFiles:average(completed.reduce((sum,item)=>sum+item.changedFiles,0),completed.length),
     averageRework:average(completed.reduce((sum,item)=>sum+item.rework,0),completed.length),p1FullSuiteViolations:fullSuiteP1,
@@ -168,9 +193,13 @@ export function recordFinish(file,root,run,options) {
   }
   const changedFiles=changedFilesOverride??changed.size;
   const tests=options.tests??[];
+  const workflow=options.workflow;
+  const first=options['first-pass'];
+  if(first!==undefined&&!['yes','no'].includes(first))throw Error('Expected --first-pass yes or no');
+  if(workflow!==undefined&&!['docs','skills'].includes(workflow))throw Error('Expected --workflow docs or skills');
   if(tests.some(test=>typeof test!=='string'||test.length>160)) throw new Error('Test command labels must be <=160 characters');
   append(file,{type:'finish',run,status,contextFiles,tokens,tests,changedFiles,headAtFinish:state.head,
-    ...(correction?{correctedKind:options.kind}:{}),
+    ...(workflow?{workflow}:{}),...(first?{firstPass:first==='yes'}:{}),...(correction?{correctedKind:options.kind}:{}),
     rework:rows.filter(row=>row.type==='rework').length,finishedAt:now()});
   return summarizeEvents(load(file));
 }
@@ -181,6 +210,7 @@ function usage() {
     'rework RUN --cause CAUSE',
     'finish RUN --status done|blocked|cancelled --context-files N [--changed-files N] [--test COMMAND] [--tokens N] [--kind governance]',
     '--category '+[...CATEGORIES].join('|'),'--cause '+[...CAUSES].join('|'),'--fix '+[...FIXES].join('|'),
+    'finish also accepts --workflow docs|skills and --first-pass yes|no for observed results only',
     'report'
   ].join('\n');
 }
