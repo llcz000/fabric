@@ -73,6 +73,12 @@ npm run workspace:status
 
 ## 与原 ACP / Orchestrator 的接口
 
+**Fabric跨模块Orchestrator V2（中央队列与ACP执行适配阶段）**：最新业务队列参见[项目任务调度说明](../project/Fabric-Multi-Agent-Orchestrator-V2.md)。`node scripts/fabric-v2-orchestrator.mjs --plan`默认只读，零确认席位、零自动派发；`--plan 2`仅假设容量。显式占位与交接不得冒充真实ACP执行，旧单AC intake、可信基线、ACP实际run_id、SHA256 Gate和总控验收仍分别强制执行；新跨模块任务合并时须传`fabric-v2-acp-merge-gate.mjs ... --task QUEUE_TASK_ID`核对实际任务精确edit白名单。全量测试与tsc lint不能在主项目并行（临时测试文件清理竞态）；任务派发后最新需求文件SHA变化则禁止直接--review，必须提供独立审查证据并显式`--reconcile TASK evidence.json`，保留派发旧SHA和当前新SHA；禁止将Runner普通Job并发上限当作ACP容量。
+
+**ACP实测收益强制记账**：每次新编码任务在真正调用ACP之前启动`node scripts/fabric-v2-acp-efficiency.mjs begin RUN ROLE AC`，仅观察到RED/GREEN时记录，收到run终态再记agent_done，总控合并及全量质量Gate通过才记verified；`report`查看实际墙钟窗口、返工/测试、token缺失与无串行基线限制，严禁虚报提速。参见[协作手册](../product-master/product-master-v2-agent-context-handbook.md#持续衡量-acp-收益)。
+
+多Agent拆分任务先使用只读`node scripts/fabric-v2-acp-task-intake.mjs --audit`核实当前角色上下文与所有权，使用`--task tmp/one-ac.json`验证**单AC、单剩余Gate、精确改动/只读文件和当前哈希**；之后可用`node scripts/fabric-v2-agent-brief.mjs A|B|C|D|E`查询角色边界；一次只读取任务相关AC、小段源码及1～2条复盘，不将整份需求或历史记录复制给子Agent。**ACP协作强制执行：新源码哈希基线→全新隔离Project/新鲜度Gate→实际ACP run_id及观察→TDD与需求/质量双审→三方SHA256冲突Gate→总控最小合并及串行质量检查。** 禁止多个Agent共享编辑`D:\\fabric`、整目录覆盖、使用过期489文件基线/旧HEAD派发，C/E选样组件严格区分所有权。工具`fabric-v2-acp-prepare.mjs`与`fabric-v2-acp-merge-gate.mjs`的执行边界见[并行开发与合并规范](#生命周期和门禁)；此简报或规则不代替当前需求、skill加载或OS级写权限沙箱。
+
 现有 ACP `fabric-v2-acp-task-intake.mjs` 和 `fabric-v2-acp-merge-gate.mjs` 管理业务需求、单 AC、可信 SHA256 快照、实际 run_id、Agent 的文件级对照；本工具负责**Git 工作树、分支、提交与主线集成的第二层门禁**。两者互不豁免：ACP 三方 Gate 通过 ≠ Git 合并批准，Git 无冲突 ≠ 业务测试通过。不能把旧工作树直接改造成新任务，也不能修改旧归档而声称已合入。
 
 默认只执行一个任务；已获明确并行授权时，任务数量取决于真实可用容量、独立收益和文件归属；每任务尽量 1–5 个文件。根本身的管理代码、需求/方案更新由总控独占。合并按任务顺序，前一任务进入 `awaiting-postcheck` 后必须先做集成验收才能合并下一个任务。不在多个 Agent 并行运行全量测试与 lint/build（历史已有临时测试缓存竞态）。

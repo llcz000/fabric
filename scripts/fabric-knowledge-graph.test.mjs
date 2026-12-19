@@ -4,7 +4,21 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {createHash} from 'node:crypto';
-import {buildKnowledge,impact,changedImpact} from './fabric-knowledge-graph.mjs';
+import {buildKnowledge,impact,changedImpact,auditWorkflow} from './fabric-knowledge-graph.mjs';
+
+test('workflow entry points keep common decisions visible and reject conflicting shortcuts',()=>{
+  const read=file=>fs.readFileSync(file,'utf8');
+  assert.doesNotThrow(()=>auditWorkflow(read));
+  const bad=(file,edit,pattern)=>assert.throws(()=>auditWorkflow(x=>x===file?edit(read(x)):read(x)),pattern);
+  bad('AGENTS.md',s=>s+'字'.repeat(3001),/3000/);
+  bad('AGENTS.md',s=>'\n'.repeat(30)+s,/change:plan/);
+  bad('AGENTS.md',s=>s.replaceAll('workspace:verify','skip'),/workspace:verify/);
+  bad('AGENTS.md',s=>s.replaceAll('独立授权','自动授权'),/独立授权/);
+  bad('docs/development/开发与验证规范.md',s=>s+'\n| 单元与集成行为 | npm.cmd run test:unit |',/test:unit/);
+  bad('docs/operations/运行与部署.md',s=>s+'\n其他运行代码或迁移执行完整回归',/重复定义/);
+  bad('docs/operations/统一发布工具.md',s=>s.replaceAll('missingChecks','ignored'),/missingChecks/);
+  bad('docs/operations/统一发布工具.md',s=>s.replaceAll('自动浏览器验证范围','其他'),/自动浏览器验证范围/);
+});
 
 function fixture(run) {
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'fabric-knowledge-'));

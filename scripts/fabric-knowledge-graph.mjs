@@ -375,11 +375,38 @@ function printMap(graph, format) {
   }
   console.log('使用 impact REQ-ID / changed 查看逆向影响；map --json 为全节点关系图；map --mermaid 为全域概览。');
 }
+// Keep the decision points searchable without prescribing the wording of specialist chapters.
+export function auditWorkflow(read) {
+  const entry=read('AGENTS.md').replace(/\r\n/g,'\n');
+  const dev=read('docs/development/开发与验证规范.md');
+  const release=read('docs/operations/统一发布工具.md');
+  const ops=read('docs/operations/运行与部署.md');
+  const first=(s,n)=>s.split(/\r?\n/).slice(0,n).join('\n');
+  const requireIn=(file,body,keys)=>{
+    for(const key of keys)if(!body.includes(key))throw Error(file+' 缺少或埋得过深 '+key);
+  };
+  if([...entry].length>3000)throw Error('AGENTS.md 超过 3000 字符，请合并或移回对应专项');
+  requireIn('AGENTS.md 前30行',first(entry,30),['change:plan','dev-feedback','selectedTests','releaseReview',
+    'release -- plan','workspace:commit','workspace:verify','独立授权','强制任务收尾 Gate']);
+  requireIn('AGENTS.md',entry,['knowledge:impact','knowledge:check','ui:preflight','fabric-product-master-v2',
+    'check-fabric-v2-phase1-delivery','营销内容创作','Fabric并行开发与合并规范.md','统一发布工具.md#自动浏览器验证范围']);
+  requireIn('开发规范前20行',first(dev,20),['change:plan','P1','P2','P3','selectedTests']);
+  if(/^\|.*\bnpm(?:\.cmd)?\s+run\s+test:unit\b(?![ \t]+--[ \t]+[^|`\s])/m.test(dev))
+    throw Error('开发命令表 test:unit 必须指定定向路径');
+  requireIn('发布工具前30行',first(release,30),['release -- plan','独立授权','自动浏览器验证范围',
+    'missingChecks','missingMigrations','scoped','none','full','--full-ui']);
+  requireIn('发布工具',release,['备份','回退','恢复演练','workspace:verify','P2 专项']);
+  requireIn('运行与部署',ops,['统一发布工具.md#自动浏览器验证范围']);
+  if(/--full-ui|(?:其他运行代码|迁移).{0,16}(?:完整|全量)回归/.test(ops))
+    throw Error('运行与部署重复定义浏览器范围，请链接统一发布工具');
+}
 function main() {
   const [command='audit',...argv] = process.argv.slice(2);
   const graph=buildKnowledge();
   if (graph.errors.length) { graph.errors.forEach(e=>console.error('FAIL',e));process.exitCode=1;return; }
   if (command==='audit') {
+    auditWorkflow(file=>fs.readFileSync(path.join(graph.root,file),'utf8'));
+    console.log('PASS workflow entry budget, test routing and release decisions');
     console.log('PASS docs admission, sole requirement authority, unique IDs and domain coverage');
     console.log('Docs',graph.documents.length,'requirements',graph.reqIds.length,'mapped AC',graph.acLinks.size,'requirements with direct AC',graph.reqIds.length-graph.uncovered.length,'without direct AC',graph.uncovered.length,'domains',graph.registry.domains.length,'nodes',graph.nodes.length,'edges',graph.edges.length);
     console.log('Note: direct AC coverage means test scenarios are defined, not that tests passed or future-scope features are implemented.');
