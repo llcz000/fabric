@@ -42,11 +42,15 @@ D:/fabric 为唯一正式应用、规范和命令入口；src/server/scripts/doc
 
 ## 开发任务路由与自我反馈（强制）
 
+**开发与发布分开选测试**。开发看 `change:plan` 的 `selectedTests`，P1/P2/P3 是改动风险等级。发布按[统一发布工具](docs/operations/统一发布工具.md#自动浏览器验证范围)的 P0/P1/P2 用例优先级选取。两套编号不可互换。新组件、共享入口或新测试须在开发时检查 `releaseReview`，补齐精确影响路径和复现用例。需求和源码按规定核对后、提交前运行只读 `npm run release -- plan`。以最后已核验生产版本到整个候选的差异为准，区分本任务、此前积累的改动和缺失证据。
+
+**禁止见到 full 直接追加参数**。先核对新增/删除、未映射、迁移、缺失必测项与构建输入证据。可安全登记的精确范围先补正并重算，仍有共享风险时说明文件、理由、保留的专项检查，再显式使用 `--full-ui`。缺少必测项先补齐。不得为缩小范围伪造基线、修改历史回执、排除未审核变更或绕过备份、权限和回退。生产发布仍须独立授权。
+
 每个涉及代码、配置或工程文档的任务，先用 `npm run change:plan -- <REQ-ID|AC-ID|项目相对路径> --kind <类型> [--file 项目相对路径]` 生成最小任务计划；按实际改动文件复核等级，改动范围变化时重新路由。P1 仅限现有 CSS/SCSS/SASS/LESS 样式文件且确认不改变行为；TSX/JSX、交互和普通业务逻辑至少 P2；权限、数据库、迁移、事务、安全及订单核心边界为 P3。未知或未映射默认 P2，不得自行降级。
 
 **测试选择纪律**：路由器的 `selectedTests` 才是默认可执行的定向测试；`domainCandidateTestCount` 和知识图谱的领域推导测试只是检索候选，绝不是测试清单。P1 样式小修核对精确 diff、相关视口截图并确认无行为变化；P2 只运行精确伴随测试/明确 AC 标注测试；没有映射时补一个聚焦测试或报告缺口，不得用整域测试代替。P3 按风险执行安全、数据、事务、真实隔离数据库等专项；全量测试仅在高风险、跨域、共享入口或发布门禁明确要求时评估。代码/测试输入未变化，不重复已经通过的命令。
 
-**每个开发任务必须进入反馈账本**：开工时执行 `npm run dev-feedback -- begin --tier P2 --kind behavior --selector AC-164` 并保留返回的 RUN ID；发现流程/质量问题时用 `issue RUN --category ... --cause ... --fix ...` 记录，发生额外修复轮次用 `rework RUN --cause ...` 记录；收尾用 `finish RUN --status done|blocked|cancelled --context-files N [--changed-files N] [--test "实际命令"]`（仅在混有其它任务改动且能准确核对本任务范围时使用覆盖值）。只有宿主明确提供真实 Token 数时才传 `--tokens N`，不得估算。账本只记录元数据，不保存提示词、客户资料或凭据。每完成 5 个有效任务或出现重复问题时查看 `npm run dev-feedback -- report`；有效样本及复发口径见[开发与验证规范](docs/development/开发与验证规范.md#默认开发路由与自我反馈闭环)。将已证实的流程根因修入现有规则/工具，不新建日期复盘。
+**每个开发任务进入反馈账本**。按实际任务执行 `npm run dev-feedback -- begin --tier <等级> --kind <类型> --selector <需求ID、AC或路径>`，保留 RUN ID。流程整改用 `governance`。先用 `npm run dev-feedback -- --help` 核对有效代码，问题用 `issue RUN --category ... --cause ... --fix ...`，额外返工用 `rework RUN --cause ...`。收尾用 `finish RUN --status done|blocked|cancelled --context-files N [--changed-files N] [--test "实际命令"]`。只有混入其他任务且能准确核对范围时才覆盖文件数量。仅宿主提供真实 Token 数时传 `--tokens N`。账本不得记录提示词、客户资料或凭据。每完成 5 个有效任务或出现重复问题时查看 `npm run dev-feedback -- report`，口径见[开发与验证规范](docs/development/开发与验证规范.md#默认开发路由与自我反馈闭环)。将根因修入现有规则或工具，不新建日期复盘。
 
 **停止条件**：同一问题连续两轮修复仍失败，停止叠加补丁，重新复现并分析根因；测试环境/浏览器出现基础设施错误时先确认环境，不把连接失败当业务失败，也不继续跑剩余无效用例。
 

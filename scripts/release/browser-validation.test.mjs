@@ -49,6 +49,89 @@ function context(changes,options={}){
  return {previous,current,baselineReleaseId:'verified-release',sourceSha256:'candidate-sha',...options};
 }
 
+const ranking='src/components/document-product-selector/SelectionRanking.tsx';
+const statsPanel='src/components/document-product-selector/V2DocumentStats.tsx';
+const statsUnits=['server/customer-samples/sessionRanking.test.ts','src/components/document-product-selector/V2DocumentStats.test.ts'];
+const statsSpec='tests/ui/acceptance-layout.spec.ts';
+const directoryRoute='server/customer-samples/sessionDirectoryRoutes.ts';
+function dashboardContext(changes,options={}){
+ const result=context(changes,options);
+ for(const side of ['previous','current'])for(const name of [ranking,statsPanel,...statsUnits,statsSpec,directoryRoute]){
+  if(!result[side].files.some(f=>f.path===name))result[side].files.push({path:name,sha256:'old'});
+ }
+ return result;
+}
+test('dashboard additions ship with both contracts, P0 and the actual dashboard browser tests',()=>{
+ const ctx=dashboardContext([ranking,statsPanel,...statsUnits,statsSpec,'scripts/release/browser-validation.mjs']);
+ ctx.previous.files=ctx.previous.files.filter(f=>![ranking,statsUnits[0]].includes(f.path));
+ const plan=selectBrowserValidation(ctx);
+ assert.equal(plan.mode,'scoped');
+ assert.deepEqual(plan.specs,[...smoke,statsSpec].sort());
+ assert.deepEqual(plan.unitFiles,statsUnits);
+ assert(plan.releaseChecks.includes('node'));
+ assert.equal(plan.requiredCases.length,2);
+ assert.deepEqual(selectBrowserValidation(dashboardContext([ranking])).unitFiles,statsUnits);
+ const testsOnly=selectBrowserValidation(dashboardContext(statsUnits));
+ assert.equal(testsOnly.mode,'none');assert.deepEqual(testsOnly.unitFiles,statsUnits);
+});
+test('customer workspace retains both customer and selection contracts when combined with the dashboard',()=>{
+ const paths=['src/components/customers/CustomerWorkspace.tsx','src/components/customers/CustomerWorkspace.test.ts'];
+ const plan=selectBrowserValidation(dashboardContext([ranking,...paths]));
+ assert.equal(plan.mode,'scoped');
+ for(const name of [statsSpec,...customerSpecs])assert(plan.specs.includes(name),name);
+ for(const name of [...statsUnits,...customerUnits,...customerFormUnits,paths[1]])assert(plan.unitFiles.includes(name),name);
+});
+test('dashboard shared directory and fixture retain adjacent coverage',()=>{
+ for(const file of [directoryRoute,'server/customer-samples/sessionDirectory.ts']){
+  const plan=selectBrowserValidation(dashboardContext([file]));
+  assert.equal(plan.mode,'scoped');
+  for(const name of [statsSpec,...customerSpecs])assert(plan.specs.includes(name),name);
+  for(const name of [...statsUnits,...customerUnits])assert(plan.unitFiles.includes(name),name);
+ }
+ const preview=dashboardContext(['tools/ui-preview/documentBrowserReview.tsx']);
+ for(const name of ['tests/ui/document-product-picker.spec.ts','tests/ui/document-delete.spec.ts','tests/ui/product-image-grid.spec.ts'])
+  for(const side of ['previous','current'])if(!preview[side].files.some(f=>f.path===name))preview[side].files.push({path:name,sha256:'old'});
+ const plan=selectBrowserValidation(preview);
+ assert(plan.specs.includes('tests/ui/document-product-picker.spec.ts'));
+ assert(plan.specs.includes(statsSpec));
+});
+test('explicit full UI retains automatic reasons and does not drop focused tests',()=>{
+ const unknown='src/components/document-product-selector/Unexpected.tsx';
+ const ctx=dashboardContext([ranking,unknown,'package.json']);
+ ctx.previous.files=ctx.previous.files.filter(f=>f.path!==unknown);
+ const automatic=selectBrowserValidation(ctx);
+ const full=selectBrowserValidation({...ctx,fullUi:true});
+ assert.equal(full.reason,'explicit-full-ui');assert.equal(full.automaticReason,automatic.reason);
+ assert.deepEqual(full.unscopedChanges,[unknown]);assert.deepEqual(full.unmappedFiles,[unknown,'package.json'].sort());
+ assert.equal(full.packageImpact.kind,'conservative');
+ assert.deepEqual(full.unitFiles,statsUnits);
+ assert.deepEqual(full.specs,[]); // no path filter on a full run
+ assert.equal(selectBrowserValidation(dashboardContext([ranking],{fullUi:true})).automaticReason,'exact-registered-page-scope');
+ assert.throws(()=>selectBrowserValidation({...ctx,quickUi:true}),/registered impact/);
+});
+test('a different passing layout test cannot replace either dashboard acceptance case',()=>{
+ const root=path.resolve('fixture-root');
+ for(const fullUi of [false,true]){
+  const plan=selectBrowserValidation(dashboardContext([ranking],{fullUi}));
+  assert.throws(()=>executeBrowserValidation(plan,{root,dir:root,run(_exe,args,opts){
+   if(opts.label==='uiBrowserTests')return reportFor([statsSpec,...smoke],root);
+  }}),/required.*case/i);
+ }
+});
+test('missing ranking coverage, deletions and shared changes stay protected',()=>{
+ for(const missing of [statsSpec,...statsUnits]){
+  const ctx=dashboardContext([ranking]);
+  for(const side of ['previous','current'])ctx[side].files=ctx[side].files.filter(f=>f.path!==missing);
+  assert.equal(selectBrowserValidation(ctx).mode,'full');
+  const full=selectBrowserValidation({...ctx,fullUi:true});
+  assert(full.missingChecks.includes(missing));
+  assert.throws(()=>executeBrowserValidation(full,{run(){throw Error('must stop before build');}}),/missing required/i);
+ }
+ const deleted=dashboardContext([ranking]);deleted.current.files=deleted.current.files.filter(f=>f.path!==ranking);
+ assert.equal(selectBrowserValidation(deleted).mode,'full');
+ for(const path of ['src/App.tsx','scripts/release/cli.mjs','scripts/fabric-knowledge-registry.json','scripts/tsconfig-ci-backend.json'])
+  assert.equal(selectBrowserValidation(dashboardContext([ranking,path])).mode,'full');
+});
 const governancePaths=['scripts/fabric-change-router.mjs','scripts/fabric-change-router.test.mjs',
  'scripts/fabric-dev-feedback.mjs','scripts/fabric-dev-feedback.test.mjs',
  'scripts/fabric-knowledge-graph.mjs','scripts/fabric-knowledge-graph.test.mjs',

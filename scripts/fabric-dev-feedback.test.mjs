@@ -100,6 +100,46 @@ test('report separates successful completions from all closed tasks',()=>{
  assert.equal(report.closedRuns,3);
  assert.deepEqual(report.statusCounts,{done:1,blocked:1,cancelled:1});
 });
+test('dirty Chinese paths count once across a commit and still detect edits to an existing draft',()=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'fabric-dev-paths-'));
+ const git=(...args)=>execFileSync('git',['-c','user.name=Fabric Test','-c','user.email=fabric@example.invalid',...args],{cwd:dir,stdio:'ignore'});
+ try {
+  git('init');
+  fs.writeFileSync(path.join(dir,'.gitignore'),'events.jsonl\n');
+  git('add','.');git('commit','-m','Initial');
+  const file=path.join(dir,'events.jsonl'),draft=path.join(dir,'项目 现状.md');
+  fs.writeFileSync(draft,'first');
+  const run=recordBegin(file,dir,{tier:'P2',kind:'behavior',selector:'docs/project'});
+  const begin=JSON.parse(fs.readFileSync(file,'utf8'));
+  assert.equal(begin.baselineDirtyFiles[0].path,'项目 现状.md');
+  assert.match(begin.baselineDirtyFiles[0].sha256,/^[a-f0-9]{64}$/);
+  fs.writeFileSync(draft,'second');
+  assert.equal(recordFinish(file,dir,run,{status:'done'}).averageChangedFiles,1);
+  const next=recordBegin(file,dir,{tier:'P2',kind:'behavior',selector:'docs/project'});
+  git('add','.');git('commit','-m','Record draft');
+  assert.equal(recordFinish(file,dir,next,{status:'done'}).latest.at(-1).changedFiles,1);
+ } finally { fs.rmSync(dir,{recursive:true,force:true}); }
+});
+test('a tooling task can correct its kind at finish without rewriting original events',()=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'fabric-feedback-kind-'));
+ try{
+  const file=path.join(dir,'events.jsonl');
+  const run=recordBegin(file,dir,{tier:'P3',kind:'behavior',selector:'scripts/release/browser-validation.mjs'});
+  const before=fs.readFileSync(file,'utf8');
+  assert.equal(recordFinish(file,dir,run,{status:'done',kind:'governance'}).latest[0].kind,'governance');
+  assert(fs.readFileSync(file,'utf8').startsWith(before));
+  const business=recordBegin(file,dir,{tier:'P2',kind:'behavior',selector:'AC-142'});
+  assert.throws(()=>recordFinish(file,dir,business,{status:'done',kind:'governance'}),/governance/);
+ }finally{fs.rmSync(dir,{recursive:true,force:true});}
+});
+test('issue and rework errors list valid codes without echoing free text',()=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'fabric-feedback-codes-'));
+ try{
+  const file=path.join(dir,'events.jsonl'),run=recordBegin(file,dir,{tier:'P3',kind:'governance',selector:'scripts/release'});
+  assert.throws(()=>recordIssue(file,run,{category:'bad',cause:'unknown',fix:'not-fixed'}),/overbroad-tests/);
+  assert.throws(()=>recordRework(file,run,{cause:'bad'}),/wrong-impact-map/);
+ }finally{fs.rmSync(dir,{recursive:true,force:true});}
+});
 test('files committed during a task still count in a clean checkout',()=>{
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'fabric-dev-committed-'));
  const git=(...args)=>execFileSync('git',['-c','user.name=Fabric Test','-c','user.email=fabric@example.invalid',...args],{cwd:dir,stdio:'ignore'});

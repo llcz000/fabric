@@ -25,9 +25,10 @@ const now=()=>new Date().toISOString();
 const safeRelative=value=>typeof value==='string'&&value.length>0&&!path.posix.isAbsolute(value)&&!value.includes('\\')&&!value.split('/').some(part=>!part||part==='.'||part==='..')&&path.posix.normalize(value)===value;
 function gitState(root) {
   const head=spawnSync('git',['rev-parse','HEAD'],{cwd:root,encoding:'utf8'});
-  const status=spawnSync('git',['status','--porcelain','--untracked-files=all'],{cwd:root,encoding:'utf8'});
-  const paths=status.status===0?status.stdout.split(/\r?\n/).filter(Boolean).map(line=>line.slice(3).trim()).filter(Boolean):[];
-  const files=paths.map(file=>{const target=path.resolve(root,file);let sha256=null;try{if(fs.statSync(target).isFile())sha256=createHash('sha256').update(fs.readFileSync(target)).digest('hex');}catch{}return {path:file,sha256};});
+  // Match diff --name-only --no-renames -z below. Quoted paths miscount Chinese documents.
+  const status=spawnSync('git',['status','--porcelain=v1','-z','--no-renames','--untracked-files=all'],{cwd:root,encoding:'utf8'});
+  const paths=status.status===0?status.stdout.split('\0').filter(Boolean).map(line=>line.slice(3)):[];
+  const files=paths.map(file=>{const target=path.resolve(root,file);let sha256=null;try{if(fs.lstatSync(target).isFile())sha256=createHash('sha256').update(fs.readFileSync(target)).digest('hex');}catch{}return {path:file,sha256};});
   return {head:head.status===0?head.stdout.trim():null,paths,files};
 }
 function load(file) {
@@ -68,7 +69,7 @@ export function summarizeEvents(events) {
       if(finish.contextFiles!==null){contextTotal+=finish.contextFiles;contextSamples++;}
       if(begin.tier==='P1'&&tests.some(isFullSuiteCommand))fullSuiteP1++;
       if(finish.tokens!==null){tokenTotal+=finish.tokens;tokenSamples++;}
-      completed.push({run,tier:begin.tier,kind:begin.kind,status:finish.status,elapsedSeconds,
+      completed.push({run,tier:begin.tier,kind:finish.correctedKind??begin.kind,status:finish.status,elapsedSeconds,
         contextFiles:finish.contextFiles,tests:tests.length,rework,changedFiles:finish.changedFiles});
     }
   }
@@ -136,13 +137,14 @@ export function recordBegin(file,root,options,clock=now) {
 export function recordIssue(file,run,options) {
   const events=load(file);ensureRun(events,run);
   const category=required(options,'category'),cause=required(options,'cause'),fix=required(options,'fix');
-  if(!CATEGORIES.has(category)||!CAUSES.has(cause)||!FIXES.has(fix)) throw new Error('Unknown issue category, root-cause code or fix code');
+  for(const [key,value,allowed] of [['category',category,CATEGORIES],['cause',cause,CAUSES],['fix',fix,FIXES]])
+    if(!allowed.has(value))throw new Error('Allowed --'+key+' values: '+[...allowed].join(', '));
   append(file,{type:'issue',run,category,cause,fix});
 }
 export function recordRework(file,run,options) {
   const events=load(file);ensureRun(events,run);
   const cause=required(options,'cause');
-  if(!CAUSES.has(cause)) throw new Error('Unknown root-cause code');
+  if(!CAUSES.has(cause)) throw new Error('Allowed --cause values: '+[...CAUSES].join(', '));
   append(file,{type:'rework',run,cause});
 }
 export function recordFinish(file,root,run,options) {
@@ -152,6 +154,9 @@ export function recordFinish(file,root,run,options) {
   const tokens=countOption(options,'tokens',{optional:true});
   const changedFilesOverride=countOption(options,'changed-files',{optional:true});
   const state=gitState(root),begin=rows.find(row=>row.type==='begin');
+  const correction=options.kind&&options.kind!==begin.kind;
+  if(correction&&(options.kind!=='governance'||!/^scripts\/(?:release\/browser-validation|fabric-(?:change-router|dev-feedback|knowledge-graph))\.mjs$/.test(begin.selector)))
+    throw new Error('Only registered workflow tools may be corrected to governance');
   const baseline=new Map((begin.baselineDirtyFiles??[]).map(item=>[item.path,item.sha256]));
   const current=new Map(state.files.map(item=>[item.path,item.sha256]));
   const changed=new Set(state.paths.filter(file=>!baseline.has(file)));
@@ -165,6 +170,7 @@ export function recordFinish(file,root,run,options) {
   const tests=options.tests??[];
   if(tests.some(test=>typeof test!=='string'||test.length>160)) throw new Error('Test command labels must be <=160 characters');
   append(file,{type:'finish',run,status,contextFiles,tokens,tests,changedFiles,headAtFinish:state.head,
+    ...(correction?{correctedKind:options.kind}:{}),
     rework:rows.filter(row=>row.type==='rework').length,finishedAt:now()});
   return summarizeEvents(load(file));
 }
@@ -173,7 +179,8 @@ function usage() {
     'begin --tier P1|P2|P3 --kind KIND --selector ID',
     'issue RUN --category CATEGORY --cause CAUSE --fix FIX',
     'rework RUN --cause CAUSE',
-    'finish RUN --status done|blocked|cancelled --context-files N [--test COMMAND] [--tokens N]',
+    'finish RUN --status done|blocked|cancelled --context-files N [--changed-files N] [--test COMMAND] [--tokens N] [--kind governance]',
+    '--category '+[...CATEGORIES].join('|'),'--cause '+[...CAUSES].join('|'),'--fix '+[...FIXES].join('|'),
     'report'
   ].join('\n');
 }

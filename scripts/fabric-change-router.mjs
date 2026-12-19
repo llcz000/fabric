@@ -7,11 +7,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
-import {buildKnowledge, impact} from './fabric-knowledge-graph.mjs';
+import {buildKnowledge, impact, isRootInput} from './fabric-knowledge-graph.mjs';
+import {releasePathHints} from './release/browser-validation.mjs';
 
 const VISUAL = new Set(['visual','copy','layout','style']);
 const P3 = new Set(['database','migration','permission','security','transaction','auth','storage']);
 const TEST_SUFFIXES = ['.test.ts','.test.tsx','.test.js','.test.mjs','.spec.ts','.spec.tsx','.spec.js'];
+const releaseDecisions=new Set(['scripts/release/cli.mjs','scripts/release/core.mjs','scripts/release/browser-validation.mjs']);
 const isTest = file => /\.(?:test|spec)\.[cm]?[jt]sx?$/.test(file);
 const safePath = value => typeof value === 'string' && value.length > 0 &&
   !path.posix.isAbsolute(value) && !value.includes('\\') &&
@@ -19,6 +21,7 @@ const safePath = value => typeof value === 'string' && value.length > 0 &&
   path.posix.normalize(value) === value;
 
 function highRiskPath(file) {
+  if(releaseDecisions.has(file)||['scripts/release/remote.py','scripts/fabric-workspace.mjs'].includes(file))return true;
   return /(?:^|\/)(?:migrations?|schema|database|db|access|auth|security|permissions?)(?:\/|[.-])|(?:^|\/)(?:order-v2|image-assets)(?:\/|$)|\.sql$/i.test(file) ||
     /(?:transaction|authorization|credential|secret)/i.test(file);
 }
@@ -34,6 +37,10 @@ export function classifyChange({kind='unknown',files=[]}={}) {
 }
 function companionTests(root, files) {
   const result=new Set();
+  if(files.some(file=>releaseDecisions.has(file))){
+    for(const test of ['scripts/release/browser-validation.test.mjs','scripts/release/release.test.mjs'])
+      if(fs.existsSync(path.join(root,test)))result.add(test);
+  }
   for (const file of files) {
     if (isTest(file)) { if (fs.existsSync(path.join(root,file))) result.add(file); continue; }
     const ext=path.posix.extname(file); if (!ext) continue;
@@ -58,12 +65,15 @@ export function buildChangePlan(graph,selector,options={}) {
   if (typeof selector!=='string' || !selector.trim()) throw new Error('Requirement ID, AC ID, or project-relative path required');
   const kind=options.kind??'unknown', files=[...new Set(options.files??[])];
   for (const file of files) if (!safePath(file)) throw new Error('Unsafe project-relative file path: '+file);
-  const report=impact(graph,selector), pathSelector=selector.includes('/');
-  const effectiveFiles=[...new Set([...files,...(pathSelector?[selector.replace(/^\.\//,'')]:[])])];
+  const normalized=selector.replace(/^\.\//,'');
+  const pathSelector=selector.includes('/')||isRootInput(normalized);
+  if(pathSelector&&!safePath(normalized))throw new Error('Unsafe project-relative file path: '+selector);
+  const report=impact(graph,selector);
+  const effectiveFiles=[...new Set([...files,...(pathSelector?[normalized]:[])])];
   const classifiedTier=classifyChange({kind,files:effectiveFiles});
   const tier=classifiedTier==='P1'&&!existingStylesheets(graph.root,effectiveFiles)?'P2':classifiedTier;
   const selected=new Set();
-  const fileDomains=[...new Set(effectiveFiles.filter(file=>fs.existsSync(path.join(graph.root,file))).flatMap(file=>impact(graph,file).domainIds))];
+  const fileDomains=[...new Set(effectiveFiles.filter(file=>!isRootInput(file)&&fs.existsSync(path.join(graph.root,file))).flatMap(file=>impact(graph,file).domainIds))];
   const actualDomains=fileDomains.length?fileDomains:report.domainIds;
   const acceptanceIds=selector.startsWith('AC-')?[selector]:(pathSelector?[]:report.acceptanceIds);
   const requirementIds=pathSelector?[]:report.requirementIds;
@@ -75,7 +85,7 @@ export function buildChangePlan(graph,selector,options={}) {
   }
   const selectedTests=[...selected].sort(), candidateCount=report.tests.length;
   const crossDomain=actualDomains.length>1;
-  const shared=effectiveFiles.some(file=>['server.ts','src/App.tsx','package.json','tsconfig.json','vite.config.ts'].includes(file));
+  const shared=effectiveFiles.some(file=>file==='src/App.tsx'||(isRootInput(file)&&file!=='AGENTS.md'));
   const fullSuiteReviewRequired=tier!=='P1'&&(tier==='P3'||crossDomain||shared);
   const requiredChecks=tier==='P1'
     ? ['Review exact diff','Check the affected screen at relevant viewport(s)','Confirm no behavior/data/API changes']
@@ -91,7 +101,7 @@ export function buildChangePlan(graph,selector,options={}) {
     optionalDocumentCandidates:tier==='P1'?['docs/ui-design/design-system.md','docs/ui-design/component-rules.md']:
       report.documents.filter(file=>!['docs/project/项目需求总览.md','docs/product-master/product-master-v2-requirements.md'].includes(file)).slice(0,3),
     selectedTests,domainCandidateTestCount:candidateCount,domainCandidateTestsAreNotSelected:true,requiredChecks,
-    fullSuiteReviewRequired,
+    fullSuiteReviewRequired,releaseReview:releasePathHints(effectiveFiles),
     fullSuiteReason:fullSuiteReviewRequired?'High-risk, cross-domain, or shared-entrypoint change: assess the relevant full-suite gate; do not blindly run every suite.':null,
     doNotDoByDefault:['Do not run domain-inferred candidate tests; they are not task-specific selections.',
       'Do not run the full suite for P1 changes.','Do not repeat a passed command unless relevant source/test inputs changed.',
@@ -122,6 +132,9 @@ export function formatPlan(p) {
     'Selected tests (only default test selections):',list(p.selectedTests),
     'Domain-inferred tests not selected: '+p.domainCandidateTestCount,'Required checks:',list(p.requiredChecks),
     'Full-suite review: '+(p.fullSuiteReviewRequired?'REVIEW REQUIRED — '+p.fullSuiteReason:'not required by current signals'),
+    'Release path hints (not a release plan): '+(p.releaseReview.profiles.join(', ')||'none'),
+    'Check unregistered or conditional paths:',list(p.releaseReview.unregistered),
+    'Before committing, run npm run release -- plan on the complete candidate. Inspect automaticReason and all missing checks before choosing --full-ui.',
     'Do not do by default:',list(p.doNotDoByDefault),'Escalation:',list(p.escalation),p.note].join('\n');
 }
 if (process.argv[1] && path.resolve(process.argv[1])===fileURLToPath(import.meta.url)) {

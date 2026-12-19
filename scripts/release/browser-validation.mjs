@@ -280,7 +280,22 @@ const productDeletionUnits=['server/customer-samples/schemaContract.test.ts','se
 const productDeletionPaths=[productDeletionSchema,'server/customer-samples/schemaContract.ts','server/product-master/productsV2Routes.ts',
  productCatalogComponent,'src/components/product-master-v2/catalogModel.ts',
  'src/business-ui-review.tsx','tools/ui-preview/internalFabricReview.tsx','tools/ui-preview/fixtures/relatedProducts.ts',...productDeletionSpecs,...productDeletionUnits];
+const ranking='src/components/document-product-selector/SelectionRanking.tsx';
+const dashboardSpec='tests/ui/acceptance-layout.spec.ts';
+const dashboardUnits=['server/customer-samples/sessionRanking.test.ts',
+ 'src/components/document-product-selector/V2DocumentStats.test.ts'];
+const dashboardCases=[
+ 'dashboard date actions fit both viewports and meet the button size rules',
+ 'AC-142 dashboard selection ranking follows filters and recovers independently',
+].map(title=>({file:dashboardSpec,title}));
+const dashboardPreview='tools/ui-preview/documentBrowserReview.tsx';
+const customerWorkspace='src/components/customers/CustomerWorkspace.tsx';
+const customerWorkspaceUnit='src/components/customers/CustomerWorkspace.test.ts';
+const directoryFiles=['server/customer-samples/sessionDirectory.ts','server/customer-samples/sessionDirectoryRoutes.ts'];
 const profiles=[{
+ id:'dashboard',paths:[ranking,'src/components/document-product-selector/V2DocumentStats.tsx',...directoryFiles,dashboardPreview],
+ specs:[dashboardSpec],unitFiles:dashboardUnits,postBuildScripts:[],
+},{
  id:'pattern-library',paths:patternLibraryPaths,specs:patternLibrarySpecs,unitFiles:patternLibraryUnits,postBuildScripts:[],
 },{
  id:'product-deletion',
@@ -328,7 +343,7 @@ const profiles=[{
  postBuildScripts:[printQa],
 },{
  id:'customer-profile',
- paths:['src/components/customers/CustomerContactPasteDialog.tsx','src/components/customers/CustomerProfileDialog.tsx',
+ paths:[customerWorkspace,'src/components/customers/CustomerContactPasteDialog.tsx','src/components/customers/CustomerProfileDialog.tsx',
   'src/components/customers/CustomerProfileForm.tsx','src/components/customers/customerContactText.test.ts',
   'src/components/customers/customerContactText.ts','tests/ui/customer-delete-address.spec.ts',
   'tools/ui-preview/customerWorkspaceReview.tsx'],
@@ -338,7 +353,7 @@ const profiles=[{
  postBuildScripts:[],
 },{
  id:'customer-selection',
- paths:['server/customer-samples/sessionDirectory.test.ts','server/customer-samples/sessionDirectory.ts',
+ paths:[customerWorkspace,'server/customer-samples/sessionDirectory.test.ts',...directoryFiles,
   'server/customer-samples/sessionRead.ts','server/customers/model.ts','server/customers/routes.test.ts',
   'server/customers/routes.ts','server/customers/service.test.ts','server/customers/service.ts',
   'server/customers/sessionBridge.ts','src/components/customers/customerModel.test.ts',
@@ -386,6 +401,8 @@ profiles.push({
 const selectionContractUnitPaths=new Set([
  'src/components/customers/sampleCustomerIntegration.test.ts','src/lib/sampleCardScanLink.test.ts',
 ]);
+const standaloneUnits=new Set([...selectionContractUnitPaths,...dashboardUnits,
+ customerWorkspaceUnit,'server/product-master/v2CatalogAssembly.test.ts']);
 const sampleSelectionRoot='src/components/product-master-v2/';
 const sampleSelectionLeaves=[
  {id:'sample-selection-scan',paths:[sampleSelectionRoot+'FocusedSampleSelection.tsx'],
@@ -402,6 +419,23 @@ profiles.push(...sampleSelectionLeaves);
 const sampleSelectionLeafIds=new Set(sampleSelectionLeaves.map(profile=>profile.id));
 const sampleSelectionPaths=new Set(profiles.filter(profile=>profile.id==='sample-selection-ui'||sampleSelectionLeafIds.has(profile.id)).flatMap(profile=>profile.paths));
 const sortedUnique=items=>[...new Set(items)].sort();
+// Early path hints only. These cannot authorize a scope or take the place of comparing real manifests.
+export function releasePathHints(files){
+ const paths=files.filter(file=>file!=='AGENTS.md'&&!file.startsWith('docs/'));
+ const names=new Set(),unregistered=[];
+ for(const file of paths){
+  const areas=profiles.filter(profile=>profile.paths.includes(file)).map(profile=>profile.id);
+  if(file===dashboardSpec&&paths.some(path=>profiles.some(p=>p.id==='dashboard'&&p.paths.includes(path))))areas.push('dashboard');
+  if(governanceChecks.some(check=>check.paths.includes(file)))areas.push('development-governance');
+  if(standaloneUnits.has(file))areas.push('registered-unit');
+  if([...releaseToolPaths,...migrationToolPaths].includes(file))areas.push('release-tooling');
+  if(imageAssetPaths.includes(file))areas.push('image-asset-ingestion');
+  if(specialistSpecs.includes(file))areas.push('specialist');
+  if(!areas.length)unregistered.push(file);
+  areas.forEach(area=>names.add(area));
+ }
+ return {profiles:sortedUnique(names),unregistered:sortedUnique(unregistered)};
+}
 function manifestFiles(manifest){
  if(!Array.isArray(manifest?.files))throw Error('Browser validation: manifest files required');
  const result=new Map();
@@ -476,7 +510,7 @@ export function selectBrowserValidation({previous,current,baselineReleaseId,sour
  const packageImpact=code.includes('package.json')?packageDelta(packageEvidence,old.get('package.json'),next.get('package.json')):null;
  if(packageImpact?.kind==='verified-development-scripts')governancePaths.add('package.json');
  const selectedGovernance=governanceChecks.filter(check=>check.paths.some(p=>governancePaths.has(p))||packageImpact?.checks.includes(check.id));
- const contractUnitFiles=code.filter(p=>selectionContractUnitPaths.has(p)&&old.has(p)&&next.has(p));
+ const contractUnitFiles=code.filter(p=>standaloneUnits.has(p)&&old.has(p)&&next.has(p));
  const contractUnits=new Set(contractUnitFiles);
  const runtimeCode=code.filter(p=>!governancePaths.has(p)&&!contractUnits.has(p));
  const businessChange=code.some(p=>/^(src|server)\//.test(p)&&!p.includes('.test.'));
@@ -485,6 +519,7 @@ export function selectBrowserValidation({previous,current,baselineReleaseId,sour
  const browserSpecs=code.filter(p=>p.startsWith('tests/ui/')&&profiles.some(profile=>profile.paths.includes(p)));
  // A companion test does not activate another page profile, but its own spec must execute.
  const selected=profiles.filter(profile=>code.some(p=>profile.paths.includes(p)&&
+  !(profile.id==='dashboard'&&directoryFiles.includes(p)&&!old.has(ranking)&&!next.has(ranking))&&
   !(profile.id==='product-grid'&&!old.has(productGridComponent)&&!next.has(productGridComponent)&&p===productCatalogComponent)&&
   !(businessChange&&browserSpecs.includes(p))&&
   !(profile.id==='pattern-library'&&productImagePaths.includes(p))&&
@@ -504,7 +539,7 @@ export function selectBrowserValidation({previous,current,baselineReleaseId,sour
  const useToolChecks=productImages||productDeletion||selected.some(profile=>profile.id==='pattern-library')||imageAssets||toolingOnly;
  const releaseChecks=[...(tooling.length?['node']:[]),...(tooling.some(p=>migrationToolPaths.includes(p))?['python']:[]),
   ...selectedGovernance.map(check=>check.id)];
- const base={version:1,rulesVersion:'fabric-browser-scope-v7',baselineReleaseId,candidateManifestSha256:sourceSha256,
+ const base={version:1,rulesVersion:'fabric-browser-scope-v8',baselineReleaseId,candidateManifestSha256:sourceSha256,
   changedFiles,migrations,profiles:[],specs:[],unitFiles:fabricChecks,postBuildScripts:[],releaseChecks,
   priorities:priorities(),specialistChanges,...(packageImpact?{packageImpact}:{})};
  const sampleExcelScope=Object.entries(sampleExcelSortFiles);
@@ -539,9 +574,13 @@ export function selectBrowserValidation({previous,current,baselineReleaseId,sour
  const registeringPrintScope=quickUi&&baselineReleaseId===printRegistrationBaseline&&
   code.length===printRegistration.length&&printRegistration.every(p=>code.includes(p));
  const sampleTileRelease=baselineReleaseId==='20261212t123231588-b2f0e241'&&code.includes(sampleTile)&&code.includes(sampleTileSpec);
+ const dashboard=applied.some(profile=>profile.id==='dashboard');
+ const dashboardAddition=file=>dashboard&&[ranking,dashboardUnits[0]].includes(file);
+ const contractArea=file=>selectionContractUnitPaths.has(file)?'sample-selection-contract-unit':'registered-unit';
  const impact=code.map(file=>({file,areas:sortedUnique([
   ...(governancePaths.has(file)?['development-governance']:[]),
-  ...(contractUnits.has(file)?['sample-selection-contract-unit']:[]),
+  ...(contractUnits.has(file)?[contractArea(file)]:[]),
+  ...(dashboard&&(file===dashboardSpec||dashboardUnits.includes(file))?['dashboard']:[]),
   ...(sampleTileRelease&&sampleTileCompanions.has(file)&&sampleTileCompanions.get(file)===next.get(file)?['sample-selection-ui']:[]),
   ...applied.filter(profile=>profile.paths.includes(file)||
    profile.id==='sample-selection-ui'&&sampleSelectionPaths.has(file)).map(profile=>profile.id),
@@ -549,18 +588,19 @@ export function selectBrowserValidation({previous,current,baselineReleaseId,sour
   ...(sampleUiChange&&file==='tests/ui/acceptance-layout.spec.ts'?['sample-selection-ui']:[]),
   ...(imageAssetPaths.includes(file)?['image-asset-ingestion']:[]),
   ...(useToolChecks&&tooling.includes(file)?['release-tooling']:[]),
-  ...(sampleUiChange&&scopeRegistrationTools.includes(file)?['release-tooling']:[]),
+  ...((sampleUiChange||dashboard)&&scopeRegistrationTools.includes(file)?['release-tooling']:[]),
   ...(imageMigration&&(sharedImageSchema.includes(file)||fabricSchemaUnits.includes(file))?['product-image-schema']:[]),
   ...(registeringPrintScope&&scopeRegistrationTools.includes(file)?['document-print']:[]),
  ])}));
  const unmappedFiles=impact.filter(entry=>!entry.areas.length).map(entry=>entry.file);
  base.impact=impact;
- const knownAddition=p=>governancePaths.has(p)||productImagePaths.includes(p)||registeredPatternAdditions.includes(p)||p===productGridComponent||p===productGridSpec||[sampleReviewStyles,sampleTile,sampleTileSpec].includes(p);
+ const knownAddition=p=>governancePaths.has(p)||dashboardAddition(p)||productImagePaths.includes(p)||registeredPatternAdditions.includes(p)||p===productGridComponent||p===productGridSpec||[sampleReviewStyles,sampleTile,sampleTileSpec].includes(p);
  const unscopedChanges=code.filter(p=>!next.has(p)||!old.has(p)&&!knownAddition(p)&&p!==productDeletionSchema);
  const stylesheetOnly=runtimeCode.length>0&&runtimeCode.every(p=>/^src\/.*\.(?:css|scss|sass|less)$/i.test(p)&&old.has(p)&&next.has(p));
  const governanceMissing=sortedUnique(selectedGovernance.flatMap(check=>[...check.paths,
   ...check.commands.flatMap(command=>command.filter(arg=>arg.startsWith('scripts/')))]).filter(file=>!next.has(file)));
-  if(stylesheetOnly&&!migrations.length&&!specialistChanges.length&&!fullUi&&!unscopedChanges.length&&!unmappedMigrations.length&&!governanceMissing.length)
+ const styleReview=stylesheetOnly&&!migrations.length&&!specialistChanges.length&&!unscopedChanges.length&&!governanceMissing.length;
+ if(styleReview&&!fullUi)
    return {...base,mode:'none',reason:'stylesheet-only-visual-change',profiles:['stylesheet-visual-review'],specs:[],unitFiles:contractUnitFiles,postBuildScripts:[],releaseChecks};
   const imageNeighbors=productImages?[
   ...productImageSpecs.filter(file=>code.includes(file)),
@@ -569,16 +609,17 @@ export function selectBrowserValidation({previous,current,baselineReleaseId,sour
  ]:[];
  const editedBrowserSpecs=businessChange?[...browserSpecs,
   ...(sampleUiChange&&code.includes('tests/ui/acceptance-layout.spec.ts')?['tests/ui/acceptance-layout.spec.ts']:[])]:[];
- const affectedSpecs=sortedUnique([...applied.flatMap(p=>p.specs),...imageNeighbors,...editedBrowserSpecs]);
+ const affectedSpecs=sortedUnique([...applied.flatMap(p=>p.specs),...imageNeighbors,...editedBrowserSpecs,
+  ...(code.includes(dashboardPreview)?documentProductPickerWorkspaceSpecs:[])]);
+ if(dashboard)base.requiredCases=dashboardCases;
  const specs=applied.length||affectedSpecs.length?sortedUnique([...smoke,...affectedSpecs]):[];
  const unitFiles=sortedUnique([...contractUnitFiles,...applied.flatMap(p=>p.unitFiles),...(imageAssets?imageAssetChecks:[]),
-  ...fabricChecks]);
+  ...(code.includes(customerWorkspace)?[customerWorkspaceUnit]:[]),...fabricChecks]);
  const postBuildScripts=sortedUnique(applied.flatMap(p=>p.postBuildScripts));
  const required=[...specs,...unitFiles,...postBuildScripts];
- const missingChecks=sortedUnique([...required.filter(p=>!next.has(p)||!old.has(p)&&!knownAddition(p)),...governanceMissing]);
+ const missingChecks=sortedUnique([...required.filter(p=>!next.has(p)),...governanceMissing]);
  let result;
- if(fullUi)result={...base,mode:'full',reason:'explicit-full-ui',priorities:priorities(releaseBasics,'all-affected-and-extended')};
- else if(unmappedMigrations.length)result={...base,mode:'full',reason:'unmapped-migrations',unmappedMigrations,unmappedFiles};
+ if(unmappedMigrations.length)result={...base,mode:'full',reason:'unmapped-migrations',unmappedMigrations,unmappedFiles};
  else if(!code.length)result={...base,mode:'none',reason:specialistChanges.length?'browser-specialist-only':'no-code-changes'};
  else if(unscopedChanges.length)result={...base,mode:'full',reason:'added-or-removed-code',unscopedChanges,unmappedFiles};
  else if(unmappedFiles.length||hasSharedImageSchema&&!imageMigration)result={...base,mode:'full',reason:'unmapped-or-shared-code',unmappedFiles};
@@ -587,9 +628,17 @@ export function selectBrowserValidation({previous,current,baselineReleaseId,sour
   reason:!runtimeCode.length&&contractUnitFiles.length?'registered-unit-tests-only':!runtimeCode.length?'development-governance-only':imageAssets?'server-image-assets-only-no-ui-impact':'release-tooling-only',
   profiles:sortedUnique([...(imageAssets?['image-asset-ingestion']:[]),
    ...(!runtimeCode.length&&governancePaths.size?['development-governance']:[]),
-   ...(contractUnitFiles.length?['sample-selection-contract-unit']:[])]),unitFiles};
+   ...contractUnitFiles.map(contractArea)]),unitFiles};
  else result={...base,mode:'scoped',reason:'exact-registered-page-scope',profiles:sortedUnique(applied.length?applied.map(p=>p.id):imageAssets?['image-asset-ingestion']:[]),
   specs,unitFiles,postBuildScripts,priorities:priorities(releaseBasics,affectedSpecs)};
+ // Widening the browser run must not discard required unit/post-build checks or hide why it was requested.
+ if(fullUi||result.mode==='full'){
+  const automaticReason=styleReview?'stylesheet-only-visual-change':result.reason;
+  result={...result,mode:'full',reason:fullUi?'explicit-full-ui':automaticReason,automaticReason,
+   unscopedChanges,unmappedFiles,unmappedMigrations,missingChecks,
+   profiles:sortedUnique([...result.profiles,...applied.map(profile=>profile.id)]),unitFiles,postBuildScripts,
+   requiredSpecs:affectedSpecs,specs:[],priorities:priorities(releaseBasics,'all-affected-and-extended')};
+ }
  if(quickUi&&(result.mode==='full'||!code.length))throw Error('--quick-ui requires a registered impact scope: '+JSON.stringify(result));
 
  return result;
@@ -605,6 +654,7 @@ export function runBrowserWithProgress(executable,args,{root,log,liveLog,env,tim
 
 export function executeBrowserValidation(plan,{root,dir,execPath=process.execPath,run,buildCandidate=()=>{}}){
  if(!['full','scoped','none'].includes(plan.mode))throw Error('Browser validation: invalid mode');
+ if(plan.missingChecks?.length)throw Error('Browser validation: missing required checks: '+plan.missingChecks.join(', '));
  if(plan.releaseChecks?.includes('node'))run(execPath,['--test','scripts/release/release.test.mjs','scripts/release/browser-validation.test.mjs'],
   {log:path.join(dir,'release-scope-check.log'),label:'releaseScopeCheck'});
  if(plan.releaseChecks?.includes('python'))run('python',['scripts/release/remote_test.py'],
@@ -647,7 +697,9 @@ export function executeBrowserValidation(plan,{root,dir,execPath=process.execPat
  const rootDir=path.resolve(root,'tests/ui');
  if(path.resolve(report.config?.rootDir??'')!==rootDir)throw Error('Browser validation: wrong test root');
  const passedFiles=new Set(),passedBasics=new Set(),passedAffectedFiles=new Set();
- const affectedFiles=plan.mode==='scoped'?new Set(plan.priorities.p1.map(file=>path.resolve(root,file))):null;
+ const pendingCases=new Set(plan.requiredCases??[]);
+ const requiredFiles=plan.mode==='scoped'?plan.priorities.p1:(plan.requiredSpecs??[]);
+ const affectedFiles=new Set(requiredFiles.map(file=>path.resolve(root,file)));
  const visit=suites=>{for(const suite of suites??[]){
   for(const spec of suite.specs??[]){
    if(!spec.tests?.some(t=>t.status==='expected'&&t.results?.some(r=>r.status==='passed')))continue;
@@ -658,8 +710,9 @@ export function executeBrowserValidation(plan,{root,dir,execPath=process.execPat
     if(!basic)throw Error('Browser validation: unregistered P0 test '+spec.title);
     passedBasics.add(basic.file);
    }else{
-    if(affectedFiles&&!affectedFiles.has(file))throw Error('Browser validation: out-of-scope test '+spec.title);
+    if(plan.mode==='scoped'&&!affectedFiles.has(file))throw Error('Browser validation: out-of-scope test '+spec.title);
     passedAffectedFiles.add(file);
+    for(const item of pendingCases)if(file===path.resolve(root,item.file)&&spec.title===item.title)pendingCases.delete(item);
    }
    if(spec.tags?.includes('p2'))throw Error('Browser validation: specialist test ran during release '+spec.title);
   }
@@ -667,7 +720,8 @@ export function executeBrowserValidation(plan,{root,dir,execPath=process.execPat
  }};visit(report.suites);
  if(releaseBasics.some(test=>!passedBasics.has(test.file)))
   throw Error('Browser validation: required P0 test omitted or not passed');
- if(affectedFiles&&[...affectedFiles].some(file=>!passedAffectedFiles.has(file)))
+ if(pendingCases.size)throw Error('Browser validation: required case not passed: '+[...pendingCases].map(item=>item.title).join(', '));
+ if([...affectedFiles].some(file=>!passedAffectedFiles.has(file)))
   throw Error('Browser validation: affected P1 spec omitted or has no passing P1 test');
  if(!passedFiles.size||plan.specs.some(p=>!passedFiles.has(path.resolve(root,p))))
   throw Error('Browser validation: required spec omitted or has no passing test');

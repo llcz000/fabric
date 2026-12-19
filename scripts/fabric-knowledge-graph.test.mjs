@@ -35,6 +35,20 @@ function fixture(run) {
   try { run({root,put,reg,business,acceptance,nav}); }
   finally { fs.rmSync(root,{recursive:true,force:true}); }
 }
+test('known root inputs have an explicit review list without inventing business coverage',()=>{
+  fixture(({root,put})=>{
+    put('AGENTS.md','rules');put('package.json','{}');put('other.txt','');
+    const graph=buildKnowledge(root);
+    for(const name of ['AGENTS.md','package.json']){
+      const report=impact(graph,name);
+      assert.deepEqual(report.rootInputs,[name]);
+      assert.deepEqual(report.requirementIds,[]);
+      assert.deepEqual(report.directTests,[]);
+    }
+    assert.throws(()=>impact(graph,'other.txt'),/Expected canonical/);
+    assert.throws(()=>impact(graph,'../AGENTS.md'),/Expected canonical/);
+  });
+});
 test('complete knowledge graph routes canonical ID to domain, docs, code and tests',()=>{
   fixture(({root})=>{
     const graph=buildKnowledge(root);

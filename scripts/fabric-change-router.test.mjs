@@ -84,6 +84,34 @@ test('unmapped internal tooling reads only its source instead of the business re
   assert.deepEqual(plan.selectedTests,['scripts/local.test.mjs']);
  });
 });
+test('root instructions and shared configs can be planned without losing risk or admitting arbitrary paths',()=>{
+ fixture(({root,put})=>{
+  put('AGENTS.md','rules');put('package.json','{}');put('other.txt','');
+  const graph=buildKnowledge(root);
+  assert.deepEqual(buildChangePlan(graph,'AGENTS.md',{kind:'behavior'}).readFirst,['AGENTS.md']);
+  const p=buildChangePlan(graph,'AC-01',{files:['package.json','AGENTS.md']});
+  assert.equal(p.fullSuiteReviewRequired,true);
+  assert.throws(()=>buildChangePlan(graph,'other.txt'));
+  assert.throws(()=>buildChangePlan(graph,'AC-01',{files:['../AGENTS.md']}));
+ });
+});
+test('the development plan flags unknown release paths without promoting browser tests to unit tests',()=>{
+ fixture(({root})=>{
+  const plan=buildChangePlan(buildKnowledge(root),'AC-01',{files:['src/catalog/Thing.tsx','src/components/document-product-selector/SelectionRanking.tsx']});
+  assert.deepEqual(plan.releaseReview.unregistered,['src/catalog/Thing.tsx']);
+  assert(plan.releaseReview.profiles.includes('dashboard'));
+  assert.deepEqual(plan.selectedTests,['src/catalog/Thing.test.tsx']);
+ });
+});
+test('release decision changes check the scope and release contracts, without scheduling business UI',()=>{
+ fixture(({root,put})=>{
+  put('scripts/release/cli.mjs','');
+  for(const name of ['release','browser-validation'])put('scripts/release/'+name+'.test.mjs','');
+  const plan=buildChangePlan(buildKnowledge(root),'scripts/release/cli.mjs',{kind:'governance'});
+  assert.equal(plan.tier,'P3');
+  assert.deepEqual(plan.selectedTests,['scripts/release/browser-validation.test.mjs','scripts/release/release.test.mjs']);
+ });
+});
 test('unsafe file paths are rejected before creating a plan',()=>{
   fixture(({root})=>assert.throws(()=>buildChangePlan(buildKnowledge(root),'AC-01',{files:['../outside.ts']}),/Unsafe/));
 });

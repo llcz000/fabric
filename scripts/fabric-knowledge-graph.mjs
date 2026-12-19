@@ -12,6 +12,8 @@ const requirementRow = /^\|\s*([A-Z][A-Z0-9]*-\d{2,3})\s*\|/gm;
 const acceptanceRow = /^\|\s*(AC-\d{2,3})(?:（[^|]*）)?\s*\|/gm;
 const safeRead = (root, rel) => fs.readFileSync(path.join(root, rel), 'utf8');
 const unix = (p) => p.replace(/\\/g, '/');
+const rootFiles=new Set(['AGENTS.md','server.ts','package.json','package-lock.json','tsconfig.json','vite.config.ts','playwright.ui.config.ts']);
+export const isRootInput=file=>rootFiles.has(file);
 const isTest = (p) => /\.(?:test|spec)\.[cm]?[jt]sx?$/.test(p);
 const idSort = (a, b) => a.localeCompare(b, 'en', { numeric: true });
 const uniq = (xs) => [...new Set(xs)].sort(idSort);
@@ -301,7 +303,7 @@ function affected(graph, reqIds, paths, exactAcceptanceIds=[]) {
   const acceptanceIds=uniq([...graph.acLinks.entries()].filter(([ac,ids])=>ids.some(id=>reqIds.includes(id))).map(([ac])=>ac));
   const requested=exactAcceptanceIds.length?exactAcceptanceIds:acceptanceIds;
   const directTests=uniq([...graph.testAcceptance].filter(([file,ids])=>ids.some(id=>requested.includes(id))).map(([file])=>file));
-  return { requirementIds:uniq(reqIds), acceptanceIds, directTests, domainIds:uniq([...domains]), documents:uniq([...docPaths]), sources:uniq([...codePaths]), tests:uniq([...testPaths]), note:'AC links and annotated test scenarios are explicit; domain-level associations remain candidates, not verified execution or code coverage.' };
+  return { requirementIds:uniq(reqIds), acceptanceIds, directTests, rootInputs:paths.filter(isRootInput), domainIds:uniq([...domains]), documents:uniq([...docPaths]), sources:uniq([...codePaths]), tests:uniq([...testPaths]), note:'AC links and annotated test scenarios are explicit; domain-level associations remain candidates, not verified execution or code coverage.' };
 }
 export function impact(graph, selector) {
   if (graph.canonical.has(selector)) return affected(graph,[selector],[]);
@@ -309,7 +311,7 @@ export function impact(graph, selector) {
   const file=unix(selector).replace(/^\.\//,'');
   if (file===graph.registry.canonicalRequirementFile) return affected(graph,graph.reqIds,[file]);
   if (file===graph.registry.acceptanceFile) return affected(graph,uniq([...graph.acLinks.values()].flat()),[file]);
-  if ((!file.startsWith('docs/') && !sourceBinding(file))||file.split('/').some(x=>!x||x==='.'||x==='..')) {
+  if ((!isRootInput(file)&&!file.startsWith('docs/') && !sourceBinding(file))||file.split('/').some(x=>!x||x==='.'||x==='..')) {
     throw Error('Expected canonical requirement ID or project-relative file path: '+selector);
   }
   if (!fs.existsSync(path.join(graph.root,file))) throw Error('Not found: '+file);
@@ -330,7 +332,7 @@ export function changedImpact(graph, base, manifest) {
   }
   // If a file under a domain is modified, review its domain. No implicit "all code is up to date" claim.
   const report=affected(graph, ids, paths);
-  return { ...report, changedPaths:paths, broadRequirementChange:broad,...(manifest?{comparisonManifest:manifest}:{}),unmappedPaths:paths.filter(file=>!report.documents.includes(file)&&!report.sources.includes(file)&&!report.tests.includes(file)) };
+  return { ...report, changedPaths:paths, broadRequirementChange:broad,...(manifest?{comparisonManifest:manifest}:{}),unmappedPaths:paths.filter(file=>!isRootInput(file)&&!report.documents.includes(file)&&!report.sources.includes(file)&&!report.tests.includes(file)) };
 }
 const cut = (arr, size=20) => arr.slice(0,size).join(', ') + (arr.length>size?' … (+'+(arr.length-size)+')':'');
 function printImpact(report, asJson=false) {
@@ -344,6 +346,7 @@ function printImpact(report, asJson=false) {
   console.log('直接标注AC的测试场景:',report.directTests.length,cut(report.directTests,12));
   if (report.changedPaths) console.log('变更文件:',cut(report.changedPaths,14));
   if(report.comparisonManifest)console.log('源码/测试比较基准:',report.comparisonManifest,'（不替代文档审查）');
+  if(report.rootInputs.length)console.log('需单独审查的根目录规则与构建输入:',cut(report.rootInputs));
   if(report.unmappedPaths?.length)console.log('待人工判定的未映射路径:',cut(report.unmappedPaths,14));
   if (report.broadRequirementChange) console.log('注意：存在无法精确归入需求编号的变更，采用全部需求作为保守影响范围');
   console.log(report.note);
