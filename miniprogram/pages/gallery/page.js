@@ -20,14 +20,15 @@ let browsePageSequence=0;
 function drawerColorView(work,index,bags,previousKind){
  const {color,colorIndex,sections}=colorView(work,index);
  const slides=[];
- const groups=color.effect.length?sections:[...sections,{...effectKind,images:[]}];
+ const groups=!sections.length||color.effect.length?sections:[...sections,{...effectKind,images:[]}];
  const categories=groups.map(category=>{
   const start=slides.length;
   category.images.forEach((url,index)=>slides.push({url,preview:category.previews[index],category:category.key,index,key:category.key+'-'+index}));
   return {...category,start,thumbs:category.images.map(url=>imageSize(url,'detail-thumb'))};
  });
+
  const category=categories.find(section=>section.key===previousKind)||categories[0];
- return {color,colorIndex,categories,slides,kind:category?.key||'',images:category?.images||[],thumbs:category?.thumbs||[],
+ return {color,colorIndex,categories,slides,kind:category?.key||'',images:category?.images||[],thumbs:category?.thumbs||[],imageCount:category?.images.length||0,
   imageIndex:0,slideIndex:category?.images.length?category.start:0,
   otherColorEffects:!color.effect.length&&work.colors.some(entry=>entry.effect.length),
   inBag:bags.some(item=>item.productId===color.id)};
@@ -477,6 +478,7 @@ module.exports=function createGalleryPage(route){
   if(category.key!==this.data.drawer.kind){
    changes['drawer.kind']=category.key;
    changes['drawer.images']=category.images;
+   changes['drawer.imageCount']=category.images.length;
    changes['drawer.thumbs']=category.thumbs;
   }
   this.setData(changes);

@@ -591,16 +591,16 @@
     <template wx:if="{{!drawer.slides.length}}" is="printPhotosPending"/>
     <view class="drawer-categories" wx:else>
      <button wx:for="{{drawer.categories}}" wx:key="key" class="drawer-category {{drawer.kind === item.key ? 'drawer-category--active' : ''}}" data-key="{{item.key}}" aria-pressed="{{drawer.kind === item.key}}" bindtap="drawerKind">{{item.title}}</button>
-     <text class="drawer-count" wx:if="{{drawer.images.length > 1}}">{{drawer.imageIndex + 1}} / {{drawer.images.length}}</text>
+     <text class="drawer-count" wx:if="{{drawer.imageCount > 1}}">{{drawer.imageIndex + 1}} / {{drawer.imageCount}}</text>
     </view>
-    <swiper wx:if="{{drawer.images.length}}" class="drawer-gallery" current="{{drawer.slideIndex}}" data-color="{{drawer.color.id}}" duration="220" skip-hidden-item-layout="{{true}}" bindchange="drawerSlide">
+    <swiper wx:if="{{drawer.imageCount}}" class="drawer-gallery" current="{{drawer.slideIndex}}" data-color="{{drawer.color.id}}" duration="220" skip-hidden-item-layout="{{true}}" bindchange="drawerSlide">
      <swiper-item wx:for="{{drawer.slides}}" wx:key="key">
       <image wx:if="{{!errorPhotos[item.preview] && index >= drawer.slideIndex - 1 && index <= drawer.slideIndex + 1}}" class="drawer-image" src="{{item.preview}}" data-src="{{item.preview}}" data-preview="{{item.url}}" data-images="{{drawer.images}}" bindtap="imagePreview" binderror="imageError" mode="aspectFit" aria-label="查看大图"/>
       <button wx:elif="{{errorPhotos[item.preview]}}" class="outline drawer-retry" data-src="{{item.preview}}" bindtap="retryImage">图片加载失败，重试</button>
      </swiper-item>
     </swiper>
     <text class="status" wx:elif="{{drawer.slides.length}}">{{drawer.kind === 'effect' ? (drawer.otherColorEffects ? '此配色暂无成衣效果图，切换其他配色可查看。' : '此配色暂无成衣效果图。') : '此配色暂无可展示的图片。'}}</text>
-    <scroll-view class="drawer-thumbs" scroll-x scroll-into-view="drawer-thumb-{{drawer.imageIndex}}" wx:if="{{drawer.images.length > 1}}" enhanced="{{true}}" show-scrollbar="{{false}}">
+    <scroll-view class="drawer-thumbs" scroll-x scroll-into-view="drawer-thumb-{{drawer.imageIndex}}" wx:if="{{drawer.imageCount > 1}}" enhanced="{{true}}" show-scrollbar="{{false}}">
      <button wx:for="{{drawer.thumbs}}" wx:key="*this" id="drawer-thumb-{{index}}" class="thumb {{drawer.imageIndex === index ? 'chosen' : ''}}" data-index="{{index}}" bindtap="drawerImage" aria-label="查看第 {{index + 1}} 张"><image src="{{item}}" mode="aspectFill" lazy-load/></button>
     </scroll-view>
    </block>
