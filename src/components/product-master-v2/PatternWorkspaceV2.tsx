@@ -5,6 +5,7 @@ import {useToast} from '../ui/Toast';
 import {PatternLibraryV2,type PatternLibraryV2Props} from './PatternLibraryV2';
 import {TopicTagPicker} from './TopicTagPicker';
 import {normalizePatternNumber,savePatternDraft,type PatternCreationProgress,type PatternColorDraft} from './patternCreateModel';
+import {TagSelector,masterColorChoices,masterColorPayload} from './PatternTagControls';
 import {loadCatalogTags,resolveImageUrls,type CatalogTag} from './catalogModel';
 import {uploadImageAsset} from '../../lib/imageAssets';
 import {parsePatternDimensionDraft} from '../../lib/patternDimensions';
@@ -42,16 +43,17 @@ export function CreatePattern({apiFetch,onCancel,onSaved,onUpload,resolveImages}
  const [drafts,setDrafts]=useState<Draft[]>([{key:'1',remark:''}]);
  const [step,setStep]=useState<UploadStep|null>(null);
  const [imageErrors,setImageErrors]=useState<Record<string,string>>({});
+ const [colors,setColors]=useState<CatalogTag[]>([]),[colorIds,setColorIds]=useState<string[]>([]);
  const [topics,setTopics]=useState<CatalogTag[]>([]),[topicIds,setTopicIds]=useState<string[]>([]);
  const [tagsLoading,setTagsLoading]=useState(true),[tagsError,setTagsError]=useState(''),[tagRevision,setTagRevision]=useState(0);
 
  useEffect(()=>{
   const abort=new AbortController();
   setTagsLoading(true);setTagsError('');
-  loadCatalogTags(apiFetch,'topic',abort.signal).then(tags=>{
-   if(!abort.signal.aborted)setTopics(tags);
+  Promise.all([loadCatalogTags(apiFetch,'topic',abort.signal),loadCatalogTags(apiFetch,'color',abort.signal)]).then(([tags,palette])=>{
+   if(!abort.signal.aborted){setTopics(tags);setColors(masterColorChoices(palette));}
   }).catch(()=>{
-   if(!abort.signal.aborted)setTagsError('题材标签读取失败。');
+   if(!abort.signal.aborted)setTagsError('花型标签读取失败。');
   }).finally(()=>{
    if(!abort.signal.aborted)setTagsLoading(false);
   });
@@ -79,7 +81,7 @@ export function CreatePattern({apiFetch,onCancel,onSaved,onUpload,resolveImages}
 
  const cancel=async()=>{
   if(submitting.current)return;
-  if(number||width||height||drafts.some(item=>item.file||item.remark)||topicIds.length||drafts.length>1){
+  if(number||width||height||drafts.some(item=>item.file||item.remark)||topicIds.length||colorIds.length||drafts.length>1){
    const ok=await confirm({
     title:progress.current.master?'关闭新增花型？':'放弃未保存的花型资料？',
     message:progress.current.master?'花型编号及已保存配色已入库，关闭后请在花型库继续编辑。':'当前资料尚未保存，放弃后无法恢复。',
@@ -116,7 +118,7 @@ export function CreatePattern({apiFetch,onCancel,onSaved,onUpload,resolveImages}
     }
    }
    setStep(null);
-   const saved=await savePatternDraft(apiFetch,masterNo,drafts,progress.current,{topicTagIds:topicIds,...dimensions});
+   const saved=await savePatternDraft(apiFetch,masterNo,drafts,progress.current,{topicTagIds:topicIds,...(colorIds.length?masterColorPayload(colorIds):{}),...dimensions});
    onSaved(saved.masterNo);
   }catch(cause){
    setError((cause instanceof Error?cause.message:'新增失败。')+(progress.current.master?'。已保存花型 '+progress.current.master.masterNo+'，已完成 '+(progress.current.saved?.length??0)+' 个配色。':''));
@@ -149,6 +151,13 @@ export function CreatePattern({apiFetch,onCancel,onSaved,onUpload,resolveImages}
        <TopicTagPicker apiFetch={apiFetch} ariaLabel="新增花型题材标签" options={topics} selected={topicIds} onChange={setTopicIds}
         onTagCreated={tag=>setTopics(items=>[...items.filter(item=>item.id!==tag.id),tag])}
         disabled={busy||tagsLoading||!!tagsError||!!progress.current.topicSaved}/>
+      </div>
+     </details>
+     <details className="pattern-create-topics">
+      <summary><span>花型色系</span><span className="pattern-create-topic-selection">{colors.filter(t=>colorIds.includes(t.id)).map(t=>t.name).join('、')||'选填'}</span></summary>
+      <div className="pattern-create-topic-body">
+       <TagSelector ariaLabel="新增花型色系" options={colors} selected={colorIds} onChange={setColorIds}
+        disabled={busy||tagsLoading||!!tagsError||!!progress.current.colorSaved}/>
       </div>
      </details>
      {tagsLoading&&<p role="status" className="pattern-create-note">正在读取题材标签…</p>}

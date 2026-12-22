@@ -4,6 +4,8 @@ import { ActionIcon } from './ActionIcon';
 import { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
 import { FolderOpen, Grid2X2, List, Pencil, Plus, Search, X } from 'lucide-react';
 import type { CatalogTag } from './catalogModel';
+import {TagSelector,masterColorPayload} from './PatternTagControls';
+import {saveMasterColorTags} from './patternModel';
 import { TopicFilterDropdown } from './TopicFilterDropdown';
 import {ensureTopicTag,resolvePresetTopicForFilter,previewCustomTopicDeletion,deleteCustomTopic} from './topicCatalog';
 import { uploadImageAsset } from '../../lib/imageAssets';
@@ -52,6 +54,7 @@ export function PatternLibraryV2({apiFetch,canManage=false,initialView='grid',on
  const [view,setView]=useState(initialView);
  const [page,setPage]=useState<PatternPage|null>(null),[loading,setLoading]=useState(false);
  const [error,setError]=useState(''),[retry,setRetry]=useState(0);
+ const [colors,setColors]=useState<CatalogTag[]>();
  const [topics,setTopics]=useState<CatalogTag[]>([]);
  const [themes,setThemes]=useState<ExhibitionSettings['themes']|null>(null);
  const [themeError,setThemeError]=useState(false),[themeRetry,retryThemes]=useState(0);
@@ -123,10 +126,12 @@ export function PatternLibraryV2({apiFetch,canManage=false,initialView='grid',on
  };
  useEffect(()=>{
   const ctrl=new AbortController();
+  loadCatalogTags(apiFetch,'color',ctrl.signal).then(a=>{if(!ctrl.signal.aborted)setColors(a);})
+   .catch(()=>{if(!ctrl.signal.aborted)setTagsError('色系加载失败，请刷新重试。');});
   loadCatalogTags(apiFetch,'topic',ctrl.signal,true).then(a=>{if(!ctrl.signal.aborted)setTopics(a);})
    .catch(()=>{if(!ctrl.signal.aborted)setTagsError('标签加载失败，请刷新重试。');});
   return ()=>ctrl.abort();
- },[apiFetch]);
+ },[apiFetch,catalogRevision]);
  useEffect(()=>{
   if(!miniappEnabled)return;
   const controller=new AbortController();
@@ -297,6 +302,17 @@ export function PatternLibraryV2({apiFetch,canManage=false,initialView='grid',on
   setQuickTopicMaster(null);
   setRetry(v=>v+1);
  };
+ const saveColors=async(draft:string[])=>{
+  if(!selected||!colors)throw Error('花型色系未加载');
+  const {colorTagIds,newColorTags}=masterColorPayload(draft);
+  const ids=await saveMasterColorTags(apiFetch,selected.id,colorTagIds,newColorTags);
+  const additions=newColorTags.map((name,i)=>({id:ids[colorTagIds.length+i],name,isArchived:false}));
+  const available=[...colors,...additions];
+  setColors(available);
+  const byId=new Map([...available,...(selected.colorTags??[])].map(t=>[t.id,t]));
+  setSelected({...selected,colorTags:ids.map(id=>byId.get(id)!)});
+  setRetry(x=>x+1);
+ };
  const masterTagsSave=async(ids:string[])=>{
   if(!selected)throw Error('Missing master');
   await saveMasterTopicTags(apiFetch,selected.id,ids);
@@ -338,6 +354,15 @@ export function PatternLibraryV2({apiFetch,canManage=false,initialView='grid',on
    <TopicFilterDropdown topics={topics} selected={filters.topicTagIds}
     onToggle={id=>dispatch({type:'topic',id})} onResolveMissing={resolveMissingPreset}
     onAddCustom={canManage?addCustomFilter:undefined} onArchiveCustom={canManage?removeCustomFilter:undefined}/>
+   {!!colors?.length&&<>
+    <button type="button" className="pattern-grid-sort" popoverTarget="master-color-filter">色系{filters.colorTagIds.length?' · '+filters.colorTagIds.length:''}</button>
+    <div id="master-color-filter" popover="auto" className="fixed inset-0 m-auto w-80 max-w-[92vw] rounded-xl border border-slate-200 bg-white p-4 shadow-lg">
+     <div className="mb-3 flex items-center justify-between text-sm"><strong>花型色系</strong>
+      <button type="button" popoverTarget="master-color-filter" popoverTargetAction="hide">完成</button></div>
+     <TagSelector ariaLabel="筛选花型色系" options={colors} selected={filters.colorTagIds}
+      onChange={ids=>setFilters(current=>({...current,colorTagIds:ids,offset:0}))}/>
+    </div>
+   </>}
    {miniappEnabled&&<div className="pattern-exhibition-filters">
     <select className="pattern-grid-sort" aria-label="筛选展出主题" value={filters.themeId??''} disabled={!themes}
      onChange={event=>dispatch({type:'theme',value:event.target.value})}>
@@ -352,7 +377,7 @@ export function PatternLibraryV2({apiFetch,canManage=false,initialView='grid',on
      <option value="unselected">未选入精选</option>
     </select>
    </div>}
-   {(filters.number||filters.topicTagIds.length>0||filters.themeId||filters.featured||filters.sort!==defaultPatternNumberSort)&&
+   {(filters.number||filters.topicTagIds.length>0||filters.colorTagIds.length>0||filters.themeId||filters.featured||filters.sort!==defaultPatternNumberSort)&&
     <button type="button" aria-label="清空筛选" onClick={()=>{dispatch({type:'reset'});searchInput.current?.focus();}} className="pattern-text-action pattern-library-reset">
      <X size={16} aria-hidden="true"/><span className="pattern-library-reset-label">清空筛选</span></button>}
    <div className="pattern-view-tools">
@@ -421,7 +446,7 @@ export function PatternLibraryV2({apiFetch,canManage=false,initialView='grid',on
      <button type="button" onClick={()=>openEdit(selected,initialVersionId)} className="ml-3 underline"><ActionIcon name="refresh"/>重试</button>
     </div></div>:
    <PatternColorwayEditor key={selected.id} master={selected} items={editingItems} initialVersionId={initialVersionId}
-    nextColorwayNo={next} topics={topics} apiFetch={apiFetch} canManage={canManage} onTopicCreated={tag=>setTopics(items=>[...items.filter(item=>item.id!==tag.id),tag])}
+    nextColorwayNo={next} topics={topics} colors={colors} onSaveColors={saveColors} apiFetch={apiFetch} canManage={canManage} onTopicCreated={tag=>setTopics(items=>[...items.filter(item=>item.id!==tag.id),tag])}
     thumbnailUrls={editorThumbs} onPreview={setPreview} onResolveThumbnail={resolveUploadedThumbnail}
     onClose={()=>{editGuard.current.cancel();setSelected(null);onEditorStateChange?.(false);}} onSaveVersion={selectedVersionSave}
     onAdd={add} onSaveMasterTags={masterTagsSave} onSaveDimensions={async dimensions=>{

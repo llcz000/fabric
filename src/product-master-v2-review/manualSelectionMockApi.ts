@@ -34,7 +34,10 @@ export function createManualSelectionReviewApi(delay=200){
   if(failure===operation){failure='';return json({error:'模拟请求失败'},503);}
   if(target==='cards'&&method==='GET'){
    const q=(url.searchParams.get('query')??'').toLowerCase(),limit=Number(url.searchParams.get('limit')??20),offset=Number(url.searchParams.get('offset')??0);
-   const found=cards.filter(c=>[c.cardNo,c.fabricName].some(x=>x.toLowerCase().includes(q)));
+   const found=cards.flatMap(c=>{
+    const products=c.products.filter(p=>p.productNo.toLowerCase()===q);
+    return products.length?[{...c,products}]:[c.cardNo,c.fabricName].some(x=>x.toLowerCase().includes(q))?[c]:[];
+   });
    return json({items:found.slice(offset,offset+limit),total:found.length,limit,offset});
   }
   if(!target&&method==='GET')return json(page(sessionId,Number(url.searchParams.get('limit')??20),Number(url.searchParams.get('offset')??0)));

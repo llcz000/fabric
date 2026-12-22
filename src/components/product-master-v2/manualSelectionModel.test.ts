@@ -1,9 +1,15 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {searchManualCards,createManualSelectionAction} from './manualSelectionModel';
+import {groupManualChoices,searchManualCards,createManualSelectionAction} from './manualSelectionModel';
 import {SelectionHttpError} from './sampleSelectionClient';
 const card={id:'44',cardNo:'0012-F018',fabricName:'真丝',composition:null,weightValue:null,weightUnit:null,widthCm:null,
  products:[{id:'8',productNo:'0012-1-F018',colorwayNo:1,patternNo:'0012-1',patternImageAssetId:null},{id:'9',productNo:'0012-2-F018',colorwayNo:2,patternNo:'0012-2',patternImageAssetId:null}]};
+test('separate exact lookups preserve both selected products from the same card',()=>{
+ const input=card.products.map(p=>[p.id,{...card,products:[p]}] as [string,typeof card]);
+ const group=groupManualChoices(input);
+ assert.deepEqual([...group.values()],[{card,productIds:['8','9']}]);
+ assert.equal(input[0][1].products.length,1);
+});
 const receipt={sessionId:'51',cardId:'44',items:[{productId:'8',itemId:'61',action:'added' as const}]};
 test('manual search is session-scoped card search and preserves server pagination, never calls product catalog',async()=>{
  let request='';

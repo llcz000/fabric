@@ -60,7 +60,7 @@ test('sample tiles keep checks in the upper right, use black product numbers and
  const excluded=swatches.getByRole('checkbox',{name:/^配色 G0886-/}).first();
  await expect(excluded).toBeVisible();
  await page.screenshot({path:'artifacts/ui-workflow/sample-product-tile-picker.png',fullPage:true});
- await picker.getByRole('searchbox',{name:'搜索花型号或品名'}).fill('G0626');
+ await picker.getByRole('searchbox',{name:'搜索货号、花型号或品名'}).fill('G0626');
  // G0626 is also in the unfiltered fixture; wait for filtering before interacting or measuring.
  await expect(excluded).toHaveCount(0);
  await expect(swatches.getByRole('listitem')).toHaveCount(3);

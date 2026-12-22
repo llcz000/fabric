@@ -23,6 +23,19 @@ export async function searchManualCards(apiFetch:typeof fetch,filters:ManualFilt
  }
  return raw;
 }
+// Separate SKU searches can each return a different subset of the same card.
+export function groupManualChoices(choices:[string,SelectionCard][]){
+ const groups=new Map<string,{card:SelectionCard;productIds:string[]}>();
+ for(const [id,source] of choices){
+  const product=source.products.find(p=>p.id===id);
+  if(!product)throw Error('请选择该色卡中的有效配色');
+  const group=groups.get(source.id)??{card:{...source,products:[]},productIds:[]};
+  group.card.products.push(product);
+  group.productIds.push(id);
+  groups.set(source.id,group);
+ }
+ return groups;
+}
 export function createManualSelectionAction(options:{sessionId:string;addManual:SelectionApi['addManual'];reload:()=>Promise<void>}):
  (card:SelectionCard,productIds?:string[])=>ReturnType<SelectionApi['addManual']>{
  let pending=false;

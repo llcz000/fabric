@@ -45,11 +45,11 @@ export function SelectionRanking({apiFetch,range,resolveImages=resolveImageUrls}
   });
   return ()=>controller.abort();
  },[apiFetch,range,revision,resolveImages]);
- return <section aria-label="色卡花型选样排行" className="v2-stats-panel @container rounded-xl border bg-white px-2 py-4 sm:px-4">
+ return <section aria-label="货号选样排行" className="v2-stats-panel @container rounded-xl border bg-white px-2 py-4 sm:px-4">
   <h3 ref={heading} tabIndex={-1} className="flex items-center gap-2 font-semibold">
-   <SwatchBook size={18} aria-hidden="true" className="text-blue-600"/>色卡花型选样 Top 20
+   <SwatchBook size={18} aria-hidden="true" className="text-blue-600"/>货号选样 Top 20
   </h3>
-  <p className="mt-1 text-xs leading-5 text-slate-600">按客户选样单创建日期统计，同一货号每单计 1 次</p>
+  <p className="mt-1 text-xs leading-5 text-slate-600">按选样单创建日期统计。同一货号每单计 1 次，跨单累计，不同底布分开计。</p>
   {error?<div role="alert" className="mt-2 flex items-center gap-3 text-sm text-rose-700">
    {error}<button type="button" className="v2-business-button" onClick={()=>{heading.current?.focus();setRevision(n=>n+1);}}>重试</button>
   </div>:!items?<p role="status" className="mt-3 text-sm text-slate-600">正在读取选样排行…</p>:

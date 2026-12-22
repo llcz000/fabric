@@ -112,11 +112,14 @@ test('ordinary first selection searches by full card number without adding a who
  const trigger=page.getByRole('button',{name:'看图选样',exact:true});await trigger.click();const dialog=page.getByRole('dialog',{name:'看图选样'});
  await expect(dialog.getByRole('checkbox',{name:'配色 G0886-1-F018',exact:true})).not.toBeChecked();
  await expect(dialog.getByText('输入色卡编码',{exact:true})).toHaveCount(0);
- await dialog.getByRole('searchbox',{name:'搜索花型号或品名',exact:true}).fill('G0626-F018');
+ await dialog.getByRole('searchbox',{name:'搜索货号、花型号或品名',exact:true}).fill('G0626-F018');
  const results=dialog.getByRole('list',{name:'可补选配色'});await expect(results.getByRole('listitem')).toHaveCount(3);
  await expect(results.getByRole('checkbox',{name:'配色 G0626-1-F018',exact:true})).toBeVisible();
  expect(await page.evaluate(()=>(window as any).scanSelectionFixture.state.writes.length)).toBe(0);
  await page.screenshot({path:'artifacts/card-colorways/search-picker-1440.png',fullPage:true});
+ await dialog.getByRole('searchbox').fill('G0626-2-F018');
+ await expect(results.getByRole('listitem')).toHaveCount(1);
+ await expect(results.getByRole('checkbox',{name:'配色 G0626-2-F018',exact:true})).not.toBeChecked();
  await page.keyboard.press('Escape');await expect(trigger).toBeFocused();
  await page.getByRole('button',{name:'返回列表',exact:true}).click();
  await expect(page.getByRole('button',{name:'新建选样单',exact:true})).toBeFocused();
@@ -143,6 +146,8 @@ test('desktop selection uses ten image columns and links thumbnails to reusable 
 test('one manual add saves all checked colorways across cards and keeps different fabrics separate',async({page})=>{
  await page.goto(directory);await page.getByRole('button',{name:'选样明细 林女士',exact:true}).click();await page.evaluate(()=>{(window as any).scanSelectionFixture.addOtherFabric();});await page.getByRole('button',{name:'看图选样',exact:true}).click();const dialog=page.getByRole('dialog',{name:'看图选样'});
  for(const no of ['G0626-1-F018','G0626-2-F018','G0886-1-F025']){
+  await dialog.getByRole('searchbox').fill(no);
+  await expect(dialog.getByRole('listitem')).toHaveCount(1);
   await dialog.getByRole('checkbox',{name:'配色 '+no,exact:true}).check();
  }
  await expect(page.locator('[aria-label=操作提示] [role=status]')).toHaveCount(0);
@@ -257,7 +262,7 @@ test('manual gallery keeps descending order and preserves choices across a faile
  await last.check();
  await expect(first).toBeChecked();
  await expect(dialog.getByText('待加入 2 个配色',{exact:true})).toBeVisible();
- await expect(dialog.getByRole('searchbox',{name:'搜索花型号或品名'})).toBeInViewport({ratio:1});
+ await expect(dialog.getByRole('searchbox',{name:'搜索货号、花型号或品名'})).toBeInViewport({ratio:1});
  await page.screenshot({path:'artifacts/card-gallery-scroll/manual-360.png'});
  await dialog.getByRole('button',{name:'加入选样',exact:true}).click();
  await expect(dialog).toHaveCount(0);

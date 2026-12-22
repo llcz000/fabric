@@ -2,6 +2,7 @@ import './sampleReview.css';
 import {useToast} from '../ui/Toast';
 import {SampleProductTile} from './SampleProductTile';
 import React,{useCallback,useEffect,useRef,useState} from 'react';
+import {groupManualChoices} from './manualSelectionModel';
 import type {SelectionCard,SelectionCardPage,ManualFilters} from './manualSelectionModel';
 import {selectionAccessRevoked} from './sampleSelectionClient';
 import {GalleryPageEnd,useGalleryPages} from './GalleryPageLoading';
@@ -78,11 +79,7 @@ export function ManualSelectionPane({sessionId,search,add,resolveThumbnails,disa
  }
  async function addSelected(){
   if(submitting||submission.current||!choices.length)return;
-  const grouped=new Map<string,{card:SelectionCard;productIds:string[]}>();
-  for(const [id,card] of choices){
-   const group=grouped.get(card.id);
-   if(group)group.productIds.push(id);else grouped.set(card.id,{card,productIds:[id]});
-  }
+  const grouped=groupManualChoices(choices);
   const controller=new AbortController();
   submission.current=controller;setConfirmedCount(0);setUnconfirmed(0);setSaving(true);
   const confirmed:string[]=[];
@@ -114,12 +111,12 @@ export function ManualSelectionPane({sessionId,search,add,resolveThumbnails,disa
    <h3>看图选样</h3>
    <button ref={cancel} type="button" disabled={submitting} onClick={onClose} className="sample-review-button sample-review-quiet">取消</button>
   </header>
-  <input ref={firstInput} type="search" aria-label="搜索花型号或品名" placeholder="输入花型号或品名" maxLength={100}
+  <input ref={firstInput} type="search" aria-label="搜索货号、花型号或品名" placeholder="输入货号、花型号或品名" maxLength={160}
    value={query} disabled={submitting} onChange={event=>setQuery(event.target.value)} className="sample-review-search"/>
   {!submitting&&saveError&&<p role="alert" className="text-sm text-rose-700">{saveError}</p>}
   {!submitting&&unconfirmed>0&&confirmedCount>0&&<p role="status" className="text-sm">已确认加入 {confirmedCount} 款配色，剩余 {unconfirmed} 款待确认。</p>}
   <div ref={scrollRoot} className="sample-review-catalog-scroll" aria-busy={loading}>
-   {!loading&&page&&!page.items.length&&<p className="sample-review-meta">没有匹配的花型或品名。</p>}
+   {!loading&&page&&!page.items.length&&<p className="sample-review-meta">没有匹配的配色。</p>}
    {page&&page.items.length>0&&<ul className="sample-review-catalog-grid" aria-label="可补选配色">
     {page.items.flatMap(card=>card.products.map(product=>{
      const already=existing.has(product.id),checked=draft.has(product.id),assetId=product.patternImageAssetId;

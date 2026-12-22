@@ -150,7 +150,11 @@ const fakeFetch:typeof fetch=async(input,init)=>{
   const selected=url.searchParams.get('selected')==='true';
   if(state.failSearch&&query){state.failSearch=false;return response({},503);}
   if(!selected&&offset>0&&failNextCandidateBatch){failNextCandidateBatch=false;return response({},503);}
-  const list=cards.filter(c=>selected?group?.known.has(c.id):c.cardNo.includes(query)||c.fabricName.includes(query));
+  const list=cards.flatMap(c=>{
+   if(selected)return group?.known.has(c.id)?[c]:[];
+   const products=c.products.filter(p=>p.productNo===query);
+   return products.length?[{...c,products}]:c.cardNo.includes(query)||c.fabricName.includes(query)?[c]:[];
+  });
   const sort=url.searchParams.get('sort');
   if(sort==='numberAsc'||sort==='numberDesc')list.sort((a,b)=>
    comparePatternNumbers(a.cardNo.split('-')[0],b.cardNo.split('-')[0],sort)||a.cardNo.localeCompare(b.cardNo));

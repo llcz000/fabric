@@ -137,6 +137,7 @@ export function createMiniappRouters(options:Options){
   const [home,spotlight]=await Promise.all([catalog.home(),spotlights.public(db)]);
   res.json({...home,spotlight});
  }));
+ publicRoutes.get('/colors',endpoint(async(_req,res)=>{res.json(await catalog.tags('color'));}));
  publicRoutes.get('/tags',endpoint(async(_req,res)=>{res.json(await catalog.tags());}));
  publicRoutes.get('/fabrics',endpoint(async(req,res)=>{
   const {q,page}=parse(z.object({q:z.string().trim().max(80).default(''),page:pageInput}),req.query);

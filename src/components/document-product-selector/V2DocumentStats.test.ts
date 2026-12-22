@@ -54,7 +54,8 @@ test('STATS-02 dashboard has server-only loading state and date filter controls'
  assert(html.includes('起始日期'));
  assert(html.includes('截止日期'));
  assert(html.includes('近 30 天'),'缺少快捷时间区间');
- assert(html.includes('色卡花型选样 Top 20'));
+ assert(html.includes('货号选样 Top 20'));
+ assert(html.includes('按选样单创建日期统计。同一货号每单计 1 次，跨单累计，不同底布分开计。'));
  assert(html.includes('正在读取选样排行'));
  assert(!html.includes('ownerId'));
 });

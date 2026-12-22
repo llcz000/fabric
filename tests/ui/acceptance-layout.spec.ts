@@ -220,7 +220,7 @@ test('AC-142 dashboard selection ranking follows filters and recovers independen
  for(const width of [1440,360]){
   await page.setViewportSize({width,height:900});
   await page.goto(entry+'chrome.html?stats');
-  const panel=page.getByRole('region',{name:'色卡花型选样排行'});
+  const panel=page.getByRole('region',{name:'货号选样排行'});
   const rows=panel.getByRole('listitem');
   await expect(rows).toHaveCount(20);
   await expect(rows.first()).toHaveText('G0393-1-F001人丝顺纡绉选样次数42 次');

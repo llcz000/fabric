@@ -7,16 +7,27 @@ export function TagSelector({options,selected,onChange,disabled=false,ariaLabel,
  options:CatalogTag[];selected:string[];onChange(value:string[]):void;disabled?:boolean;ariaLabel:string;
  reserved?:number;
 }){
- return <div className="flex max-w-full flex-wrap gap-1" role="group" aria-label={ariaLabel}>
+ return <div className="pattern-color-options" role="group" aria-label={ariaLabel}>
   {options.length?options.map(tag=>{
    const on=selected.includes(tag.id);
-   return <button key={tag.id} type="button" aria-pressed={on} disabled={disabled||(!on&&(selected.length+reserved>=10||tag.isArchived))}
+   return <button key={tag.id} type="button" aria-label={tag.name} aria-pressed={on} disabled={disabled||(!on&&(selected.length+reserved>=10||tag.isArchived))}
     onClick={()=>onChange(on?selected.filter(x=>x!==tag.id):[...selected,tag.id])}
     title={tag.isArchived?'已归档标签（仅可从历史关联移除）':tag.name}
-    className={'rounded-full px-2 py-1 text-[11px] '+(on?
-     'bg-[#346ef6] text-white':'bg-[#eef1fd] text-[#31447b]')}>{tag.name}</button>;
+    >{tag.name}</button>;
   }):<span className="text-[11px] text-[#737686]">暂无可选标签</span>}
  </div>;
+}
+
+const presets=['红色','橙色','黄色','绿色','蓝色','紫色','粉色','大地色','黑色','白色','灰色','多彩'];
+
+// Preset names are resolved by the master write transaction on first use.
+export function masterColorChoices(tags:CatalogTag[]){
+ const names=new Set(tags.map(t=>t.name));
+ return [...tags,...presets.filter(name=>!names.has(name)).map(name=>({id:'preset:'+name,name,isArchived:false}))];
+}
+export function masterColorPayload(ids:string[]){
+ return {colorTagIds:ids.filter(id=>!id.startsWith('preset:')),
+  newColorTags:ids.filter(id=>id.startsWith('preset:')).map(id=>id.slice(7))};
 }
 
 export function InlineColorTagEditor({options,tagIds,newColorTags,onChange,disabled=false,label}:{

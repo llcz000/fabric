@@ -72,6 +72,16 @@ test('AC-142 customer selection ranks authorized sessions, deduplicates per SKU 
   assert.equal((await (await get(range)).json()).items.length,2);
   profiles=true;
   assert.deepEqual(await (await get('?from=2026-12-20')).json(),{items:[]});
+  // Customer 1 selected F001 twice in session 1 and again in session 2.
+  // Add the same colorway on F002 to session 2.
+  db.exec('INSERT INTO customer_sample_items VALUES(2,3,NULL)');
+  const counts=await (await get(range)).json();
+  assert.deepEqual(counts.items.map((row:{productNo:string;selectionCount:number})=>[row.productNo,row.selectionCount]),[
+   ['G0393-1-F001',3], // Sessions 1, 2 and 8
+   ['G0393-1-F002',2], // Sessions 2 and 4
+   ['G0393-2-F001',1],
+  ]);
+  db.exec('DELETE FROM customer_sample_items WHERE session_id=2 AND product_id=3');
   for(let i=100;i<125;i++)db.exec(`INSERT INTO v2_products VALUES(${i},'Z${i}',2,1);INSERT INTO customer_sample_items VALUES(1,${i},NULL);`);
   const top=(await (await get()).json()).items;
   assert.equal(top.length,20);assert.equal(top[19].productNo,'Z116');

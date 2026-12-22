@@ -1,5 +1,5 @@
 const {message}=require('./feedback');
-const {imageKinds,spotlightKinds,effectKind,enrich,imageSize,coverColorIndex,colorView}=require('./media');
+const {withColorNumbers,imageKinds,spotlightKinds,effectKind,enrich,imageSize,coverColorIndex,colorView}=require('./media');
 const {works,emptyFilters}=require('./works');
 const {selection,bagKey,emptyProfile,formFields}=require('./selection');
 const history=require('./history');
@@ -69,7 +69,7 @@ function spotlightView(value){
 }
 module.exports=function createGalleryPage(route){
  return {
- ...works,...selection,...history,
+ ...works,...selection,...history,...require('./recent'),
  ...(route==='gallery'?{
   onShareAppMessage(){return {title:discoveryShareTitle,path:'/pages/gallery/index',imageUrl:'/assets/discovery-share-chat.png'};},
   onShareTimeline(){return {title:discoveryShareTitle,imageUrl:'/assets/discovery-share-timeline.png'};}
@@ -80,7 +80,7 @@ module.exports=function createGalleryPage(route){
   nav:[{id:'home',name:'发现'},{id:'works',name:'作品集'},{id:'bag',name:'选样册'},{id:'mine',name:'我的'}],
   featured:[],featuredCoverRatios:{},themes:[],themeSlide:0,spotlight:null,spotlightCue:false,comparison:null,current:0,featuredCards:[],drawer:null,drawerVisible:false,visible:false,active:false,autoplayPaused:false,
  subjects:[],q:'',searchTerm:'',worksSearchFocused:false,themeSearchOpen:false,theme:'',themeTitle:'',fabricTitle:'',filters:emptyFilters(),filterCount:0,filtersOpen:false,filtersVisible:false,showThemeWall:true,works:[],more:false,listLoaded:false,loading:false,homeLoading:false,
- profile:{...emptyProfile},formFields,bags:[],bagGroups:[],bagProducts:{},removePrompt:null,error:'',orderHistory:[],historyMore:false,errorPhotos:{}
+ profile:{...emptyProfile},formFields,bags:[],bagProducts:{},removePrompt:null,error:'',orderHistory:[],historyMore:false,errorPhotos:{}
  },
  onLoad(options={}){
   this.viewportWidth=wx.getWindowInfo?wx.getWindowInfo().windowWidth:375;
@@ -100,6 +100,7 @@ module.exports=function createGalleryPage(route){
  },
  onShow(){
   this.hidden=false;
+  this.refreshRecent();
   this.tabReturning=false;
   this.selectionShown();
   if(route==='gallery'&&wx.getEnterOptionsSync?.()?.scene!==1154){
@@ -115,6 +116,7 @@ module.exports=function createGalleryPage(route){
   this.reloadMineOnShow=false;
  },
  onHide(){
+  this.finishRecent();
   this.hidden=true;
   this.contactReadVersion=(this.contactReadVersion||0)+1;
   this.reloadMineOnShow=this.data.mineLoading&&!this.data.mineReady;
@@ -123,6 +125,7 @@ module.exports=function createGalleryPage(route){
   this.stopCarousel();
  },
  onUnload(){
+  this.finishRecent();
   this.unloaded=true;
   this.selectionHidden();
   this.observer&&this.observer.disconnect();this.stopCarousel();
@@ -137,7 +140,7 @@ module.exports=function createGalleryPage(route){
   this.comparisonVersion=(this.comparisonVersion||0)+1;
   clearTimeout(this.filterEnter);clearTimeout(this.filterExit);clearTimeout(this.fabricSearchTimer);
  },
- openBrowsePage(view,params){
+ openBrowsePage(view,params,onOpened){
   if(this.openingBrowsePage||pendingBrowsePages.has(this.pendingTabKey))return;
   const key=String(++browsePageSequence);
   const {tab,editId,bags}=this.data;
@@ -149,6 +152,7 @@ module.exports=function createGalleryPage(route){
   wx.navigateTo({url:'/pages/'+path+'/index?browse='+key,events:{bagChanged:bags=>this.syncBrowseBag(bags),orderChanged:order=>{
    this.setData({orderHistory:this.data.orderHistory.map(item=>item.id===order.id?this.orderSummary(order):item)});
   }},
+   success:()=>onOpened?.(),
    fail:()=>{
     pendingBrowsePages.delete(key);
     this.returningFromBrowse=false;
@@ -164,6 +168,11 @@ module.exports=function createGalleryPage(route){
   }
   this.setData({browsePage:view,tab,editId:editId||null});
   if(editId)this.setBag(bags);
+  if(view==='recent'){
+   wx.setNavigationBarTitle({title:'最近浏览'});
+   this.setData({panel:'recent'});
+   return this.refreshRecent();
+  }
   if(view==='detail')return this.loadDetail(params.id,params.productId);
   if(view==='comparison')return this.showComparison(params.source,params.views);
   if(view==='order'){
@@ -214,7 +223,7 @@ module.exports=function createGalleryPage(route){
   if(tab==='home'&&(!this.data.themes.length||Date.now()-(this.homeLoadedAt||0)>60000))void this.loadHome();
   if(tab==='works'){if(this.restoreWorksHome())return;this.openWorksHome();return;}
   if(tab==='bag'){this.showQueuedSubmissionReceipt();void this.loadBagThumbnails();}
-  if(tab==='mine')void this.loadMine();
+  if(tab==='mine'){this.refreshRecent();void this.loadMine();}
   wx.pageScrollTo({scrollTop:0,duration:0});
  },
  async loadHome(){
@@ -388,6 +397,7 @@ module.exports=function createGalleryPage(route){
     this.drawerOpening=false;
     if(this.pendingDrawer){
      this.setData({drawer:this.pendingDrawer});
+     this.stageRecent(this.pendingDrawer.work,this.pendingDrawer.color);
      this.pendingDrawer=null;
     }
    },detailOpenDuration+detailPaintBuffer);
@@ -405,7 +415,7 @@ module.exports=function createGalleryPage(route){
   if(!this.data.drawer.loading)this.setData({drawer:{work:summary,loading:true}});
   let updatedDrawer;
   try{
-   const work=await request('/works/'+summary.id+'?fabrics=1');
+   const work=withColorNumbers(await request('/works/'+summary.id+'?fabrics=1'));
    if(!work.colors.length)throw new Error('not_found');
    const index=summary.coverProductId?work.colors.findIndex(color=>color.id===summary.coverProductId):coverColorIndex(work,summary);
    if(index<0)throw new Error('not_found');
@@ -416,9 +426,13 @@ module.exports=function createGalleryPage(route){
   if(this.drawerVersion!==version||!this.data.drawerVisible)return;
   // Mount the image swiper after the sheet has finished moving.
   if(this.drawerOpening)this.pendingDrawer=updatedDrawer;
-  else this.setData({drawer:updatedDrawer});
+  else{this.setData({drawer:updatedDrawer});this.stageRecent(updatedDrawer.work,updatedDrawer.color);}
  },
  retryDrawer(){void this.loadDrawer(this.data.drawer.work);},
+ toggleDrawerFabrics(){
+  const {drawer}=this.data;
+  if(drawer?.fabrics?.length>1&&!drawer.loadingFabric)this.setData({'drawer.fabricsOpen':!drawer.fabricsOpen});
+ },
  async drawerFabric(event){
   const drawer=this.data.drawer;
   const id=event.currentTarget.dataset.id;
@@ -427,12 +441,13 @@ module.exports=function createGalleryPage(route){
   const active=()=>this.drawerVersion===version&&this.data.drawerVisible&&this.data.drawer?.work.id===drawer.work.id;
   this.setData({'drawer.loadingFabric':true,'drawer.fabricError':''});
   try{
-   const work=await request('/works/'+id);
+   const work=withColorNumbers(await request('/works/'+id));
    if(!active())return;
    if(!work.colors.length)throw new Error('not_found');
    const sameColor=work.colors.findIndex(color=>color.no===drawer.color.no);
    const index=sameColor>=0?sameColor:coverColorIndex(work,work);
    this.setData({drawer:{work,fabrics:drawer.fabrics,...drawerColorView(work,index,this.data.bags,drawer.kind)}});
+   this.stageRecent(work,work.colors[index]);
   }catch(error){
    if(active())this.setData({'drawer.loadingFabric':false,'drawer.fabricError':message(error)});
   }
@@ -443,6 +458,7 @@ module.exports=function createGalleryPage(route){
   const {work,kind}=drawer;
   const index=Number(event.currentTarget.dataset.index);
   this.setData({drawer:{...drawer,...drawerColorView(work,index,this.data.bags,kind)}});
+  this.stageRecent(work,work.colors[index]);
  },
  drawerKind(event){
   const drawer=this.data.drawer;
@@ -482,6 +498,7 @@ module.exports=function createGalleryPage(route){
  },
  closeDrawer(){
   if(!this.data.drawerVisible)return;
+  this.finishRecent();
   clearTimeout(this.drawerEnter);
   this.drawerOpening=false;
   this.pendingDrawer=null;
@@ -541,6 +558,14 @@ module.exports=function createGalleryPage(route){
   this.addColors({id:member.cardId,cardNo:member.cardNo,patternNo:member.patternNo,fabricName:member.fabricName},
    [{id:member.productId,productNo:member.productNo,no:member.colorNo,display:[member.photos.display||member.photos.detail]}]);
  },
+ selectPrintColor(event){
+  if(this.data.panel==='detail')this.viewColor(event);
+  else if(this.data.drawer?.color)this.drawerColor(event);
+ },
+ comparePrint(){
+  if(this.data.panel==='detail')this.compareWork();
+  else if(this.data.drawer?.color)this.drawerCompare();
+ },
  drawerCompare(){const {work,color,loadingFabric}=this.data.drawer;if(!loadingFabric)this.startComparison(work,color);},
  onPageScroll(event){this.scrollTop=event.scrollTop;},
  back(){
@@ -552,6 +577,7 @@ module.exports=function createGalleryPage(route){
   this.autoplay();
  },
  imagePreview(event){
+  this.previewRecent(event.currentTarget.dataset.position);
   const {src:display,preview}=event.currentTarget.dataset;
   const src=preview||display;
   const urls=event.currentTarget.dataset.images;

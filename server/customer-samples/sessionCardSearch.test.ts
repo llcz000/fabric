@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import {DatabaseSync} from 'node:sqlite';
 import express from 'express';
 import {createSampleSessionManualRouter} from './sessionManualRoutes';
 import {CardSelectionFixture} from './sessionCardSelection.testFixture';
@@ -43,6 +44,43 @@ test('private card search pages cards and exposes only eligible card-contained p
 });
 
 import {parseSelectionCardFilters,searchSelectionCards} from './sessionCardSearch';
+test('AC-84 full product number narrows an eligible card to one color without changing card search',async()=>{
+ const sql=new DatabaseSync(':memory:');
+ const fixture=new CardSelectionFixture();
+ const pool={async getConnection(){
+  const tx=await fixture.getConnection(),query=tx.query;
+  tx.query=async(statement,args=[])=>statement.includes('FROM sample_cards ')
+   ?[sql.prepare(statement).all(...args as (string|number)[]),[]]:query(statement,args);
+  return tx;
+ }};
+ const lookup=(query:string)=>searchSelectionCards(pool,{userId:'6',sessionId:'1',role:'sales',username:'sales',displayName:'Sales',canManageOwnOrders:false,canManageProducts:false},null,parseSelectionCardFilters({query}));
+ try{
+  sql.exec(`
+   CREATE TABLE sample_cards(id,master_id,fabric_id,card_no,deleted_at,is_active);
+   CREATE TABLE sample_card_tokens(card_id,revoked_at);
+   CREATE TABLE pattern_masters(id,master_no,is_active);
+   CREATE TABLE v2_fabrics(id,fabric_no,fabric_name,is_active,composition,weight_value,weight_unit,width_value);
+   CREATE TABLE pattern_colorways(id,master_id,colorway_no,is_active,pattern_image_asset_id);
+   CREATE TABLE v2_products(id,product_no,pattern_colorway_id,fabric_id,is_active,is_available_for_sampling);
+   INSERT INTO sample_cards VALUES('1',1,1,'G0008-F001',NULL,1),('2',1,2,'G0008-F002',NULL,1);
+   INSERT INTO sample_card_tokens VALUES('1',NULL),('2',NULL);
+   INSERT INTO pattern_masters VALUES(1,'G0008',1);
+   INSERT INTO v2_fabrics VALUES(1,'F001','府绸',1,NULL,NULL,NULL,NULL),(2,'F002','棉麻',1,NULL,NULL,NULL,NULL);
+   INSERT INTO pattern_colorways VALUES(1,1,1,1,NULL),(2,1,2,1,NULL);
+   INSERT INTO v2_products VALUES('101','G0008-1-F001',1,1,1,1),('102','G0008-2-F001',2,1,1,1),('103','G0008-2-F002',2,2,1,1);
+  `);
+  const exact=await lookup(' G0008-2-F001 ');
+  assert.equal(exact.total,1);
+  assert.deepEqual(exact.items[0].products.map(p=>p.id),['102']);
+  assert.equal((await lookup('G0008-F001')).items[0].products.length,2);
+  assert.equal((await lookup('G0008')).total,2);
+  sql.exec("UPDATE v2_products SET is_available_for_sampling=0 WHERE id='102'");
+  assert.equal((await lookup('G0008-2-F001')).total,0);
+  assert.equal((await lookup('G0008-2-F002')).total,1);
+  sql.exec("UPDATE sample_card_tokens SET revoked_at=1 WHERE card_id='2'");
+  assert.equal((await lookup('G0008-2-F002')).total,0);
+ }finally{sql.close();}
+});
 test('scan workspace queries only session-owned previously added cards even when unchecked',async()=>{
  const filters=parseSelectionCardFilters({selected:'true',limit:'20',offset:'0'});assert.equal(filters.selected,true);
  assert.throws(()=>parseSelectionCardFilters({selected:'false'}));

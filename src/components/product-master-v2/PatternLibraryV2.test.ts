@@ -158,13 +158,15 @@ test('P4-2 new colorway accepts selected color tags within its ONE allocating PO
  assert.equal(path,'/api/v2/pattern-masters/11/colorways');assert.equal(method,'POST');
  assert.deepEqual(body,{remark:'新色',tagIds:['9']});
 });
-test('P4-2 edit entry hides color labels while preserving other colorway identity',()=>{
+test('P4-2 edit entry shows colors once at master level only',()=>{
  const html=renderToStaticMarkup(React.createElement(PatternColorwayEditor,{
   master,items:master.versions,topics:[],apiFetch:fetch,nextColorwayNo:6,
   onClose:()=>{},onSaveVersion:async()=>{},onAdd:async()=>{},
   onSaveMasterTags:async()=>{},onDeleteVersion:async()=>{},canManage:true
  }));
- assert(!html.includes('藏蓝')&&!html.includes('颜色标签'));
+ assert(html.includes('花型色系'));
+ assert.equal(html.split('藏蓝').length,2);
+ assert(!html.includes('米白'));
  assert(!html.includes('保存颜色标签'));
  assert(!html.includes('修改颜色标签 G017-1'));
  assert(!html.includes('新版本可保存后维护颜色标签'));

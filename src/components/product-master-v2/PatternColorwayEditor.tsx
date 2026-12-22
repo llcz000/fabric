@@ -7,7 +7,7 @@ import { Plus, X } from 'lucide-react';
 import type { CatalogTag } from './catalogModel';
 import { TopicTagPicker } from './TopicTagPicker';
 import { type PatternMasterItem, type PatternVersionItem } from './patternModel';
-import {TagSelector,InlineColorTagEditor} from './PatternTagControls';
+import {TagSelector,masterColorChoices} from './PatternTagControls';
 import {parsePatternDimensionDraft,formatPatternDimensions,type PatternDimensions} from '../../lib/patternDimensions';
 import {PatternThumbnail,verifyPatternThumbnail} from './PatternThumbnail';
 import {PatternDimensionFields} from './PatternDimensionFields';
@@ -18,6 +18,7 @@ export interface PatternColorwayEditorProps{
  onResolveThumbnail?(assetId:string):Promise<string|undefined>;
  onClose():void;onSaveVersion(item:PatternVersionItem,value:{remark:string;isActive:boolean;patternImageAssetId?:string|null}):Promise<void>;
  onAdd(value:{remark:string;isActive:boolean;patternImageAssetId?:string|null}):Promise<void>;
+ colors?:CatalogTag[];onSaveColors?(ids:string[]):Promise<void>;
  onSaveMasterTags(ids:string[]):Promise<void>;
  onSaveDimensions?(dimensions:PatternDimensions):Promise<void>;
 
@@ -29,7 +30,7 @@ export interface PatternColorwayEditorProps{
 export function PatternColorwayEditor({
  master,items,initialVersionId,topics,apiFetch,nextColorwayNo,canManage=false,onClose,onSaveVersion,onAdd,onTopicCreated,
  thumbnailUrls=new Map(),onPreview,onResolveThumbnail,
- onSaveMasterTags,onUploadPatternImage,onDeleteVersion,onToggleMaster,onSaveDimensions
+ colors,onSaveColors,onSaveMasterTags,onUploadPatternImage,onDeleteVersion,onToggleMaster,onSaveDimensions
 }:PatternColorwayEditorProps){
  const confirm=useConfirm();
  const [initialVersion]=useState(()=>canManage?items.find(item=>item.id===initialVersionId):undefined);
@@ -37,6 +38,8 @@ export function PatternColorwayEditor({
  const [draft,setDraft]=useState({remark:initialVersion?.remark??'',isActive:initialVersion?.isActive??true,patternImageAssetId:initialVersion?.patternImageAssetId??null});
  const [stagedThumbs,setStagedThumbs]=useState(new Map<string,string>());
  const [imageAttempt,setImageAttempt]=useState<{file:File;assetId?:string;error?:string}|null>(null);
+ const [colorDraft,setColorDraft]=useState<string[]|null>(null);
+ const assigned=master.colorTags??[];
  const [topicDraft,setTopicDraft]=useState(master.topicTags.map(t=>t.id));
  const [topicEditing,setTopicEditing]=useState(false);
  const [sizeEditing,setSizeEditing]=useState(false);
@@ -50,7 +53,7 @@ export function PatternColorwayEditor({
  useEffect(()=>{if(adding)newRow.current?.scrollIntoView?.({block:'nearest'});},[adding]);
  const unchangedInitialVersion=initialVersion&&editing===initialVersion.id&&!imageAttempt&&
   draft.remark===initialVersion.remark&&draft.isActive===initialVersion.isActive&&draft.patternImageAssetId===initialVersion.patternImageAssetId;
- const unsaved=(editing!==null&&!unchangedInitialVersion)||adding||topicEditing||sizeEditing;
+ const unsaved=(editing!==null&&!unchangedInitialVersion)||adding||topicEditing||colorDraft!==null||sizeEditing;
  const close=async()=>{
   if(working)return;
   if(unsaved){
@@ -143,7 +146,7 @@ export function PatternColorwayEditor({
       <X size={18}/></button>
     </div>
    </header>
-   <div className="flex shrink-0 flex-wrap items-center gap-4 border-b border-[#e2e8f0] bg-[#fafbfe] px-4 py-3 text-xs">
+   <div className="flex max-h-[50dvh] shrink-0 flex-wrap items-center gap-4 overflow-y-auto border-b border-[#e2e8f0] bg-[#fafbfe] px-4 py-3 text-xs">
     <label>花型编号 <input aria-label="花型编号" readOnly value={master.masterNo}
       className="ml-2 w-28 rounded border border-[#e2e8f0] bg-slate-100 px-2 py-1"/></label>
     <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
@@ -155,6 +158,17 @@ export function PatternColorwayEditor({
       <><span>{asTags(master.topicTags)}</span>
       {canManage?<button type="button" onClick={()=>{setTopicDraft(master.topicTags.map(x=>x.id));setTopicEditing(true);}}
        className="text-[#0053da] underline"><ActionIcon name="edit"/>维护</button>:null}</>}
+    </div>
+    <div className="pattern-master-colors flex flex-wrap items-center gap-2">
+     <strong>花型色系</strong>
+     {colorDraft&&colors&&onSaveColors?<><TagSelector ariaLabel="修改花型色系" selected={colorDraft} onChange={setColorDraft}
+      options={masterColorChoices([...colors,...assigned.filter(t=>!colors.some(c=>c.id===t.id))])} disabled={working}/>
+      <button type="button" disabled={working} className="rounded bg-[#0053da] px-3 py-1 text-white"
+       onClick={()=>call(()=>onSaveColors(colorDraft),()=>setColorDraft(null))}>保存色系</button>
+      <button type="button" disabled={working} onClick={()=>setColorDraft(null)}>取消</button></>:
+      <><span>{asTags(assigned)}</span>
+       {canManage&&onSaveColors&&<button type="button" disabled={working||!colors} className="text-[#0053da] underline"
+        onClick={()=>setColorDraft(assigned.map(t=>t.id))}>编辑色系</button>}</>}
     </div>
    </div>
    <div className="flex shrink-0 flex-wrap items-end gap-3 border-b border-[#e2e8f0] px-4 py-3 text-xs">

@@ -1,3 +1,4 @@
+import {cardProductMatch} from '../product-master/cardProductMatch';
 import {miniappSigner,type MiniappSigningKeys} from './signing';
 import {z} from 'zod';
 import type {SampleTx} from '../customer-samples/scanRepository';
@@ -13,11 +14,12 @@ export async function fetchRows(db:Db, sql:string, args:unknown[]=[]){
 export const stableId=z.string().regex(/^[1-9][0-9]{0,19}$/).refine(value=>BigInt(value)<=18446744073709551615n);
 const idList=z.string().transform(value=>[...new Set(value.split(','))]).pipe(z.array(stableId)).optional();
 export const listInput=z.object({
- q:z.string().trim().max(80).default(''),
+ q:z.string().trim().max(160).default(''),
  theme:stableId.optional(),
  tag:stableId.optional(),
  fabric:stableId.optional(),
  tags:idList,
+ colors:idList,
  fabrics:idList,
  page:z.coerce.number().int().min(1).max(500).default(1)
 });
@@ -102,14 +104,15 @@ export function createMiniappCatalog(db:Db, key:Buffer|MiniappSigningKeys) {
  const summaries=(values:Row[])=>values.map(row=>({
   id:String(row.id),themeId:String(row.theme_id),patternNo:String(row.master_no),cardNo:String(row.card_no),
   fabricId:String(row.fabric_id),fabricNo:String(row.fabric_no),fabricName:String(row.fabric_name),
+  ...(row.matched_id!=null?{matchedProductId:String(row.matched_id),productNo:String(row.matched_no)}:{}),
   cover:row.cover_id?mediaUrl('cover',String(row.id),String(row.cover_id)):null
  }));
- async function tags(){
+ async function tags(dimension:'topic'|'color'='topic'){
   const rows=await fetchRows(db,`SELECT CAST(st.id AS CHAR) AS id,st.name FROM shared_tags st
-   WHERE st.dimension='topic' AND st.is_archived=0 AND EXISTS (
+   WHERE st.dimension=? AND st.is_archived=0 AND EXISTS (
     SELECT 1 ${publicExhibits} JOIN pattern_master_tag_links l ON l.master_id=m.id
     WHERE l.tag_id=st.id AND ${hasFabricCover}
-   ) ORDER BY st.name,st.id`);
+   ) ORDER BY st.name,st.id`,[dimension]);
   return rows.map(row=>({id:String(row.id),name:String(row.name)}));
  }
  return {
@@ -154,19 +157,31 @@ export function createMiniappCatalog(db:Db, key:Buffer|MiniappSigningKeys) {
   async list(input:z.infer<typeof listInput>){
    const params:unknown[]=[];
    const conditions=[hasFabricCover];
+   let projection=select,join='',priority='';
+   if(input.q){
+    join=cardProductMatch('gallery');
+    projection=selectWork(`CASE WHEN hit.id IS NULL THEN ${fabricCover} ELSE ${comparisonPhoto('hit','display')} END`)+
+     ',CAST(hit.id AS CHAR) AS matched_id,hit.product_no AS matched_no';
+    priority='CASE WHEN hit.id IS NOT NULL THEN 0 WHEN sc.card_no=? THEN 1 ELSE 2 END,';
+    params.push(input.q);
+   }
    if(input.theme){conditions.push('t.id=?');params.push(input.theme);}
    const fabrics=input.fabrics??(input.fabric?[input.fabric]:[]);
    const tags=input.tags??(input.tag?[input.tag]:[]);
    if(fabrics.length){conditions.push(`f.id IN (${fabrics.map(()=>'?').join(',')})`);params.push(...fabrics);}
-   if(tags.length){conditions.push(`EXISTS (SELECT 1 FROM pattern_master_tag_links l JOIN shared_tags st ON st.id=l.tag_id
-    WHERE l.master_id=m.id AND l.tag_id IN (${tags.map(()=>'?').join(',')}) AND st.dimension='topic' AND st.is_archived=0)`);params.push(...tags);}
+   for(const [dimension,ids] of [['topic',tags],['color',input.colors??[]]] as const){
+    if(!ids.length)continue;
+    conditions.push(`EXISTS (SELECT 1 FROM pattern_master_tag_links l JOIN shared_tags st ON st.id=l.tag_id
+     WHERE l.master_id=m.id AND l.tag_id IN (${ids.map(()=>'?').join(',')}) AND st.dimension=? AND st.is_archived=0)`);
+    params.push(...ids,dimension);
+   }
    if(input.q){
     const needle='%'+input.q.replace(/[!%_]/g,value=>'!'+value)+'%';
-    conditions.push("(sc.card_no LIKE ? ESCAPE '!' OR f.fabric_name LIKE ? ESCAPE '!')");
+    conditions.push("(hit.id IS NOT NULL OR sc.card_no LIKE ? ESCAPE '!' OR f.fabric_name LIKE ? ESCAPE '!')");
     params.push(needle,needle,input.q);
    }
-   const values=await fetchRows(db,`${select} ${publicExhibits} WHERE ${conditions.join(' AND ')}
-    ORDER BY ${input.q?'CASE WHEN sc.card_no=? THEN 0 ELSE 1 END,':''} CHAR_LENGTH(m.master_no),m.master_no,m.id,sc.id LIMIT ? OFFSET ?`,[...params,pageSize+1,(input.page-1)*pageSize]);
+   const values=await fetchRows(db,`${projection} ${publicExhibits}${join} WHERE ${conditions.join(' AND ')}
+    ORDER BY ${priority} CHAR_LENGTH(m.master_no),m.master_no,m.id,sc.id LIMIT ? OFFSET ?`,[...params,pageSize+1,(input.page-1)*pageSize]);
    return {items:summaries(values.slice(0,pageSize)),more:values.length>pageSize};
   },
   async detail(cardId:string,includeFabrics=false){

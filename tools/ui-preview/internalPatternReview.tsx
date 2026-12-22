@@ -11,10 +11,11 @@ import {V2Shell} from '../../src/components/product-master-v2/V2Shell';
 import {ConfirmProvider} from '../../src/components/ui/ConfirmDialog';
 const gridReview=location.search.includes('grid-review');
 const catalogSize=location.search.includes('grid-large')?2000:76;
+const palette=[{id:'31',name:'蓝色',dimension:'color',isArchived:false}];
 const all=Array.from({length:catalogSize},(_,i)=>{
  const id=String(i+1),masterNo='G'+String(i+1).padStart(4,'0');
  return {id,masterNo,productCount:i===75?21:0,isActive:true,nextColorwayNo:3,
-  topicTags:gridReview&&i%2===0?[{id:'1',name:'油画花卉',isArchived:false}]:[],colorTags:[],
+  topicTags:gridReview&&i%2===0?[{id:'1',name:'油画花卉',isArchived:false}]:[],colorTags:[] as typeof palette,
   versions:Array.from({length:i<68?2:1},(_,j)=>({id:id+'0'+j,masterId:id,colorwayNo:j+1,patternNo:masterNo+'-'+(j+1),
    patternImageAssetId:gridReview||location.search.includes('gallery=1')&&id==='68'?relatedImageId(id+String(j+1)):null,
    remark:'',isActive:true,colorTags:[]}))};
@@ -93,6 +94,17 @@ const apiFetch=(async(input:RequestInfo|URL,init?:RequestInit)=>{
    return Response.json({...v,masterNo:m.masterNo});
   }
  }
+ if(u.pathname==='/api/v2/tags'&&u.searchParams.get('dimension')==='color')return Response.json({items:palette});
+ if(u.pathname.endsWith('/color-tags')&&init?.method==='PUT'){
+  const master=all.find(m=>m.id===u.pathname.split('/').at(-2))!;
+  const {tagIds,newColorTags}=JSON.parse(String(init.body));
+  for(const name of newColorTags){
+   const id=String(31+palette.length);
+   palette.push({id,name,dimension:'color',isArchived:false});tagIds.push(id);
+  }
+  master.colorTags=palette.filter(t=>tagIds.includes(t.id));
+  return Response.json({tagIds});
+ }
  if(u.pathname==='/api/v2/tags')return Response.json({items:[{id:'1',name:'油画花卉',isArchived:false,dimension:'topic'},{id:'2',name:'已归档题材',isArchived:true,dimension:'topic'}]});
  if(u.pathname==='/api/v2/pattern-catalog/import-preview'){
   const targets=JSON.parse(String(init?.body)) as {masterNo:string;colorwayNo:number}[];
@@ -133,7 +145,8 @@ const apiFetch=(async(input:RequestInfo|URL,init?:RequestInit)=>{
   if(location.search.includes('shrink')&&offset>=60)shrunk=true;
   const q=u.searchParams.get('number')||'';
   const topic=u.searchParams.get('topicTagIds');
-  const matched=(shrunk?all.slice(0,2):all).filter(m=>(!topic||m.topicTags.some(tag=>tag.id===topic))&&
+  const colors=u.searchParams.get('colorTagIds')?.split(',');
+  const matched=(shrunk?all.slice(0,2):all).filter(m=>(!colors||m.colorTags.some(t=>colors.includes(t.id)))&&(!topic||m.topicTags.some(tag=>tag.id===topic))&&
    (m.masterNo.includes(q)||m.versions.some(version=>version.patternNo===q)));
   const sort=u.searchParams.get('sort');
   if(sort==='numberAsc'||sort==='numberDesc'){const direction=sort==='numberAsc'?1:-1;matched.sort((a,b)=>direction*(Number(a.masterNo.slice(1))-Number(b.masterNo.slice(1))||Number(a.id)-Number(b.id)));}

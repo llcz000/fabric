@@ -249,6 +249,16 @@
 .pattern-create-topics summary::after{content:'';width:8px;height:8px;border:solid var(--pattern-muted);border-width:0 1.5px 1.5px 0;transform:rotate(45deg);margin:-4px 4px 0 auto}
 .pattern-create-topics[open] summary::after{transform:rotate(225deg);margin-top:3px}
 .pattern-create-topic-selection{min-width:0;max-width:75%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--pattern-muted);font-size:12px;font-weight:450}
+.pattern-color-options{display:flex;flex-wrap:wrap;gap:6px;max-width:100%}
+.pattern-color-options button{min-height:34px;padding:4px 10px;border:1px solid var(--pattern-control);border-radius:6px;font-size:13px;line-height:1.35;overflow-wrap:anywhere}
+.pattern-color-options button[aria-pressed=true]{background:#174ea6;border-color:#174ea6;color:white;font-weight:600}
+.pattern-color-options button[aria-pressed=true]::before{content:"✓";margin-right:3px}
+.pattern-master-colors>button{min-height:34px}
+@media(max-width:640px){
+ .pattern-color-options{width:100%;display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+ .pattern-master-colors{width:100%}
+ .pattern-master-colors>button,.pattern-color-options button{min-height:44px;padding:4px}
+}
 .pattern-create-topic-body{padding:2px 0 12px}
 .pattern-create-topic-body button{min-height:34px;font-size:12px}
 .pattern-create-section-head{align-items:center;min-width:0;margin-bottom:9px}

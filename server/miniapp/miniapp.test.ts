@@ -11,6 +11,7 @@ import sharp from 'sharp';
 import type {AddressInfo} from 'node:net';
 import {createMiniappAuth,createMiniappRouters,miniappConfig} from './routes';
 import {createMiniappOrders} from './orders';
+import {selectionRanking} from '../customer-samples/sessionDirectory';
 import {createMiniappCatalog,listInput} from './catalog';
 import {migrateMiniappSchema} from './schemaMigration';
 import {createMiniappSpotlights,spotlightInput} from './spotlights';
@@ -283,8 +284,38 @@ test('showcases group by card, preserve the library image order and revoke downg
   assert.deepEqual((await catalog.list({q:'G0008-F002',page:1})).items.map(item=>item.id),['11']);
   assert.deepEqual((await catalog.list({q:'',tag:'7',page:1})).items.map(item=>item.id),['10','11']);
   assert.deepEqual((await catalog.list({q:'棉麻',tag:'7',page:1})).items.map(item=>item.id),['11']);
+  f.db.exec("INSERT INTO shared_tags VALUES(21,'蓝色','color',0),(22,'粉色','color',0),(23,'旧色','color',1),(24,'未关联','color',0); INSERT INTO pattern_master_tag_links VALUES(1,21),(1,22),(1,23)");
+  assert.deepEqual((await catalog.tags('color')).map(t=>t.id).sort(),['21','22']);
+  for(const colors of ['21','22','21,22','21,999']){
+   const result=await catalog.list(listInput.parse({tags:'7',colors,fabrics:'2'}));
+   assert.deepEqual(result.items.map(item=>item.id),['11']);
+  }
+  for(const colors of ['7','23','24'])assert.deepEqual((await catalog.list(listInput.parse({colors}))).items,[]);
   assert.deepEqual((await catalog.list(listInput.parse({tags:'999,7',fabrics:'2,999'}))).items.map(item=>item.id),['11']);
   assert.deepEqual((await catalog.list(listInput.parse({tags:'7',fabrics:'1,2',q:'府绸'}))).items.map(item=>item.id),['10']);
+  const sku={q:'G0008-2-F001',page:1};
+  const exact=await catalog.list({...sku,theme:'1',tags:['7'],colors:['21'],fabrics:['1']});
+  assert.deepEqual(exact.items.map(x=>[x.id,x.matchedProductId,x.productNo,x.cover]),[['10','102',sku.q,null]]);
+  for(const filter of [{theme:'2'},{fabrics:['2']},{colors:['23']},{q:'G0008-2-F002'}]){
+   assert.deepEqual((await catalog.list({...sku,...filter})).items,[]);
+  }
+  f.db.exec("INSERT INTO v2_product_image_assets VALUES(14,102,'a2','fabric_display',NULL,1)");
+  assert.match((await catalog.list(sku)).items[0].cover!,/^\/media\/cover\/10\/14\//);
+  f.db.exec('DELETE FROM v2_product_image_assets WHERE id=14');
+  const native=nativeSelectionPage({request:()=>catalog.detail('10')});
+  let opened:Promise<void>|undefined;
+  native.openBrowsePage=(view:string,params:any)=>{assert.equal(view,'detail');opened=native.loadDetail(params.id,params.productId);};
+  const target={currentTarget:{dataset:{id:'10',productId:exact.items[0].matchedProductId}}};
+  native.openWork(target);
+  await opened;
+  assert.equal(native.data.requestedProduct,'102');
+  assert.equal(native.data.color.productNo,sku.q);
+  f.db.exec('UPDATE v2_products SET is_active=0 WHERE id=102');
+  assert.deepEqual((await catalog.list(sku)).items,[]);
+  await native.loadDetail('10','102');
+  assert(native.data.error);
+  assert.equal(native.data.work,null);
+  f.db.exec('UPDATE v2_products SET is_active=1 WHERE id=102');
   assert.deepEqual((await catalog.fabrics('府绸',1)).items,[{id:'1',name:'府绸'}]);
   assert.deepEqual((await catalog.fabrics('F001',1)).items,[]);
   assert.deepEqual((await catalog.list({q:'',tag:'8',page:1})).items,[]);
@@ -569,6 +600,25 @@ test('first customer confirmation checks the assignee, then binds the selected c
   const second=await orders.submit('1',{...input,requestId:'second-customer-123456',profile:{...profile,contact:'陈女士'}});
   assert.notEqual(id,second.id);
   assert.equal((await orders.history(f,'1',1)).items[0].needsMatch,true);
+ }finally{f.db.close();}
+});
+
+for(const existing of [false,true])test('multiline order address remains intact when linking '+(existing?'a new contact':'a new customer'),async()=>{
+ const f=fixture();
+ try{
+  const orders=createMiniappOrders(f.pool,'3');
+  if(existing)f.db.prepare('INSERT INTO customers(id,display_name,profile_json,owner_user_id) VALUES (?,?,?,?)')
+   .run(20,profile.company,JSON.stringify(parseCustomerProfile({displayName:profile.company})),3);
+  const address='园区一路 1 号\r\n 北区\n三楼\t301';
+  const {id}=await orders.submit('1',{requestId:'customer-multiline-001',profile:{...profile,address},productIds:['101']});
+  const result=await orders.confirmCustomer(staff,id,{revision:1,...(existing?{customerId:'20'}:{})});
+  assert.equal(result.revision,2);
+  const row=f.db.prepare('SELECT profile_json FROM customers').get()!;
+  const saved=JSON.parse(String(row.profile_json));
+  assert.equal(saved.contacts[0].address,'园区一路 1 号 北区 三楼 301');
+  if(!existing)assert.equal(saved.region,saved.contacts[0].address);
+  assert.equal((await orders.detail(f,'1',id)).profile.address,address);
+  assert.equal(f.db.prepare('SELECT COUNT(*) AS n FROM customers').get()?.n,1);
  }finally{f.db.close();}
 });
 
@@ -972,6 +1022,10 @@ test('native gallery keeps the first login and form in sequence and carries only
  await page.login();
  assert.equal(page.data.panel,'contact');
  assert.equal(page.data.contactComplete,false);
+ assert.equal(page.data.optionalOpen,false);
+ page.toggleOptionalContact();
+ assert.equal(page.data.optionalOpen,true);
+ page.toggleOptionalContact();
  await page.saveContact();
  assert.match(page.data.error,/公司名称/);
  assert.equal(page.data.contactInvalid,'company');
@@ -984,7 +1038,16 @@ test('native gallery keeps the first login and form in sequence and carries only
  await page.saveContact();
  assert.equal(page.data.panel,'');
  assert.equal(page.data.receipt,'41');
- page.dismissReceipt();
+ assert.equal(page.data.receiptCount,1);
+ let opened:undefined|(()=>void);
+ page.openBrowsePage=(view:string,params:any,success:()=>void)=>{
+  assert.equal(view,'order');
+  assert.equal(params.order.id,'41');
+  opened=success;
+ };
+ page.openReceiptOrder();
+ assert.equal(page.data.receipt,'41');
+ opened!();
  assert.equal(page.data.receipt,null);
  assert.equal(store.has('fabric.gallery.submission'),false);
  assert.equal(JSON.stringify(calls).includes('"productIds":["102"]'),true);
@@ -1034,6 +1097,7 @@ test('AC-182: late selection receipt preserves later picks and a re-added color'
  second.onHide();
  second.onShow();
  assert.equal(second.data.receipt,'41');
+ assert.ok(second.data.receiptCount>0);
 });
 
 test('AC-182: retries the same unconfirmed batch after the booklet changes',async()=>{
@@ -1379,7 +1443,7 @@ test('native booklet restores the second color’s own photo when the first colo
  await page.loadBagThumbnails();
  const expected='https://gallery.example/second-main?size=thumb';
  assert.deepEqual(reads,['/work-thumbnails']);
- assert.equal(page.data.bagGroups[0].colors[0].thumbnail,expected);
+ assert.equal(page.data.bags[0].thumbnail,expected);
  assert.equal(stored.get('fabric.gallery.bag')[0].thumbnail,expected);
  assert.equal(stored.get('fabric.gallery.submission'),draft);
  oldServer=true;
@@ -1478,7 +1542,7 @@ test('native discovery shares the public gallery with a cover sized for each WeC
  });
  const show=(tab='home',tabPage=false)=>registration.onShow.call({
   data:{tab,tabPage},returningFromBrowse:true,
-  selectionShown(){},setData(){},autoplay(){},loadBagThumbnails(){}
+  refreshRecent(){},selectionShown(){},setData(){},autoplay(){},loadBagThumbnails(){}
  });
  show();
  show('bag',true);
@@ -1547,7 +1611,7 @@ test('AC-180: theme search retains the current theme for filtering, pagination a
   wx:{pageScrollTo(){},navigateTo(){assert.fail('theme filters stay on their original page');}},clearTimeout,
   setTimeout(callback:()=>void){finishDrawer=callback;return 1;},Page(page:unknown){registration=page;},
   require:(id:string)=>id.endsWith('gallery-carousel')?carousel:{media:(src:string)=>src,request:async(path:string)=>{
-   if(path==='/tags')return [];
+   if(path==='/tags'||path==='/colors')return [];
    if(path.startsWith('/fabrics?'))return {items:[],more:false};
    paths.push(path);return {items:[{id:String(paths.length),cover:'/cover'}],more:true};
   }}
@@ -1570,10 +1634,11 @@ test('AC-180: theme search retains the current theme for filtering, pagination a
  assert.equal(paths.length,2);
  page.openFilters();
  page.setFilterDraft({tags:{'21':'油画花卉'},fabrics:{'45':'真丝双绉'}});
+ page.toggleFilter({currentTarget:{dataset:{group:'colors',id:'31',name:'蓝色'}}});
  page.applyFilters();finishDrawer?.();
  await new Promise(resolve=>setImmediate(resolve));
  assert.equal(page.data.themeSearchOpen,true);
- assert.equal(page.data.filterCount,2);
+ assert.equal(page.data.filterCount,3);
  assert.equal(page.data.themeTitle,'田园碎花');
  await page.loadWorks(true);
  assert.equal(page.data.works.length,2);
@@ -1587,8 +1652,20 @@ test('AC-180: theme search retains the current theme for filtering, pagination a
  assert.equal(page.data.theme,'15');
  assert.equal(page.data.works.length,1);
  assert.deepEqual(paths,['/works?page=1&q=&theme=15','/works?page=1&q=%E7%9C%9F%E4%B8%9D&theme=15',
-  '/works?page=1&q=%E7%9C%9F%E4%B8%9D&theme=15&tags=21&fabrics=45',
-  '/works?page=2&q=%E7%9C%9F%E4%B8%9D&theme=15&tags=21&fabrics=45','/works?page=1&q=&theme=15&tags=21&fabrics=45']);
+  '/works?page=1&q=%E7%9C%9F%E4%B8%9D&theme=15&tags=21&colors=31&fabrics=45',
+  '/works?page=2&q=%E7%9C%9F%E4%B8%9D&theme=15&tags=21&colors=31&fabrics=45','/works?page=1&q=&theme=15&tags=21&colors=31&fabrics=45']);
+ assert.equal(page.data.appliedFilters.map((f:any)=>f.name).join(','),'油画花卉,蓝色,真丝双绉');
+ await page.removeAppliedFilter({currentTarget:{dataset:{group:'colors',id:'31'}}});
+ assert.equal(paths.at(-1),'/works?page=1&q=&theme=15&tags=21&fabrics=45');
+ page.searchInput({detail:{value:'尚未提交'}});
+ await page.removeAppliedFilter({currentTarget:{dataset:{group:'tags',id:'21'}}});
+ assert.equal(page.data.filterCount,1);
+ assert.equal(page.data.q,'尚未提交');
+ assert.equal(paths.at(-1),'/works?page=1&q=&theme=15&fabrics=45');
+ await page.resetEmptyResults();
+ assert.equal(page.data.appliedFilters.length,0);
+ assert.equal(page.data.q,'');
+ assert.equal(paths.at(-1),'/works?page=1&q=&theme=15');
  page.openFilters();
  page.resetFilters();
  page.applyFilters();finishDrawer?.();
@@ -1644,6 +1721,11 @@ test('a single featured tap opens the image sheet, pauses autoplay, and keeps th
  assert.equal(page.data.drawerVisible,true);
  assert.equal(timers.size,0);
   assert.equal(page.data.drawer.color.id,'102');
+  assert.equal(page.data.drawer.color.shortNo,'02');
+  page.toggleDrawerFabrics();
+  assert.equal(page.data.drawer.fabricsOpen,true);
+  page.toggleDrawerFabrics();
+  assert.equal(page.data.drawer.fabricsOpen,false);
   assert.equal(page.data.drawer.images.join(','),'fabric-1,fabric-2');
   const slide=(current:number,color='102',source='touch')=>page.drawerSlide({currentTarget:{dataset:{color}},detail:{current,source}});
   slide(1);
@@ -1685,17 +1767,21 @@ test('a single featured tap opens the image sheet, pauses autoplay, and keeps th
   assert.ok(page.data.drawer.categories.some((item:{key:string})=>item.key==='effect'));
   page.drawerSample();
   assert.equal(page.data.bags.length,1);
-  page.drawerColor({currentTarget:{dataset:{index:2}}});
+  page.selectPrintColor({currentTarget:{dataset:{index:2}}});
   assert.equal(page.data.drawer.slideIndex,1);
   slide(0,'103');
   assert.equal(page.data.drawer.kind,'display');
   slide(1,'103');
   assert.equal(page.data.drawer.kind,'effect');
+  page.toggleDrawerFabrics();
   await page.drawerFabric({currentTarget:{dataset:{id:'2'}}});
+  assert.equal(page.data.drawer.fabricsOpen,true);
   assert.equal(page.data.drawer.work.id,'1');
   assert.equal(page.data.drawer.fabricError,'网络连接失败，请重试');
   await page.drawerFabric({currentTarget:{dataset:{id:'2'}}});
   assert.equal(page.data.drawer.work.id,'2');
+  assert.equal(!!page.data.drawer.fabricsOpen,false);
+  assert.equal(page.data.drawer.color.shortNo,'03');
   assert.equal(page.data.drawer.color.id,'203');
   assert.equal(page.data.drawer.fabrics.length,2);
   page.drawerColor({currentTarget:{dataset:{index:1}}});
@@ -1741,6 +1827,150 @@ test('tapping an adjacent featured work previews that work immediately and cente
  assert.equal(page.data.current,2);
 });
 
+test('AC-182 / AC-142 exact SKUs survive native filters, recent views, two submissions and staff ranking',async()=>{
+ const f=fixture();
+ const {publicRoutes}=createMiniappRouters({db:f,pool:f.pool,assetService:{readContent:async()=>{throw Error('Unexpected');}},
+  authenticate:(_req,res,next)=>{res.locals.principal=staff;next();},key,appId:'test',appSecret:'test',assignee:'3'});
+ const server=express().use(publicRoutes).listen(0,'127.0.0.1');
+ await new Promise<void>(resolve=>server.once('listening',resolve));
+ const origin='http://127.0.0.1:'+(server.address() as AddressInfo).port;
+ const token=createMiniappAuth(key).issue('1');
+ const send=async(path:string,method='GET',body?:unknown,authenticated=false)=>{
+  const response=await fetch(origin+path,{method,headers:{'Content-Type':'application/json',
+   ...(authenticated?{Authorization:'Bearer '+token}:{})},body:JSON.stringify(body)});
+  assert.equal(response.status,method==='POST'&&path==='/selections'?201:200,path);
+  return response.json();
+ };
+ try{
+  f.db.exec(`
+   ALTER TABLE pattern_colorways ADD COLUMN pattern_image_asset_id TEXT;
+   INSERT INTO shared_tags VALUES(21,'蓝色','color',0);
+   INSERT INTO pattern_master_tag_links VALUES(1,21);
+   INSERT INTO v2_products VALUES(104,2,2,1,1,'G0008-2-F002');
+   INSERT INTO v2_product_image_assets VALUES(13,103,'a1','fabric_display',NULL,1),(14,102,'a2','fabric_display',NULL,1);
+  `);
+  const page=nativeSelectionPage({request:send,privateRequest:(path:string,method:string,body:unknown)=>send(path,method,body,true)});
+  page.getOpenerEventChannel=()=>({emit(){}});
+  page.openBrowsePage=(_view:string,params:any)=>{page.target=params;};
+  const activePool={getConnection:async()=>({...await f.pool.getConnection(),customerProfilesEnabled:true})};
+  const rank=async(actor=staff)=>(await selectionRanking(activePool,actor,{})).items.map(row=>[row.productNo,row.selectionCount]);
+  const first='G0008-2-F001',second='G0008-2-F002';
+  for(const [sku,fabric,id] of [[first,'1','102'],[second,'2','104']]){
+   page.setData({tab:'works',panel:'',theme:'1',searchTerm:sku,filters:{tags:{7:'条纹'},colors:{21:'蓝色'},fabrics:{[fabric]:fabric}}});
+   await page.loadWorks(false);
+   assert.equal(page.data.works.length,1,page.data.worksError);
+   const hit=page.data.works[0];
+   assert.equal(hit.productNo,sku);
+   assert.equal(Boolean(hit.cover),sku===first);
+   page.openWork({currentTarget:{dataset:{id:hit.id,productId:hit.matchedProductId}}});
+   await page.loadDetail(page.target.id,page.target.productId);
+   assert.equal(page.data.color.id,id);
+   page.detailSample();page.detailSample();page.finishRecent();
+  }
+  assert.deepEqual(Array.from(page.data.bags,(x:any)=>x.productNo),[first,second]);
+  assert.deepEqual(await rank(),[]);
+  page.setData({tab:'bag',panel:''});
+  await page.begin();
+  assert.equal(page.data.panel,'contact');
+  page.setData({profile});
+  await page.saveContact();
+  const receipt=page.data.receipt;
+  assert.ok(receipt,page.data.error);
+  assert.equal(page.data.bags.length,0);
+  await page.showOrder({id:receipt});
+  assert.deepEqual(Array.from(page.data.order.items,(x:any)=>x.productNo).sort(),[first,second]);
+  const original=page.data.order;
+  assert.deepEqual(await rank(),[[first,1],[second,1]]);
+  page.setData({panel:'recent',tab:'mine'});page.refreshRecent();
+  assert.deepEqual(Array.from(page.data.recentItems,(x:any)=>x.productNo),[second,first]);
+  page.revisit({currentTarget:{dataset:{id:'102'}}});
+  await page.loadDetail(page.target.id,page.target.productId);
+  assert.equal(page.data.color.productNo,first);
+  page.detailSample();page.finishRecent();page.resetRecent();
+  page.setData({panel:'',tab:'bag',receipt:null});
+  await page.begin();
+  assert.equal(page.data.contactComplete,true);
+  await page.saveContact();
+  assert.ok(page.data.receipt,page.data.error);
+  assert.notEqual(page.data.receipt,receipt);
+  assert.deepEqual(await rank(),[[first,2],[second,1]]);
+  assert.deepEqual(await rank({...staff,userId:'9',sessionId:'9'}),[]);
+  const {contact,phone,address}=profile;
+  await send('/selections/'+receipt,'PUT',{contact,phone,address,revision:original.revision,
+   selectionVersion:original.selectionVersion,productIds:['104']},true);
+  assert.deepEqual(await rank(),[[first,1],[second,1]]);
+  await page.showOrder({id:receipt});
+  assert.deepEqual(Array.from(page.data.order.items,(x:any)=>x.productNo),[second]);
+ }finally{server.close();f.db.close();}
+});
+
+test('AC-182 recent views keep explicit previews and final colors across pages without storing or uploading history',async()=>{
+ let registration:any,confirm=false;
+ const paths:string[]=[];
+ const colors=[1,2,3,4].map(no=>({id:String(20+no),no,productNo:'G0008-'+no+'-F001',display:['/img/'+no],detail:[],effect:[]}));
+ const work={id:'10',fabricName:'府绸',colors,coverProductId:'21',fabrics:[{id:'10'},{id:'11'}]};
+ const other={...work,id:'11',fabricName:'棉麻',colors:[{...colors[1],id:'32',productNo:'G0008-2-F002'}]};
+ registerGallery({Page(value:unknown){registration=value;},clearTimeout,setTimeout,
+  wx:{pageScrollTo(){},setNavigationBarTitle(){},previewImage(){},showModal(opts:any){opts.success({confirm});}},
+  require:(id:string)=>id.endsWith('gallery-carousel')?carousel:{media:(v:string)=>v,request:async(path:string)=>{
+   paths.push(path);
+   if(path==='/works/10'||path==='/works/10?fabrics=1')return work;
+   if(path==='/works/11')return other;
+   throw Error('not_found');
+  }}});
+ const page=()=>({...registration,data:structuredClone(registration.data),
+  setData(patch:object,done?:()=>void){Object.assign(this.data,patch);done?.();}});
+ const tap=(dataset:object)=>({currentTarget:{dataset}});
+ const history=page();
+ history.loadBrowsePage({view:'recent',params:{},tab:'mine'});
+ const ids=()=>{history.refreshRecent();return Array.from(history.data.recentItems,(row:any)=>row.productId);};
+ const detail=page();
+ await detail.loadDetail('10');
+ detail.viewColor(tap({index:1}));
+ detail.imagePreview(tap({preview:'/img/2'}));
+ detail.viewColor(tap({index:2}));
+ detail.viewColor(tap({index:3}));
+ detail.onUnload();
+ assert.deepEqual(ids(),['24','22']);
+ assert.equal(history.data.recentItems[0].thumbnail,'/img/4?size=thumb');
+ const drawer=page();
+ drawer.setData({drawer:{loading:true},drawerVisible:true});
+ await drawer.loadDrawer({...work,coverProductId:'22'});
+ await drawer.drawerFabric(tap({id:'11'}));
+ drawer.closeDrawer();drawer.onUnload();
+ assert.deepEqual(ids(),['32','24','22']);
+ let opened:string[]=[];
+ history.openWorkDetail=(card:string,product:string)=>{opened=[card,product];};
+ history.revisit(tap({id:'32'}));
+ assert.deepEqual(opened,['11','32']);
+ const comparison=page();
+ comparison.setData({panel:'comparison',comparison:{members:[{cardId:'10',productId:'22',productNo:'G0008-2-F001',photo:'/img/2',fabricName:'府绸'}]}});
+ comparison.imagePreview(tap({position:0,preview:'/img/2'}));
+ assert.deepEqual(ids(),['22','32','24']);
+ const unavailable=page();
+ await unavailable.loadDetail('10','999');
+ unavailable.onUnload();
+ assert.deepEqual(ids(),['22','32','24']);
+ history.toggleRecent();
+ const paused=page();await paused.loadDetail('10');paused.onUnload();
+ assert.deepEqual(ids(),['22','32','24']);
+ history.toggleRecent();history.manageRecent();
+ history.removeRecent(tap({id:'32'}));history.clearRecent();
+ assert.deepEqual(ids(),['22','24']);
+ const late=page();await late.loadDetail('10');
+ confirm=true;history.clearRecent();late.onUnload();
+ assert.deepEqual(ids(),[]);
+ assert.equal(history.data.recentManaging,false);
+ assert.deepEqual(paths,['/works/10','/works/10?fabrics=1','/works/11','/works/10','/works/10','/works/10']);
+ for(let i=1;i<=31;i++){
+  history.stageRecent(work,{...colors[0],id:String(i),productNo:'P'+i});
+  history.finishRecent();
+ }
+ assert.equal(ids().length,30);assert.equal(ids()[0],'31');assert.equal(ids().at(-1),'2');
+ history.resetRecent();
+ assert.deepEqual(ids(),[]);
+});
+
 test('native theme index locates later covers and stays in sync with a swipe',()=>{
  let registration:any;
  const scrolls:unknown[]=[];
@@ -1773,8 +2003,8 @@ test('native browse pages pop one level without rebuilding the list or losing se
  let saved:any[]=[];
  let failNextNavigation=false;
  let toast='';
- const first={id:'21',no:1,available:true,display:['cover'],detail:[],effect:[]};
- const second={...first,id:'22',no:2,display:['second'],comparisonViews:['display']};
+ const first={id:'21',productNo:'G0008-1-F001',no:1,available:true,display:['cover'],detail:[],effect:[]};
+ const second={...first,id:'22',productNo:'G0008-2-F001',no:2,display:['second'],comparisonViews:['display']};
  function createPage(events:Record<string,(...args:any[])=>void>={}){
   return {...registration,data:structuredClone(registration.data),
    setData(patch:object,done?:()=>void){Object.assign(this.data,patch);done?.();},
@@ -1784,6 +2014,7 @@ test('native browse pages pop one level without rebuilding the list or losing se
  const wx={
   getStorageSync(){return saved;},setStorageSync(_key:string,items:any[]){saved=items;},removeStorageSync(){},
   showToast(options:{title:string}){toast=options.title;},pageScrollTo(){},
+  setNavigationBarTitle({title}:{title:string}){assert.equal(title,'最近浏览');},
   navigateTo(options:any){
    const url=new URL(options.url,'https://fabric.invalid');
    assert.match(url.pathname,/^\/pages\/(gallery|works|work|bottoms)\/index$/);
@@ -1802,7 +2033,10 @@ test('native browse pages pop one level without rebuilding the list or losing se
   require:(id:string)=>id.endsWith('gallery-carousel')?carousel:{media:(src:string)=>src,request:async(path:string)=>{
    paths.push(path);
    if(path.startsWith('/works?page'))return {items:[{id:'12',cover:'cover'}],more:true};
-   if(path.includes('/bottoms?'))return {items:[{productId:'32',photos:{display:'another-fabric'}}],more:false};
+   if(path.includes('/bottoms?')){
+    if(path.endsWith('&page=2'))return {items:[{productId:'33',photos:{display:'last-fabric'}}],more:false};
+    return {items:[{productId:'32',photos:{display:'another-fabric'}}],more:true};
+   }
    return {id:'12',cardNo:'G0008-F001',cover:'cover',colors:[first,second]};
   },privateRequest:async(path:string)=>path==='/profile'?profile:{items:[],more:false}}
  });
@@ -1820,11 +2054,20 @@ test('native browse pages pop one level without rebuilding the list or losing se
  list.scrollTop=480;
  list.openWork({currentTarget:{dataset:{id:'12'}}});await pending!;
  const work=stack.at(-1);
- work.viewColor({currentTarget:{dataset:{index:1}}});work.scrollTop=260;
- work.compareWork();await pending!;
+ work.selectPrintColor({currentTarget:{dataset:{index:1}}});
+ assert.equal(work.data.color.shortNo,'02');
+ work.scrollTop=260;
+ work.comparePrint();await pending!;
  const comparison=stack.at(-1);
  assert.equal(comparison.data.panel,'comparison');
+ assert.equal(comparison.data.comparison.members[0].shortNo,'02');
+ assert.equal(comparison.data.comparison.rows[0].indices.join(','),'0,1');
  assert.match(paths.at(-1)??'',/\/works\/12\/bottoms\?product=22/);
+ assert.equal(paths.length,3);
+ await comparison.loadComparison('display',true);
+ assert.match(paths[3],/bottoms.*&page=2$/);
+ assert.equal(comparison.data.comparison.rows[1].indices.join(','),'2');
+ assert.equal(comparison.data.comparison.members[2].productId,'33');
  comparison.comparisonSample({currentTarget:{dataset:{id:'22'}}});
  systemBack();
  assert.equal(stack.at(-1),work);
@@ -1838,7 +2081,7 @@ test('native browse pages pop one level without rebuilding the list or losing se
  assert.equal(stack.at(-1),root);
  assert.equal(root.data.q,'旧筛选');assert.equal(root.scrollTop,720);
  assert.equal(root.data.works[0].id,'old');assert.equal(root.data.bagProducts['22'],true);
- assert.equal(paths.length,3);
+ assert.equal(paths.length,4);
  root.setData({tab:'bag'});
  root.openSample({currentTarget:{dataset:{id:'22'}}});await pending!;
  assert.equal(stack.at(-1).data.color.id,'22');
@@ -1875,6 +2118,22 @@ test('native browse pages pop one level without rebuilding the list or losing se
  selectTab(section,'mine');
  assert.equal(stack.length,2);
  assert.equal(section.data.tab,'mine');
+ assert.equal(section.data.recentCount,1);
+ const reads=paths.length;
+ section.openRecent();await pending!;
+ const recent=stack.at(-1);
+ assert.equal(recent.data.panel,'recent');
+ assert.equal(recent.data.recentItems[0].productNo,'G0008-2-F001');
+ assert.equal(paths.length,reads);
+ recent.revisit({currentTarget:{dataset:{id:'22'}}});await pending!;
+ assert.equal(stack.at(-1).data.color.id,'22');
+ assert.equal(paths.at(-1),'/works/12');
+ systemBack();
+ assert.equal(stack.at(-1),recent);
+ assert.equal(recent.data.recentItems.length,1);
+ recent.resetRecent();systemBack();
+ assert.equal(section.data.recentCount,0);
+ assert.equal(section.data.bagProducts['22'],true);
  selectTab(section,'home');
  assert.equal(stack.at(-1),root);
  assert.equal(paths.some(path=>path==='/home'),false);
@@ -1933,6 +2192,16 @@ test('native filter results preserve their opener and can be refined within the 
  detail.back();
  assert.equal(result.scrollTop,560);assert.equal(result.data.filterCount,1);
  assert.equal(result.data.works[0].id,'12');
+ result.searchInput({detail:{value:'未提交的新关键词'}});
+ await result.removeAppliedFilter({currentTarget:{dataset:{group:'tags',id:'22'}}});
+ assert.equal(paths.at(-1),query);
+ assert.equal(result.data.q,'未提交的新关键词');
+ assert.equal(result.data.filterCount,0);
+ result.setData({themes:[{id:'15'}],searchTerm:'',filters:{tags:{22:'格纹'},fabrics:{}},filterCount:1});
+ await result.removeAppliedFilter({currentTarget:{dataset:{group:'tags',id:'22'}}});
+ assert.equal(result.data.showThemeWall,true);
+ assert.equal(result.data.q,'未提交的新关键词');
+ assert.equal(result.data.appliedFilters.length,0);
  result.back();
  assert.deepEqual(backs,[1,1]);assert.equal(root.scrollTop,480);assert.equal(root.data.works[0].id,'old');
 });
@@ -2131,6 +2400,8 @@ test('native gallery WXML has matching tags and references registered event hand
  for(const name of names)assert.equal(typeof registration[name],'function',name);
  assert.match(wxml,/wx:for="{{works}}"/);
  assert.match(wxml,/wx:for="{{featuredCards}}"/);
+ assert.equal(wxml.split('<template is="printIdentity"').length,3);
+ assert.equal(wxml.split('<template is="printColors"').length,3);
  assert.doesNotMatch(wxml,/featured-caption|featured-number/);
  assert.match(wxml,/class="tab-icon-window"/);
  assert.match(wxml,/<swiper class="theme-spread"/);
@@ -2148,13 +2419,27 @@ test('native gallery WXML has matching tags and references registered event hand
  assert.match(workCard??'',/<image[^>]+mode="aspectFill"/);
  assert.equal(JSON.parse(readFileSync('miniprogram/app.json','utf8')).window.navigationBarTitleText,'歌朗印花面料展厅');
  assert.equal(JSON.parse(readFileSync('miniprogram/pages/gallery/index.json','utf8')).navigationBarTitleText,'歌朗印花面料展厅');
- assert.match(wxml,/placeholder="色卡编号或面料名称"/);
- assert.match(wxml,/aria-label="更多筛选"/);
+ assert.match(wxml,/placeholder="货号、色卡号或品名"/);
+ assert.match(wxml,/aria-label="筛选作品"/);
+ assert.match(wxml,/已选 {{draftCount}} 项/);
+ assert.match(workCard??'',/查看配色详情/);
+ assert.match(wxml,/<button class="recent-card"[^>]*bindtap="revisit"[\s\S]*?<template is="sampleCaption"[^>]*\/>\s*<\/button>/);
  assert.match(wxml,/placeholder="搜索面料名称"/);
  assert.match(wxml,/bindtap="applyFilters"/);
  assert.doesNotMatch(wxml,/选择对照底布|同一花型，两种底布/);
  assert.doesNotMatch(wxml,/>浏览作品<|全部花型/);
  assert.match(wxml,/\{\{bags\.length\}\} 个配色/);
+ assert.match(wxml,/\{\{item\.count\}\} 个配色/);
+ assert.ok(wxml.includes('class="sample-color" wx:for="{{bags}}" wx:key="productId"'));
+ assert.ok(wxml.includes('class="sample-fabric">{{item.fabricName}}</text>'));
+ assert.doesNotMatch(wxml,/bagGroups/);
+ assert.equal(wxml.split('<template is="sampleCaption"').length,4);
+ assert.ok(wxml.includes('{{order.items.length}} 个配色'));
+ assert.ok(wxml.includes('wx:if="{{!order.started && !order.prepared}}"'));
+ assert.match(wxml,/class="sample-number">\{\{item\.productNo\}\}/);
+ assert.match(wxml,/class="selection-number">\{\{color\.productNo\}\}/);
+ assert.match(wxml,/bindtap="removeAppliedFilter"/);
+ assert.match(wxml,/bindtap="resetEmptyResults"/);
  assert.match(wxml,/data-tab="works" bindtap="showTab">浏览作品集<\/button>/);
  assert.match(wxml,/src="\/assets\/nav-{{item.id}}.png"/);
  assert.doesNotMatch(wxml,/再点看细节/);

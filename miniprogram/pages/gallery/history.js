@@ -55,7 +55,7 @@ module.exports={
  },
  retryHistory(){return this.loadHistory(Boolean(this.data.historyAppendFailed));},
  editProfile(){
-  this.setData({panel:'contact',formPurpose:'profile',contactInvalid:'',contactFocused:'',error:''});
+  this.setData({panel:'contact',formPurpose:'profile',optionalOpen:true,contactInvalid:'',contactFocused:'',error:''});
   wx.pageScrollTo({scrollTop:0,duration:0});
  },
  openOrder(event){

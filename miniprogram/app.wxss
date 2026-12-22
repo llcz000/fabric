@@ -15,7 +15,13 @@ page{
  --theme-sheet:#efebe0;
  --theme-ink:#314b49;
  --theme-copy-ink:#554b40;
- --gallery-tab-height:112rpx;
+ --gallery-gutter:32rpx;
+ --gallery-photo-gutter:24rpx;
+ --gallery-heading:clamp(22px,50rpx,28px);
+ --gallery-caption:clamp(13px,25rpx,15px);
+ --gallery-action:clamp(14px,28rpx,16px);
+ --gallery-radius:5px;
+ --gallery-tab-height:clamp(52px,112rpx,64px);
  --gallery-safe-bottom:env(safe-area-inset-bottom,0px);
  --gallery-page-bottom:calc(var(--gallery-tab-height) + var(--gallery-safe-bottom) + 44rpx);
  --alert:#883a30;

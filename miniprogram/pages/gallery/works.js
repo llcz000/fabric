@@ -1,12 +1,19 @@
 const {request,media}=require('../../lib/transport');
 const {message}=require('./feedback');
-const {imageKinds,enrich,imageSize,coverColorIndex,colorView,comparisonMember}=require('./media');
+const {withColorNumbers,imageKinds,enrich,imageSize,coverColorIndex,colorView,comparisonMember}=require('./media');
 const drawerDuration=280;
 const fabricSearchDelay=250;
 const emptyFilters=()=>({tags:{},fabrics:{}});
-const filterCount=filters=>Object.keys(filters.tags).length+Object.keys(filters.fabrics).length;
+const filterCount=filters=>Object.keys(filters.colors||{}).length+Object.keys(filters.tags).length+Object.keys(filters.fabrics).length;
+const appliedFilters=filters=>['tags','colors','fabrics'].flatMap(group=>
+ Object.entries(filters[group]||{}).map(([id,name])=>({key:group+'-'+id,group,id,name})));
+function comparisonRows(members){
+ const rows=[];
+ for(let i=0;i<members.length;i+=2)rows.push({key:members[i].productId,indices:i+1<members.length?[i,i+1]:[i]});
+ return rows;
+}
 const works={
- resetSearch(){this.setData({theme:'',themeTitle:'',themeSearchOpen:false,fabricTitle:'',q:'',searchTerm:'',filters:emptyFilters(),filterCount:0,works:[],more:false,listLoaded:false,worksError:'',worksAppendFailed:false});},
+ resetSearch(){this.setData({appliedFilters:[],theme:'',themeTitle:'',themeSearchOpen:false,fabricTitle:'',q:'',searchTerm:'',filters:emptyFilters(),filterCount:0,works:[],more:false,listLoaded:false,worksError:'',worksAppendFailed:false});},
  saveWorksHome(){
   const state={showThemeWall:this.data.showThemeWall};
   ['theme','themeTitle','themeSearchOpen','fabricTitle','q','searchTerm','filters','filterCount','works','more','listLoaded','worksError','worksAppendFailed'].forEach(key=>{state[key]=this.data[key];});
@@ -17,7 +24,7 @@ const works={
   this.worksHomeState=null;
   if(!state||state.showThemeWall)return false;
   this.listVersion=(this.listVersion||0)+1;
-  this.setData({...state,panel:'',drawer:null,error:''});
+  this.setData({...state,appliedFilters:appliedFilters(state.filters),panel:'',drawer:null,error:''});
   return true;
  },
  openWorksHome(){
@@ -42,6 +49,7 @@ const works={
    this.filterEnter=setTimeout(()=>{if(!this.filterExit)this.setData({filtersVisible:true});},24);
   });
   this.setFilterDraft(this.data.filters);
+  if(!this.data.colorOptions?.length)void this.loadColors();
   if(!this.data.subjects.length)void this.loadSubjects();
   void this.findFabrics();
  },
@@ -73,6 +81,13 @@ const works={
    return;
   }
   this.openBrowsePage('filters',params);
+ },
+ async loadColors(){
+  if(this.data.colorsLoading)return;
+  this.setData({colorsLoading:true,colorsError:''});
+  try{this.setData({colorOptions:await request('/colors')});}
+  catch(error){this.setData({colorsError:message(error)});}
+  finally{this.setData({colorsLoading:false});}
  },
  async loadSubjects(){
   if(this.data.subjectsLoading)return;
@@ -146,18 +161,41 @@ const works={
   return this.loadWorks(false);
  },
  retryWorks(){return this.loadWorks(Boolean(this.data.worksAppendFailed));},
+ removeAppliedFilter(event){
+  const {group,id}=event.currentTarget.dataset;
+  const {filters,searchTerm,theme}=this.data;
+  if(!['tags','colors','fabrics'].includes(group)||!filters[group]?.[id])return;
+  const next={...filters,[group]:{...filters[group]}};
+  delete next[group][id];
+  const count=filterCount(next);
+  if(!count&&!theme&&!searchTerm){
+   const draft=this.data.q;
+   this.openWorksHome();
+   if(draft)this.setData({q:draft});
+   return;
+  }
+  this.setData({filters:next,filterCount:count,fabricTitle:''});
+  wx.pageScrollTo({scrollTop:0,duration:0});
+  return this.loadWorks(false);
+ },
+ resetEmptyResults(){
+  if(!this.data.theme)return this.openWorksHome();
+  this.setData({filters:emptyFilters(),filterCount:0,q:'',searchTerm:''});
+  return this.applySearch();
+ },
  async loadWorks(append){
   if(append&&this.data.loading)return;
   const version=(this.listVersion||0)+1;this.listVersion=version;
   const page=append?this.pageNumber+1:1;
-  if(!append)this.setData({showThemeWall:false,works:[],more:false,listLoaded:false});
+  if(!append)this.setData({showThemeWall:false,works:[],more:false,listLoaded:false,appliedFilters:appliedFilters(this.data.filters)});
   this.setData({loading:true,worksError:'',worksAppendFailed:false});
   try{
+   const colors=Object.keys(this.data.filters.colors||{});
    const tags=Object.keys(this.data.filters.tags);
    const theme=this.data.theme?'&theme='+this.data.theme:'';
    const fabrics=Object.keys(this.data.filters.fabrics);
    const result=await request('/works?page='+page+'&q='+encodeURIComponent(this.data.searchTerm)+theme+
-    (tags.length?'&tags='+tags.join(','):'')+(fabrics.length?'&fabrics='+fabrics.join(','):''));
+    (tags.length?'&tags='+tags.join(','):'')+(colors.length?'&colors='+colors.join(','):'')+(fabrics.length?'&fabrics='+fabrics.join(','):''));
    if(version!==this.listVersion)return;
    this.pageNumber=page;
    this.setData({works:(append?this.data.works:[]).concat(result.items.map(enrich)),more:result.more,listLoaded:true});
@@ -185,7 +223,7 @@ const works={
   this.comparisonVersion=version;
   const before=this.data.comparison;
   const active=()=>source===this.compareSource&&version===this.comparisonVersion;
-  this.setData({comparison:{...before,view,members:append?before.members:[],more:append&&before.more,error:'',loading:true}});
+  this.setData({comparison:{...before,view,members:append?before.members:[],rows:append?before.rows:[],more:append&&before.more,error:'',loading:true}});
   try{
    const result=await request('/works/'+source.cardId+'/bottoms?product='+source.productId+'&view='+view+'&page='+page);
    if(!active())return;
@@ -195,7 +233,8 @@ const works={
     const photo=media(member.photos[view]);
     return {...member,photo,preview:imageSize(photo,'view')};
    });
-   this.setData({comparison:{...before,view,members:(append?before.members:[]).concat(members),more:result.more,error:'',loading:false}});
+   const all=(append?before.members:[]).concat(members);
+   this.setData({comparison:{...before,view,members:all,rows:comparisonRows(all),more:result.more,error:'',loading:false}});
   }catch(error){
    if(active())this.setData({comparison:{...this.data.comparison,error:message(error),loading:false}});
   }
@@ -209,7 +248,10 @@ const works={
  comparisonSample(event){
   this.addMemberSample(this.data.comparison.members.find(member=>member.productId===event.currentTarget.dataset.id));
  },
- openWork(event){return this.openWorkDetail(event.currentTarget.dataset.id);},
+ openWork(event){
+  const {id,productId}=event.currentTarget.dataset;
+  return this.openWorkDetail(id,productId);
+ },
  openWorkDetail(id,productId){
   this.openBrowsePage('detail',{id,productId});
  },
@@ -221,16 +263,21 @@ const works={
   this.autoplay();
   try{
    if(!id)throw new Error('sample_color_unavailable');
-   const work=enrich(await request('/works/'+id));
+   const work=withColorNumbers(enrich(await request('/works/'+id)));
    if(this.detailVersion!==version||this.data.panel!=='detail')return;
    if(!work.colors.length)throw new Error('not_found');
    const index=productId?work.colors.findIndex(color=>color.id===productId):coverColorIndex(work,work);
    if(index<0)throw new Error('sample_color_unavailable');
    this.setData({work,...colorView(work,index),loadingDetail:false});
+   this.stageRecent(work,work.colors[index]);
   }catch(error){if(this.detailVersion===version&&this.data.panel==='detail')this.setData({error:message(error),loadingDetail:false});}
  },
  retryDetail(){return this.loadDetail(this.data.requestedWork,this.data.requestedProduct);},
- viewColor(event){this.setData(colorView(this.data.work,Number(event.currentTarget.dataset.index)));},
+ viewColor(event){
+  const work=this.data.work,index=Number(event.currentTarget.dataset.index);
+  this.setData(colorView(work,index));
+  this.stageRecent(work,work.colors[index]);
+ },
  detailSample(){
   const {work,color,bagProducts}=this.data;
   if(color.available&&!bagProducts[color.id])this.addColors(work,[color]);

@@ -47,14 +47,6 @@ function pendingSelection(){
  }catch{}
  return null;
 }
-function bagGroups(items){
- const cards=new Map();
- for(const product of items){
-  if(!cards.has(product.cardId))cards.set(product.cardId,{id:product.cardId,cardNo:product.cardNo,fabricName:product.fabricName,colors:[]});
-  cards.get(product.cardId).colors.push(product);
- }
- return Array.from(cards.values());
-}
 const selection={
  selectionShown(){
   visibleGalleryPage=this;
@@ -65,7 +57,7 @@ const selection={
   }
   const receipt=this.deferredReceipt;
   this.deferredReceipt=null;
-  if(receipt?.current())this.showSubmissionReceipt(receipt.id,receipt.recovered);
+  if(receipt?.current())this.showSubmissionReceipt(receipt.id,receipt.recovered,receipt.count);
   else this.showQueuedSubmissionReceipt();
  },
  selectionHidden(){if(visibleGalleryPage===this)visibleGalleryPage=null;},
@@ -92,7 +84,7 @@ const selection={
   if(drawerColor)this.setData({'drawer.inBag':Boolean(this.data.bagProducts[drawerColor.id])});
   if(this.data.tabPage||this.data.browsePage&&this.data.browsePage!=='order')this.getOpenerEventChannel().emit('bagChanged',bags);
  },
- setBag(bags){this.setData({bags,bagGroups:bagGroups(bags),bagProducts:Object.fromEntries(bags.map(item=>[item.productId,true]))});},
+ setBag(bags){this.setData({bags,bagProducts:Object.fromEntries(bags.map(item=>[item.productId,true]))});},
  sampleImageError(event){
   this.imageError(event);
   const {src}=event.currentTarget.dataset;
@@ -195,7 +187,7 @@ const selection={
    if(keepEdits)for(const key of touched)profile[key]=this.data.profile[key];
    else this.touchedProfile=new Set();
    const complete=formFields.every(field=>!field.required||String(profile[field.key]||'').trim());
-   this.setData({profile,panel:'contact',formPurpose:'submit',contactComplete:complete,
+   this.setData({profile,panel:'contact',formPurpose:'submit',contactComplete:complete,optionalOpen:!!(profile.brand||profile.priceBand),
     contactInvalid:'',contactFocused:'',error:'',checkingContact:false});
    wx.pageScrollTo({scrollTop:0,duration:0});
   }catch(error){
@@ -213,6 +205,7 @@ const selection={
   this.setData({submitting:true,error:''});
   try{
    await restore();
+   this.resetRecent();
    if(!current())return;
    if(this.data.formPurpose==='submit')await this.begin();
    else{this.setData({panel:''});await this.loadMine();}
@@ -233,6 +226,7 @@ const selection={
   this.setData({contactInvalid:key,error});
   wx.pageScrollTo({selector:'#contact-'+key,offsetTop:-24,duration:0});
  },
+ toggleOptionalContact(){this.setData({optionalOpen:!this.data.optionalOpen});},
  async saveContact(){
   if(this.data.submitting)return;
   const profile=Object.fromEntries(Object.entries(this.data.profile).map(([key,value])=>[key,String(value||'').trim()]));
@@ -291,20 +285,27 @@ const selection={
   wx.removeStorageSync(draftKey);
   const target=current()?this:visibleGalleryPage;
   if(target&&!target.data.editId){target.syncBrowseBag(bags);target.setData({pendingCount:0});}
-  if(current())this.showSubmissionReceipt(id,recovered);
-  else if(current(true))this.deferredReceipt={id,recovered,current};
-  else queuedSelectionReceipt={id,recovered};
+  const count=draft.entries.length;
+  if(current())this.showSubmissionReceipt(id,recovered,count);
+  else if(current(true))this.deferredReceipt={id,recovered,count,current};
+  else queuedSelectionReceipt={id,recovered,count};
  },
  showQueuedSubmissionReceipt(){
   if(!queuedSelectionReceipt||this.data.tab!=='bag'||this.data.panel)return false;
-  const {id,recovered}=queuedSelectionReceipt;
-  this.showSubmissionReceipt(id,recovered);
+  const {id,recovered,count}=queuedSelectionReceipt;
+  this.showSubmissionReceipt(id,recovered,count);
   return true;
  },
- showSubmissionReceipt(id,recovered){
+ showSubmissionReceipt(id,recovered,count){
   queuedSelectionReceipt=null;
-  this.setData({panel:'',receipt:id||true,receiptRecovered:recovered});
+  this.setData({panel:'',receipt:id||true,receiptRecovered:recovered,receiptCount:count});
   wx.pageScrollTo({scrollTop:0,duration:0});
+ },
+ openReceiptOrder(){
+  const id=this.data.receipt;
+  if(id && id!==true)this.openBrowsePage('order',{order:{id}},()=>{
+   if(this.data.receipt===id)this.dismissReceipt();
+  });
  },
  dismissReceipt(){this.setData({receipt:null});},
  selectionError(error){

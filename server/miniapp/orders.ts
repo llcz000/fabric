@@ -306,7 +306,9 @@ export function createMiniappOrders(pool:SamplePool,assignee:string){
     const initial=await unmatchedOrder(tx,actor,id);
     await fetchRows(tx,'SELECT id FROM miniapp_accounts WHERE id=? FOR UPDATE',[initial.account_id]);
     const profile=json<Profile>(initial.contact);
-    const newContact={name:profile.contact,phone:profile.phone,wechat:null,address:profile.address.length<=100?profile.address:null};
+    // Order addresses can span lines. Only the customer directory requires a single line.
+    const address=profile.address.replace(/\s*[\p{Cc}\p{Cf}]+\s*/gu,' ').trim();
+    const newContact={name:profile.contact,phone:profile.phone,wechat:null,address:address.length<=100?address:null};
     const customerId=input.customerId??await insertCustomer(tx,actor,parseCustomerProfile({
      displayName:profile.company,subjectType:'company',brands:profile.brand?[profile.brand]:[],region:newContact.address,contacts:[newContact]
     }),actor.role==='admin'?selectionDbId(initial.assignee):actor.userId);

@@ -184,7 +184,7 @@ test('a revoked session reported as 404 clears customer and image data after a m
 });
 test('the same manual card query can be retried after a temporary search failure',async({page})=>{
  await ready(page);await page.getByRole('button',{name:'看图选样',exact:true}).click();
- const dialog=page.getByRole('dialog',{name:'看图选样'});await dialog.getByPlaceholder('输入花型号或品名').fill('G0626');
+ const dialog=page.getByRole('dialog',{name:'看图选样'});await dialog.getByPlaceholder('输入货号、花型号或品名').fill('G0626');
  await page.evaluate(()=>{(window as any).scanSelectionFixture.state.failSearch=true;});await expect(dialog.getByRole('alert')).toContainText('色卡检索失败');
  await dialog.getByRole('button',{name:'重试检索'}).click();await expect(dialog.getByRole('button',{name:'加入选样'})).toBeVisible();
  await expect(dialog.getByRole('button',{name:'加入选样'})).toBeDisabled();
@@ -200,7 +200,7 @@ test('manual selection finds a full card number through the only search entry',a
   const trigger=page.getByRole('button',{name:'看图选样',exact:true});await trigger.click();
   const dialog=page.getByRole('dialog',{name:'看图选样',exact:true});
   await expect(dialog.getByText('输入色卡编码',{exact:true})).toHaveCount(0);
-  const search=dialog.getByRole('searchbox',{name:'搜索花型号或品名',exact:true});await expect(dialog.getByRole('button',{name:'取消',exact:true})).toBeFocused();
+  const search=dialog.getByRole('searchbox',{name:'搜索货号、花型号或品名',exact:true});await expect(dialog.getByRole('button',{name:'取消',exact:true})).toBeFocused();
   const before=await page.evaluate(()=>(window as any).scanSelectionFixture.state.writes.length);
   await search.fill('G0626-F018');
   await expect(dialog.getByRole('list',{name:'可补选配色'}).getByRole('listitem')).toHaveCount(3);
@@ -299,7 +299,7 @@ test('manual add keeps a draft across live searches and cancellation writes noth
  await page.getByRole('button',{name:'看图选样'}).click();
  const dialog=page.getByRole('dialog',{name:'看图选样'});
  const before=await page.evaluate(()=>(window as any).scanSelectionFixture.state.writes.length);
- const search=dialog.getByRole('searchbox',{name:'搜索花型号或品名'});
+ const search=dialog.getByRole('searchbox',{name:'搜索货号、花型号或品名'});
  await search.fill('G0626');
  const choices=dialog.getByRole('checkbox',{name:/^配色 G0626-/});
  await expect(choices).toHaveCount(3);
@@ -325,7 +325,7 @@ test('all candidate colorways share one grid and search stays at the top when sc
  await expect(grid.getByRole('checkbox',{name:'配色 G0626-1-F018',exact:true})).toBeEnabled();
  await expect(grid.getByRole('checkbox',{name:'配色 G0886-1-F018',exact:true})).toBeDisabled();
  await expect(grid.locator('input:checked:not(:disabled)')).toHaveCount(0);
- const search=dialog.getByRole('searchbox',{name:'搜索花型号或品名'});
+ const search=dialog.getByRole('searchbox',{name:'搜索货号、花型号或品名'});
  const before=await search.boundingBox();
  const scrolled=await grid.evaluate(element=>{
   const scroller=element.parentElement!;

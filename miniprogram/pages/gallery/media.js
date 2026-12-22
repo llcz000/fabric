@@ -22,9 +22,17 @@ function colorView(work,index){
  return {color,colorIndex:index,sections};
 }
 function comparisonMember(work,color){
- return {productId:color.id,productNo:color.productNo,cardId:work.id,cardNo:work.cardNo,patternNo:work.patternNo,colorNo:color.no,
+ return {productId:color.id,productNo:color.productNo,cardId:work.id,cardNo:work.cardNo,patternNo:work.patternNo,colorNo:color.no,shortNo:color.shortNo,
   fabricId:work.fabricId,fabricName:work.fabricName,composition:work.composition,weight:work.weight,weightUnit:work.weightUnit,
   available:color.available,photos:{display:color.display[0]||null,detail:color.detail[0]||null}};
 }
 
-module.exports={imageKinds,spotlightKinds,effectKind,enrich,imageSize,sampleThumbnail,coverColorIndex,colorView,comparisonMember};
+function withColorNumbers(work){
+ const colors=work.colors.map(item=>{
+  const no=Number(item.no);
+  const shortNo=Number.isInteger(no)&&no>0?String(no).padStart(2,'0'):item.productNo;
+  return {...item,shortNo};
+ });
+ return {...work,colors};
+}
+module.exports={withColorNumbers,imageKinds,spotlightKinds,effectKind,enrich,imageSize,sampleThumbnail,coverColorIndex,colorView,comparisonMember};
