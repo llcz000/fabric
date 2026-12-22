@@ -3,6 +3,7 @@ const {withColorNumbers,imageKinds,spotlightKinds,effectKind,enrich,imageSize,co
 const {works,emptyFilters}=require('./works');
 const {selection,bagKey,emptyProfile,formFields}=require('./selection');
 const history=require('./history');
+const recent=require('./recent');
 const browseRoutes={"list":"works","filters":"works","detail":"work","comparison":"bottoms","order":"selection-order"};
 const {request,media}=require('../../lib/transport');
 const {cardIndex,nextPosition,featuredLayout,dragPosition,swipeDirection}=require('../../lib/gallery-carousel');
@@ -69,7 +70,7 @@ function spotlightView(value){
 }
 module.exports=function createGalleryPage(route){
  return {
- ...works,...selection,...history,...require('./recent'),
+ ...works,...selection,...history,...recent,
  ...(route==='gallery'?{
   onShareAppMessage(){return {title:discoveryShareTitle,path:'/pages/gallery/index',imageUrl:'/assets/discovery-share-chat.png'};},
   onShareTimeline(){return {title:discoveryShareTitle,imageUrl:'/assets/discovery-share-timeline.png'};}
