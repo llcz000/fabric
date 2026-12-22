@@ -329,6 +329,7 @@
 .outline{border:1px solid var(--rule);color:var(--slate)}
 .spec,.color-options{display:flex;flex-wrap:wrap;gap:8rpx 14rpx;margin:16rpx 0;font-size:26rpx}
 .spec{color:var(--muted)}
+.print-photos-pending{display:flex;align-items:center;justify-content:center;min-height:clamp(160px,36vh,720rpx);margin:20rpx 0;background:var(--paper-warm);color:var(--muted);font-size:14px;line-height:1.6;text-align:center}
 .photo-group{margin:26rpx 0 38rpx}
 .display-image{width:100%;margin:10rpx 0 20rpx}
 .screen--prints,.detail,.work-detail-drawer,.compare-page{--paper:#fafafa;--ink:#242424;--muted:#626262;--rule:#dededa;--paper-warm:#efefec;color:var(--ink);background:var(--paper)}

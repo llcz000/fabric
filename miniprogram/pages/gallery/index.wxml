@@ -18,12 +18,15 @@
   </view>
  </view>
 </template>
+<template name="printPhotosPending">
+ <view class="print-photos-pending"><text>此配色图片暂未上传，敬请期待</text></view>
+</template>
 <template name="printColors">
  <view class="drawer-color-row">
   <text class="drawer-label">配色</text>
   <scroll-view class="drawer-colors" scroll-x scroll-into-view="{{prefix}}-color-{{colorIndex}}" enhanced="{{true}}" show-scrollbar="{{false}}" aria-label="查看配色">
    <view class="drawer-color-strip">
-    <button wx:for="{{work.colors}}" wx:key="id" id="{{prefix}}-color-{{index}}" aria-pressed="{{index === colorIndex}}" class="chip {{index === colorIndex ? 'chosen' : ''}} {{item.available ? '' : 'chip--unavailable'}}" data-index="{{index}}" bindtap="selectPrintColor" disabled="{{busy}}" aria-disabled="{{!!busy}}" aria-label="{{item.productNo}}{{item.available ? '' : '，暂不可选样'}}"><text wx:if="{{index === colorIndex}}" aria-hidden="true">✓ </text>{{item.shortNo}}</button>
+    <button wx:for="{{work.colors}}" wx:key="id" id="{{prefix}}-color-{{index}}" aria-pressed="{{item.id === selectedId}}" class="chip {{item.id === selectedId ? 'chosen' : ''}} {{item.available ? '' : 'chip--unavailable'}}" data-index="{{index}}" bindtap="selectPrintColor" disabled="{{busy}}" aria-disabled="{{!!busy}}" aria-label="{{item.productNo}}{{item.available ? '' : '，暂不可选样'}}"><text wx:if="{{item.id === selectedId}}" aria-hidden="true">✓ </text>{{item.shortNo}}</button>
    </view>
   </scroll-view>
  </view>
@@ -394,7 +397,8 @@
   <button class="outline" wx:if="{{error && !work}}" bindtap="retryDetail">{{error}} · 重试</button>
   <block wx:if="{{work}}">
    <template is="printIdentity" data="{{work:work,color:color,sheet:false}}"/>
-   <template is="printColors" data="{{work:work,colorIndex:colorIndex,prefix:'work',busy:false}}"/>
+   <template is="printColors" data="{{work:work,colorIndex:colorIndex,selectedId:color.id,prefix:'work',busy:false}}"/>
+   <template wx:if="{{!sections.length}}" is="printPhotosPending"/>
    <view wx:for="{{sections}}" wx:key="key" wx:for-item="section" class="photo-group">
     <view class="subheading">{{section.title}}</view>
     <block wx:for="{{section.images}}" wx:key="*this">
@@ -583,8 +587,9 @@
       </block>
      </view>
      <text wx:if="{{drawer.loadingFabric || drawer.fabricError}}" class="status">{{drawer.loadingFabric ? '正在切换底布…' : drawer.fabricError}}</text>
-    <template is="printColors" data="{{work:drawer.work,colorIndex:drawer.colorIndex,prefix:'sheet',busy:drawer.loadingFabric}}"/>
-    <view class="drawer-categories" wx:if="{{drawer.categories.length}}">
+    <template is="printColors" data="{{work:drawer.work,colorIndex:drawer.colorIndex,selectedId:drawer.color.id,prefix:'sheet',busy:drawer.loadingFabric}}"/>
+    <template wx:if="{{!drawer.slides.length}}" is="printPhotosPending"/>
+    <view class="drawer-categories" wx:else>
      <button wx:for="{{drawer.categories}}" wx:key="key" class="drawer-category {{drawer.kind === item.key ? 'drawer-category--active' : ''}}" data-key="{{item.key}}" aria-pressed="{{drawer.kind === item.key}}" bindtap="drawerKind">{{item.title}}</button>
      <text class="drawer-count" wx:if="{{drawer.images.length > 1}}">{{drawer.imageIndex + 1}} / {{drawer.images.length}}</text>
     </view>
@@ -594,7 +599,7 @@
       <button wx:elif="{{errorPhotos[item.preview]}}" class="outline drawer-retry" data-src="{{item.preview}}" bindtap="retryImage">图片加载失败，重试</button>
      </swiper-item>
     </swiper>
-    <text class="status" wx:else>{{drawer.kind === 'effect' ? (drawer.otherColorEffects ? '此配色暂无成衣效果图，切换其他配色可查看。' : '此配色暂无成衣效果图。') : '此配色暂无可展示的图片。'}}</text>
+    <text class="status" wx:elif="{{drawer.slides.length}}">{{drawer.kind === 'effect' ? (drawer.otherColorEffects ? '此配色暂无成衣效果图，切换其他配色可查看。' : '此配色暂无成衣效果图。') : '此配色暂无可展示的图片。'}}</text>
     <scroll-view class="drawer-thumbs" scroll-x scroll-into-view="drawer-thumb-{{drawer.imageIndex}}" wx:if="{{drawer.images.length > 1}}" enhanced="{{true}}" show-scrollbar="{{false}}">
      <button wx:for="{{drawer.thumbs}}" wx:key="*this" id="drawer-thumb-{{index}}" class="thumb {{drawer.imageIndex === index ? 'chosen' : ''}}" data-index="{{index}}" bindtap="drawerImage" aria-label="查看第 {{index + 1}} 张"><image src="{{item}}" mode="aspectFill" lazy-load/></button>
     </scroll-view>
