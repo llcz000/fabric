@@ -32,7 +32,8 @@ for(const width of [1440,360,390]){
   await expect(dialog.getByRole('button',{name:'油画花卉',exact:true})).toBeVisible();
   await dialog.getByRole('button',{name:'油画花卉',exact:true}).click();
   await dialog.getByText('题材标签',{exact:true}).click();
-  await expect(dialog.locator('summary')).toContainText('油画花卉');
+  await expect(dialog.locator('summary').filter({hasText:'题材标签'})).toContainText('油画花卉');
+  await expect(dialog.locator('summary').filter({hasText:'花型色系'})).toContainText('选填');
   await dialog.getByRole('button',{name:'添加配色'}).click();
   await dialog.getByRole('button',{name:'添加配色'}).click();
   await expect(save).toBeInViewport();
