@@ -149,7 +149,7 @@ export function PatternColorwayEditor({
    <div className="flex max-h-[50dvh] shrink-0 flex-wrap items-center gap-4 overflow-y-auto border-b border-[#e2e8f0] bg-[#fafbfe] px-4 py-3 text-xs">
     <label>花型编号 <input aria-label="花型编号" readOnly value={master.masterNo}
       className="ml-2 w-28 rounded border border-[#e2e8f0] bg-slate-100 px-2 py-1"/></label>
-    <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+    <div className="flex min-w-40 flex-1 flex-wrap items-center gap-2">
      <strong>题材标签</strong>
      {topicEditing?<><TopicTagPicker apiFetch={apiFetch} ariaLabel="修改题材标签" options={[...topics,...master.topicTags.filter(t=>!topics.some(x=>x.id===t.id))]} selected={topicDraft} onChange={setTopicDraft} onTagCreated={onTopicCreated} disabled={working}/>
       <button type="button" disabled={working} onClick={()=>call(()=>onSaveMasterTags(topicDraft),()=>setTopicEditing(false))}
