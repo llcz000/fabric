@@ -85,3 +85,6 @@ dist-camera/
 # Rebuildable Python skill caches
 **/__pycache__/
 *.py[cod]
+
+# Local print artwork, customer QR codes and marketing drafts
+/素材/
