@@ -1,6 +1,9 @@
 import {ActionIcon} from '../product-master-v2/ActionIcon';
 import React,{useEffect,useRef,useState} from 'react';
-import {ChevronRight,ChevronDown,Pencil,FileSearch,Copy,Trash2} from 'lucide-react';
+import {Ellipsis,Plus,Info,X,Search,SlidersHorizontal,Pencil,FileSearch,Copy,Trash2} from 'lucide-react';
+import {resolveImageUrls} from '../product-master-v2/catalogModel';
+import {resolveSelectionThumbnails} from '../product-master-v2/selectedCardModel';
+import type {DocumentSummary} from './documentSearchModel';
 import type {CompanyProfile} from '../../types';
 import V2DocumentWorkspace from './V2DocumentWorkspace';
 import V2DocumentPrintView from './V2DocumentPrintView';
@@ -8,57 +11,155 @@ import {createDocumentSearchController,emptySearchFilters,loadMatchingItems,Docu
  type DocumentSearchFilters,type DocumentSearchState,type MatchingPage} from './documentSearchModel';
 
 const names={sample:'样布码单',bulk:'销售发货码单',deposit:'定金单'};
-const money=(n:number)=>n.toFixed(2);
-const hasExtraFilters=(value:DocumentSearchFilters)=>Boolean(value.productNo||value.colorNo||value.productName||value.from||value.to||value.settled);
+const decimal=new Intl.NumberFormat('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2});
+const money=(n:number)=>decimal.format(n);
+const hasLines=(f:DocumentSearchFilters)=>!!(f.productNo.trim()||f.productName.trim()||f.colorNo.trim()||f.productId);
+const labels={customer:'客户',productNo:'货号',colorNo:'色号',productName:'品名',from:'起始日期',to:'截止日期'};
+const periods=['全部日期','今天','昨天','近7天','本月','上月'];
+function dateRange(period:string){
+ if(period==='全部日期')return {from:'',to:''};
+ const now=new Date(),year=now.getFullYear(),month=now.getMonth(),day=now.getDate();
+ const date=(m:number,d:number)=>new Date(Date.UTC(year,m,d)).toISOString().slice(0,10);
+ if(period==='上月')return {from:date(month-1,1),to:date(month,0)};
+ if(period==='本月')return {from:date(month,1),to:date(month+1,0)};
+ const to=date(month,period==='昨天'?day-1:day);
+ return {from:period==='近7天'?date(month,day-6):to,to};
+}
 const input='mt-1 w-full rounded-lg border border-[#c3c6d7] bg-white px-3 py-2 text-sm text-[#191b24] focus:outline-[#346ef6]';
 const button='min-h-10 rounded-lg border border-[#c3c6d7] px-3 py-2 text-sm disabled:opacity-40 max-md:min-h-11';
 function PreviewButton({onClick}:{onClick():void}){
- return <button type="button" className="v2-row-action" aria-label="预览 / Excel" title="预览 / Excel" onClick={onClick}><FileSearch size={16}/><span>预览</span></button>;
+ return <button type="button" className="dq-preview" aria-label="预览 / Excel" title="预览 / Excel" onClick={onClick}><FileSearch size={16}/><span>预览</span></button>;
 }
-export function DocumentSearchResults({state,expanded,onToggle,onEdit,onPreview,onCopy,onDelete,renderDetails}: {
+function Settlement({item}:{item:DocumentSummary}){
+ if(item.type==='deposit')return <span className="text-slate-500">不适用</span>;
+ return <span className={'dq-status '+(item.settled?'dq-paid':'')}>{item.settled?'已结清':'未结清'}</span>;
+}
+function Stats({state}:{state:DocumentSearchState}){
+ const [tips,setTips]=useState(false);
+ const t=state.totals;
+ return <section aria-label="命中明细合计" className="dq-stats">
+  <div><span>单据数量</span><strong>{state.page?.total??'—'}</strong><small>{t?.matchingLineCount??'—'} 条命中明细</small></div>
+  <div><span>命中米数</span><strong>{t?money(t.metersTotal):'—'}</strong> m</div>
+  <div><span>命中匹数</span><strong>{t?.piecesTotal??'—'}</strong> 匹</div>
+  <div><span>命中金额
+   <button type="button" className="dq-help" aria-label="统计口径" aria-expanded={tips}
+    onClick={()=>setTips(v=>!v)} onBlur={()=>setTips(false)} onKeyDown={e=>{if(e.key==='Escape')setTips(false);}}><Info size={16}/></button>
+   {tips&&<span role="tooltip">单据数包含全部符合条件的单据。明细行数、米数、匹数与金额只汇总所有页中同时满足条件的样布和销售明细，不计定金单、定金及预收。整单数值含未命中行。</span>}
+  </span><strong>{t?'¥ '+money(t.amountTotal):'—'}</strong></div>
+ </section>;
+}
+function Figure({item,field}:{item:DocumentSummary;field:'meters'|'amount'|'pieces'}){
+ const format=(n:number)=>field==='amount'?'¥ '+money(n):field==='meters'?money(n):String(n);
+ const total=field==='amount'?item.totalAmount:field==='meters'?item.totalMeters:item.totalPieces;
+ if(item.type==='deposit'&&field==='pieces')return <>—</>;
+ const label=item.type==='deposit'&&field==='amount'?'整单合同':'整单';
+ return <>{item.matched?<><b>{format(item.matched[field])}</b><small>{label} {format(total)}</small></>:<>
+  {format(total)}{label==='整单合同'&&<small>合同金额</small>}</>}
+  {field==='meters'&&item.type==='bulk'&&!!item.deductionMeters&&<small>扣损 {money(item.deductionMeters)} 米</small>}</>;
+}
+export function DocumentSearchResults({state,expanded,onToggle,onEdit,onPreview,onCopy,onDelete,renderDetails,filtered=false,reset}: {
  state:DocumentSearchState;expanded:string|null;onToggle(id:string):void;onEdit(id:string):void;onPreview(id:string):void;
  onCopy?:(id:string,no:string)=>void;onDelete?:(id:string,no:string)=>void;
- renderDetails?:(id:string)=>React.ReactNode;
+ renderDetails?:(id:string)=>React.ReactNode;filtered?:boolean;reset?:()=>void;
 }){
- if(state.loading)return <p role="status" className="rounded-lg bg-white p-5 text-sm text-slate-600">正在查询单据与命中明细合计…</p>;
- if(state.error)return <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">{state.error}</p>;
+ const [notice,setNotice]=useState('');
+ const [menu,setMenu]=useState<string|null>(null);
+ if(state.loading)return <p role="status" className="dq-loading">正在查询单据…</p>;
+ if(state.error)return <p role="alert" className="p-4 text-rose-800">{state.error}</p>;
  if(!state.page||!state.totals)return null;
- return <>
-  <section aria-label="命中明细合计" className="rounded-xl border border-[#c3c6d7] bg-white p-4">
-   <h3 className="text-sm font-semibold">命中明细合计 <span className="font-normal text-slate-500">· 全部符合当前筛选的明细</span></h3>
-   <div className="mt-3 grid grid-cols-2 gap-4 sm:grid-cols-4">
-    {([['命中行数',String(state.totals.matchingLineCount)],['米数',money(state.totals.metersTotal)+' m'],
-     ['匹数',String(state.totals.piecesTotal)+' 匹'],['金额','¥ '+money(state.totals.amountTotal)]]).map(([label,value])=>
-     <div key={label}><span className="block text-xs text-slate-500">{label}</span><strong className="mt-1 block text-lg tabular-nums">{value}</strong></div>)}
+ if(!state.page.items.length)return <div className="py-12 text-center text-sm">没有符合条件的单据 {reset&&<button className="text-blue-700" onClick={reset}>重置筛选</button>}</div>;
+ const current=state.page.items.find(i=>i.id===expanded);
+ return <div className="dq-results">
+  {notice&&<p role="status" className="text-sm text-blue-800">{notice}</p>}
+  <div className="dq-scroll"><table>
+   <thead><tr>{['开单日期','单据编号','类型','客户',...(filtered?['命中米数','命中匹数','命中金额']:['整单米数','整单匹数','整单金额']),'结清状态','操作'].map(label=><th key={label}>{label}</th>)}</tr></thead>
+   <tbody>{state.page.items.map(item=><tr key={item.id} className={expanded===item.id?'dq-active':''}
+    onClick={e=>{if(!(e.target as Element).closest('button, .dq-actions')&&!window.getSelection()?.toString()){
+     e.currentTarget.querySelector<HTMLButtonElement>('.dq-no')?.focus({preventScroll:true});onToggle(item.id);
+    }}}>
+    <td>{item.date}</td>
+    <td><button className="dq-no" aria-label={'查看单据 '+item.orderNo} onClick={()=>onToggle(item.id)}>{item.orderNo}</button>
+     <button title="复制单号" aria-label="复制单号" className="dq-clip" onClick={async()=>{
+      try{await navigator.clipboard.writeText(item.orderNo);setNotice('已复制 '+item.orderNo);}
+      catch{setNotice('无法自动复制，请选中单号手动复制');}
+     }}><Copy size={13}/></button></td>
+    <td>{names[item.type]}</td><td>{item.receivingUnit||'—'}</td>
+    <td data-label={filtered?'命中米数':'米数'}><Figure item={item} field="meters"/></td>
+    <td data-label={filtered?'命中匹数':'匹数'}><Figure item={item} field="pieces"/></td>
+    <td data-label={filtered?'命中金额':'金额'}><Figure item={item} field="amount"/></td>
+    <td><Settlement item={item}/></td>
+    <td className="dq-actions"><div>
+     <PreviewButton onClick={()=>onPreview(item.id)}/>
+     <button aria-label="编辑单据" onClick={()=>onEdit(item.id)}><Pencil size={14}/>编辑</button>
+     {(onCopy||onDelete)&&<div className="relative" onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))setMenu(null);}}
+      onKeyDown={e=>{if(e.key==='Escape'){setMenu(null);e.currentTarget.querySelector('button')?.focus();}}}>
+      <button aria-expanded={menu===item.id} aria-label="更多操作" onClick={()=>setMenu(menu===item.id?null:item.id)}><Ellipsis size={18}/></button>
+      {menu===item.id&&<div className="dq-menu">
+       {onCopy&&<button aria-label="复制为新单" onClick={e=>{e.currentTarget.closest('.dq-actions')?.querySelector<HTMLButtonElement>('[aria-expanded]')?.focus();setMenu(null);onCopy(item.id,item.orderNo);}}><Copy size={15}/>复制为新单</button>}
+       {onDelete&&<button className="text-red-700" aria-label="确认删除" onClick={e=>{e.currentTarget.closest('.dq-actions')?.querySelector<HTMLButtonElement>('[aria-expanded]')?.focus();setMenu(null);onDelete(item.id,item.orderNo);}}><Trash2 size={15}/>删除</button>}
+      </div>}
+     </div>}
+    </div></td>
+   </tr>)}</tbody>
+  </table></div>
+  {current&&renderDetails?.(current.id)}
+ </div>;
+}
+function Drawer({item,apiFetch,filters,onDenied,close,edit,preview}:{
+ item:DocumentSummary;apiFetch:typeof fetch;filters:DocumentSearchFilters;onDenied(message:string):void;
+ close():void;edit():void;preview():void;
+}){
+ const ref=useRef<HTMLDialogElement>(null);
+ const [all,setAll]=useState(false);
+ const whole=React.useMemo(()=>emptySearchFilters(),[]);
+ const scoped=hasLines(filters);
+ React.useLayoutEffect(()=>{
+  const before=document.activeElement;
+  const dialog=ref.current!;
+  const old=document.body.style.overflow;
+  document.body.style.overflow='hidden';dialog.showModal();
+  return ()=>{dialog.close();document.body.style.overflow=old;
+   if(before instanceof HTMLElement&&before.isConnected)before.focus({preventScroll:true});};
+ },[]);
+ return <dialog ref={ref} className="dq-drawer" aria-label="单据详情" onCancel={e=>{e.preventDefault();close();}}
+  onClick={e=>{if(e.target===e.currentTarget&&e.clientX<e.currentTarget.getBoundingClientRect().left)close();}}>
+  <header><div className="flex items-center gap-3"><strong>{names[item.type]}</strong><Settlement item={item}/></div>
+   <button className="p-2" aria-label="关闭详情" onClick={close}><X size={20}/></button></header>
+  <div className="dq-body">
+   <h2 className="text-lg font-semibold">{item.receivingUnit||'—'}</h2>
+   <p className="mt-1 text-sm text-slate-500">{item.orderNo} · {item.date}</p>
+   <div className="my-5 rounded-xl bg-slate-50 p-4 text-sm">
+    <span>{item.type==='deposit'?'整单合同金额':'整单金额'}</span>
+    <strong className="my-1 block text-2xl">¥ {money(item.totalAmount)}</strong>
+    {money(item.totalMeters)} 米 {item.type!=='deposit'&&<> · {item.totalPieces} 匹</>}
+    {!!item.deductionMeters&&<> · 扣损 {money(item.deductionMeters)} 米</>}
+    {item.matched&&<p className="mt-2 text-blue-800">命中 {money(item.matched.meters)} 米 · ¥ {money(item.matched.amount)}</p>}
    </div>
-   <p className="mt-3 text-xs text-slate-500">合计包含样布和销售命中明细；定金合同额、定金和预收不计入。下表数值为整单数据。</p>
-  </section>
-  {state.page.items.length===0?<p className="rounded-lg border bg-white p-6 text-sm text-slate-600">没有符合条件的单据，可清除筛选后重试。</p>:
-  <div role="region" aria-label="单据列表，可左右滚动" tabIndex={0} className="overflow-x-auto rounded-xl border border-[#c3c6d7] bg-white">
-   <table className="w-full min-w-[1180px] text-left text-sm">
-    <thead className="bg-[#f3f4fa] text-xs text-[#434655]"><tr>{['','开单日期','单据编号','类型','客户','整单米数','整单匹数','整单金额','结清状态','操作'].map(label=><th key={label} className="px-3 py-2 font-semibold">{label}</th>)}</tr></thead>
-    <tbody>{state.page.items.map(item=><React.Fragment key={item.id}>
-     <tr className="border-t border-[#ededf9] align-top hover:bg-[#f8f9ff]">
-      <td className="w-12 px-2 py-2">
-       <div className="mb-1 md:hidden"><PreviewButton onClick={()=>onPreview(item.id)}/></div>
-       <button type="button" className="v2-expand-toggle" aria-label={expanded===item.id?'收起命中明细':'展开命中明细'} title={expanded===item.id?'收起命中明细':'展开命中明细'} aria-expanded={expanded===item.id} onClick={()=>onToggle(item.id)}>{expanded===item.id?<ChevronDown size={18}/>:<ChevronRight size={18}/>}<span className="v2-expand-hint">{expanded===item.id?'收起':'明细'}</span></button>
-      </td>
-      <td className="px-3 py-2 whitespace-nowrap">{item.date}</td><td className="px-3 py-2 font-medium">{item.orderNo}</td><td className="px-3 py-2 whitespace-nowrap">{names[item.type]}</td><td className="max-w-[180px] break-words px-3 py-2">{item.receivingUnit||'—'}</td>
-      <td className="px-3 py-2 tabular-nums">{money(item.totalMeters)}{item.type==='bulk'&&(item.deductionMeters??0)>0&&<span className="block whitespace-nowrap text-xs text-amber-700">扣损 {money(item.deductionMeters!)} 米</span>}</td><td className="px-3 py-2 tabular-nums">{item.type==='deposit'?'—':item.totalPieces}</td>
-      <td className="px-4 py-3 tabular-nums">¥ {money(item.totalAmount)}{item.type==='deposit'&&<span className="block text-xs text-slate-500">合同金额</span>}</td>
-      <td className="px-4 py-3">{item.type==='deposit'?'不适用':item.settled?'已结清':'未结清'}</td>
-      <td className="px-4 py-3"><div className="v2-row-actions">
-       <button type="button" className="v2-row-action" aria-label="编辑单据" title="编辑单据" onClick={()=>onEdit(item.id)}><Pencil size={16}/><span>编辑</span></button>
-       <div className="hidden md:block"><PreviewButton onClick={()=>onPreview(item.id)}/></div>
-        {onCopy&&<button type="button" className="v2-row-action" aria-label="复制为新单" title="复制为新单" onClick={()=>onCopy(item.id,item.orderNo)}><Copy size={16}/><span>复制</span></button>}
-        {onDelete&&<button type="button" className="v2-row-action v2-row-action-danger" aria-label="确认删除" title="确认删除" onClick={()=>onDelete(item.id,item.orderNo)}><Trash2 size={16}/><span>删除</span></button>}
-      </div></td>
-     </tr>
-     {expanded===item.id&&<tr><td colSpan={10} className="border-t bg-[#f8f9ff] px-3 py-1">{renderDetails?.(item.id)}</td></tr>}
-    </React.Fragment>)}</tbody>
-   </table>
-  </div>}
- </>;
+   {scoped?<div className="dq-tabs"><button aria-pressed={!all} onClick={()=>setAll(false)}>命中明细</button>
+    <button aria-pressed={all} onClick={()=>setAll(true)}>整单明细</button></div>:<strong>整单明细</strong>}
+   <MatchingDetails key={String(all)} apiFetch={apiFetch} orderId={item.id} filters={all?whole:filters} onDenied={onDenied}/>
+  </div>
+  <footer><button className={button} onClick={edit}>编辑单据</button><button className="dq-primary" onClick={preview}>预览 / Excel</button></footer>
+ </dialog>;
+}
+function Lines({page,apiFetch}:{page:MatchingPage;apiFetch:typeof fetch}){
+ const [urls,setUrls]=useState(new Map<string,string>());
+ useEffect(()=>{
+  const controller=new AbortController();
+  const ids=page.items.flatMap(i=>typeof i.patternAssetId==='string'&&/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(i.patternAssetId)?[i.patternAssetId]:[]);
+  if(ids.length)void resolveSelectionThumbnails(ids,(batch,signal)=>resolveImageUrls(apiFetch,batch,'thumbnail',signal),controller.signal)
+   .then(result=>{if(!controller.signal.aborted)setUrls(result.urls);}).catch(()=>{ /* Keep saved details readable without images. */ });
+  return ()=>controller.abort();
+ },[page,apiFetch]);
+ return <>{page.items.map(i=>{
+  const url=urls.get(i.patternAssetId??'');
+  return <div key={i.id} className="dq-line">
+   <div className="dq-thumb">{url?<img alt={'花型 '+i.productNo+' '+i.colorNo} src={url} loading="lazy"
+    onError={()=>setUrls(old=>{const next=new Map(old);next.delete(i.patternAssetId!);return next;})}/>:i.patternAssetId?'暂不可用':'暂无图片'}</div>
+   <div><b>{i.productNo||'—'}</b> {i.colorNo&&' / '+i.colorNo}<p>{i.productName||'—'}</p></div>
+   <div className="text-right"><b>¥ {money(i.amount)}</b><p>{money(i.meters)} 米 {!!i.pieces&&'· '+i.pieces+' 匹'}</p></div>
+  </div>;
+ })}</>;
 }
 function MatchingDetails({apiFetch,orderId,filters,onDenied}:{apiFetch:typeof fetch;orderId:string;filters:DocumentSearchFilters;onDenied(message:string):void}){
  const [page,setPage]=useState<MatchingPage|null>(null),[offset,setOffset]=useState(0),[error,setError]=useState(''),[busy,setBusy]=useState(true),[retry,setRetry]=useState(0);
@@ -76,14 +177,12 @@ function MatchingDetails({apiFetch,orderId,filters,onDenied}:{apiFetch:typeof fe
  if(busy)return <p role="status" className="text-sm">正在读取命中明细…</p>;
  if(error)return <div role="alert" className="text-sm text-rose-800">{error} <button type="button" className={button} onClick={()=>setRetry(v=>v+1)}><ActionIcon name="refresh"/>重试明细</button></div>;
  if(!page)return null;
- return <section aria-label="命中明细">
-  <table className="w-full text-left text-xs"><thead><tr>{['货号','色号','品名','米数','匹数','金额'].map(label=><th key={label} className="p-2">{label}</th>)}</tr></thead>
-   <tbody>{page.items.map(item=><tr key={item.id} className="border-t border-slate-200"><td className="p-2">{item.productNo||'—'}</td><td className="p-2">{item.colorNo||'—'}</td><td className="p-2">{item.productName||'—'}</td><td className="p-2">{money(item.meters)}</td><td className="p-2">{item.pieces||'—'}</td><td className="p-2">¥ {money(item.amount)}</td></tr>)}</tbody>
-  </table>
+ return <section aria-label={hasLines(filters)?'命中明细':'整单明细'}>
+  <Lines page={page} apiFetch={apiFetch}/>
   {page.total>20&&<div className="mt-3 flex items-center gap-3 text-xs"><button className={button} disabled={offset===0} onClick={()=>setOffset(v=>v-20)}><ActionIcon name="back"/>上一页明细</button><span>第 {offset/20+1} 页</span><button className={button} disabled={offset+20>=page.total} onClick={()=>setOffset(v=>v+20)}><ActionIcon name="next"/>下一页明细</button></div>}
  </section>;
 }
-export function V2DocumentBrowser({apiFetch,role,companyProfile,initialFilters,referenceNo}:{apiFetch:typeof fetch;role:'admin'|'sales';companyProfile:CompanyProfile;initialFilters?:Partial<DocumentSearchFilters>;referenceNo?:string}){
+export function V2DocumentBrowser({apiFetch,role,companyProfile,initialFilters,referenceNo,onCreate}:{apiFetch:typeof fetch;role:'admin'|'sales';companyProfile:CompanyProfile;initialFilters?:Partial<DocumentSearchFilters>;referenceNo?:string;onCreate?:()=>void}){
  const [filters,setFilters]=useState<DocumentSearchFilters>(()=>({...emptySearchFilters(),...initialFilters})),[applied,setApplied]=useState<DocumentSearchFilters>(()=>({...emptySearchFilters(),...initialFilters}));
  const [showExtraFilters,setShowExtraFilters]=useState(false);
  const [state,setState]=useState<DocumentSearchState>({loading:true,error:'',page:null,totals:null});
@@ -93,9 +192,9 @@ export function V2DocumentBrowser({apiFetch,role,companyProfile,initialFilters,r
  const [newOrderNo,setNewOrderNo]=useState('');
  const [copyDate,setCopyDate]=useState(new Date().toISOString().slice(0,10));
  const actionDialog=useRef<HTMLDialogElement|null>(null);
- const ActionPanel=action?.kind==='delete'?'dialog':'section';
- useEffect(()=>{
-  if(action?.kind!=='delete')return;
+
+ React.useLayoutEffect(()=>{
+  if(!action)return;
   const node=actionDialog.current,before=typeof document==='undefined'?null:document.activeElement;
   node?.showModal();
   node?.querySelector<HTMLButtonElement>('[data-delete-cancel]')?.focus();
@@ -141,35 +240,50 @@ export function V2DocumentBrowser({apiFetch,role,companyProfile,initialFilters,r
  };
  // Stable callback: detail effects must not restart when unrelated state changes.
  const onDenied=React.useCallback((message:string)=>{controller.current?.revoke(message);setExpanded(null);},[]);
- const extraFilterClass=showExtraFilters?'':' hidden md:block';
- const extraFilterStatus=hasExtraFilters(applied)?'已生效':hasExtraFilters(filters)?'已填写':'';
  if(selected?.mode==='edit')return <V2DocumentWorkspace apiFetch={apiFetch} role={role} companyProfile={companyProfile} documentId={selected.id}
   onCancel={()=>setSelected(null)} onSaved={()=>{setSelected(null);search(applied,offset);}}/>;
  if(selected?.mode==='preview')return <V2DocumentPrintView apiFetch={apiFetch} documentId={selected.id} onBack={()=>setSelected(null)} backLabel="返回查询"/>;
- return <section aria-label="V2单据查询工作区" className="space-y-4 p-3 text-[#191b24] sm:p-6">
-  <header className="flex flex-wrap justify-between gap-3"><div><h2 className="text-xl font-semibold">单据查询</h2><p className="mt-1 text-xs text-slate-500">{role==='admin'?'查看全公司单据':'仅查看本人单据'} · 按开单日期倒序</p></div><button className={button} disabled={exporting} onClick={()=>void exportDocuments()}><ActionIcon name="download"/>{exporting?'正在导出…':role==='admin'?'导出全公司单据 JSON':'导出全部本人单据 JSON'}</button></header>
-  {applied.productId&&<div className="rounded-lg border border-slate-200 bg-white px-4 py-3 text-sm">
-   <strong>关联单据{referenceNo?' · '+referenceNo:''}</strong>
-  </div>}
-  <form className="rounded-xl border border-[#c3c6d7] bg-white p-4" onSubmit={event=>{event.preventDefault();search(filters);}}>
-   <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-    {([['customer','客户'],['productNo','货号'],['colorNo','色号'],['productName','品名']] as const).map(([key,label])=><label key={key} className={'text-xs font-medium'+(key==='customer'?'':extraFilterClass)}>{label}<input name={key} className={input} maxLength={100} value={filters[key]} onChange={e=>setFilters(v=>({...v,[key]:e.target.value}))}/></label>)}
-    <label className="text-xs font-medium">单据类型<select name="type" className={input} value={filters.type} onChange={e=>setFilters(v=>({...v,type:e.target.value as DocumentSearchFilters['type'],settled:e.target.value==='deposit'?'':v.settled}))}>
-     <option value="">全部类型</option>{Object.entries(names).map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label>
-    {([['from','起始日期'],['to','截止日期']] as const).map(([key,label])=><label key={key} className={'text-xs font-medium'+extraFilterClass}>{label}<input name={key} type="date" className={input} value={filters[key]} onChange={e=>setFilters(v=>({...v,[key]:e.target.value}))}/></label>)}
-    <label className={'text-xs font-medium'+extraFilterClass}>结清状态<select name="settled" className={input} disabled={filters.type==='deposit'} value={filters.settled} onChange={e=>setFilters(v=>({...v,settled:e.target.value as DocumentSearchFilters['settled']}))}>
-     <option value="">全部状态</option><option value="false">未结清</option><option value="true">已结清</option></select></label>
+ const apply=(next:DocumentSearchFilters)=>{setFilters(next);search(next);};
+ const reset=()=>apply({...emptySearchFilters(),productId:initialFilters?.productId});
+ const update=(key:keyof DocumentSearchFilters,value:string)=>setFilters({...filters,[key]:value});
+ const preset=periods.find(p=>{const range=dateRange(p);return range.from===filters.from&&range.to===filters.to;})??'自定义';
+ const open=(id:string,mode:'edit'|'preview')=>{setExpanded(null);setSelected({id,mode});};
+ return <section aria-label="V2单据查询工作区" className="dq">
+  <header className="flex flex-wrap items-center justify-between gap-2">
+   <div className="flex items-baseline gap-3"><h2 className="text-lg font-semibold">单据查询</h2>
+    <span className="text-xs text-slate-500">{role==='admin'?'查看全公司单据':'仅查看本人单据'}</span></div>
+   <div className="flex items-center gap-3">
+    <button className="text-xs text-slate-600" disabled={exporting} onClick={()=>void exportDocuments()}><ActionIcon name="download"/>{exporting?'正在导出…':role==='admin'?'导出全公司单据 JSON':'导出全部本人单据 JSON'}</button>
+    {onCreate&&<button className="dq-primary" onClick={onCreate}><Plus size={16}/>新增单据</button>}
    </div>
-   <div className="mt-4 flex flex-wrap items-center gap-2 md:gap-3"><button type="submit" className="min-h-10 rounded-lg bg-[#0053da] px-4 py-2 text-sm font-semibold text-white max-md:min-h-11"><ActionIcon name="search"/>查询</button>
-    <button type="button" className={button} onClick={()=>{const next={...emptySearchFilters(),productId:initialFilters?.productId};setFilters(next);search(next);}}><ActionIcon name="reset"/>清除筛选</button>
-    <button type="button" aria-expanded={showExtraFilters} aria-description={extraFilterStatus?'其他筛选'+extraFilterStatus:undefined}
-     className="min-h-11 rounded px-1.5 text-xs font-medium text-[#0053da] md:hidden" onClick={()=>setShowExtraFilters(value=>!value)}>
-     更多筛选{!showExtraFilters&&extraFilterStatus&&<span aria-hidden="true"> · {extraFilterStatus}</span>}
-    </button>
-    <p className={'text-xs text-slate-500'+extraFilterClass}>多个明细条件由同一行同时满足；定金单不参与结清筛选。</p>
+  </header>
+  {applied.productId&&<strong className="text-sm">关联单据{referenceNo?' · '+referenceNo:''}</strong>}
+  <Stats state={state}/>
+  <form onSubmit={e=>{e.preventDefault();apply(filters);}}>
+   <div className="dq-tabs" role="group" aria-label="单据类型">
+    {(['','sample','bulk','deposit'] as const).map(type=><button key={type} type="button" aria-pressed={filters.type===type}
+     onClick={()=>apply({...filters,type,settled:type==='deposit'?'':filters.settled})}>{type?names[type]:'全部单据'}</button>)}
    </div>
+   <div className="dq-tools">
+    {(['customer','productNo'] as const).map(key=><label key={key}><Search size={15}/><input name={key} maxLength={100} value={filters[key]}
+     aria-label={labels[key]} placeholder={'搜索'+labels[key]} onChange={e=>update(key,e.target.value)}/></label>)}
+    <select name="settled" aria-label="结清状态" disabled={filters.type==='deposit'} value={filters.settled}
+     onChange={e=>apply({...filters,settled:e.target.value as DocumentSearchFilters['settled']})}>
+     <option value="">全部状态</option><option value="false">未结清</option><option value="true">已结清</option></select>
+    <select aria-label="日期范围" value={preset} onChange={e=>{if(e.target.value==='自定义')setShowExtraFilters(true);else apply({...filters,...dateRange(e.target.value)});}}>
+     {[...periods,'自定义'].map(label=><option key={label}>{label}</option>)}</select>
+    <button type="button" aria-expanded={showExtraFilters} onClick={()=>setShowExtraFilters(!showExtraFilters)}><SlidersHorizontal size={15}/>更多筛选</button>
+    <button type="submit" className="dq-primary">查询</button>
+    <button type="button" onClick={reset}>清除筛选</button>
+   </div>
+   <div hidden={!showExtraFilters}><div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+    {(['colorNo','productName','from','to'] as const).map(key=><label key={key} className="min-w-0 text-xs">{labels[key]}
+     <input className={input} name={key} type={key==='from'||key==='to'?'date':'text'} maxLength={100} value={filters[key]} onChange={e=>update(key,e.target.value)}/></label>)}
+   </div></div>
+   <div className="dq-chips">{(Object.keys(labels) as (keyof typeof labels)[]).map(key=>applied[key]&&<button type="button" key={key}
+    onClick={()=>{const next={...applied,[key]:''};setFilters({...filters,[key]:''});search(next);}}>{labels[key]} · {applied[key]} <X size={13}/></button>)}</div>
   </form>
-  {action&&<ActionPanel ref={(node:HTMLElement|null)=>{actionDialog.current=action.kind==='delete'?node as HTMLDialogElement:null;}} role="dialog" aria-modal={action.kind==='delete'?true:undefined} aria-label={action.kind==='copy'?'复制单据':'确认删除单据'} onCancel={event=>{event.preventDefault();if(!actionBusy){setAction(null);setActionError('');}}} className={'rounded-xl border border-sky-300 bg-sky-50 p-4 space-y-3'+(action.kind==='delete'?' m-auto w-[min(92vw,448px)] backdrop:bg-[#0f172a66]':'')}>
+  {action&&<dialog ref={actionDialog} role="dialog" aria-modal={true} aria-label={action.kind==='copy'?'复制单据':'确认删除单据'} onCancel={event=>{event.preventDefault();if(!actionBusy){setAction(null);setActionError('');}}} className="rounded-xl border border-slate-200 bg-white p-5 space-y-3 m-auto w-[min(92vw,448px)] backdrop:bg-[#0f172a66]">
    <h3 className="break-words font-semibold">{action.kind==='copy'?'复制为新单':'删除确认'}：{action.orderNo}</h3>
    {action.kind==='copy'?<div className="flex flex-wrap gap-3">
     <label className="text-sm">新单据编号<input className={input} value={newOrderNo} maxLength={100} onChange={e=>setNewOrderNo(e.target.value)}/></label>
@@ -179,11 +293,12 @@ export function V2DocumentBrowser({apiFetch,role,companyProfile,initialFilters,r
    {actionError&&<p role="alert" className="text-sm text-red-700">{actionError}</p>}
    <div className="flex gap-3"><button type="button" className={button} disabled={actionBusy} onClick={()=>void act()}>{actionBusy?'处理中…':action.kind==='copy'?'确认创建副本':'确认删除'}</button>
     <button className={button} type="button" data-delete-cancel={action.kind==='delete'?'':undefined} disabled={actionBusy} onClick={()=>{setAction(null);setActionError('');}}><ActionIcon name="close"/>取消</button></div>
-  </ActionPanel>}
-  <DocumentSearchResults state={state} expanded={expanded} onToggle={id=>setExpanded(v=>v===id?null:id)}
-   onEdit={id=>setSelected({id,mode:'edit'})} onPreview={id=>setSelected({id,mode:'preview'})}
+  </dialog>}
+  <DocumentSearchResults state={state} filtered={hasLines(applied)} reset={reset} expanded={expanded} onToggle={setExpanded}
+   onEdit={id=>open(id,'edit')} onPreview={id=>open(id,'preview')}
    onCopy={(id,orderNo)=>{setAction({id,orderNo,kind:'copy'});setNewOrderNo('');setActionError('');}} onDelete={(id,orderNo)=>{setAction({id,orderNo,kind:'delete'});setActionError('');}}
-   renderDetails={id=><MatchingDetails key={id} apiFetch={apiFetch} orderId={id} filters={applied} onDenied={onDenied}/>}/>
+   renderDetails={id=><Drawer key={id} item={state.page!.items.find(item=>item.id===id)!} apiFetch={apiFetch} filters={applied}
+    onDenied={onDenied} close={()=>setExpanded(null)} edit={()=>open(id,'edit')} preview={()=>open(id,'preview')}/>}/>
   {!action&&actionError&&<p role="alert">{actionError}</p>}
   {state.error&&<button type="button" className={button} onClick={()=>search(applied,offset)}><ActionIcon name="refresh"/>重试查询</button>}
   {state.page&&<footer className="flex flex-wrap items-center justify-between gap-3 text-xs text-slate-600">

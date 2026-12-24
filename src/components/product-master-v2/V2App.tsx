@@ -67,7 +67,7 @@ export default function V2App(){
     <button type="button" className="rounded border border-slate-300 px-4 py-2 text-sm" onClick={()=>navigate('documents')}>返回单据列表</button>
    </div>:
    <V2DocumentBrowser key={productName+':'+routeRevision} apiFetch={apiFetch} role={actor.role} companyProfile={company}
-    initialFilters={referenceProductId?{productId:referenceProductId}:productName?{productName}:undefined} referenceNo={referenceNo}/>)}
+    initialFilters={referenceProductId?{productId:referenceProductId}:productName?{productName}:undefined} referenceNo={referenceNo} onCreate={()=>requestLeave(()=>navigate('create'))}/>)}
   {view==='create'&&<V2DocumentWorkspace apiFetch={apiFetch} role={actor.role} companyProfile={company} onSaved={doc=>navigate('preview',{id:doc.id})} onCancel={()=>navigate('documents')}/>}
   {view==='preview'&&<V2DocumentPrintView apiFetch={apiFetch} documentId={previewId} backLabel="返回单据列表" onBack={()=>requestLeave(()=>navigate('documents'))}/>}
   {view==='pattern'&&<PatternWorkspaceV2 apiFetch={apiFetch} canManage miniappEnabled={miniappEnabled} resolvePatternImages={resolveImages}

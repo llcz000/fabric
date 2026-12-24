@@ -72,7 +72,13 @@ export function createDocumentQueryReviewApi(role:'admin'|'sales'){
    (!params.has('settled')||doc.type!=='deposit'&&String(doc.settled)===params.get('settled'))&&doc.items.some(matchLine))
    .sort((a,b)=>b.date.localeCompare(a.date)||Number(b.id)-Number(a.id));
   const pieces=(doc:DocumentRecord,row:DocumentLine)=>doc.type==='sample'?1:doc.type==='bulk'?row.pieceMeters?.length??0:0;
-  if(url.pathname==='/api/v2/documents')return response({total:matches.length,limit,offset,items:matches.slice(offset,offset+limit).map(({items,...doc})=>doc)});
+  if(url.pathname==='/api/v2/documents')return response({total:matches.length,limit,offset,items:matches.slice(offset,offset+limit).map(({items,...doc})=>{
+   if(!['productNo','colorNo','productName'].some(key=>params.get(key)))return doc;
+   const matched=items.filter(matchLine).reduce((sum,i)=>({
+    meters:sum.meters+i.meters,amount:sum.amount+i.amount,pieces:sum.pieces+pieces({...doc,items},i)
+   }),{meters:0,amount:0,pieces:0});
+   return {...doc,matched};
+  })});
   if(url.pathname==='/api/v2/documents/matching-totals'){
    const rows=matches.filter(doc=>doc.type!=='deposit').flatMap(doc=>doc.items.filter(matchLine).map(item=>({...item,pieces:pieces(doc,item)})));
    return response({matchingLineCount:rows.length,metersTotal:rows.reduce((n,r)=>n+r.meters,0),amountTotal:rows.reduce((n,r)=>n+r.amount,0),piecesTotal:rows.reduce((n,r)=>n+r.pieces,0)});
@@ -82,7 +88,7 @@ export function createDocumentQueryReviewApi(role:'admin'|'sales'){
   const doc=(path[2]==='matching-items'?matches:visible).find(doc=>doc.id===path[1]);
   if(!doc)return response({error:'Order not found'},404);
   if(path[2]==='matching-items'){
-   const items=doc.items.filter(matchLine).map(item=>({id:item.id,productNo:item.productNo,colorNo:item.colorNo,productName:item.productName,meters:item.meters,amount:item.amount,pieces:pieces(doc,item)}));
+   const items=doc.items.filter(matchLine).map(item=>({patternAssetId:item.productNo==='P001'?reviewThumbnail:null,id:item.id,productNo:item.productNo,colorNo:item.colorNo,productName:item.productName,meters:item.meters,amount:item.amount,pieces:pieces(doc,item)}));
    return response({orderId:doc.id,total:items.length,limit,offset,items:items.slice(offset,offset+limit)});
   }
   if(path[2]==='print-model')return response({...buildDocumentPrintModel({

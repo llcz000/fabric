@@ -15,6 +15,7 @@ class Fake{
    template_type:'bulk',deposit:'20',total_meters:'10',total_pieces:2,total_amount:'250',deduction_meters:'1.25',
    created_by_user_id:'200',settled:1
   }],[]];
+  if(sql.endsWith('GROUP BY o.id'))return [[{id:'47',meters:'4',pieces:'1',amount:'100'}],[]];
   if(sql.includes('SUM('))return [[{order_count:2,amount_total:'500.00',meters_total:'33.00',
    sample_count:1,sample_meters:'8',sample_amount:'100',bulk_count:1,bulk_meters:'25',bulk_amount:'400',
    deposit_count:0,deposit_meters:0,deposit_contract_amount:0}],[]];
@@ -366,12 +367,12 @@ test('QUERY-02 matching detail endpoint reuses all line conditions and owner sco
   calls.push({sql,args});
   if(sql.startsWith('SELECT o.id '))return [[{id:'47'}],[]];
   if(sql.includes('COUNT(*) AS total'))return [[{total:1}],[]];
-  return [[{id:'51',product_no:'P1',color_no:'2',product_name:'棉',meters:'3.5',amount:'70',pieces:2}],[]];
+  return [[{id:'51',pattern_asset:'asset-1',product_no:'P1',color_no:'2',product_name:'棉',meters:'3.5',amount:'70',pieces:2}],[]];
  }};
  const filters=parseScopedOrderFilters({productNo:'P1',colorNo:'2',productName:'棉',limit:'10',offset:'5'});
  assert.deepEqual(await listMatchingOrderItems(db,actor,'47',filters),{
   orderId:'47',total:1,limit:10,offset:5,
-  items:[{id:'51',productNo:'P1',colorNo:'2',productName:'棉',meters:3.5,amount:70,pieces:2}]
+  items:[{id:'51',patternAssetId:'asset-1',productNo:'P1',colorNo:'2',productName:'棉',meters:3.5,amount:70,pieces:2}]
  });
  assert.equal(calls.length,3);
  for(const call of calls){
@@ -449,4 +450,14 @@ test('STATS-01 outstanding receivable counts unsettled bills only and never mixe
  assert.match(aggregate.sql,/o\.template_type='bulk' AND o\.settled=0/);
  assert.match(aggregate.sql,/GREATEST\(o\.total_amount-COALESCE\(o\.deposit,0\),0\)/);
  assert(!/o\.template_type='deposit' AND o\.settled=0/.test(aggregate.sql),'deposit contracts carry no receivable');
+});
+
+test('QUERY-03 page aggregates preserve owner, matching row predicates and whole amount',async()=>{
+ const db=new Fake();
+ const page=await listScopedOrders(db,actor,parseScopedOrderFilters({productNo:'A',colorNo:'1'}));
+ assert.equal(page.items[0].totalAmount,250);
+ assert.deepEqual(page.items[0].matched,{meters:4,pieces:1,amount:100});
+ assert.equal(db.sql.length,3);
+ assert.deepEqual(db.sql[2].args,['200','%A%','%1%','47']);
+ assert.match(db.sql[2].sql,/o.created_by_user_id = .*i.product_no LIKE .*i.color_no LIKE .*o.id IN/);
 });

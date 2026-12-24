@@ -6,11 +6,12 @@ export interface DocumentSearchFilters{
 export const emptySearchFilters=():DocumentSearchFilters=>({customer:'',productNo:'',colorNo:'',productName:'',type:'',from:'',to:'',settled:''});
 export interface DocumentSummary{
  id:string;orderNo:string;date:string;receivingUnit:string;type:'sample'|'bulk'|'deposit';
+ matched?:{meters:number;amount:number;pieces:number};
  totalMeters:number;totalPieces:number;totalAmount:number;deductionMeters?:number;settled:boolean;
 }
 export interface DocumentPage{total:number;limit:number;offset:number;items:DocumentSummary[]}
 export interface MatchingTotals{matchingLineCount:number;metersTotal:number;amountTotal:number;piecesTotal:number}
-export interface MatchingItem{id:string;productNo:string;colorNo:string;productName:string;meters:number;pieces:number;amount:number}
+export interface MatchingItem{patternAssetId?:string|null;id:string;productNo:string;colorNo:string;productName:string;meters:number;pieces:number;amount:number}
 export interface MatchingPage{orderId:string;total:number;limit:number;offset:number;items:MatchingItem[]}
 export interface DocumentSearchState{loading:boolean;error:string;page:DocumentPage|null;totals:MatchingTotals|null}
 export class DocumentQueryError extends Error{constructor(message:string,readonly status=0){super(message);}}
@@ -52,6 +53,7 @@ const pageShape=(v:unknown):v is Record<string,unknown>&{total:number;limit:numb
 function parsePage(value:unknown):DocumentPage{
  if(!pageShape(value)||value.items.some(v=>!row(v)||!id(v.id)||typeof v.orderNo!=='string'||typeof v.date!=='string'||
   typeof v.receivingUnit!=='string'||!['sample','bulk','deposit'].includes(String(v.type))||
+  (v.matched!==undefined&&(!row(v.matched)||!finite(v.matched.meters)||!finite(v.matched.pieces)||!finite(v.matched.amount)))||
   !finite(v.totalMeters)||!finite(v.totalPieces)||!finite(v.totalAmount)||(v.deductionMeters!==undefined&&!finite(v.deductionMeters))||typeof v.settled!=='boolean'))throw Error('单据列表数据不完整，请重试');
  return value as unknown as DocumentPage;
 }

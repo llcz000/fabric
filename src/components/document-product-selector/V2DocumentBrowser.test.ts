@@ -21,9 +21,15 @@ const ready:DocumentSearchState={loading:false,error:'',page:{total:1,limit:20,o
  id:'47',orderNo:'XS047',date:'2026-10-16',receivingUnit:'测试客户',type:'bulk',totalMeters:30,totalPieces:3,totalAmount:600,settled:false
 }]},totals:{matchingLineCount:1,metersTotal:10,piecesTotal:1,amountTotal:200}};
 const noop=()=>{};
+test('QUERY-03 filtered figures keep whole document values visible',()=>{
+ const state=structuredClone(ready);
+ state.page!.items[0].matched={meters:10,pieces:1,amount:200};
+ const html=renderToStaticMarkup(React.createElement(DocumentSearchResults,{state,filtered:true,expanded:null,onToggle:noop,onEdit:noop,onPreview:noop}));
+ for(const text of ['命中金额','200.00','整单 ¥ 600.00','整单 30.00','命中匹数'])assert(html.includes(text),text);
+});
 test('query results distinguish matching totals from whole-order fields and expose existing edit/preview',()=>{
  const html=renderToStaticMarkup(React.createElement(DocumentSearchResults,{state:ready,expanded:null,onToggle:noop,onEdit:noop,onPreview:noop}));
- for(const label of ['命中明细合计','10.00','200.00','整单金额','600.00','展开命中明细','编辑单据','预览 / Excel','XS047'])assert(html.includes(label),label);
+ for(const label of ['整单金额','600.00','查看单据 XS047','编辑单据','预览 / Excel','XS047'])assert(html.includes(label),label);
  assert(!html.includes('平均单价'));
 });
 test('query failure/loading clears private results; empty response has explicit no-match feedback',()=>{
@@ -45,8 +51,8 @@ test('user layout correction keeps date first, splits type, uses named icon acti
  const state=structuredClone(ready);(state.page!.items[0] as any).deductionMeters=1.25;
  const html=renderToStaticMarkup(React.createElement(DocumentSearchResults,{state,expanded:'47',onToggle:noop,onEdit:noop,onPreview:noop,onCopy:noop,onDelete:noop}));
  const headings=[...html.matchAll(/<th[^>]*>(.*?)<\/th>/g)].map(m=>m[1].replace(/<[^>]*>/g,''));
- assert.deepEqual(headings.slice(0,4),['','开单日期','单据编号','类型']);
- assert(html.includes('扣损 1.25'));assert(html.includes('colSpan="10"')||html.includes('colspan="10"'));
- for(const name of ['收起命中明细','编辑单据','预览 / Excel','复制为新单','确认删除'])assert(html.includes('aria-label="'+name+'"'));
+ assert.deepEqual(headings.slice(0,4),['开单日期','单据编号','类型','客户']);
+ assert(html.includes('扣损 1.25'));assert(!html.includes('展开命中明细'));
+ for(const name of ['更多操作','编辑单据','预览 / Excel','复制单号'])assert(html.includes('aria-label="'+name+'"'));
  assert(!html.includes('>编辑单据</button>'));assert(!html.includes('单据编号 / 类型'));
 });

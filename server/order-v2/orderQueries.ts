@@ -108,7 +108,21 @@ export async function listScopedOrders(db:Database,actor:AppPrincipal|null|undef
   query.sql+' ORDER BY o.order_date DESC,o.id DESC LIMIT ? OFFSET ?',
   [...query.args,filters.limit,filters.offset]
  );
- return {total,limit:filters.limit,offset:filters.offset,items:array(raw).map(r=>({
+ const rows=array(raw);
+ const subtotals=new Map<string,{meters:number;amount:number;pieces:number}>();
+ if(rows.length&&(filters.productNo||filters.productId||filters.colorNo||filters.productName)){
+  const lines=where(actor,filters,'i',db.customerProfilesEnabled);
+  const [groups]=await db.query(
+   'SELECT o.id,SUM(i.meters) AS meters,SUM(i.amount) AS amount,SUM('+linePieces+') AS pieces '+
+   'FROM orders o JOIN order_items i ON i.order_id=o.id '+lines.sql+
+   ' AND o.id IN ('+rows.map(()=>'?').join(',')+') GROUP BY o.id',
+   [...lines.args,...rows.map(row=>row.id)]);
+  for(const group of array(groups))subtotals.set(String(group.id),{
+   meters:Number(group.meters),amount:Number(group.amount),pieces:Number(group.pieces)
+  });
+ }
+ return {total,limit:filters.limit,offset:filters.offset,items:rows.map(r=>({
+  ...(subtotals.has(String(r.id))?{matched:subtotals.get(String(r.id))}:{}),
   id:String(r.id),orderNo:String(r.order_no),date:r.order_date instanceof Date?
    r.order_date.toISOString().slice(0,10):String(r.order_date).slice(0,10),
   receivingUnit:String(r.receiving_unit??''),type:String(r.template_type),
@@ -133,11 +147,12 @@ export async function listMatchingOrderItems(
  const total=Number(array(count)[0]?.total);
  if(!Number.isSafeInteger(total)||total<0)throw Error('Invalid matching line count');
  const [raw]=total===0?[[],[]]:await db.query(
-  'SELECT i.id,i.product_no,i.color_no,i.product_name,i.meters,i.amount,'+linePieces+' AS pieces '+
+  'SELECT i.id,i.product_no,i.color_no,i.product_name,i.meters,i.amount,'+linePieces+' AS pieces, '+
+  '(SELECT c.pattern_image_asset_id FROM v2_products p JOIN pattern_colorways c ON c.id=p.pattern_colorway_id WHERE p.id=i.v2_product_id) AS pattern_asset '+
   sql+' ORDER BY i.id LIMIT ? OFFSET ?',[...args,filters.limit,filters.offset]);
  const finite=(v:unknown)=>{const n=Number(v??0);if(!Number.isFinite(n)||n<0)throw Error('Invalid matching line');return n;};
  return {orderId,total,limit:filters.limit,offset:filters.offset,items:array(raw).map(row=>({
-  id:String(row.id),productNo:String(row.product_no??''),colorNo:String(row.color_no??''),
+  patternAssetId:typeof row.pattern_asset==='string'?row.pattern_asset:null,id:String(row.id),productNo:String(row.product_no??''),colorNo:String(row.color_no??''),
   productName:String(row.product_name??''),meters:finite(row.meters),amount:finite(row.amount),pieces:finite(row.pieces)
  }))};
 }

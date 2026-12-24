@@ -44,8 +44,7 @@ async function check(expression,label){assert(await js(expression),label);checks
 async function snap(name){const result=await send('Page.captureScreenshot',{format:'png'});await writeFile(path.join(dir,name+'.png'),Buffer.from(result.data,'base64'));}
 
 async function openPreview(type){
-  await js(`(()=>{const e=document.querySelector('select[name="type"]');Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(e,${JSON.stringify(type)});e.dispatchEvent(new Event('change',{bubbles:true}));})()`);
-  await click('查询');
+  await click({sample:'样布码单',deposit:'定金单',bulk:'销售发货码单'}[type]);
   await until(()=>js(`Boolean(document.querySelector('button[aria-label="预览 / Excel"]'))`),'matching documents');
   await js(`document.querySelector('button[aria-label="预览 / Excel"]').click()`);
   await until(()=>js(`Boolean(document.querySelector('[data-v2-print-sheet]'))`),'print');
@@ -87,7 +86,7 @@ try{
  await send('Emulation.setDeviceMetricsOverride',{width:1440,height:900,deviceScaleFactor:1,mobile:false});
  await send('Page.addScriptToEvaluateOnNewDocument',{source:`localStorage.setItem('fabric.documentPrint.horizontalOffsetMm','6');window.__errors=[];addEventListener('error',e=>window.__errors.push(e.message));addEventListener('unhandledrejection',e=>window.__errors.push(String(e.reason)));`});
  await send('Page.navigate',{url:base+'/'+reviewEntry+'?view=documents'});
- await until(()=>js(`Boolean(document.querySelector('select[name="type"]'))`),'query');
+ await until(()=>js(`Boolean(document.querySelector('[aria-label="单据类型"]'))`),'query');
  for(const type of ['sample','deposit','bulk']){
   await openPreview(type);
   await check(`(()=>{

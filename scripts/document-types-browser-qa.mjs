@@ -31,10 +31,10 @@ try{
  await send('Page.enable');await send('Runtime.enable');await send('Emulation.setDeviceMetricsOverride',{width:1400,height:1100,deviceScaleFactor:1,mobile:false});
  await send('Page.addScriptToEvaluateOnNewDocument',{source:"window.__errors=[];addEventListener('error',e=>window.__errors.push(e.message));addEventListener('unhandledrejection',e=>window.__errors.push(String(e.reason)));"});
  await send('Page.navigate',{url:base+'/tools/ui-review/entries/product-master-v2-review.html?view=documents'});
- await until(()=>js(`Boolean(document.querySelector('select[name="type"]'))`),'query page');
+ await until(()=>js(`Boolean(document.querySelector('[aria-label="单据类型"]'))`),'query page');
  for(const type of ['sample','deposit','bulk']){
-  await input('select[name="type"]',type,'select');await click('查询');await sleep(100);
-  await until(()=>js(`Boolean(document.querySelector('section[aria-label="V2单据查询工作区"] footer'))`),'query ready');await click('编辑单据');
+  await click({sample:'样布码单',deposit:'定金单',bulk:'销售发货码单'}[type]);
+  await until(()=>js(`Boolean(document.querySelector('section[aria-label="V2单据查询工作区"] footer'))`),'query ready');await click('编辑');
   await until(()=>js(`Boolean(document.querySelector('${editor} article'))&&!document.body.textContent.includes('正在读取V2单据')`),'editor ready');
   if(type==='sample'){
    await check(`!document.querySelector('${editor} input[name="deposit"]')`,'sample has no deposit field');
@@ -62,7 +62,7 @@ try{
   }else if(type==='sample'){
    await check(`document.querySelector('[data-v2-print-sheet]').textContent.includes('应收金额：¥600.00')&&!document.querySelector('[data-v2-print-sheet]').textContent.includes('预收')`,'sample preview receives full gross without prepayment');
   }
-  await snap(type+'-print');await click('返回编辑');await click('取消并返回');
+  await snap(type+'-print');await click('返回编辑');await click('返回');
  }
  await check(`window.__errors.length===0`,'no browser runtime errors');
  await writeFile(path.join(dir,'result.json'),JSON.stringify({checks,screens,passed:checks.length},null,2));console.log(JSON.stringify({passed:checks.length,screenshots:screens.length,dir}));
