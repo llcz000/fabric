@@ -33,7 +33,10 @@
 .dq tbody tr{cursor:pointer}
 .dq tbody tr:hover,.dq-active{background:#f1f6ff}
 .dq-no{color:#174595;text-align:left;max-width:100%;user-select:text}
-.dq-clip{color:#60718a;padding:5px;vertical-align:middle}
+.dq-type{display:inline-flex;align-items:center;padding:3px 7px;border-radius:5px;font-size:12px;line-height:18px;font-weight:500;white-space:nowrap}
+.dq-type-sample{background:#f1edff;color:#6334a6}
+.dq-type-bulk{background:#e8f2ff;color:#1856a8}
+.dq-type-deposit{background:#fcecf4;color:#963566}
 .dq-status{font-size:12px;display:inline-block;padding:3px 8px;border-radius:20px;background:#fff3db;color:#8b4705;white-space:nowrap}
 .dq-paid{color:#056448;background:#e5f7ef}
 .dq-actions>div{display:flex;align-items:center;justify-content:center;gap:4px}

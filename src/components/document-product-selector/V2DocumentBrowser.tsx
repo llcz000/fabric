@@ -30,6 +30,9 @@ const button='min-h-10 rounded-lg border border-[#c3c6d7] px-3 py-2 text-sm disa
 function PreviewButton({onClick}:{onClick():void}){
  return <button type="button" className="dq-preview" aria-label="预览 / Excel" title="预览 / Excel" onClick={onClick}><FileSearch size={16}/><span>预览</span></button>;
 }
+function DocumentTypeLabel({type}:{type:DocumentSummary['type']}){
+ return <span className={'dq-type dq-type-'+type}>{names[type]}</span>;
+}
 function Settlement({item}:{item:DocumentSummary}){
  if(item.type==='deposit')return <span className="text-slate-500">不适用</span>;
  return <span className={'dq-status '+(item.settled?'dq-paid':'')}>{item.settled?'已结清':'未结清'}</span>;
@@ -62,7 +65,6 @@ export function DocumentSearchResults({state,expanded,onToggle,onEdit,onPreview,
  onCopy?:(id:string,no:string)=>void;onDelete?:(id:string,no:string)=>void;
  renderDetails?:(id:string)=>React.ReactNode;filtered?:boolean;reset?:()=>void;
 }){
- const [notice,setNotice]=useState('');
  const [menu,setMenu]=useState<string|null>(null);
  if(state.loading)return <p role="status" className="dq-loading">正在查询单据…</p>;
  if(state.error)return <p role="alert" className="p-4 text-rose-800">{state.error}</p>;
@@ -70,7 +72,6 @@ export function DocumentSearchResults({state,expanded,onToggle,onEdit,onPreview,
  if(!state.page.items.length)return <div className="py-12 text-center text-sm">没有符合条件的单据 {reset&&<button className="text-blue-700" onClick={reset}>重置筛选</button>}</div>;
  const current=state.page.items.find(i=>i.id===expanded);
  return <div className="dq-results">
-  {notice&&<p role="status" className="text-sm text-blue-800">{notice}</p>}
   <div className="dq-scroll"><table>
    <thead><tr>{['开单日期','单据编号','类型','客户',...(filtered?['命中米数','命中匹数','命中金额']:['整单米数','整单匹数','整单金额']),'结清状态','操作'].map(label=><th key={label}>{label}</th>)}</tr></thead>
    <tbody>{state.page.items.map(item=><tr key={item.id} className={expanded===item.id?'dq-active':''}
@@ -78,12 +79,8 @@ export function DocumentSearchResults({state,expanded,onToggle,onEdit,onPreview,
      e.currentTarget.querySelector<HTMLButtonElement>('.dq-no')?.focus({preventScroll:true});onToggle(item.id);
     }}}>
     <td>{item.date}</td>
-    <td><button className="dq-no" aria-label={'查看单据 '+item.orderNo} onClick={()=>onToggle(item.id)}>{item.orderNo}</button>
-     <button title="复制单号" aria-label="复制单号" className="dq-clip" onClick={async()=>{
-      try{await navigator.clipboard.writeText(item.orderNo);setNotice('已复制 '+item.orderNo);}
-      catch{setNotice('无法自动复制，请选中单号手动复制');}
-     }}><Copy size={13}/></button></td>
-    <td>{names[item.type]}</td><td>{item.receivingUnit||'—'}</td>
+    <td><button className="dq-no" aria-label={'查看单据 '+item.orderNo} onClick={()=>onToggle(item.id)}>{item.orderNo}</button></td>
+    <td><DocumentTypeLabel type={item.type}/></td><td>{item.receivingUnit||'—'}</td>
     <td data-label={filtered?'命中米数':'米数'}><Figure item={item} field="meters"/></td>
     <td data-label={filtered?'命中匹数':'匹数'}><Figure item={item} field="pieces"/></td>
     <td data-label={filtered?'命中金额':'金额'}><Figure item={item} field="amount"/></td>
@@ -123,7 +120,7 @@ function Drawer({item,apiFetch,filters,onDenied,close,edit,preview}:{
  },[]);
  return <dialog ref={ref} className="dq-drawer" aria-label="单据详情" onCancel={e=>{e.preventDefault();close();}}
   onClick={e=>{if(e.target===e.currentTarget&&e.clientX<e.currentTarget.getBoundingClientRect().left)close();}}>
-  <header><div className="flex items-center gap-3"><strong>{names[item.type]}</strong><Settlement item={item}/></div>
+  <header><div className="flex items-center gap-3"><DocumentTypeLabel type={item.type}/><Settlement item={item}/></div>
    <button className="p-2" aria-label="关闭详情" onClick={close}><X size={20}/></button></header>
   <div className="dq-body">
    <h2 className="text-lg font-semibold">{item.receivingUnit||'—'}</h2>

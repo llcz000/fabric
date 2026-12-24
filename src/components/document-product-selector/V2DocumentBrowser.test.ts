@@ -53,6 +53,17 @@ test('user layout correction keeps date first, splits type, uses named icon acti
  const headings=[...html.matchAll(/<th[^>]*>(.*?)<\/th>/g)].map(m=>m[1].replace(/<[^>]*>/g,''));
  assert.deepEqual(headings.slice(0,4),['开单日期','单据编号','类型','客户']);
  assert(html.includes('扣损 1.25'));assert(!html.includes('展开命中明细'));
- for(const name of ['更多操作','编辑单据','预览 / Excel','复制单号'])assert(html.includes('aria-label="'+name+'"'));
+ for(const name of ['更多操作','编辑单据','预览 / Excel'])assert(html.includes('aria-label="'+name+'"'));
  assert(!html.includes('>编辑单据</button>'));assert(!html.includes('单据编号 / 类型'));
+});
+
+test('QUERY-02 order numbers open details without a clipboard action, and each type has a distinct label',()=>{
+ for(const [type,label] of [['sample','样布码单'],['bulk','销售发货码单'],['deposit','定金单']] as const){
+  const state=structuredClone(ready);
+  state.page!.items[0].type=type;
+  const html=renderToStaticMarkup(React.createElement(DocumentSearchResults,{state,expanded:null,onToggle:noop,onEdit:noop,onPreview:noop}));
+  assert(html.includes('class="dq-type dq-type-'+type+'">'+label+'</span>'));
+  assert(html.includes('查看单据 XS047'));
+  assert(!html.includes('复制单号'));
+ }
 });
