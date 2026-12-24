@@ -72,7 +72,7 @@ export function DocumentSearchResults({state,expanded,onToggle,onEdit,onPreview,
  if(!state.page.items.length)return <div className="py-12 text-center text-sm">没有符合条件的单据 {reset&&<button className="text-blue-700" onClick={reset}>重置筛选</button>}</div>;
  const current=state.page.items.find(i=>i.id===expanded);
  return <div className="dq-results">
-  <div className="dq-scroll"><table>
+  <div className="dq-scroll" role="region" aria-label="单据列表" tabIndex={0}><table>
    <thead><tr>{['开单日期','单据编号','类型','客户',...(filtered?['命中米数','命中匹数','命中金额']:['整单米数','整单匹数','整单金额']),'结清状态','操作'].map(label=><th key={label}>{label}</th>)}</tr></thead>
    <tbody>{state.page.items.map(item=><tr key={item.id} className={expanded===item.id?'dq-active':''}
     onClick={e=>{if(!(e.target as Element).closest('button, .dq-actions')&&!window.getSelection()?.toString()){
@@ -240,6 +240,8 @@ export function V2DocumentBrowser({apiFetch,role,companyProfile,initialFilters,r
  if(selected?.mode==='edit')return <V2DocumentWorkspace apiFetch={apiFetch} role={role} companyProfile={companyProfile} documentId={selected.id}
   onCancel={()=>setSelected(null)} onSaved={()=>{setSelected(null);search(applied,offset);}}/>;
  if(selected?.mode==='preview')return <V2DocumentPrintView apiFetch={apiFetch} documentId={selected.id} onBack={()=>setSelected(null)} backLabel="返回查询"/>;
+ const extraKeys=['colorNo','productName','from','to'] as const;
+ const extraStatus=extraKeys.some(key=>applied[key])?'其他筛选已生效':extraKeys.some(key=>filters[key])?'其他筛选已填写':undefined;
  const apply=(next:DocumentSearchFilters)=>{setFilters(next);search(next);};
  const reset=()=>apply({...emptySearchFilters(),productId:initialFilters?.productId});
  const update=(key:keyof DocumentSearchFilters,value:string)=>setFilters({...filters,[key]:value});
@@ -269,12 +271,12 @@ export function V2DocumentBrowser({apiFetch,role,companyProfile,initialFilters,r
      <option value="">全部状态</option><option value="false">未结清</option><option value="true">已结清</option></select>
     <select aria-label="日期范围" value={preset} onChange={e=>{if(e.target.value==='自定义')setShowExtraFilters(true);else apply({...filters,...dateRange(e.target.value)});}}>
      {[...periods,'自定义'].map(label=><option key={label}>{label}</option>)}</select>
-    <button type="button" aria-expanded={showExtraFilters} onClick={()=>setShowExtraFilters(!showExtraFilters)}><SlidersHorizontal size={15}/>更多筛选</button>
+    <button type="button" aria-description={extraStatus} aria-expanded={showExtraFilters} onClick={()=>setShowExtraFilters(!showExtraFilters)}><SlidersHorizontal size={15}/>更多筛选</button>
     <button type="submit" className="dq-primary">查询</button>
     <button type="button" onClick={reset}>清除筛选</button>
    </div>
    <div hidden={!showExtraFilters}><div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-    {(['colorNo','productName','from','to'] as const).map(key=><label key={key} className="min-w-0 text-xs">{labels[key]}
+    {extraKeys.map(key=><label key={key} className="min-w-0 text-xs">{labels[key]}
      <input className={input} name={key} type={key==='from'||key==='to'?'date':'text'} maxLength={100} value={filters[key]} onChange={e=>update(key,e.target.value)}/></label>)}
    </div></div>
    <div className="dq-chips">{(Object.keys(labels) as (keyof typeof labels)[]).map(key=>applied[key]&&<button type="button" key={key}

@@ -51,31 +51,32 @@ for(const width of [360,1440]){
   await page.goto(entry+'chrome.html?documents');
   const advanced=page.getByRole('button',{name:'更多筛选'});
   const no=page.locator('input[name="productNo"]');
-  const region=page.getByRole('region',{name:'单据列表，可左右滚动'});
+  const region=page.getByRole('region',{name:'单据列表',exact:true});
   const order=region.getByRole('row').filter({hasText:'XS20261029-047'});
   const item=order.getByRole('button',{name:'预览 / Excel',exact:true});
-  if(width===360){
-   await expect(no).toBeHidden();
-   await expect(advanced).toHaveAttribute('aria-expanded','false');
-   await advanced.click();
-   await no.fill('G0001');
-   await advanced.click();
-   await expect(no).toBeHidden();
-   await expect(advanced).toHaveAccessibleDescription('其他筛选已填写');
-   await advanced.click();
-   await expect(no).toHaveValue('G0001');
-   await page.getByRole('button',{name:'查询',exact:true}).click();
-   await no.clear();
-   await advanced.click();
-   await expect(advanced).toHaveAccessibleDescription('其他筛选已生效');
-   await advanced.click();
-   await page.getByRole('button',{name:'清除筛选'}).click();
-   await expect(no).toHaveValue('');
-   await advanced.click();
-  }else{
-   await expect(no).toBeVisible();
-   await expect(advanced).toBeHidden();
-  }
+  const color=page.locator('input[name="colorNo"]');
+  await expect(no).toBeVisible();
+  await expect(color).toBeHidden();
+  await expect(advanced).toHaveAttribute('aria-expanded','false');
+  await no.fill('G0001');
+  await advanced.click();
+  await color.fill('2');
+  await advanced.click();
+  await expect(color).toBeHidden();
+  await expect(advanced).toHaveAccessibleDescription('其他筛选已填写');
+  await advanced.click();
+  await expect(color).toHaveValue('2');
+  await expect(no).toHaveValue('G0001');
+  await page.getByRole('button',{name:'查询',exact:true}).click();
+  await color.clear();
+  await advanced.click();
+  await expect(advanced).toHaveAccessibleDescription('其他筛选已生效');
+  await expect(page.getByRole('button',{name:'色号 · 2'})).toBeVisible();
+  await page.getByRole('button',{name:'清除筛选'}).click();
+  await expect(no).toHaveValue('');
+  await expect(color).toHaveValue('');
+  await expect(order.getByText('销售发货码单',{exact:true})).toBeVisible();
+  await expect(order.getByRole('button',{name:'复制单号'})).toHaveCount(0);
   await expect(item).toHaveCount(1);
   if(width===360){
    const box=(await item.boundingBox())!;
