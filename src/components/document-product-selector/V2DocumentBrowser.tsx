@@ -1,6 +1,7 @@
+import {LibraryPagination} from '../product-master-v2/LibraryPagination';
 import {ActionIcon} from '../product-master-v2/ActionIcon';
 import React,{useEffect,useRef,useState} from 'react';
-import {Ellipsis,Plus,Info,X,Search,SlidersHorizontal,Pencil,FileSearch,Copy,Trash2} from 'lucide-react';
+import {CalendarDays,ChevronLeft,ChevronRight,Ellipsis,Plus,Info,X,Search,SlidersHorizontal,Pencil,FileSearch} from 'lucide-react';
 import {resolveImageUrls} from '../product-master-v2/catalogModel';
 import {resolveSelectionThumbnails} from '../product-master-v2/selectedCardModel';
 import type {DocumentSummary} from './documentSearchModel';
@@ -24,6 +25,61 @@ function dateRange(period:string){
  if(period==='本月')return {from:date(month,1),to:date(month+1,0)};
  const to=date(month,period==='昨天'?day-1:day);
  return {from:period==='近7天'?date(month,day-6):to,to};
+}
+type SearchKey='customer'|'productNo'|'colorNo'|'productName';
+function QuerySearch({field,value,update}:{field:SearchKey;value:string;update:(key:SearchKey,value:string)=>void}){
+ return <label className="dq-search"><Search size={16} aria-hidden="true"/>
+  <input type="search" name={field} autoComplete="off" spellCheck={false} maxLength={100} value={value}
+   aria-label={labels[field]} placeholder={'搜索'+labels[field]} onChange={e=>update(field,e.target.value)}/>
+ </label>;
+}
+type DateSpan=Pick<DocumentSearchFilters,'from'|'to'>;
+function rangeText({from,to}:DateSpan){
+ if(!from&&!to)return '全部日期';
+ if(from===to)return from;
+ return (from||'不限')+' 至 '+(to||'不限');
+}
+function QueryDates({value,onApply}:{value:DateSpan;onApply:(range:DateSpan)=>void}){
+ const dialog=useRef<HTMLDialogElement>(null);
+ const today=dateRange('今天').from;
+ const [month,setMonth]=useState(today.slice(0,7));
+ const [{from,to},setDraft]=useState<DateSpan>({from:'',to:''});
+ const [year,m]=month.split('-').map(Number);
+ const first=new Date(Date.UTC(year,m-1,1));
+ const days=new Date(Date.UTC(year,m,0)).getUTCDate();
+ const move=(step:number)=>setMonth(new Date(Date.UTC(year,m-1+step,1)).toISOString().slice(0,7));
+ const commit=(span:DateSpan)=>{dialog.current?.close();onApply(span);};
+ const preset=periods.find(p=>{const r=dateRange(p);return r.from===value.from&&r.to===value.to;});
+ return <>
+  <button type="button" className="dq-date-trigger" aria-label="日期范围" aria-haspopup="dialog" title={rangeText(value)}
+   onClick={()=>{setMonth((value.from||value.to||today).slice(0,7));setDraft({from:value.from,to:value.to});dialog.current?.showModal();}}>
+   <CalendarDays size={16}/>{preset||'自定义日期'}
+  </button>
+  <dialog ref={dialog} className="dq-calendar" aria-label="选择日期范围" onClick={e=>{if(e.target===e.currentTarget)dialog.current?.close();}}>
+   <div>
+    <header><strong>开单日期</strong><button type="button" aria-label="关闭日期选择器" onClick={()=>dialog.current?.close()}><X size={18}/></button></header>
+    <div className="dq-presets">{periods.map(p=><button type="button" key={p} aria-pressed={p===preset} onClick={()=>commit(dateRange(p))}>{p}</button>)}</div>
+    <header>
+     <button type="button" aria-label="前一个月" onClick={()=>move(-1)}><ChevronLeft size={18}/></button>
+     <input aria-label="显示月份" type="month" value={month} onChange={e=>{if(/^\d{4}-\d{2}$/.test(e.target.value))setMonth(e.target.value);}}/>
+     <button type="button" aria-label="后一个月" onClick={()=>move(1)}><ChevronRight size={18}/></button>
+    </header>
+    <div className="dq-days">
+     {[...'一二三四五六日'].map(day=><span key={day}>{day}</span>)}
+     {Array.from({length:days},(_,i)=>{
+      const date=month+'-'+String(i+1).padStart(2,'0');
+      return <button key={date} type="button" aria-label={date} aria-current={today===date?'date':undefined}
+       aria-pressed={date===from||date===to} className={date>from&&date<to?'dq-between':''}
+       style={i===0?{gridColumnStart:(first.getUTCDay()+6)%7+1}:undefined}
+       onClick={()=>setDraft(!from||to?{from:date,to:''}:date<from?{from:date,to:from}:{from,to:date})}>{i+1}</button>;
+     })}
+    </div>
+    <footer><span aria-live="polite">{!from?'选择起始日期':!to?from+' 起，选择截止日期':rangeText({from,to})}</span>
+     <button type="button" className="dq-primary" disabled={!from||!to} onClick={()=>commit({from,to})}>确定</button>
+    </footer>
+   </div>
+  </dialog>
+ </>;
 }
 const input='mt-1 w-full rounded-lg border border-[#c3c6d7] bg-white px-3 py-2 text-sm text-[#191b24] focus:outline-[#346ef6]';
 const button='min-h-10 rounded-lg border border-[#c3c6d7] px-3 py-2 text-sm disabled:opacity-40 max-md:min-h-11';
@@ -87,13 +143,13 @@ export function DocumentSearchResults({state,expanded,onToggle,onEdit,onPreview,
     <td><Settlement item={item}/></td>
     <td className="dq-actions"><div>
      <PreviewButton onClick={()=>onPreview(item.id)}/>
-     <button aria-label="编辑单据" onClick={()=>onEdit(item.id)}><Pencil size={14}/>编辑</button>
+     <button aria-label="编辑单据" onClick={()=>onEdit(item.id)}><Pencil size={17}/><span>编辑</span></button>
      {(onCopy||onDelete)&&<div className="relative" onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))setMenu(null);}}
       onKeyDown={e=>{if(e.key==='Escape'){setMenu(null);e.currentTarget.querySelector('button')?.focus();}}}>
-      <button aria-expanded={menu===item.id} aria-label="更多操作" onClick={()=>setMenu(menu===item.id?null:item.id)}><Ellipsis size={18}/></button>
+      <button aria-expanded={menu===item.id} aria-label="更多操作" onClick={()=>setMenu(menu===item.id?null:item.id)}><Ellipsis size={18}/><span>更多</span></button>
       {menu===item.id&&<div className="dq-menu">
-       {onCopy&&<button aria-label="复制为新单" onClick={e=>{e.currentTarget.closest('.dq-actions')?.querySelector<HTMLButtonElement>('[aria-expanded]')?.focus();setMenu(null);onCopy(item.id,item.orderNo);}}><Copy size={15}/>复制为新单</button>}
-       {onDelete&&<button className="text-red-700" aria-label="确认删除" onClick={e=>{e.currentTarget.closest('.dq-actions')?.querySelector<HTMLButtonElement>('[aria-expanded]')?.focus();setMenu(null);onDelete(item.id,item.orderNo);}}><Trash2 size={15}/>删除</button>}
+       {onCopy&&<button aria-label="复制为新单" onClick={e=>{e.currentTarget.closest('.dq-actions')?.querySelector<HTMLButtonElement>('[aria-expanded]')?.focus();setMenu(null);onCopy(item.id,item.orderNo);}}>复制为新单</button>}
+       {onDelete&&<button className="text-red-700" aria-label="确认删除" onClick={e=>{e.currentTarget.closest('.dq-actions')?.querySelector<HTMLButtonElement>('[aria-expanded]')?.focus();setMenu(null);onDelete(item.id,item.orderNo);}}>删除</button>}
       </div>}
      </div>}
     </div></td>
@@ -240,12 +296,11 @@ export function V2DocumentBrowser({apiFetch,role,companyProfile,initialFilters,r
  if(selected?.mode==='edit')return <V2DocumentWorkspace apiFetch={apiFetch} role={role} companyProfile={companyProfile} documentId={selected.id}
   onCancel={()=>setSelected(null)} onSaved={()=>{setSelected(null);search(applied,offset);}}/>;
  if(selected?.mode==='preview')return <V2DocumentPrintView apiFetch={apiFetch} documentId={selected.id} onBack={()=>setSelected(null)} backLabel="返回查询"/>;
- const extraKeys=['colorNo','productName','from','to'] as const;
+ const extraKeys=['colorNo','productName'] as const;
  const extraStatus=extraKeys.some(key=>applied[key])?'其他筛选已生效':extraKeys.some(key=>filters[key])?'其他筛选已填写':undefined;
  const apply=(next:DocumentSearchFilters)=>{setFilters(next);search(next);};
  const reset=()=>apply({...emptySearchFilters(),productId:initialFilters?.productId});
  const update=(key:keyof DocumentSearchFilters,value:string)=>setFilters({...filters,[key]:value});
- const preset=periods.find(p=>{const range=dateRange(p);return range.from===filters.from&&range.to===filters.to;})??'自定义';
  const open=(id:string,mode:'edit'|'preview')=>{setExpanded(null);setSelected({id,mode});};
  return <section aria-label="V2单据查询工作区" className="dq">
   <header className="flex flex-wrap items-center justify-between gap-2">
@@ -258,28 +313,29 @@ export function V2DocumentBrowser({apiFetch,role,companyProfile,initialFilters,r
   </header>
   {applied.productId&&<strong className="text-sm">关联单据{referenceNo?' · '+referenceNo:''}</strong>}
   <Stats state={state}/>
-  <form onSubmit={e=>{e.preventDefault();apply(filters);}}>
+  <form autoComplete="off" onSubmit={e=>{e.preventDefault();apply(filters);}}>
    <div className="dq-tabs" role="group" aria-label="单据类型">
     {(['','sample','bulk','deposit'] as const).map(type=><button key={type} type="button" aria-pressed={filters.type===type}
      onClick={()=>apply({...filters,type,settled:type==='deposit'?'':filters.settled})}>{type?names[type]:'全部单据'}</button>)}
    </div>
    <div className="dq-tools">
-    {(['customer','productNo'] as const).map(key=><label key={key}><Search size={15}/><input name={key} maxLength={100} value={filters[key]}
-     aria-label={labels[key]} placeholder={'搜索'+labels[key]} onChange={e=>update(key,e.target.value)}/></label>)}
+    {(['customer','productNo'] as const).map(key=><QuerySearch key={key} field={key} value={filters[key]} update={update}/>)}
     <select name="settled" aria-label="结清状态" disabled={filters.type==='deposit'} value={filters.settled}
      onChange={e=>apply({...filters,settled:e.target.value as DocumentSearchFilters['settled']})}>
      <option value="">全部状态</option><option value="false">未结清</option><option value="true">已结清</option></select>
-    <select aria-label="日期范围" value={preset} onChange={e=>{if(e.target.value==='自定义')setShowExtraFilters(true);else apply({...filters,...dateRange(e.target.value)});}}>
-     {[...periods,'自定义'].map(label=><option key={label}>{label}</option>)}</select>
+    <QueryDates value={filters} onApply={range=>apply({...filters,...range})}/>
     <button type="button" aria-description={extraStatus} aria-expanded={showExtraFilters} onClick={()=>setShowExtraFilters(!showExtraFilters)}><SlidersHorizontal size={15}/>更多筛选</button>
     <button type="submit" className="dq-primary">查询</button>
     <button type="button" onClick={reset}>清除筛选</button>
    </div>
-   <div hidden={!showExtraFilters}><div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-    {extraKeys.map(key=><label key={key} className="min-w-0 text-xs">{labels[key]}
-     <input className={input} name={key} type={key==='from'||key==='to'?'date':'text'} maxLength={100} value={filters[key]} onChange={e=>update(key,e.target.value)}/></label>)}
+   <div hidden={!showExtraFilters}><div className="dq-tools dq-extra">
+    {extraKeys.map(key=><QuerySearch key={key} field={key} value={filters[key]} update={update}/>)}
    </div></div>
-   <div className="dq-chips">{(Object.keys(labels) as (keyof typeof labels)[]).map(key=>applied[key]&&<button type="button" key={key}
+   <div className="dq-chips">
+    {(applied.from||applied.to)&&<button type="button" onClick={()=>{
+     const cleared={from:'',to:''};setFilters({...filters,...cleared});search({...applied,...cleared});
+    }}>{rangeText(applied)} <X size={13}/></button>}
+    {(['customer','productNo',...extraKeys] as const).map(key=>applied[key]&&<button type="button" key={key}
     onClick={()=>{const next={...applied,[key]:''};setFilters({...filters,[key]:''});search(next);}}>{labels[key]} · {applied[key]} <X size={13}/></button>)}</div>
   </form>
   {action&&<dialog ref={actionDialog} role="dialog" aria-modal={true} aria-label={action.kind==='copy'?'复制单据':'确认删除单据'} onCancel={event=>{event.preventDefault();if(!actionBusy){setAction(null);setActionError('');}}} className="rounded-xl border border-slate-200 bg-white p-5 space-y-3 m-auto w-[min(92vw,448px)] backdrop:bg-[#0f172a66]">
@@ -300,12 +356,10 @@ export function V2DocumentBrowser({apiFetch,role,companyProfile,initialFilters,r
     onDenied={onDenied} close={()=>setExpanded(null)} edit={()=>open(id,'edit')} preview={()=>open(id,'preview')}/>}/>
   {!action&&actionError&&<p role="alert">{actionError}</p>}
   {state.error&&<button type="button" className={button} onClick={()=>search(applied,offset)}><ActionIcon name="refresh"/>重试查询</button>}
-  {state.page&&<footer className="flex flex-wrap items-center justify-between gap-3 text-xs text-slate-600">
-   <span>共 {state.page.total} 张单据 · 第 {Math.floor(offset/limit)+1} / {Math.max(1,Math.ceil(state.page.total/limit))} 页</span>
-   <div className="flex items-center gap-2"><label>每页 <select aria-label="每页单据数" className="rounded border bg-white p-2" value={limit} onChange={e=>search(applied,0,Number(e.target.value))}><option value={20}>20 张</option><option value={50}>50 张</option></select></label>
-    <button type="button" className={button} disabled={offset===0} onClick={()=>search(applied,offset-limit)}><ActionIcon name="back"/>上一页</button>
-    <button type="button" className={button} disabled={offset+limit>=state.page.total} onClick={()=>search(applied,offset+limit)}><ActionIcon name="next"/>下一页</button>
-   </div>
+  {state.page&&<footer>
+   <LibraryPagination label="单据分页" page={{offset,limit,total:state.page.total}} disabled={state.loading}
+    summary={<span className="flex items-center gap-3">共 {state.page.total} 张单据 <label>每页 <select aria-label="每页单据数" className="rounded border bg-white p-2" value={limit} onChange={e=>search(applied,0,Number(e.target.value))}><option value={20}>20 张</option><option value={50}>50 张</option></select></label></span>}
+    onPage={next=>search(applied,next)}/>
   </footer>}
  </section>;
 }

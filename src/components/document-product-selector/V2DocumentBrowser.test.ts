@@ -7,8 +7,12 @@ import {documentResourceUrl,type DocumentSearchState} from './documentSearchMode
 import type {CompanyProfile} from '../../types';
 test('query workspace renders distinct labeled filters, server paging and role scope',()=>{
  const html=renderToStaticMarkup(React.createElement(V2DocumentBrowser,{apiFetch:fetch,role:'sales',companyProfile:{} as CompanyProfile}));
- for(const label of ['单据查询','客户','货号','色号','品名','单据类型','起始日期','截止日期','结清状态','查询','清除筛选','仅查看本人单据'])assert(html.includes(label),label);
+ for(const label of ['单据查询','客户','货号','色号','品名','单据类型','日期范围','选择日期范围','结清状态','查询','清除筛选','仅查看本人单据'])assert(html.includes(label),label);
  assert(!html.includes('ownerId'));
+ assert.equal(html.match(/class="dq-search"/g)?.length,4);
+ assert.equal(html.match(/type="search"[^>]+autocomplete="off"/gi)?.length,4);
+ assert.equal(html.match(/class="dq-calendar"/g)?.length,1);
+ assert(!html.includes('type="date"'));
 });
 test('STATS-01 ranking hands off product name into query filter without client owner',()=>{
  const html=renderToStaticMarkup(React.createElement(V2DocumentBrowser,{
