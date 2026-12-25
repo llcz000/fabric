@@ -118,9 +118,11 @@ export default function V2DocumentWorkspace({apiFetch,role,companyProfile,docume
  const addItem=()=>setPicker({rowId:'',mode:'add'});
  const pickProduct=(product:Parameters<typeof applySelectedProductToDraft>[2])=>{
   if(!picker)return;setDirty(true);setError('');
-  setDraft(before=>({...before,items:picker.mode==='add'
-   ? [...before.items,applySelectedProductToDraft(before.type,newItem(),product)]
+  const added=picker.mode==='add'?newItem():null;
+  setDraft(before=>({...before,items:added
+   ? [...before.items,applySelectedProductToDraft(before.type,added,product)]
    : before.items.map(item=>item.id===picker.rowId?applySelectedProductToDraft(before.type,item,product):item)}));
+  return added?.id;
  };
  const manual=()=>{
   if(role!=='admin'||!picker)return;
@@ -243,7 +245,7 @@ export default function V2DocumentWorkspace({apiFetch,role,companyProfile,docume
    </footer>
   </>}
   <ProductSelectorDialog open={picker!==null} mode={picker?.mode??'add'} role={role}
-   apiFetch={apiFetch} onSelect={pickProduct} onCancel={()=>setPicker(null)} onRequestManual={manual}/>
+   apiFetch={apiFetch} onSelect={pickProduct} onUndo={removeItem} onCancel={()=>setPicker(null)} onRequestManual={manual}/>
  </section>;
 }
 

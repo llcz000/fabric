@@ -1,13 +1,13 @@
 import {ActionIcon} from '../product-master-v2/ActionIcon';
 import React,{useCallback,useEffect,useRef,useState} from 'react';
-import {Grid2X2,List,Search,Check} from 'lucide-react';
+import {Grid2X2,List,Search,Check,ZoomIn,X} from 'lucide-react';
 import type {PickerPage,PickerProduct,ProductSelectorFilters} from './selection';
 import {buildProductSelectorUrl,validateProductSelectorPage,resolveProductSelectorThumbnails} from './selection';
 import {useConfirm} from '../ui/ConfirmDialog';
 import {DialogDismissButton} from '../ui/DialogDismissButton';
-import {ProductPatternDialog,ProductPatternTile} from '../product-master-v2/ProductPatternPreview';
+import {ProductPatternDialog} from '../product-master-v2/ProductPatternPreview';
 import {trapDialogTab} from '../product-master-v2/PatternPreviewDialog';
-import {verifyPatternThumbnail} from '../product-master-v2/PatternThumbnail';
+import {PatternThumbnail,verifyPatternThumbnail} from '../product-master-v2/PatternThumbnail';
 import {resolveImageUrls} from '../product-master-v2/catalogModel';
 import type {CatalogImageResolver} from '../product-master-v2/ProductImageTabs';
 
@@ -19,7 +19,8 @@ export interface ProductSelectorDialogProps{
  mode:'add'|'replace';
  role:'admin'|'sales';
  apiFetch:typeof fetch;
- onSelect(product:PickerProduct):void;
+ onSelect(product:PickerProduct):string|void;
+ onUndo?(rowId:string):void;
  onCancel():void;
  onRequestManual?():void;
  endpoint?:string;
@@ -31,8 +32,8 @@ function ChooseProductButton({item,onChoose}:{item:PickerProduct;onChoose(produc
   aria-label={`选用产品 ${item.productNo}`}><ActionIcon name="check"/>选用</button>;
 }
 
-export function ProductSelectorTable({items,onChoose}:{
- items:PickerProduct[];onChoose(product:PickerProduct):void;
+export function ProductSelectorTable({items,onChoose,onRemove,addedIds}:{
+ items:PickerProduct[];onChoose(product:PickerProduct):void;onRemove?(item:PickerProduct):void;addedIds?:ReadonlySet<string>;
 }){
  return <div className="overflow-x-auto rounded-xl border border-slate-200">
   <table className="min-w-[930px] w-full text-xs text-slate-700">
@@ -50,7 +51,7 @@ export function ProductSelectorTable({items,onChoose}:{
     <td className="px-3 py-2 max-w-[175px] break-words">{item.composition??'—'}</td>
     <td className="px-3 py-2">{item.weight==null?'—':`${item.weight} ${item.weightUnit??''}`}</td>
     <td className="px-3 py-2">{item.widthCm??'—'}</td>
-    <td className="px-3 py-2"><ChooseProductButton item={item} onChoose={onChoose}/></td>
+    <td className="px-3 py-2">{addedIds?.has(item.id)&&onRemove?<button type="button" className="min-h-10 px-3 text-blue-700" aria-label={'移除产品 '+item.productNo} onClick={()=>onRemove(item)}>移除</button>:<ChooseProductButton item={item} onChoose={onChoose}/>}</td>
    </tr>)}</tbody>
   </table>
  </div>;
@@ -60,7 +61,7 @@ export function ProductSelectorTable({items,onChoose}:{
  * V2 fetch and intentionally does not write to legacy /api/orders.
  */
 export default function ProductSelectorDialog({
- open,mode,role,apiFetch,onSelect,onCancel,onRequestManual,
+ open,mode,role,apiFetch,onSelect,onUndo,onCancel,onRequestManual,
  endpoint='/api/v2/document-products/selector'
 }:ProductSelectorDialogProps){
  const confirm=useConfirm();
@@ -75,8 +76,10 @@ export default function ProductSelectorDialog({
  const [error,setError]=useState('');
  const [imageError,setImageError]=useState(false);
  const [preview,setPreview]=useState<{item:PickerProduct;thumbnail?:string}|null>(null);
- const [added,setAdded]=useState<string[]>([]);
+ const [added,setAdded]=useState<{item:PickerProduct;rowId:string}[]>([]);
+ const latest=added[added.length-1]?.item;
  const addedCount=added.length;
+ const addedIds=new Set(added.map(entry=>entry.item.id));
  const firstInput=useRef<HTMLInputElement>(null);
  const dialog=useRef<HTMLDialogElement>(null);
  const results=useRef<HTMLDivElement>(null);
@@ -142,9 +145,16 @@ export default function ProductSelectorDialog({
  };
  const close=()=>{setPreview(null);setAdded([]);resetResults();onCancel();};
  const choose=(item:PickerProduct)=>{onSelect(item);close();};
- const addFromPreview=(item:PickerProduct)=>{
-  onSelect(item);
-  setAdded(items=>[...items,item.id]);
+ // Undo only the exact draft row created during this opening, even for repeated SKUs.
+ const toggle=(item:PickerProduct)=>{
+  const previous=added.find(entry=>entry.item.id===item.id);
+  if(previous){
+   onUndo?.(previous.rowId);
+   setAdded(rows=>rows.filter(row=>row!==previous));
+  }else{
+   const rowId=onSelect(item);
+   if(rowId)setAdded(rows=>[...rows,{item,rowId}]);
+  }
   setPreview(null);
  };
  const applySearch=()=>{
@@ -163,7 +173,7 @@ export default function ProductSelectorDialog({
    <header className="flex shrink-0 items-center justify-between gap-3 border-b border-slate-100 px-4 py-2 sm:px-6">
     <div><h2 id="fabric-product-selector-title" className="text-base font-semibold text-slate-900">
      {mode==='replace'?'更换产品':'选择产品添加'}</h2>
-     <p className="text-xs text-slate-500">{mode==='replace'?'选用后替换当前行产品':'点击花型查看规格，可连续选用多款'}</p></div>
+     <p className="text-xs text-slate-500">{mode==='replace'?'选用后替换当前行产品':view==='grid'?'点图添加，再点移除 · 点货号查看原图':'选用后返回单据'}</p></div>
     <DialogDismissButton onClick={close} label="关闭产品选择窗口"/>
    </header>
    <form autoComplete="off" role="search" aria-label="产品筛选" onSubmit={event=>{event.preventDefault();applySearch();}}
@@ -183,15 +193,21 @@ export default function ProductSelectorDialog({
     className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-3 sm:px-6">
     {view==='list'&&imageError&&<p role="status" className="mb-3 text-xs text-slate-500">花型图片读取失败，仍可选用产品。<button type="button" onClick={()=>setReload(n=>n+1)} className="ml-2 text-sky-700 underline">重试图片</button></p>}
     {!busy&&page?.items.length===0&&<p className="rounded-lg bg-slate-50 p-8 text-center text-sm text-slate-600">没有找到符合条件的产品</p>}
-    {!!page?.items.length&&(view==='list'?<ProductSelectorTable items={page.items} onChoose={choose}/>:
+    {!!page?.items.length&&(view==='list'?<ProductSelectorTable items={page.items} onChoose={choose} addedIds={addedIds} onRemove={toggle}/>:
      <ul aria-label="可选产品花型" className="pattern-image-grid">
       {page.items.map(item=>{
        const assetId=item.patternImageAssetId;
-       return <li key={item.id} className="pattern-image-tile" data-added={added.includes(item.id)}>
-        <ProductPatternTile productNo={item.productNo} assetId={assetId} thumbnail={item.thumbnailUrl}
-         onOpen={thumbnail=>setPreview({item,thumbnail})}
+       const selected=addedIds.has(item.id);
+       const showOriginal=(thumbnail?:string)=>setPreview({item,thumbnail});
+       return <li key={item.id} className="pattern-image-tile" data-added={selected}>
+        <PatternThumbnail layout="grid" alt={item.productNo} hasImage={!!assetId} openOnPlaceholder
+         openLabel={(mode==='replace'?'查看产品花型 ':selected?'移除产品 ':'添加产品 ')+item.productNo}
+         url={item.thumbnailUrl??undefined} pending={!!assetId&&item.thumbnailUrl===undefined}
+         onOpen={thumbnail=>mode==='replace'||(!thumbnail&&assetId)?showOriginal(thumbnail):toggle(item)}
          onRetry={assetId?async()=>verifyPatternThumbnail((await resolveImages([assetId],'thumbnail')).get(assetId)):undefined}/>
-        {added.includes(item.id)&&<span className="dw-mark"><Check size={13}/>已添加</span>}
+        <button type="button" className="dw-zoom" aria-label={'查看原图 '+item.productNo}
+         onClick={()=>showOriginal(item.thumbnailUrl??undefined)}>{item.productNo}<ZoomIn size={15}/></button>
+        {selected&&<span className="dw-mark"><Check size={13}/>已添加</span>}
        </li>;
       })}
      </ul>)}
@@ -201,6 +217,12 @@ export default function ProductSelectorDialog({
    {error&&<p role="alert" className="mx-4 my-2 flex shrink-0 items-center justify-between gap-2 rounded-lg bg-rose-50 px-3 text-sm text-rose-700 sm:mx-6">
     {error}<button type="button" onClick={()=>setReload(n=>n+1)} className="min-h-10 shrink-0 px-2 underline max-md:min-h-11">重试</button>
    </p>}
+   {latest&&<div className="dw-picked" aria-live="polite">
+    <div><strong>{latest.productNo} · {latest.fabricName}</strong>
+     <p>{['色号 '+latest.colorwayNo,latest.composition,latest.weight!=null?latest.weight+' '+(latest.weightUnit??''):'',latest.widthCm!=null?latest.widthCm+' cm':''].filter(Boolean).join(' · ')}</p>
+    </div>
+    <button type="button" aria-label={'移除已添加 '+latest.productNo} onClick={()=>toggle(latest)}><X size={15}/>移除</button>
+   </div>}
    <footer className="dw-picker-foot flex min-h-12 shrink-0 flex-wrap items-center justify-between gap-x-3 border-t border-slate-100 px-4 py-1 text-xs text-slate-600 sm:px-6">
     <div className="flex flex-wrap items-center gap-x-3">
      <span>{page&&`共 ${page.total} 条`}{view==='list'&&` · 第 ${Math.floor(offset/PAGE_SIZE)+1} 页`}</span>
@@ -220,6 +242,8 @@ export default function ProductSelectorDialog({
   </div>
   {preview&&<ProductPatternDialog item={{...preview.item,weightValue:preview.item.weight}}
    thumbnail={preview.thumbnail} resolveImages={resolveImages} onClose={()=>setPreview(null)}
-   actions={<ChooseProductButton item={preview.item} onChoose={mode==='add'?addFromPreview:choose}/>}/>}
+   actions={addedIds.has(preview.item.id)
+    ?<button type="button" className="dw-done" onClick={()=>toggle(preview.item)}>移除已添加</button>
+    :<ChooseProductButton item={preview.item} onChoose={mode==='add'?toggle:choose}/>}/>}
  </dialog>;
 }

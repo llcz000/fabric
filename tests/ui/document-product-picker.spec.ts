@@ -100,7 +100,7 @@ for(const width of [1440,360]){
   await page.screenshot({path:evidence+'list-'+width+'.png'});
 
   await filter.getByRole('button',{name:'看图'}).click();
-  const tile=grid.getByRole('button',{name:'查看产品花型 G003-1-F018'});
+  const tile=grid.getByRole('button',{name:'查看原图 G003-1-F018'});
   await tile.click();
   const details=page.getByRole('dialog',{name:'花型原图 · G003-1-F018'});
   const specs=details.getByRole('complementary',{name:'花型详情'});
@@ -122,19 +122,22 @@ for(const width of [1440,360]){
   await expect(rows).toHaveCount(0);
 
   await trigger.click();
-  await tile.click();
-  await specs.getByRole('button',{name:'选用产品 G003-1-F018'}).click();
+  const first=grid.getByRole('button',{name:'添加产品 G003-1-F018'});
+  await first.click();
+  await expect(picker.locator('.dw-picked')).toContainText('125 gsm');
+  await picker.getByRole('button',{name:'移除已添加 G003-1-F018'}).click();
+  await expect(picker.locator('.dw-picked')).toHaveCount(0);
+  await first.click();
   await expect(details).toHaveCount(0);
   await expect(picker).toBeVisible();
-  await expect(tile).toBeFocused();
+  await expect(grid.getByRole('button',{name:'移除产品 G003-1-F018'})).toBeFocused();
   await expect(number).toHaveValue('G00');
   await expect(name).toHaveValue('高密棉麻');
   await expect(picker.getByText('已添加 1 项')).toBeVisible();
   await page.screenshot({path:evidence+'continue-'+width+'.png'});
-  const next=grid.getByRole('button',{name:'查看产品花型 G005-1-F018'});
+  const next=grid.getByRole('button',{name:'添加产品 G005-1-F018'});
   await next.click();
-  await page.getByRole('button',{name:'选用产品 G005-1-F018'}).click();
-  await expect(next).toBeFocused();
+  await expect(grid.getByRole('button',{name:'移除产品 G005-1-F018'})).toBeFocused();
   await expect(picker.getByText('已添加 2 项')).toBeVisible();
   await picker.getByRole('button',{name:'关闭产品选择窗口'}).click();
   await expect(picker).toHaveCount(0);
@@ -164,13 +167,12 @@ test('看图续载失败可重试，缺图及原图失败也能选用',async({pa
  await expect(error.getByRole('button',{name:'重试'})).toBeInViewport();
  await page.screenshot({path:evidence+'retry-360.png'});
  await error.getByRole('button',{name:'重试'}).click();
- const continuedTile=grid.getByRole('button',{name:'查看产品花型 G056-1-F018'});
+ const continuedTile=grid.getByRole('button',{name:'添加产品 G056-1-F018'});
  await continuedTile.scrollIntoViewIfNeeded();
  const previousPosition=await scroll.evaluate(element=>element.scrollTop);
  expect(previousPosition).toBeGreaterThan(0);
  await continuedTile.click();
- await page.getByRole('button',{name:'选用产品 G056-1-F018'}).click();
- await expect(continuedTile).toBeFocused();
+ await expect(grid.getByRole('button',{name:'移除产品 G056-1-F018'})).toBeFocused();
  await expect.poll(()=>scroll.evaluate(element=>element.scrollTop)).toBeCloseTo(previousPosition,0);
  const filter=picker.getByRole('search',{name:'产品筛选'});
  const number=filter.getByRole('textbox',{name:'货号'});
@@ -181,12 +183,12 @@ test('看图续载失败可重试，缺图及原图失败也能选用',async({pa
  await number.fill('G00');
  await filter.getByRole('button',{name:'搜索'}).click();
  const originalsBeforeMissingImage=requests.originals;
- await grid.getByRole('button',{name:'查看产品花型 G002-1-F018'}).click();
+ await grid.getByRole('button',{name:'查看原图 G002-1-F018'}).click();
  await expect(page.getByRole('dialog',{name:'花型原图 · G002-1-F018'})).toContainText('暂无花型图');
  expect(requests.originals).toBe(originalsBeforeMissingImage);
  await page.keyboard.press('Escape');
  failImage();
- await grid.getByRole('button',{name:'查看产品花型 G001-1-F018'}).click();
+ await grid.getByRole('button',{name:'查看原图 G001-1-F018'}).click();
  const preview=page.getByRole('dialog',{name:'花型原图 · G001-1-F018'});
  await expect(preview.getByRole('alert')).toContainText('原图加载失败');
  await preview.getByRole('button',{name:'重试原图'}).click();

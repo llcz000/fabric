@@ -743,7 +743,7 @@ test('document picker continuation selects its exact UI and selector contract ch
  const selector='server/product-master/selector.ts';
  const spec='tests/ui/document-product-picker.spec.ts';
  const specs=['tests/ui/acceptance-layout.spec.ts',customerFormSpec,'tests/ui/document-delete.spec.ts',spec,'tests/ui/product-image-grid.spec.ts'];
- const units=['DocumentItemsTable','ProductSelectorDialog','V2DocumentBrowser','V2DocumentWorkspace','selection']
+ const units=['SalesPieceInputs','DocumentItemsTable','ProductSelectorDialog','V2DocumentBrowser','V2DocumentWorkspace','selection']
   .map(name=>'src/components/document-product-selector/'+name+'.test.ts');
  units.push('src/components/customers/CompactCustomerChoice.test.tsx','server/product-master/v2CatalogAssembly.test.ts','server/product-master/selector.test.ts',
   'server/product-master/selectorRoutes.test.ts','server/product-master/productSearch.test.ts');
@@ -762,6 +762,18 @@ test('document picker continuation selects its exact UI and selector contract ch
  assert.deepEqual(result.specs,[...smoke,...specs].sort());
  assert.deepEqual(result.unitFiles,units.sort());
  assert.equal(selectBrowserValidation(candidate([picker,workspace,selector,'server/unknown.ts'])).mode,'full');
+ const editor=['src/components/customers/CustomerChoice.tsx',...['DocumentItemsTable.tsx','SalesPieceInputs.tsx','SalesPieceInputs.test.ts'].map(file=>'src/components/document-product-selector/'+file)];
+ for(const path of editor){
+  const single=selectBrowserValidation(candidate([path]));
+  assert.equal(single.mode,'scoped',path);
+  assert.deepEqual(single.profiles,['document-product-picker']);
+  assert.deepEqual(single.specs,[...smoke,...specs].sort());
+  assert.deepEqual(single.unitFiles,units);
+ }
+ const missingPieces=candidate(editor.slice(0,3));
+ missingPieces.current.files=missingPieces.current.files.filter(entry=>entry.path!==editor[3]);
+ assert.equal(selectBrowserValidation(missingPieces).mode,'full');
+ assert.equal(selectBrowserValidation(candidate([...editor,'src/components/customers/Unknown.tsx'])).mode,'full');
  const noContract=candidate();
  noContract.current.files=noContract.current.files.filter(entry=>entry.path!=='server/product-master/selectorRoutes.test.ts');
  assert.equal(selectBrowserValidation(noContract).mode,'full');

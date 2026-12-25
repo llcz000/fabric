@@ -120,7 +120,7 @@
 .dw{--ink:#18253b;--line:#e3e8f0;--blue:#0053da;--muted:#607089;color:var(--ink);background:white;border-radius:14px;padding:0 24px;min-width:0;font-size:14px;font-variant-numeric:tabular-nums}
 .dw button:enabled{cursor:pointer}
 .dw button:disabled{opacity:.48;cursor:default}
-.dw :is(button,summary,input,select,textarea):focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.dw :is(button:not([aria-haspopup=dialog]),summary,input[type=checkbox]):focus-visible{outline:2px solid var(--blue);outline-offset:2px}
 .dw-title,.dw-tools,.dw-bottom,.dw-totals,.dw-find,.dw-filter label,.dw-settled,.dw-add{display:flex;align-items:center;gap:10px}
 .dw-title{padding:16px 0}
 .dw-title h2{font-size:20px;letter-spacing:.02em}
@@ -165,7 +165,7 @@
 .dw-customer fieldset>label{color:var(--muted);font-size:13px;gap:6px}
 .dw-customer fieldset>label input{height:42px;border-radius:8px;color:var(--ink)}
 .dw-customer fieldset>ul{max-height:40dvh;overflow:auto}
-.dw-customer fieldset>ul li{padding:9px 10px;border-color:var(--line);font-size:14px;overflow-wrap:anywhere}
+.dw-customer fieldset>ul li{padding:0;border-color:var(--line);font-size:14px;overflow-wrap:anywhere}
 .dw-customer fieldset>ul li:has([aria-pressed=true]){background:#eff5ff;color:var(--blue)}
 .dw-customer li button[aria-pressed]{border:0;color:var(--blue)}
 .dw-customer li button[aria-pressed=true]{background:#dae9ff}
@@ -174,13 +174,62 @@
 .dw-picker>div>header{padding-block:14px}
 .dw-filter{display:grid;grid-template-columns:1fr 1fr auto auto;align-items:center;padding:12px 24px;gap:10px;border-bottom:1px solid var(--line)}
 .dw-filter label{border:1px solid #c3cddd;border-radius:8px;min-width:0;padding:0 12px;gap:6px;color:var(--muted)}
-.dw-filter label:focus-within{border-color:var(--blue);box-shadow:0 0 0 2px #0053da18}
+/* A search wrapper owns its border; every other field owns its own. */
+.dw :is(input:not([type=checkbox],[type=radio],[type=file]),select,textarea,button[aria-haspopup=dialog]):not(.dw-filter input){
+ border:1px solid #c3cddd;border-radius:8px;outline:none;box-shadow:none;min-width:0
+}
+.dw :is(input:not([type=checkbox],[type=radio],[type=file]),select,textarea,button[aria-haspopup=dialog]):not(.dw-filter input):focus,
+.dw .dw-filter label:focus-within{border-color:var(--blue);outline:0;box-shadow:0 0 0 2px #0053da18}
+.dw input[aria-invalid=true]:not(.dw-filter input){border-color:#be123c}
+.dw :is(select,input){accent-color:var(--blue)}
+.dw select option:checked{color:var(--blue);background:#eaf2ff}
+@supports (appearance:base-select){
+ .dw select,.dw select::picker(select){appearance:base-select}
+ .dw select{align-items:center}
+ .dw select::picker(select){padding:4px;margin-top:4px;border:1px solid var(--line);border-radius:10px;background:white;box-shadow:0 8px 24px #1830521f}
+ .dw select option{padding:9px 12px;font-size:14px;border-radius:6px}
+ .dw select option:hover{background:#f2f6fc}
+ .dw select option:checked{background:#eaf2ff;color:var(--blue)}
+}
+.dw-customer dialog[open]{display:flex;flex-direction:column;height:min(84dvh,640px);overflow:hidden}
+.dw-customer dialog>div{flex:1;overflow-y:auto;overscroll-behavior:contain}
+.dw-customer dialog>:is(header,footer){flex:none}
+.dw-client-row{display:flex;align-items:center;justify-content:space-between;gap:12px;text-align:left;width:100%;min-height:48px;padding:10px 12px;border-radius:8px}
+.dw-client-row>span:first-child{color:var(--ink);font-weight:500}
+.dw-client-row>span:last-child{flex:none;font-size:13px}
+.dw-client-row small{display:block;margin-top:3px;font-size:12px;color:var(--muted)}
+.dw-client-row:enabled:hover{background:#eef5ff}
+.dw .dw-client-row:focus-visible{outline-offset:-2px}
+.dw-pieces{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px}
+@media(min-width:761px){
+ .dw-pieces{grid-template-columns:repeat(5,minmax(0,1fr)) 30px}
+ .dw-pieces input:nth-child(5n+1){grid-column:1}
+}
+.dw-pieces input,.dw-pieces button{height:34px;width:100%;padding:0 4px;background:white}
+.dw-pieces button{display:grid;place-items:center;color:var(--blue);background:#eef5ff;border-radius:8px;border:1px dashed #94b9f5}
+.dw-pieces button:hover{background:#dceaff}
+.dw-picked{display:flex;flex:none;gap:8px;align-items:center;justify-content:space-between;padding:8px 20px;background:#f0f6ff;border-block:1px solid #dbe9ff;font-size:13px}
+.dw-picked>div{overflow-wrap:anywhere;max-height:14dvh;overflow:auto}
+.dw-picked strong{color:#003eab;font-weight:600}
+.dw-picked p{color:#465d7b;font-size:12px}
+.dw-picked button,.dw-zoom{display:flex;align-items:center;justify-content:center;gap:4px;min-height:36px;flex:none}
+.dw-picked button{color:var(--blue);padding:0 6px}
+.dw-zoom{width:100%;font-size:13px;font-weight:500;overflow-wrap:anywhere}
+.dw-zoom svg{flex:none;color:var(--muted)}
+.dw-zoom:hover{color:var(--blue)}
+.dw-picker .pattern-grid-open:focus-visible{outline-offset:-3px}
+@media(max-width:760px){
+ .dw .dw-items .dw-count::before{content:'匹数'}
+ .dw-pieces{grid-template-columns:repeat(4,minmax(0,1fr))}
+ .dw-pieces button,.dw-picked button,.dw-zoom{min-height:44px}
+ .dw-picked{padding:6px 12px}
+}
+
 .dw-filter label svg{flex:none}
-.dw .dw-filter input{height:40px;width:100%;min-width:0;border:0;outline:none;padding:0;box-shadow:none;color:var(--ink);font-size:14px}
+.dw .dw-filter input{height:40px;width:100%;min-width:0;border:0;outline:0;padding:0;box-shadow:none;color:var(--ink);font-size:14px}
 .dw-find button:last-child{font-size:13px;color:#53627a;min-height:40px;padding:0 8px}
 .dw-picker .pattern-image-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,138px),1fr));gap:16px 12px}
 .dw-picker .pattern-image-tile{position:relative;min-width:0}
-.dw-picker .pattern-image-code{display:block;margin-top:6px;overflow-wrap:anywhere;text-align:center;font-size:13px;font-weight:500}
 .dw-picker .pattern-image-tile[data-added=true] .pattern-grid-frame{outline:2px solid var(--blue)}
 .dw-mark{position:absolute;left:6px;top:6px;pointer-events:none;display:flex;align-items:center;gap:3px;background:#004cc8;color:white;font-size:11px;padding:3px 6px;border-radius:5px}
 .dw-picker-foot{padding-block:10px}

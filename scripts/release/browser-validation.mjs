@@ -351,8 +351,9 @@ const profiles=[{
  postBuildScripts:['scripts/release/targeted-fabric-ui.mjs'],
 },{
  id:'document-product-picker',
- paths:Object.keys(documentPickerContinuationReviewedFiles),
- specs:documentProductPickerWorkspaceSpecs,unitFiles:documentProductPickerContractUnits,postBuildScripts:[],
+ paths:[...Object.keys(documentPickerContinuationReviewedFiles),'src/components/customers/CustomerChoice.tsx',
+  queryRoot+'DocumentItemsTable.tsx',queryRoot+'SalesPieceInputs.tsx',queryRoot+'SalesPieceInputs.test.ts'],
+ specs:documentProductPickerWorkspaceSpecs,unitFiles:[...documentProductPickerContractUnits,queryRoot+'SalesPieceInputs.test.ts'],postBuildScripts:[],
 },{
  id:'document-print',
  paths:[printView,printQa],
