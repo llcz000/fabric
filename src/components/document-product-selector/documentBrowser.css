@@ -115,3 +115,149 @@
  .dq-line{grid-template-columns:52px 1fr minmax(0,40%);gap:8px;font-size:13px}
  .dq-help{width:32px;height:28px}
 }
+
+/* Document entry and its two selection dialogs. Keep these rules local to the workspace. */
+.dw{--ink:#18253b;--line:#e3e8f0;--blue:#0053da;--muted:#607089;color:var(--ink);background:white;border-radius:14px;padding:0 24px;min-width:0;font-size:14px;font-variant-numeric:tabular-nums}
+.dw button:enabled{cursor:pointer}
+.dw button:disabled{opacity:.48;cursor:default}
+.dw :is(button,summary,input,select,textarea):focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.dw-title,.dw-tools,.dw-bottom,.dw-totals,.dw-find,.dw-filter label,.dw-settled,.dw-add{display:flex;align-items:center;gap:10px}
+.dw-title{padding:16px 0}
+.dw-title h2{font-size:20px;letter-spacing:.02em}
+.dw-state,.dw-tools h3 span{background:#eef3fb;color:#49607e;padding:3px 9px;font-size:12px;border-radius:6px}
+.dw-basic{padding:4px 0 20px;border-bottom:1px solid var(--line)}
+.dw-fields{display:grid;grid-template-columns:minmax(146px,1fr) minmax(190px,1.6fr) minmax(158px,1fr) minmax(182px,1.35fr);gap:14px;align-items:end}
+.dw-fields>label:not(.dw-settled),.dw-customer>[role=group]{display:grid;gap:7px;color:#4b5b73;min-width:0;font-size:13px;font-weight:500}
+.dw-fields>label>:is(select,input:not([type=checkbox])),.dw-customer button[aria-haspopup=dialog],.dw-contact :is(input,textarea){font-weight:400;font-size:14px;min-width:0;width:100%;border:1px solid #c3cddd;border-radius:8px;background:white;color:var(--ink)}
+.dw-fields>label>:is(select,input:not([type=checkbox])),.dw-customer button[aria-haspopup=dialog]{height:42px;margin:0}
+.dw-customer>[role=group]>span{margin:0}
+.dw[data-kind=sample] .dw-settled{grid-column:1/-1}
+.dw-settled{min-height:28px;cursor:pointer;align-self:center;gap:7px;font-size:13px}
+.dw-settled input{width:16px;height:16px;accent-color:var(--blue)}
+.dw-tools{padding:16px 0}
+.dw-tools h3{margin-right:auto;font-weight:600;font-size:16px}
+.dw-tools h3 span{color:var(--blue);margin-left:4px}
+.dw-clear{color:var(--muted);font-size:13px;padding:0 8px;min-height:40px}
+.dw-clear:hover{color:#be123c}
+.dw-add,.dw-save,.dw-done,.dw-find button[type=submit],.dw-customer dialog>footer button:last-child,.dw-picker [aria-label^="选用产品"]{background:var(--blue);color:white;border-radius:8px;padding:0 16px;min-height:40px;font-weight:500;font-size:14px;white-space:nowrap}
+.dw :is(.dw-add,.dw-save,.dw-done,.dw-find button[type=submit]):enabled:hover{background:#0045bd}
+.dw-empty{display:grid;justify-items:center;align-content:center;gap:7px;min-height:clamp(150px,23vh,270px);padding:20px;background:#f8fafe;border:1px dashed #ccd7e7;border-radius:10px;color:var(--muted);font-size:13px;text-align:center}
+.dw-empty svg{color:#728fb9;margin-bottom:4px}
+.dw-empty strong{font-size:15px;font-weight:600;color:var(--ink)}
+.dw-items table{font-size:13px}
+.dw-items th{font-weight:500;color:#52637a;background:#f5f7fb}
+.dw-items td input{font-size:13px}
+.dw-items [inputmode=decimal],.dw-items [data-line-amount]{text-align:right}
+.dw-items [aria-invalid=true]{border-color:#be123c}
+.dw-contact{padding:18px 0;color:#485971}
+.dw-contact summary{width:fit-content;min-height:32px;line-height:32px;font-weight:500}
+.dw-contact input[readonly]{background:#f5f7fb}
+.dw-bottom{position:sticky;bottom:0;z-index:2;padding:16px 0 max(16px,env(safe-area-inset-bottom));border-top:1px solid var(--line);background:white;justify-content:space-between}
+.dw-save{min-height:44px;padding:0 26px;flex:none}
+.dw-totals{flex-wrap:wrap;gap:10px 26px;font-size:13px;color:var(--muted)}
+.dw-totals strong{color:var(--ink);font-size:15px;font-weight:600}
+.dw-totals span:last-child strong{font-size:20px;color:var(--blue)}
+.dw :is(.dw-picker,.dw-customer dialog){color:var(--ink);border:none;border-radius:16px}
+.dw-customer fieldset{min-width:0}
+.dw-customer fieldset>div:first-child,.dw-filter .pattern-view-switch{background:#f1f4f9;display:inline-flex;border-radius:9px;padding:4px;gap:3px}
+.dw-customer fieldset>div:first-child button,.dw-filter .pattern-view-switch button{background:transparent;color:#53627a;border:none;border-radius:6px;box-shadow:none;font-size:13px;min-height:34px;padding:0 14px}
+.dw-customer fieldset>div:first-child [aria-pressed=true],.dw-filter .pattern-view-switch [aria-pressed=true]{background:white;color:var(--blue);box-shadow:0 1px 4px #1a365224;font-weight:600}
+.dw-customer fieldset>label{color:var(--muted);font-size:13px;gap:6px}
+.dw-customer fieldset>label input{height:42px;border-radius:8px;color:var(--ink)}
+.dw-customer fieldset>ul{max-height:40dvh;overflow:auto}
+.dw-customer fieldset>ul li{padding:9px 10px;border-color:var(--line);font-size:14px;overflow-wrap:anywhere}
+.dw-customer fieldset>ul li:has([aria-pressed=true]){background:#eff5ff;color:var(--blue)}
+.dw-customer li button[aria-pressed]{border:0;color:var(--blue)}
+.dw-customer li button[aria-pressed=true]{background:#dae9ff}
+.dw-customer fieldset>p[role=status]{font-size:13px;color:var(--blue)}
+.dw-customer dialog>footer{background:#fafbfe}
+.dw-picker>div>header{padding-block:14px}
+.dw-filter{display:grid;grid-template-columns:1fr 1fr auto auto;align-items:center;padding:12px 24px;gap:10px;border-bottom:1px solid var(--line)}
+.dw-filter label{border:1px solid #c3cddd;border-radius:8px;min-width:0;padding:0 12px;gap:6px;color:var(--muted)}
+.dw-filter label:focus-within{border-color:var(--blue);box-shadow:0 0 0 2px #0053da18}
+.dw-filter label svg{flex:none}
+.dw .dw-filter input{height:40px;width:100%;min-width:0;border:0;outline:none;padding:0;box-shadow:none;color:var(--ink);font-size:14px}
+.dw-find button:last-child{font-size:13px;color:#53627a;min-height:40px;padding:0 8px}
+.dw-picker .pattern-image-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,138px),1fr));gap:16px 12px}
+.dw-picker .pattern-image-tile{position:relative;min-width:0}
+.dw-picker .pattern-image-code{display:block;margin-top:6px;overflow-wrap:anywhere;text-align:center;font-size:13px;font-weight:500}
+.dw-picker .pattern-image-tile[data-added=true] .pattern-grid-frame{outline:2px solid var(--blue)}
+.dw-mark{position:absolute;left:6px;top:6px;pointer-events:none;display:flex;align-items:center;gap:3px;background:#004cc8;color:white;font-size:11px;padding:3px 6px;border-radius:5px}
+.dw-picker-foot{padding-block:10px}
+.dw-picker-foot>div:first-child{margin-right:auto;font-size:13px}
+.dw-picker-foot [role=status]{color:var(--blue)}
+.dw-picker-foot>button:not(.dw-done){display:inline-flex;align-items:center;justify-content:center;gap:6px;color:#596880;text-decoration:none}
+.dw-picker-foot .dw-done{min-width:108px}
+@media(max-width:960px){
+ .dw-fields{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .dw-filter{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .dw-totals{gap:4px 14px}
+}
+@media(max-width:640px){
+ .dw{padding:0 12px;border-radius:10px}
+ .dw-title{padding:12px 0}
+ .dw-title h2{font-size:17px}
+ .dw-title>div button{padding:0 9px;min-height:44px;font-size:13px}
+ .dw-title:has(button:nth-child(2)) .dw-state{display:none}
+ .dw-fields{gap:10px}
+ .dw-fields>label>:is(select,input:not([type=checkbox])),.dw-customer button[aria-haspopup=dialog]{height:44px;padding:0 7px;font-size:13px}
+ .dw-customer button[aria-haspopup=dialog][title="选择客户 / 快速建档"]>span:last-child{display:none}
+ .dw-settled{min-height:40px}
+ .dw-basic{padding-bottom:8px}
+ .dw-tools{flex-wrap:wrap;gap:4px;padding:12px 0}
+ .dw-tools h3{font-size:14px}
+ .dw-tools h3 span{margin:0;padding:2px 5px}
+ .dw-clear{font-size:12px;padding:0 4px}
+ .dw-add{padding:0 9px;min-height:44px;font-size:13px;gap:3px}
+ .dw-bottom{flex-wrap:wrap;padding-top:10px}
+ .dw-save{width:100%}
+ .dw-totals{width:100%;justify-content:space-between;gap:4px;font-size:12px}
+ .dw-totals strong{font-size:13px}
+ .dw-totals span:last-child strong{font-size:16px}
+ .dw :is(.dw-picker,.dw-customer dialog){width:100%;max-width:100vw;max-height:96dvh;margin:auto 0 0;border-radius:16px 16px 0 0}
+ .dw-customer dialog>footer,.dw-picker-foot{padding-bottom:max(10px,env(safe-area-inset-bottom))}
+ .dw-customer dialog>footer>div button{flex:1;min-height:44px}
+ .dw-customer fieldset>div:first-child button,.dw-filter .pattern-view-switch button{padding:0 9px;min-height:40px}
+ .dw-filter{padding:10px 14px;gap:8px}
+ .dw-filter label{padding:0 8px}
+ .dw .dw-filter input{height:42px}
+ .dw-find{gap:4px}
+ .dw-find button[type=submit]{min-height:44px}
+ .dw-picker .pattern-image-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .dw-picker-foot{gap:4px 8px}
+ .dw-picker-foot>div:first-child{font-size:12px}
+ .dw-picker-foot .dw-done{min-height:44px;min-width:86px;padding:0 10px}
+ .dw-picker-foot>button:not(.dw-done){order:3;width:100%;min-height:40px}
+}
+
+.dw-save{display:inline-flex;align-items:center;justify-content:center;gap:6px}
+@media(max-width:760px){
+ .dw-items table,.dw-items tbody{display:block;min-width:0}
+ .dw-items thead{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+ .dw-items tbody tr{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));padding:12px;gap:10px 8px}
+ .dw-items tbody tr:first-child{border:0}
+ .dw-items tr td{padding:0;min-width:0;grid-column:span 3;overflow-wrap:anywhere;text-align:left}
+ .dw-items tr td::before{display:block;font-size:11px;line-height:18px;color:var(--muted);font-weight:400}
+ .dw-items tr td:first-child{display:none}
+ .dw-items tr td:nth-child(2){grid-column:span 4;font-weight:600}
+ .dw-items tr td:nth-child(2)::before{content:'货号'}
+ .dw-items tr td:nth-child(3){grid-column:span 2}
+ .dw-items tr td:nth-child(3)::before{content:'色号'}
+ .dw-items tr td:nth-child(4){grid-column:1/-1}
+ .dw-items tr td:nth-child(4)::before{content:'品名'}
+ .dw[data-kind=sample] .dw-items tr td:nth-child(n+5):nth-child(-n+7){grid-column:span 2}
+ .dw[data-kind=sample] .dw-items td:nth-child(5)::before{content:'成分'}
+ .dw[data-kind=sample] .dw-items td:nth-child(6)::before{content:'克重'}
+ .dw[data-kind=sample] .dw-items td:nth-child(7)::before{content:'门幅 / cm'}
+ .dw[data-kind=sales] .dw-items tr td:nth-child(5){grid-column:1/-1}
+ .dw[data-kind=sales] .dw-items td:nth-child(5)::before{content:'各匹米数'}
+ .dw-items td:has([aria-label="米数"])::before{content:'米数'}
+ .dw-items td:has([aria-label="单价"])::before{content:'单价'}
+ .dw-items td:has([aria-label="扣损米数"])::before{content:'扣损米数'}
+ .dw-items td:has([aria-label="备注"])::before{content:'备注'}
+ .dw-items tr td[data-line-amount]::before{content:'金额'}
+ .dw-items tr td[data-line-amount]{display:grid;align-content:start;justify-items:start;font-size:16px;line-height:44px}
+ .dw-items tr td:last-child{display:flex;grid-column:span 3;align-items:end;justify-content:end}
+ .dw-items tr td:last-child button{min-width:44px;min-height:44px;display:grid;place-items:center}
+ .dw-items tr td input{min-height:44px;min-width:0}
+}

@@ -2,6 +2,7 @@ import type {CustomerChoiceValue} from '../customers/CustomerChoice';
 import {CompactCustomerChoice} from '../customers/CompactCustomerChoice';
 import {useConfirm} from '../ui/ConfirmDialog';
 import {prepareCustomerProfile} from '../customers/customerModel';
+import {Layers3,Plus} from 'lucide-react';
 import {ActionIcon} from '../product-master-v2/ActionIcon';
 import {DocumentItemsTable} from './DocumentItemsTable';
 import {documentDraftTotals} from './documentDraftTotals';
@@ -174,20 +175,24 @@ export default function V2DocumentWorkspace({apiFetch,role,companyProfile,docume
  try{totals=documentDraftTotals(draft,depositText);}catch(cause){totalError=cause instanceof Error?cause.message:'请完善数字输入后计算汇总';}
  if(previewOpen&&savedId)return <V2DocumentPrintView apiFetch={apiFetch} documentId={savedId}
   onBack={()=>setPreviewOpen(false)}/>;
- return <section className="mx-auto max-w-7xl space-y-5 rounded-2xl bg-white p-4 sm:p-6" aria-label="V2单据编辑工作区">
-  <header className="flex flex-wrap justify-between gap-3">
+ return <section className="dw mx-auto max-w-7xl" data-kind={draft.type} aria-label="V2单据编辑工作区">
+  <header className="dw-title">
    <h2 className="text-xl font-semibold text-slate-900">{savedId?'编辑单据':'新建单据'}</h2>
+   <span className="dw-state">{saving?'保存中':dirty?'未保存':savedId?'已保存':'草稿'}</span>
+   <div className="flex gap-2 ml-auto">
    {savedId&&<button type="button" disabled={!canEdit} onClick={()=>setPreviewOpen(true)}
     className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-emerald-300 px-4 py-2 text-sm text-emerald-800 hover:bg-emerald-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-600"><ActionIcon name="view"/>预览 / 导出</button>}
    <button type="button" disabled={!canEdit} onClick={cancel}
     className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-200 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-600"><ActionIcon name="back"/>返回</button>
+   </div>
   </header>
   {loading&&<div role="status" className="text-sm text-slate-600">正在读取V2单据…</div>}
   {error&&<div role="alert" className="rounded-lg bg-rose-50 p-3 text-sm text-rose-800">{error}</div>}
   {numberError&&<p role="alert" className="text-sm text-rose-700">{numberError} <button type="button" onClick={()=>{setAutoNumber(true);setNumberRevision(n=>n+1);}}><ActionIcon name="refresh"/>重新获取编号</button></p>}
   {initialDraft&&!savedId&&<p className="text-sm text-slate-600">正在新建副本。未关联产品的历史明细需重新选品；保存时使用当前产品资料，原单据保留。</p>}
   {!loading&&<>
-   <section className="rounded-xl border border-slate-100 p-4"><h3 className="mb-3 border-l-4 border-sky-500 pl-3 text-sm font-semibold">基本信息</h3><div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+   <section className="dw-basic" aria-label="基本信息">
+    <div className="dw-fields">
     {!savedId&&<label className="text-xs font-semibold">单据类型
      <select disabled={!canEdit} className={input} value={draft.type} onChange={e=>{setDirty(true);
       const type=e.target.value as DocType;
@@ -197,7 +202,7 @@ export default function V2DocumentWorkspace({apiFetch,role,companyProfile,docume
       <option value={DocType.SAMPLE}>样布码单</option><option value={DocType.SALES}>销售发货码单</option>
       <option value={DocType.DEPOSIT}>定金单</option>
      </select></label>}
-    <div className="min-w-0">
+    <div className="dw-customer min-w-0">
      {customerReady===true?<CompactCustomerChoice apiFetch={apiFetch} value={customerChoice} fallbackName={savedId?draft.customerName:undefined} disabled={!canEdit}
       onChange={value=>{setCustomerChoice(value);setDirty(true);setError('');setDraft(before=>({...before,customerName:value?('customerId' in value?value.name:value.profile.displayName):''}));}}/>:
       <div className="space-y-1.5"><span className="block text-xs font-semibold">客户/收货单位</span><p role="status" className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-500">{customerReady===null?'正在准备客户档案…':'客户档案不可用'}</p></div>}
@@ -210,27 +215,29 @@ export default function V2DocumentWorkspace({apiFetch,role,companyProfile,docume
     {draft.type!==DocType.SAMPLE&&<label className="text-xs font-semibold">{draft.type===DocType.DEPOSIT?'定金比例（%）':'定金金额（元）'}
      <input className={input} name="deposit" type="text" inputMode="decimal" maxLength={14}
       disabled={!canEdit} value={depositText} onChange={e=>{setDirty(true);setError('');setDepositText(e.target.value);}}/></label>}
-    {draft.type!==DocType.DEPOSIT&&<label className="flex items-center gap-2 text-sm">
+    {draft.type!==DocType.DEPOSIT&&<label className="dw-settled">
      <input type="checkbox" checked={Boolean(draft.settled)} disabled={!canEdit}
       onChange={e=>change('settled',e.target.checked)}/>已结清</label>}
    </div>{customerReady===false&&!savedId&&<p role="alert" className="mt-2 text-sm text-rose-700">客户档案暂不可用，无法创建单据。</p>}</section>
-   <div className="flex flex-wrap items-center justify-between gap-3">
-    <h3 className="shrink-0 font-semibold">产品明细（{draft.items.length}）</h3>
-    <div className="flex w-full flex-wrap justify-end gap-2 sm:w-auto"><button type="button" className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-600 hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-600" disabled={!canEdit||!draft.items.length} onClick={()=>void clearItems()}><ActionIcon name="delete"/>清空明细</button><button type="button" disabled={!canEdit} onClick={addItem}
-     className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-lg bg-sky-600 px-4 py-2 text-sm font-semibold text-white hover:bg-sky-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-600 disabled:opacity-40"><ActionIcon name="add"/>从产品库添加</button>
+   <section className="dw-items" aria-label="产品明细">
+    <div className="dw-tools">
+     <h3>产品明细 <span>{draft.items.length}</span></h3>
+     {draft.items.length>0&&<button type="button" className="dw-clear" disabled={!canEdit} onClick={()=>void clearItems()}>清空明细</button>}
+     <button type="button" className="dw-add" disabled={!canEdit} onClick={addItem}><Plus size={16}/>从产品库添加</button>
     </div>
-   </div>
-   <DocumentItemsTable draft={draft} role={role} disabled={!canEdit} onChange={updateItem} onReplace={id=>openPicker(id,'replace')} onRemove={removeItem}/>
-   <DocumentTotalsSummary type={draft.type} totals={totals} error={totalError}/>
-   <details className="rounded-xl border border-slate-100 p-4"><summary className="cursor-pointer text-sm font-semibold">单据签署与联系信息</summary><div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+    {draft.items.length===0?<div className="dw-empty">
+     <Layers3 aria-hidden="true" size={28}/><strong>暂无明细</strong>
+     <span>从产品库添加面料，可按货号或品名查找</span>
+    </div>:<DocumentItemsTable draft={draft} role={role} disabled={!canEdit} onChange={updateItem} onReplace={id=>openPicker(id,'replace')} onRemove={removeItem}/>}
+   </section>
+   <details className="dw-contact"><summary className="cursor-pointer text-sm font-semibold">单据签署与联系信息</summary><div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
     {contactFields.map(([key,label])=><label key={key} className="text-xs font-semibold">{label}<input name={key} className={input} maxLength={key==='customerName'?160:key==='receiverAddress'?500:100} disabled={!canEdit} value={String(draft[key]??'')} onChange={event=>change(key,event.target.value)}/></label>)}
     {([['companyName','公司名称'],['companyAddress','公司地址'],['companyPhone','公司电话']] as const).map(([key,label])=><label key={key} className="text-xs text-slate-500">{label}<input className={input} readOnly value={String(draft[key]??'')}/></label>)}
     <label className="sm:col-span-2 lg:col-span-4 text-xs text-slate-500">单据展示条款<textarea name="terms" className={input} rows={4} maxLength={12000} disabled={!canEdit} value={draft.terms} onChange={event=>change('terms',event.target.value)}/></label>
    </div></details>
-   <footer className="flex flex-wrap items-center justify-between gap-3">
-    <p className="text-xs text-slate-600">{draft.items.length?'共 '+draft.items.length+' 条明细':''}</p>
-    <button type="button" disabled={!canEdit||!draft.items.length} onClick={()=>void save()}
-     className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-lg bg-sky-600 px-6 py-3 text-sm font-semibold text-white hover:bg-sky-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-600 disabled:opacity-40"><ActionIcon name="save"/>
+   <footer className="dw-bottom">
+    <DocumentTotalsSummary type={draft.type} totals={totals} error={totalError}/>
+    <button type="button" disabled={!canEdit||!draft.items.length} onClick={()=>void save()} className="dw-save"><ActionIcon name="save"/>
      {saving?'正在保存…':savedId?'保存修改':'创建单据'}
     </button>
    </footer>
@@ -241,11 +248,11 @@ export default function V2DocumentWorkspace({apiFetch,role,companyProfile,docume
 }
 
 export function DocumentTotalsSummary({type,totals,error}:{type:DocType;totals:ReturnType<typeof documentDraftTotals>|null;error:string}){
- return <section aria-label="单据汇总" className="flex flex-wrap items-center gap-x-6 gap-y-2 rounded-xl border border-slate-100 bg-slate-50 px-4 py-3 text-sm">
+ return <section aria-label="单据汇总" className="dw-totals">
     {totals?<>{type!==DocType.DEPOSIT&&<span>总匹数：<strong>{totals.totalPieces} 匹</strong></span>}<span>总计米数：<strong className="text-sky-700">{totals.totalMeters.toFixed(2)} 米</strong></span>
      {type===DocType.SALES&&totals.totalDeductionMeters>0&&<span className="text-amber-700">扣损合计：<strong>{totals.totalDeductionMeters.toFixed(2)} 米</strong></span>}
-     <span>合计金额：<strong className="text-rose-700">¥{totals.totalAmount.toFixed(2)}</strong></span>
-     {type!==DocType.SAMPLE&&<span>{type===DocType.DEPOSIT?'定金金额':'预收订金'}：¥{totals.depositAmount.toFixed(2)}</span>}
+     <span>合计金额：<strong>¥{totals.totalAmount.toFixed(2)}</strong></span>
+     {type!==DocType.SAMPLE&&<span>{type===DocType.DEPOSIT?'定金金额':'预收订金'}：<strong>¥{totals.depositAmount.toFixed(2)}</strong></span>}
      {type!==DocType.DEPOSIT&&<span>应收金额：<strong>¥{totals.receivableAmount.toFixed(2)}</strong></span>}</>:<p role="alert" className="text-rose-700">{error}</p>}
    </section>;
 }

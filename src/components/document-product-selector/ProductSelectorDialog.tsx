@@ -1,6 +1,6 @@
 import {ActionIcon} from '../product-master-v2/ActionIcon';
 import React,{useCallback,useEffect,useRef,useState} from 'react';
-import {Grid2X2,List} from 'lucide-react';
+import {Grid2X2,List,Search,Check} from 'lucide-react';
 import type {PickerPage,PickerProduct,ProductSelectorFilters} from './selection';
 import {buildProductSelectorUrl,validateProductSelectorPage,resolveProductSelectorThumbnails} from './selection';
 import {useConfirm} from '../ui/ConfirmDialog';
@@ -75,7 +75,8 @@ export default function ProductSelectorDialog({
  const [error,setError]=useState('');
  const [imageError,setImageError]=useState(false);
  const [preview,setPreview]=useState<{item:PickerProduct;thumbnail?:string}|null>(null);
- const [addedCount,setAddedCount]=useState(0);
+ const [added,setAdded]=useState<string[]>([]);
+ const addedCount=added.length;
  const firstInput=useRef<HTMLInputElement>(null);
  const dialog=useRef<HTMLDialogElement>(null);
  const results=useRef<HTMLDivElement>(null);
@@ -139,11 +140,11 @@ export default function ProductSelectorDialog({
   setPage(null);setOffset(nextOffset);setBusy(true);setError('');setImageError(false);
   if(results.current)results.current.scrollTop=0;
  };
- const close=()=>{setPreview(null);setAddedCount(0);resetResults();onCancel();};
+ const close=()=>{setPreview(null);setAdded([]);resetResults();onCancel();};
  const choose=(item:PickerProduct)=>{onSelect(item);close();};
  const addFromPreview=(item:PickerProduct)=>{
   onSelect(item);
-  setAddedCount(count=>count+1);
+  setAdded(items=>[...items,item.id]);
   setPreview(null);
  };
  const applySearch=()=>{
@@ -157,23 +158,22 @@ export default function ProductSelectorDialog({
  };
  return <dialog ref={dialog} aria-modal="true" aria-labelledby="fabric-product-selector-title"
   onCancel={event=>{event.preventDefault();close();}} onKeyDown={trapDialogTab}
-  className="fixed inset-0 m-auto w-[calc(100%_-_1.5rem)] max-w-6xl overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl backdrop:bg-slate-950/45 sm:w-[calc(100%_-_3rem)]">
+  className="dw-picker fixed inset-0 m-auto w-[calc(100%_-_1.5rem)] max-w-6xl overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl backdrop:bg-slate-950/45 sm:w-[calc(100%_-_3rem)]">
   <div className="flex h-[min(90dvh,760px)] flex-col">
    <header className="flex shrink-0 items-center justify-between gap-3 border-b border-slate-100 px-4 py-2 sm:px-6">
     <div><h2 id="fabric-product-selector-title" className="text-base font-semibold text-slate-900">
      {mode==='replace'?'更换产品':'选择产品添加'}</h2>
-     <p className="text-xs text-slate-500">选用后仅更新当前单据草稿</p></div>
+     <p className="text-xs text-slate-500">{mode==='replace'?'选用后替换当前行产品':'点击花型查看规格，可连续选用多款'}</p></div>
     <DialogDismissButton onClick={close} label="关闭产品选择窗口"/>
    </header>
-   <form role="search" aria-label="产品筛选" onSubmit={event=>{event.preventDefault();applySearch();}}
-     className="grid shrink-0 grid-cols-2 items-end gap-2 border-b border-slate-100 px-4 py-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto_auto] sm:gap-3 sm:px-6">
-    <label className="min-w-0 text-xs font-semibold text-slate-600">货号
-     <input ref={firstInput} value={inputNo} maxLength={160} onChange={e=>setInputNo(e.target.value)}
-       placeholder="输入货号" className="mt-1 block min-h-10 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:outline-sky-500 max-md:min-h-11"/></label>
-    <label className="min-w-0 text-xs font-semibold text-slate-600">品名
-     <input value={inputName} maxLength={255} onChange={e=>setInputName(e.target.value)}
-       placeholder="输入品名" className="mt-1 block min-h-10 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:outline-sky-500 max-md:min-h-11"/></label>
-    <button type="submit" className="min-h-10 justify-self-start rounded-lg bg-sky-700 px-4 py-2 text-sm font-semibold text-white hover:bg-sky-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-700 max-md:min-h-11"><ActionIcon name="search"/>搜索</button>
+   <form autoComplete="off" role="search" aria-label="产品筛选" onSubmit={event=>{event.preventDefault();applySearch();}}
+     className="dw-filter">
+    <label><Search size={16}/><input ref={firstInput} aria-label="货号" autoComplete="off" value={inputNo} maxLength={160} onChange={e=>setInputNo(e.target.value)} placeholder="输入货号"/></label>
+    <label><Search size={16}/><input aria-label="品名" autoComplete="off" value={inputName} maxLength={255} onChange={e=>setInputName(e.target.value)} placeholder="输入品名"/></label>
+    <div className="dw-find">
+     <button type="submit">搜索</button>
+     <button type="button" onClick={()=>{setInputName('');setInputNo('');setFilters({productNo:'',fabricName:''});resetResults();firstInput.current?.focus();}}>清除</button>
+    </div>
     <div className="pattern-view-switch inline-flex items-center justify-self-end" role="group" aria-label="选品视图">
      <button type="button" aria-pressed={view==='list'} onClick={()=>changeView('list')}><List size={16} aria-hidden="true"/>列表</button>
      <button type="button" aria-pressed={view==='grid'} onClick={()=>changeView('grid')}><Grid2X2 size={16} aria-hidden="true"/>看图</button>
@@ -187,10 +187,11 @@ export default function ProductSelectorDialog({
      <ul aria-label="可选产品花型" className="pattern-image-grid">
       {page.items.map(item=>{
        const assetId=item.patternImageAssetId;
-       return <li key={item.id} className="pattern-image-tile">
+       return <li key={item.id} className="pattern-image-tile" data-added={added.includes(item.id)}>
         <ProductPatternTile productNo={item.productNo} assetId={assetId} thumbnail={item.thumbnailUrl}
          onOpen={thumbnail=>setPreview({item,thumbnail})}
          onRetry={assetId?async()=>verifyPatternThumbnail((await resolveImages([assetId],'thumbnail')).get(assetId)):undefined}/>
+        {added.includes(item.id)&&<span className="dw-mark"><Check size={13}/>已添加</span>}
        </li>;
       })}
      </ul>)}
@@ -200,7 +201,7 @@ export default function ProductSelectorDialog({
    {error&&<p role="alert" className="mx-4 my-2 flex shrink-0 items-center justify-between gap-2 rounded-lg bg-rose-50 px-3 text-sm text-rose-700 sm:mx-6">
     {error}<button type="button" onClick={()=>setReload(n=>n+1)} className="min-h-10 shrink-0 px-2 underline max-md:min-h-11">重试</button>
    </p>}
-   <footer className="flex min-h-12 shrink-0 flex-wrap items-center justify-between gap-x-3 border-t border-slate-100 px-4 py-1 text-xs text-slate-600 sm:px-6">
+   <footer className="dw-picker-foot flex min-h-12 shrink-0 flex-wrap items-center justify-between gap-x-3 border-t border-slate-100 px-4 py-1 text-xs text-slate-600 sm:px-6">
     <div className="flex flex-wrap items-center gap-x-3">
      <span>{page&&`共 ${page.total} 条`}{view==='list'&&` · 第 ${Math.floor(offset/PAGE_SIZE)+1} 页`}</span>
      <span role="status" className="font-semibold text-sky-800">{addedCount>0&&`已添加 ${addedCount} 项`}</span>
@@ -214,6 +215,7 @@ export default function ProductSelectorDialog({
     {role==='admin'&&onRequestManual&&<button type="button"
      onClick={async()=>{const ok=await confirm({title:'切换为管理员手工录入？',message:'该行将不再关联产品库。',confirmText:'切换为手工录入'});if(ok){onRequestManual();close();}}}
      className="min-h-10 font-semibold text-amber-700 underline max-md:min-h-11"><ActionIcon name="edit"/>改为手工录入（仅管理员）</button>}
+    {mode==='add'&&<button type="button" className="dw-done" onClick={close}>{addedCount?'完成添加':'返回单据'}</button>}
    </footer>
   </div>
   {preview&&<ProductPatternDialog item={{...preview.item,weightValue:preview.item.weight}}
