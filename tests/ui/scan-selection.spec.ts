@@ -14,6 +14,8 @@ test.beforeEach(async({page})=>{
 });
 test('returning to the selection list does not ask for confirmation and shows one saved toast',async({page})=>{
  await ready(page);
+ await expect(page.locator('.sample-sync')).toHaveText('已保存');
+ await expect(page.locator('.sample-review-card-top').first()).toContainText('145 cm');
  await page.getByRole('checkbox',{name:'配色 G0886-2',exact:true}).uncheck();
  await page.getByRole('button',{name:'返回列表',exact:true}).click();
  await expect(page.getByRole('alertdialog')).toHaveCount(0);
@@ -184,7 +186,7 @@ test('a revoked session reported as 404 clears customer and image data after a m
 });
 test('the same manual card query can be retried after a temporary search failure',async({page})=>{
  await ready(page);await page.getByRole('button',{name:'看图选样',exact:true}).click();
- const dialog=page.getByRole('dialog',{name:'看图选样'});await dialog.getByPlaceholder('输入货号、花型号或品名').fill('G0626');
+ const dialog=page.getByRole('dialog',{name:'看图选样'});await dialog.getByRole('searchbox',{name:'搜索货号、花型号或品名'}).fill('G0626');
  await page.evaluate(()=>{(window as any).scanSelectionFixture.state.failSearch=true;});await expect(dialog.getByRole('alert')).toContainText('色卡检索失败');
  await dialog.getByRole('button',{name:'重试检索'}).click();await expect(dialog.getByRole('button',{name:'加入选样'})).toBeVisible();
  await expect(dialog.getByRole('button',{name:'加入选样'})).toBeDisabled();

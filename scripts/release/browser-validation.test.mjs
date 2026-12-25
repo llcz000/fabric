@@ -519,6 +519,16 @@ test('a registered edited browser spec also runs with backend-only changes',()=>
 });
 test('mixed selection paths take the union; shared styling and missing checks retain protective coverage',()=>{
  const choose=(files,options)=>selectBrowserValidation(selectionContext(files.map(f=>selectionFolder+f),options));
+ for(const path of ['SampleSessionDirectory.tsx','sampleDirectory.css','SampleScanCustomerStep.tsx']){
+  const changed=path.endsWith('.css')?[path,'SampleSessionDirectory.tsx']:[path];
+  const result=choose(changed);
+  assert.equal(result.mode,'scoped',path);
+  assert.deepEqual(result.profiles,['sample-selection-ui']);
+  assert(result.specs.includes(selectionDirectory)&&result.specs.includes(selectionScan));
+  const incomplete=selectionContext(changed.map(p=>selectionFolder+p));
+  incomplete.current.files=incomplete.current.files.filter(entry=>entry.path!==selectionDirectory);
+  assert.equal(selectBrowserValidation(incomplete).mode,'full');
+ }
  const union=choose(['FocusedSampleSelection.tsx','ManualSelectionPane.tsx']);
  assert.deepEqual(union.specs,[...smoke,selectionScan,selectionDirectory,selectionTile,selectionCardFlow].sort());
  assert.equal(choose(['FocusedSampleSelection.tsx','sampleReview.css']).specs.length,9);

@@ -1,4 +1,5 @@
 import {sampleContactChoices,type SampleContactChoice} from '../../lib/sampleContactChoices';
+import {Search} from 'lucide-react';
 import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {createCustomerClient,emptyCustomerProfile,customerError,CustomerHttpError,type CustomerContact,type CustomerDTO,type InitialSampleSelection} from '../customers/customerModel';
 import type {SampleSessionSummary} from './sampleOperationsModel';
@@ -75,7 +76,7 @@ export function SampleScanCustomerStep({apiFetch,disabled=false,onSelected,onPre
  if(picked){
   const choices=sampleContactChoices(picked.profile.contacts),canAdd=picked.profile.contacts.length<20;
   const changeContact=(key:'name'|'phone'|'wechat'|'address',value:string)=>setDraft(before=>before?{...before,[key]:value}:null);
-  return <section className="mx-auto max-w-xl space-y-3 p-3 sm:p-5" aria-label="选择选样联系人">
+  return <section className="sample-client mx-auto max-w-xl space-y-3 p-3 sm:p-5" aria-label="选择选样联系人">
    <header className="flex items-center justify-between gap-3"><div className="min-w-0"><h2 className="font-semibold">{draft?'新增联系人':'选择联系人'}</h2><p className="break-words text-sm text-slate-600">{picked.profile.displayName}</p></div><button type="button" className="v2-business-button v2-business-touch" disabled={busy} onClick={draft?closeDraft:back}>{draft?'返回联系人':'返回选择客户'}</button></header>
    {(error||needsRefresh)&&<p role="alert" className="rounded-lg bg-rose-50 p-3 text-sm text-rose-700">{error} {needsRefresh&&<button type="button" className="v2-business-button-quiet v2-business-touch" disabled={busy} onClick={()=>void refreshPicked()}>重新读取联系人</button>}</p>}
    {draft? <form className="space-y-3" onSubmit={e=>{e.preventDefault();if(canAdd&&draft.name.trim())void choose(picked,undefined,draft);}}>
@@ -99,9 +100,9 @@ export function SampleScanCustomerStep({apiFetch,disabled=false,onSelected,onPre
    {busy&&<p role="status" className="text-sm text-slate-500">正在准备选样…</p>}
   </section>;
  }
- return <section className="mx-auto max-w-xl space-y-3 p-3 sm:p-5" aria-label="扫码选样客户确认">
+ return <section className="sample-client mx-auto max-w-xl space-y-3 p-3 sm:p-5" aria-label="扫码选样客户确认">
   <header className="flex items-center justify-between gap-3"><h2 className="text-base font-semibold">先选择客户</h2><button type="button" className="v2-business-button v2-business-touch" disabled={busy} onClick={onCancel}>取消</button></header>
-  <input ref={customerSearch} autoFocus type="search" aria-label="搜索选样客户" placeholder="搜索客户或输入新客户名称" className={field} maxLength={160} disabled={busy||disabled} value={query} onChange={e=>{setQuery(e.target.value);setOffset(0);}}/>
+  <label className="sample-search-field"><Search aria-hidden="true" size={16}/><input autoComplete="off" ref={customerSearch} autoFocus type="search" aria-label="搜索选样客户" placeholder="搜索客户或输入新客户名称" className={field} maxLength={160} disabled={busy||disabled} value={query} onChange={e=>{setQuery(e.target.value);setOffset(0);}}/></label>
   {error&&<p role="alert" className="rounded-lg bg-rose-50 p-3 text-sm text-rose-700">{error} <button type="button" className="v2-business-button-quiet v2-business-touch" onClick={()=>setRetry(n=>n+1)}>重试</button></p>}
   {enabled===false&&<p role="alert">客户档案尚未启用，请先启用后再扫码选样。</p>}
   {(waiting||enabled===null)&&!error&&<p role="status" className="text-sm text-slate-500">正在读取客户…</p>}

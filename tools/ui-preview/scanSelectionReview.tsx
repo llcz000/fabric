@@ -36,6 +36,9 @@ type Group={session:{id:string;customerReference:string;contactName:string|null;
 const groups:Group[]=[];
 function newGroup(name:string,initial=false){const group:Group={session:{id:String(11+groups.length),customerReference:name,contactName:null,customerId:customer.id,linkVersion:'1',status:'open',canManage:true,createdAt:initial?'2026-10-25T01:30:00.000Z':'2026-10-26T07:30:00.000Z',createdOn:initial?'2026-10-25':'2026-10-26'},known:new Set(),selected:new Set(),removed:new Set()};groups.push(group);state.created=true;state.customerName=name;state.known=group.known;state.selected=group.selected;state.removed=group.removed;return group;}
 if(location.search.includes('directory')){const initial=newGroup(profile.displayName,true);initial.known.add('12');cards[0].products.forEach(p=>initial.selected.add(p.id));}
+if(location.search.includes('paged'))for(let i=1;i<=22;i++){
+ const sample=newGroup('样品客户 '+i);sample.known.add('12');sample.selected.add(cards[0].products[i%6].id);
+}
 if(location.search.includes('batch')){const next=newGroup('王女士');next.known.add('13');next.selected.add(cards[1].products[0].id);}
 if(location.search.includes('manyCards'))for(let i=0;i<24;i++){const c={...cards[0],id:String(30+i),cardNo:'G'+(9000+i)+'-F018',products:products('G'+(9000+i),1,400+i)};cards.push(c);groups[0].known.add(c.id);c.products.forEach(p=>groups[0].selected.add(p.id));}
 if(location.search.includes('manyCandidates'))for(let i=0;i<24;i++){
@@ -187,7 +190,8 @@ const fakeFetch:typeof fetch=async(input,init)=>{
   const list=groups.filter(({session})=>orderNumber?session.id===orderNumber:
    session.customerReference.includes(query)||session.contactName?.includes(query)).reverse()
    .map(g=>({...g.session,selectedProductCount:g.selected.size,selectedCardCount:cards.filter(c=>c.products.some(p=>g.selected.has(p.id))).length}));
-  return response({items:list,total:list.length,limit:20,offset:0});
+  const offset=Number(url.searchParams.get('offset')??0);
+  return response({items:list.slice(offset,offset+20),total:list.length,limit:20,offset});
  }
  if(path.endsWith('/access-urls')){
   const ids=body.requests.map((r:{assetId:string})=>r.assetId);imageRequests.push(ids);

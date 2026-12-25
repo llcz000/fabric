@@ -402,6 +402,8 @@ profiles.push({
   'src/components/product-master-v2/SampleBusinessWorkspaceV2.tsx',
   'src/components/product-master-v2/SampleBusinessWorkspaceV2.test.ts',
   sampleReviewStyles,sampleTile,sampleTileSpec,
+  'src/components/product-master-v2/SampleSessionDirectory.tsx','src/components/product-master-v2/sampleDirectory.css',
+  'src/components/product-master-v2/SampleScanCustomerStep.tsx',
   'tests/ui/card-colorway-flow.spec.ts',
   'tests/ui/sample-directory.spec.ts','tests/ui/scan-selection.spec.ts',
  ],

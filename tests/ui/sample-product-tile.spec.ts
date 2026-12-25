@@ -86,5 +86,14 @@ test('sample tiles keep checks in the upper right, use black product numbers and
  await choiceTile.check();
  await expect(choiceTile).toBeChecked();
  await expect(preview).toHaveCount(0);
+ const review=picker.getByRole('button',{name:'只看待加入'});
+ await expect(picker.locator('.sample-picked')).toContainText('G0626-1-F018');
+ await review.click();
+ await expect(swatches.getByRole('listitem')).toHaveCount(1);
+ await picker.getByRole('button',{name:'移除待加入 G0626-1-F018'}).click();
+ await expect(picker.getByText('待加入 0 个配色')).toBeVisible();
+ await picker.getByRole('button',{name:'返回全部'}).click();
+ await expect(swatches.getByRole('listitem')).toHaveCount(3);
+ await expect(choiceTile).not.toBeChecked();
  await expect(picker).toBeVisible();
 });

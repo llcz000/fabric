@@ -181,6 +181,7 @@ export function FocusedSampleSelection({session,prepared,apiFetch,initialCardTok
    <div className="min-w-0"><h2 className="break-words text-xl font-semibold">{data?.session.customerReference??title}</h2>
     <p className="sample-review-meta">联系人 {data?.session.contactName??prepared?.contactName??session?.contactName??'未指定'}</p>
    </div>
+   {!readOnly&&<span className="sample-sync" role="status" data-warning={!!error}>{busy?'处理中…':error?'待核对':saved.current&&data?'已保存':'待选样'}</span>}
   </header>
   <div className="sample-review-toolbar" role="group" aria-label="选样操作"><h3 className="sample-review-toolbar-title">已选色卡</h3>
    {!readOnly&&<div className="sample-review-actions">
@@ -196,7 +197,7 @@ export function FocusedSampleSelection({session,prepared,apiFetch,initialCardTok
   <div className="sample-review-cards">{cards.map(card=>{
    const count=card.products.filter(p=>selected.has(p.id)).length;
    return <article key={card.id} aria-label={'色卡 '+card.cardNo} className="sample-review-card">
-    <header className="sample-review-card-top"><div><h3>{card.cardNo}</h3><div className="sample-review-meta text-sm">{card.fabricName}，<span>已选 {count}/{card.products.length}</span></div></div>
+    <header className="sample-review-card-top"><div><h3>{card.cardNo}</h3><div className="sample-review-meta text-sm"><span className="sample-count">已选 {count}/{card.products.length}</span>{[card.fabricName,card.composition,card.weightValue!=null?card.weightValue+' '+(card.weightUnit??''):'',card.widthCm!=null?card.widthCm+' cm':''].filter(Boolean).join(' · ')}</div></div>
      {!readOnly&&card.products.length>1&&<button type="button" aria-label={'移除色卡 '+card.cardNo} disabled={blocked} onClick={()=>removeCard(card)} className="sample-review-button sample-review-danger">移除色卡</button>}
     </header>
 
