@@ -126,7 +126,7 @@ test('ordinary first selection searches by full card number without adding a who
  expect(await page.evaluate(()=>(window as any).scanSelectionFixture.state.writes.length)).toBe(0);
 });
 
-test('desktop selection uses ten image columns and links thumbnails to reusable product details',async({page})=>{
+test('manual selection fits eight desktop and two mobile columns and links thumbnails to reusable product details',async({page})=>{
  await page.setViewportSize({width:1440,height:900});
  await page.goto(directory+'&manyCandidates');
  await page.getByRole('button',{name:'选样明细 林女士',exact:true}).click();
@@ -140,8 +140,12 @@ test('desktop selection uses ten image columns and links thumbnails to reusable 
  await page.getByRole('button',{name:'看图选样',exact:true}).click();
  const gallery=page.getByRole('list',{name:'可补选配色'}),tiles=gallery.getByRole('listitem');
  await expect.poll(()=>tiles.count()).toBeGreaterThanOrEqual(20);
- expect(await gallery.evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length)).toBe(10);
+ const columns=()=>gallery.evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length);
+ expect(await columns()).toBe(8);
  await page.screenshot({path:'artifacts/card-colorways/tile-density-1440.png'});
+ await page.setViewportSize({width:360,height:800});
+ await expect.poll(columns).toBe(2);
+ expect(await gallery.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true);
 });
 test('one manual add saves all checked colorways across cards and keeps different fabrics separate',async({page})=>{
  await page.goto(directory);await page.getByRole('button',{name:'选样明细 林女士',exact:true}).click();await page.evaluate(()=>{(window as any).scanSelectionFixture.addOtherFabric();});await page.getByRole('button',{name:'看图选样',exact:true}).click();const dialog=page.getByRole('dialog',{name:'看图选样'});
