@@ -292,7 +292,26 @@ const dashboardPreview='tools/ui-preview/documentBrowserReview.tsx';
 const customerWorkspace='src/components/customers/CustomerWorkspace.tsx';
 const customerWorkspaceUnit='src/components/customers/CustomerWorkspace.test.ts';
 const directoryFiles=['server/customer-samples/sessionDirectory.ts','server/customer-samples/sessionDirectoryRoutes.ts'];
+const queryRoot='src/components/document-product-selector/';
+const queryView=queryRoot+'V2DocumentBrowser.tsx',queryStyle=queryRoot+'documentBrowser.css';
+const queryQa='scripts/query-v2-browser-qa.mjs',deleteSpec='tests/ui/document-delete.spec.ts';
+const queryUnits=[...['V2DocumentBrowser','documentSearchModel','V2DocumentWorkspace','V2DocumentPrintView'].map(name=>queryRoot+name+'.test.ts'),
+ 'src/product-master-v2-review/documentQueryMockApi.test.ts','server/order-v2/documentDelete.test.ts'];
+const queryApiUnits=['server/order-v2/orderQueries.test.ts','server/order-v2/documentNumbers.test.ts',
+ 'server/order-v2/documents.test.ts','server/order-v2/documentTypeHttp.test.ts',queryRoot+'documentStatsModel.test.ts'];
+const queryCases=[
+ ...[360,1440].map(width=>({file:dashboardSpec,title:'document result and one preview entry are reachable at '+width})),
+ {file:deleteSpec,title:'document deletion needs one confirmation without retyping the number, at desktop and 360px'},
+ {file:deleteSpec,title:'failed deletion keeps the document and allows retry without typing its number'},
+];
+const queryChecks={specs:[dashboardSpec,deleteSpec],unitFiles:queryUnits,postBuildScripts:[queryQa]};
 const profiles=[{
+ id:'document-query',paths:[queryView,queryStyle,queryRoot+'documentSearchModel.ts',
+  'src/product-master-v2-review/documentQueryMockApi.ts',queryQa,deleteSpec],...queryChecks,
+},{
+ id:'document-query-api',paths:['server/order-v2/orderQueries.ts'],...queryChecks,
+ unitFiles:[...queryUnits,...queryApiUnits,...dashboardUnits],
+},{
  id:'dashboard',paths:[ranking,'src/components/document-product-selector/V2DocumentStats.tsx',...directoryFiles,dashboardPreview],
  specs:[dashboardSpec],unitFiles:dashboardUnits,postBuildScripts:[],
 },{
@@ -401,7 +420,7 @@ profiles.push({
 const selectionContractUnitPaths=new Set([
  'src/components/customers/sampleCustomerIntegration.test.ts','src/lib/sampleCardScanLink.test.ts',
 ]);
-const standaloneUnits=new Set([...selectionContractUnitPaths,...dashboardUnits,
+const standaloneUnits=new Set([...selectionContractUnitPaths,...dashboardUnits,...queryUnits,...queryApiUnits,
  customerWorkspaceUnit,'server/product-master/v2CatalogAssembly.test.ts']);
 const sampleSelectionRoot='src/components/product-master-v2/';
 const sampleSelectionLeaves=[
@@ -425,7 +444,8 @@ export function releasePathHints(files){
  const names=new Set(),unregistered=[];
  for(const file of paths){
   const areas=profiles.filter(profile=>profile.paths.includes(file)).map(profile=>profile.id);
-  if(file===dashboardSpec&&paths.some(path=>profiles.some(p=>p.id==='dashboard'&&p.paths.includes(path))))areas.push('dashboard');
+  if(file===dashboardSpec)for(const profile of profiles)
+   if(profile.specs.includes(file)&&paths.some(path=>profile.paths.includes(path)))areas.push(profile.id);
   if(governanceChecks.some(check=>check.paths.includes(file)))areas.push('development-governance');
   if(standaloneUnits.has(file))areas.push('registered-unit');
   if([...releaseToolPaths,...migrationToolPaths].includes(file))areas.push('release-tooling');
@@ -536,10 +556,12 @@ export function selectBrowserValidation({previous,current,baselineReleaseId,sour
  const fabricChecks=code.some(p=>/^(?:server\/product-master\/(?:schema|fabrics|fabricExcelImport|fabricExcelPreview|fabricNumberSchema)\.ts)$/.test(p))?fabricSchemaUnits:[];
  const tooling=code.filter(p=>releaseToolPaths.includes(p)||migrationToolPaths.includes(p));
  const toolingOnly=tooling.length===runtimeCode.length;
+ // Registration may ship together with the next page edit. Keep the CLI's own checks mandatory.
+ const queryRegistration=code.includes(queryQa)&&scopeRegistrationTools.every(p=>code.includes(p));
  const useToolChecks=productImages||productDeletion||selected.some(profile=>profile.id==='pattern-library')||imageAssets||toolingOnly;
  const releaseChecks=[...(tooling.length?['node']:[]),...(tooling.some(p=>migrationToolPaths.includes(p))?['python']:[]),
   ...selectedGovernance.map(check=>check.id)];
- const base={version:1,rulesVersion:'fabric-browser-scope-v8',baselineReleaseId,candidateManifestSha256:sourceSha256,
+ const base={version:1,rulesVersion:'fabric-browser-scope-v9',baselineReleaseId,candidateManifestSha256:sourceSha256,
   changedFiles,migrations,profiles:[],specs:[],unitFiles:fabricChecks,postBuildScripts:[],releaseChecks,
   priorities:priorities(),specialistChanges,...(packageImpact?{packageImpact}:{})};
  const sampleExcelScope=Object.entries(sampleExcelSortFiles);
@@ -574,12 +596,15 @@ export function selectBrowserValidation({previous,current,baselineReleaseId,sour
  const registeringPrintScope=quickUi&&baselineReleaseId===printRegistrationBaseline&&
   code.length===printRegistration.length&&printRegistration.every(p=>code.includes(p));
  const sampleTileRelease=baselineReleaseId==='20261212t123231588-b2f0e241'&&code.includes(sampleTile)&&code.includes(sampleTileSpec);
- const dashboard=applied.some(profile=>profile.id==='dashboard');
+ const queryApi=applied.some(profile=>profile.id==='document-query-api');
+ const query=queryApi||applied.some(profile=>profile.id==='document-query');
+ const dashboard=queryApi||applied.some(profile=>profile.id==='dashboard');
  const dashboardAddition=file=>dashboard&&[ranking,dashboardUnits[0]].includes(file);
  const contractArea=file=>selectionContractUnitPaths.has(file)?'sample-selection-contract-unit':'registered-unit';
  const impact=code.map(file=>({file,areas:sortedUnique([
   ...(governancePaths.has(file)?['development-governance']:[]),
   ...(contractUnits.has(file)?[contractArea(file)]:[]),
+  ...(query&&file===dashboardSpec?[queryApi?'document-query-api':'document-query']:[]),
   ...(dashboard&&(file===dashboardSpec||dashboardUnits.includes(file))?['dashboard']:[]),
   ...(sampleTileRelease&&sampleTileCompanions.has(file)&&sampleTileCompanions.get(file)===next.get(file)?['sample-selection-ui']:[]),
   ...applied.filter(profile=>profile.paths.includes(file)||
@@ -588,13 +613,14 @@ export function selectBrowserValidation({previous,current,baselineReleaseId,sour
   ...(sampleUiChange&&file==='tests/ui/acceptance-layout.spec.ts'?['sample-selection-ui']:[]),
   ...(imageAssetPaths.includes(file)?['image-asset-ingestion']:[]),
   ...(useToolChecks&&tooling.includes(file)?['release-tooling']:[]),
-  ...((sampleUiChange||dashboard)&&scopeRegistrationTools.includes(file)?['release-tooling']:[]),
+  ...(queryRegistration&&file==='scripts/release/cli.mjs'?['release-tooling']:[]),
+  ...((sampleUiChange||dashboard||query)&&scopeRegistrationTools.includes(file)?['release-tooling']:[]),
   ...(imageMigration&&(sharedImageSchema.includes(file)||fabricSchemaUnits.includes(file))?['product-image-schema']:[]),
   ...(registeringPrintScope&&scopeRegistrationTools.includes(file)?['document-print']:[]),
  ])}));
  const unmappedFiles=impact.filter(entry=>!entry.areas.length).map(entry=>entry.file);
  base.impact=impact;
- const knownAddition=p=>governancePaths.has(p)||dashboardAddition(p)||productImagePaths.includes(p)||registeredPatternAdditions.includes(p)||p===productGridComponent||p===productGridSpec||[sampleReviewStyles,sampleTile,sampleTileSpec].includes(p);
+ const knownAddition=p=>(p===queryStyle&&code.includes(queryView)&&old.has(queryView))||governancePaths.has(p)||dashboardAddition(p)||productImagePaths.includes(p)||registeredPatternAdditions.includes(p)||p===productGridComponent||p===productGridSpec||[sampleReviewStyles,sampleTile,sampleTileSpec].includes(p);
  const unscopedChanges=code.filter(p=>!next.has(p)||!old.has(p)&&!knownAddition(p)&&p!==productDeletionSchema);
  const stylesheetOnly=runtimeCode.length>0&&runtimeCode.every(p=>/^src\/.*\.(?:css|scss|sass|less)$/i.test(p)&&old.has(p)&&next.has(p));
  const governanceMissing=sortedUnique(selectedGovernance.flatMap(check=>[...check.paths,
@@ -611,7 +637,7 @@ export function selectBrowserValidation({previous,current,baselineReleaseId,sour
   ...(sampleUiChange&&code.includes('tests/ui/acceptance-layout.spec.ts')?['tests/ui/acceptance-layout.spec.ts']:[])]:[];
  const affectedSpecs=sortedUnique([...applied.flatMap(p=>p.specs),...imageNeighbors,...editedBrowserSpecs,
   ...(code.includes(dashboardPreview)?documentProductPickerWorkspaceSpecs:[])]);
- if(dashboard)base.requiredCases=dashboardCases;
+ if(dashboard||query)base.requiredCases=[...(dashboard?dashboardCases:[]),...(query?queryCases:[])];
  const specs=applied.length||affectedSpecs.length?sortedUnique([...smoke,...affectedSpecs]):[];
  const unitFiles=sortedUnique([...contractUnitFiles,...applied.flatMap(p=>p.unitFiles),...(imageAssets?imageAssetChecks:[]),
   ...(code.includes(customerWorkspace)?[customerWorkspaceUnit]:[]),...fabricChecks]);

@@ -211,7 +211,11 @@ function prepare(){
     JSON.stringify(fresh)!==JSON.stringify([...published.browserFiles].sort())||
     fresh.some(file=>hash(fs.readFileSync(file))!==published.files[file].sha256))throw Error('Customer history date hotfix changed browser assets');
   });
-  for(const script of browserValidation.postBuildScripts)timed('uiFocusedBrowser',()=>processRun(process.execPath,[script],{log:path.join(dir,'ui-focused-browser.log'),timeout:60000}));
+  for(const [index,script] of browserValidation.postBuildScripts.entries()){
+   const args=script==='scripts/query-v2-browser-qa.mjs'?[script,'--release']:[script];
+   const log=path.join(dir,index?'ui-focused-browser-'+index+'.log':'ui-focused-browser.log');
+   timed('uiFocusedBrowser',()=>processRun(process.execPath,args,{log,timeout:60000}));
+  }
   checkSource('source-after-validation');}
  const appRoot=reuse?reuse.pkg:root;
  const pkg=path.join(dir,'package');fs.mkdirSync(pkg);const files={};const browserFiles=collectBrowserFiles(path.join(appRoot,'dist')).map(x=>'dist/'+x);

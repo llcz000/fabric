@@ -362,7 +362,7 @@ test('a customer form and customer-selection change keeps the required checks of
  assert.deepEqual(result.unitFiles,[...new Set([...customerUnits,...customerFormUnits])].sort());
 });
 test('missing quick-create coverage or an unrelated unregistered file cannot use the customer form scope',()=>{
- const unknown='src/components/document-product-selector/V2DocumentBrowser.tsx';
+ const unknown='src/components/document-product-selector/UnregisteredDocumentView.tsx';
  const mixed=selectBrowserValidation(context([...customerFormPaths,unknown]));
  assert.equal(mixed.mode,'full');assert.deepEqual(mixed.unmappedFiles,[unknown]);
  const ctx=context(customerFormPaths);
@@ -946,4 +946,72 @@ test('P0 passing alone in a shared file does not satisfy required P1 coverage',(
  const plan=selectBrowserValidation(context(files)),root=path.resolve('fixture-root');
  assert.equal(plan.mode,'scoped');
  assert.throws(()=>executeBrowserValidation(plan,{root,dir:root,run(){return reportFor(plan.specs,root);}}),/P1/);
+});
+
+const queryDir='src/components/document-product-selector/',queryPanel=queryDir+'V2DocumentBrowser.tsx';
+const queryCss=queryDir+'documentBrowser.css',queryScript='scripts/query-v2-browser-qa.mjs';
+const queryTest=queryDir+'V2DocumentBrowser.test.ts',queryRoute='server/order-v2/orderQueries.ts';
+function queryContext(changes){
+ const ctx=dashboardContext(changes);
+ for(const side of [ctx.previous,ctx.current])for(const name of [queryPanel,queryCss,queryScript,queryTest,
+  queryDir+'documentSearchModel.test.ts',queryDir+'documentStatsModel.test.ts',queryDir+'V2DocumentWorkspace.test.ts',
+  'src/product-master-v2-review/documentQueryMockApi.test.ts',
+  ...['documentDelete','orderQueries','documentNumbers','documents','documentTypeHttp'].map(n=>'server/order-v2/'+n+'.test.ts')])
+  if(!side.files.some(f=>f.path===name))side.files.push({path:name,sha256:'old'});
+ return ctx;
+}
+test('query UI and its companion checks stay scoped, including the first local stylesheet',()=>{
+ const changes=[queryPanel,queryCss,queryTest,statsSpec,printSpec,queryDir+'documentSearchModel.ts',
+  'src/product-master-v2-review/documentQueryMockApi.ts','scripts/release/browser-validation.mjs'];
+ assert.deepEqual(packageScope.releasePathHints(changes).unregistered,[]);
+ for(const paths of [[queryPanel],changes]){
+  const ctx=queryContext(paths);
+  if(paths.includes(queryCss))ctx.previous.files=ctx.previous.files.filter(f=>f.path!==queryCss);
+  const plan=selectBrowserValidation(ctx);
+  assert.equal(plan.mode,'scoped');assert.deepEqual(plan.profiles,['document-query']);
+  assert.deepEqual(plan.specs,[...smoke,statsSpec,printSpec].sort());
+  assert.ok(plan.unitFiles.includes(queryTest));assert.equal(plan.unitFiles.length,6);
+  assert.deepEqual(plan.postBuildScripts,[queryScript]);assert.equal(plan.requiredCases.length,4);
+ }
+ assert.equal(selectBrowserValidation(queryContext([queryCss])).reason,'stylesheet-only-visual-change');
+ const unit=selectBrowserValidation(queryContext([queryTest]));
+ assert.equal(unit.mode,'none');assert.deepEqual(unit.unitFiles,[queryTest]);
+});
+test('pending query registration can ship with a page edit and still checks the release CLI',()=>{
+ const cli='scripts/release/cli.mjs';
+ const registration=[queryScript,cli,'scripts/release/browser-validation.mjs','scripts/release/browser-validation.test.mjs'];
+ for(const paths of [registration,[...registration,queryPanel]]){
+  const plan=selectBrowserValidation(queryContext(paths));
+  assert.equal(plan.mode,'scoped');
+  assert.deepEqual(plan.releaseChecks,['node']);assert.deepEqual(plan.postBuildScripts,[queryScript]);
+ }
+ assert.deepEqual(selectBrowserValidation(queryContext([cli,queryPanel])).unmappedFiles,[cli]);
+});
+test('shared query filters also cover statistics and document numbers',()=>{
+ for(const paths of [[queryRoute],[queryPanel,queryRoute,ranking,statsSpec]]){
+  const plan=selectBrowserValidation(queryContext(paths));
+  assert.equal(plan.mode,'scoped');assert.equal(plan.requiredCases.length,6);
+  for(const file of [...statsUnits,queryTest,'server/order-v2/documentNumbers.test.ts','server/order-v2/orderQueries.test.ts'])
+   assert.ok(plan.unitFiles.includes(file));
+  assert.deepEqual(plan.postBuildScripts,[queryScript]);
+ }
+});
+test('query registration cannot hide shared paths, removals or missing cases',()=>{
+ for(const shared of ['src/index.css','src/components/product-master-v2/V2App.tsx','server/order-v2/documentRoutes.ts']){
+  const plan=selectBrowserValidation(queryContext([queryPanel,shared]));
+  assert.equal(plan.mode,'full');assert.deepEqual(plan.unmappedFiles,[shared]);
+  assert.deepEqual(plan.postBuildScripts,[queryScript]);
+ }
+ const ctx=queryContext([queryPanel]);
+ ctx.current.files=ctx.current.files.filter(f=>f.path!==queryScript);
+ assert.equal(selectBrowserValidation(ctx).reason,'added-or-removed-code');
+ ctx.previous.files=ctx.previous.files.filter(f=>f.path!==queryScript);
+ assert.deepEqual(selectBrowserValidation(ctx).missingChecks,[queryScript]);
+ const root=path.resolve('fixture-root');
+ for(const fullUi of [false,true]){
+  const plan=selectBrowserValidation({...queryContext([queryPanel]),fullUi});
+  assert.throws(()=>executeBrowserValidation(plan,{root,dir:root,run(_exe,args,opts){
+   if(opts.label==='uiBrowserTests')return reportFor([statsSpec,printSpec,...smoke],root);
+  }}),/required.*case/i);
+ }
 });
