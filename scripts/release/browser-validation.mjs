@@ -731,7 +731,8 @@ export function executeBrowserValidation(plan,{root,dir,execPath=process.execPat
  }
  args.push('--reporter=line,json',...plan.specs);
  const log=path.join(dir,'ui-browser-tests.log');
- const timeout=(plan.mode==='full'?45:10)*60_000;
+ const scopedMinutes=Math.min(25,Math.max(10,plan.specs.length));
+ const timeout=(plan.mode==='full'?45:scopedMinutes)*60_000;
  const output=run(execPath,args,{log,liveLog:path.join(dir,'ui-browser-progress.log'),
   env:{PLAYWRIGHT_JSON_OUTPUT_FILE:log,FABRIC_UI_UX_RUN_ID:runId,FABRIC_UI_UX_PORT:String(port)},timeout,label:'uiBrowserTests'});
  let report;try{report=JSON.parse(output);}catch{throw Error('Browser validation: malformed Playwright JSON report');}

@@ -835,6 +835,15 @@ test('execution streams browser progress separately from the machine-readable re
  assert(calls[0].args.includes(path.join(dir,'ui-browser-output')));
  assert(calls[0].args.includes('--max-failures=1'));
  assert.equal(calls[0].options.timeout,10*60_000);
+ for(const [count,minutes] of [[23,23],[30,25]]){
+  const affected=Array.from({length:count-smoke.length},(_,i)=>'tests/ui/page-'+i+'.spec.ts');
+  const wide={...plan,specs:[...smoke,...affected],priorities:{...plan.priorities,p1:affected}};
+  executeBrowserValidation(wide,{root,dir,execPath:'node',run(exe,args,options){
+   assert.equal(options.timeout,minutes*60_000);
+   assert(args.includes('--grep'));
+   return reportFor(wide.specs,root);
+  }});
+ }
  assert.equal(result.passed,3);assert.equal(result.mode,'scoped');
 });
 test('full browser regression uses the longer time budget and runs the entire suite',()=>{
