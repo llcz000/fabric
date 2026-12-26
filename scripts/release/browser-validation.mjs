@@ -1,5 +1,6 @@
 /** Browser scope is derived only from verified-release/candidate manifests, never Git dirt. */
 import fs from 'node:fs';
+import {createRequire} from 'node:module';
 import path from 'node:path';
 import {spawnSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
@@ -538,11 +539,53 @@ function packageDelta(evidence,oldSha,nextSha){
    checks:sortedUnique(changedScripts.flatMap(name=>approvedPackageEdits.get(name).checks))};
  }catch{return {...fallback,reason:'invalid-package-json'};}
 }
-export function selectBrowserValidation({previous,current,baselineReleaseId,sourceSha256,packageEvidence,migrations=[],fullUi=false,quickUi=false,customerHistoryHotfix=false}){
+// Infer only isolated, direct test dependencies. Never use a directory prefix as a runtime scope.
+export function inspectImports(root,previous,current,targets){
+ const links=new Map();
+ if(!targets.length)return [];
+ const names=new Map();
+ const ts=createRequire(import.meta.url)('typescript');
+ for(const file of new Set([...current.keys(),...targets])){
+  links.set(file,new Set());
+  for(const name of [file,file.replace(/\.(?:tsx?|jsx?|mjs)$/, ''),file.replace(/\.tsx?$/,'.js')]){
+   if(!names.has(name))names.set(name,new Set());
+   names.get(name).add(file);
+  }
+ }
+ for(const [file,digest] of current){
+  if(!/\.(?:[cm]?[jt]sx?|css)$/.test(file))continue;
+  if(file.split('/').includes('..')||/[\\:]/.test(file)||path.isAbsolute(file))throw Error('Unsafe import review path');
+  const bytes=fs.readFileSync(path.join(root,file));
+  if(createHash('sha256').update(bytes).digest('hex')!==digest)throw Error('Candidate changed during import review: '+file);
+  const source=bytes.toString('utf8');
+  const refs=file.endsWith('.css')?[...source.matchAll(/@import\s+['"]([^'"]+)['"]/g)].map(m=>m[1]):
+   ts.preProcessFile(source,true,true).importedFiles.map(m=>m.fileName);
+  for(const ref of refs){
+   const target=ref.startsWith('@/')?'src/'+ref.slice(2):ref.startsWith('.')?path.posix.join(path.posix.dirname(file),ref):ref.replace(/^\//,'');
+   for(const item of names.get(target)??[])if(item!==file)links.get(item).add(file);
+  }
+ }
+ return targets.map(file=>{
+  const consumers=sortedUnique([...links.get(file)]);
+  const reachable=new Set(consumers);
+  for(const caller of reachable)for(const parent of links.get(caller)??[])if(parent!==file)reachable.add(parent);
+  const indirect=sortedUnique([...reachable].filter(p=>!links.get(file).has(p)));
+  const testsOnly=/^tests\/ui\/[\w-]+\.ts$/.test(file)&&current.has(file)&&consumers.length>0&&
+   indirect.length===0&&consumers.every(p=>/^tests\/ui\/[\w-]+\.spec\.ts$/.test(p)&&previous.has(p)&&profiles.some(profile=>profile.paths.includes(p)));
+  return {file,change:!current.has(file)?'removed':previous.has(file)?'modified':'added',consumers,
+   indirect,suggestedProfiles:releasePathHints([...reachable]).profiles,testsOnly};
+ });
+}
+export function selectBrowserValidation({root,previous,current,baselineReleaseId,sourceSha256,packageEvidence,migrations=[],fullUi=false,quickUi=false,customerHistoryHotfix=false}){
  const old=manifestFiles(previous),next=manifestFiles(current);
  const changedFiles=sortedUnique([...old.keys(),...next.keys()]).filter(p=>old.get(p)!==next.get(p));
  const specialistChanges=changedFiles.filter(p=>specialistSpecs.includes(p));
  const code=changedFiles.filter(p=>p!=='AGENTS.md'&&!p.startsWith('docs/')&&!specialistSpecs.includes(p));
+ const unknown=releasePathHints(code).unregistered;
+ const importReview=root?inspectImports(root,old,next,sortedUnique([...unknown,...code.filter(p=>!old.has(p)||!next.has(p))])):[];
+ const helpers=importReview.filter(item=>item.testsOnly&&unknown.includes(item.file));
+ const helperFiles=new Set(helpers.map(item=>item.file));
+ const helperSpecs=helpers.flatMap(item=>item.consumers);
  const governancePaths=new Set(governanceChecks.flatMap(check=>check.paths).filter(p=>code.includes(p)&&next.has(p)));
  const packageImpact=code.includes('package.json')?packageDelta(packageEvidence,old.get('package.json'),next.get('package.json')):null;
  if(packageImpact?.kind==='verified-development-scripts')governancePaths.add('package.json');
@@ -619,6 +662,7 @@ export function selectBrowserValidation({previous,current,baselineReleaseId,sour
  const dashboardAddition=file=>dashboard&&[ranking,dashboardUnits[0]].includes(file);
  const contractArea=file=>selectionContractUnitPaths.has(file)?'sample-selection-contract-unit':'registered-unit';
  const impact=code.map(file=>({file,areas:sortedUnique([
+  ...(helperFiles.has(file)?['test-helper']:[]),
   ...(governancePaths.has(file)?['development-governance']:[]),
   ...(contractUnits.has(file)?[contractArea(file)]:[]),
   ...(query&&file===dashboardSpec?[queryApi?'document-query-api':'document-query']:[]),
@@ -637,7 +681,8 @@ export function selectBrowserValidation({previous,current,baselineReleaseId,sour
  ])}));
  const unmappedFiles=impact.filter(entry=>!entry.areas.length).map(entry=>entry.file);
  base.impact=impact;
- const knownAddition=p=>(p===controlHelper&&code.includes(controlSpec)&&old.has(controlSpec))||
+ if(importReview.length)base.importReview=importReview;
+ const knownAddition=p=>helperFiles.has(p)||(p===controlHelper&&code.includes(controlSpec)&&old.has(controlSpec))||
   (p===queryStyle&&code.includes(queryView)&&old.has(queryView))||governancePaths.has(p)||dashboardAddition(p)||productImagePaths.includes(p)||registeredPatternAdditions.includes(p)||p===productGridComponent||p===productGridSpec||[sampleReviewStyles,sampleTile,sampleTileSpec].includes(p);
  const unscopedChanges=code.filter(p=>!next.has(p)||!old.has(p)&&!knownAddition(p)&&p!==productDeletionSchema);
  const stylesheetOnly=runtimeCode.length>0&&runtimeCode.every(p=>/^src\/.*\.(?:css|scss|sass|less)$/i.test(p)&&old.has(p)&&next.has(p));
@@ -653,7 +698,7 @@ export function selectBrowserValidation({previous,current,baselineReleaseId,sour
  ]:[];
  const editedBrowserSpecs=businessChange?[...browserSpecs,
   ...(sampleUiChange&&code.includes('tests/ui/acceptance-layout.spec.ts')?['tests/ui/acceptance-layout.spec.ts']:[])]:[];
- const affectedSpecs=sortedUnique([...applied.flatMap(p=>p.specs),...imageNeighbors,...editedBrowserSpecs,
+ const affectedSpecs=sortedUnique([...helperSpecs,...applied.flatMap(p=>p.specs),...imageNeighbors,...editedBrowserSpecs,
   ...(code.includes(dashboardPreview)?documentProductPickerWorkspaceSpecs:[])]);
  if(dashboard||query)base.requiredCases=[...(dashboard?dashboardCases:[]),...(query?queryCases:[])];
  const specs=applied.length||affectedSpecs.length?sortedUnique([...smoke,...affectedSpecs]):[];
@@ -723,7 +768,7 @@ export function executeBrowserValidation(plan,{root,dir,execPath=process.execPat
  const runId=path.basename(dir);
  const port=54000+createHash('sha256').update(runId).digest().readUInt16BE(0)%8000;
  const args=['node_modules/@playwright/test/cli.js','test','--config=playwright.ui.config.ts',
-  '--output',path.join(dir,'ui-browser-output'),'--max-failures=1','--grep-invert',tagPattern('@p2')];
+  '--output',path.join(dir,'ui-browser-output'),plan.mode==='scoped'&&plan.specs.length>=10?'--max-failures=3':'--max-failures=1','--grep-invert',tagPattern('@p2')];
  if(plan.mode==='scoped'){
   const affected=plan.priorities.p1.map(file=>path.basename(file));
   if(affected.some(file=>!/^[a-z0-9-]+[.]spec[.]ts$/.test(file)))throw Error('Browser validation: invalid affected spec name');

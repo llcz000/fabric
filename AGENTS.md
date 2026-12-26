@@ -10,7 +10,7 @@
 2. **计划**　代码、配置和工程文档先运行 `npm run change:plan -- <ID或路径> --kind <类型> [--file 相对路径]`。按实际文件重新分级，范围改变就重算。
 3. **记账**　`npm run dev-feedback -- begin --tier <等级> --kind <类型> --selector <ID或路径>`，保留 RUN。流程整改用 governance。问题、返工及收尾见[反馈](docs/development/开发与验证规范.md#反馈账本)。
 4. **验证**　只执行 [开发分级](docs/development/开发与验证规范.md#默认开发路由与自我反馈闭环) 的 `selectedTests` 和适用专项。领域候选不能替代清单。缺映射补聚焦用例或说明缺口。输入不变不重跑。连续两轮失败重查根因，环境错误先停测。
-5. **评估发布**　查看 `releaseReview`，补齐新增路径、共享影响和复现用例。核对需求与源码摘要后，提交前运行只读 `npm run release -- plan`。按[发布判定](docs/operations/统一发布工具.md#自动浏览器验证范围)核对整个候选，禁止见 full 直接加 `--full-ui`。
+5. **评估发布**　核对需求、源码和 `releaseReview`，提交前运行 `npm run release -- plan --summary`。按[发布判定](docs/operations/统一发布工具.md#自动浏览器验证范围)自查新增、共享依赖和复现用例，补证纠偏后重算。全量回归必须单独说明并等用户确认，禁止自行加 `--full-ui` 或绕行。
 6. **保存**　[审查精确文件](docs/development/开发与验证规范.md#开始与结束)，保护其他工作。暂存后 `npm run workspace:commit -- --message "提交说明"`，推送当前分支，运行 `npm run workspace:verify` 实查远端。失败继续诊断并报告差异。
 7. **生产须独立授权**　只用[统一发布工具](docs/operations/统一发布工具.md)，同一已批准候选，保留权限、备份、回退和线上验证。部署后提交推送指针及现状，再核验远端。
 8. **收尾**　执行反馈 finish 和[强制任务收尾 Gate](docs/maintenance/知识维护规则.md#任务完成后的强制归档-gate)，写清证据、未过项、唯一状态及保留或归档判定。不得擅自删除或移动。

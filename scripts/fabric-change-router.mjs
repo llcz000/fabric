@@ -51,6 +51,17 @@ function workflowSkills(tier,kind,files,ids){
   if(matches(/^src\/.*\.(?:tsx|jsx|css|scss|sass|less)$|^tools\/ui-preview\/.*\.tsx$/))names.push('fabric-ui-design','fabric-ui-ux-qa');
   return names;
 }
+// These contracts cross component boundaries. Select the exact affected cases before release.
+const selectionContracts=[
+ {inputs:['ManualSelectionPane.tsx','sampleReview.css','PatternTile.tsx','patternTile.css'],
+  file:'tests/ui/card-colorway-flow.spec.ts',title:'manual selection fits ten desktop and two mobile columns'},
+ {inputs:['PatternTile.tsx','patternTile.css','SampleProductTile.tsx'],
+  file:'tests/ui/sample-directory.spec.ts',title:'details export the whole current order using the same ten-column selection workbook'}
+];
+function selectionCases(files){
+ return selectionContracts.filter(c=>c.inputs.some(name=>files.includes('src/components/product-master-v2/'+name)))
+  .map(({file,title})=>({file,title}));
+}
 function companionTests(root, files) {
   const result=new Set();
   if(files.some(file=>releaseDecisions.has(file))){
@@ -94,6 +105,7 @@ export function buildChangePlan(graph,selector,options={}) {
   const acceptanceIds=selector.startsWith('AC-')?[selector]:(pathSelector?[]:report.acceptanceIds);
   const requirementIds=pathSelector?[]:report.requirementIds;
   if (tier!=='P1') {
+    for (const check of selectionCases(effectiveFiles))selected.add(check.file);
     for (const file of companionTests(graph.root,effectiveFiles)) selected.add(file);
     // For IDs, only explicit AC-to-test annotations are selectable.
     // For source-path selectors, ignore domain-wide inferred test associations.
@@ -116,6 +128,7 @@ export function buildChangePlan(graph,selector,options={}) {
       ...effectiveFiles],
     optionalDocumentCandidates:tier==='P1'?['docs/ui-design/design-system.md','docs/ui-design/component-rules.md']:
       report.documents.filter(file=>!['docs/project/项目需求总览.md','docs/product-master/product-master-v2-requirements.md'].includes(file)).slice(0,3),
+    focusedBrowserCases:tier==='P1'?[]:selectionCases(effectiveFiles).filter(c=>!effectiveFiles.includes(c.file)),
     selectedTests,domainCandidateTestCount:candidateCount,domainCandidateTestsAreNotSelected:true,requiredChecks,
     skills:workflowSkills(tier,kind,effectiveFiles,requirementIds),
     fullSuiteReviewRequired,releaseReview:releasePathHints(effectiveFiles.filter(file=>!isProjectSkill(file))),
@@ -148,11 +161,12 @@ export function formatPlan(p) {
     'Domains: '+(p.domains.join(', ')||'unmapped'),'Read only:',list(p.readFirst),
     'Optional references (only if a concrete gap remains):',list(p.optionalDocumentCandidates),
     'Selected tests (only default test selections):',list(p.selectedTests),
+    ...p.focusedBrowserCases.map(c=>'Focused case before release: '+c.file+' --grep "'+c.title+'"'),
     'Domain-inferred tests not selected: '+p.domainCandidateTestCount,'Required checks:',list(p.requiredChecks),
     'Full-suite review: '+(p.fullSuiteReviewRequired?'REVIEW REQUIRED — '+p.fullSuiteReason:'not required by current signals'),
     'Release path hints (not a release plan): '+(p.releaseReview.profiles.join(', ')||'none'),
     'Check unregistered or conditional paths:',list(p.releaseReview.unregistered),
-    'Before committing, run npm run release -- plan on the complete candidate. Inspect automaticReason and all missing checks before choosing --full-ui.',
+    'Run npm run release -- plan --summary. Repair impact and evidence gaps first. Full browser runs require separate user confirmation.',
     'Do not do by default:',list(p.doNotDoByDefault),'Escalation:',list(p.escalation),p.note].join('\n');
 }
 if (process.argv[1] && path.resolve(process.argv[1])===fileURLToPath(import.meta.url)) {

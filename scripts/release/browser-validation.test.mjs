@@ -840,6 +840,7 @@ test('execution streams browser progress separately from the machine-readable re
   const wide={...plan,specs:[...smoke,...affected],priorities:{...plan.priorities,p1:affected}};
   executeBrowserValidation(wide,{root,dir,execPath:'node',run(exe,args,options){
    assert.equal(options.timeout,minutes*60_000);
+   assert(args.includes('--max-failures=3'));
    assert(args.includes('--grep'));
    return reportFor(wide.specs,root);
   }});
@@ -1064,4 +1065,27 @@ test('shared pattern tiles cover consumers and control helper runs through its i
  assert(!plan.specs.includes(helper));
  ctx.current.files.find(f=>f.path===owner).sha256='old';
  assert.equal(selectBrowserValidation(ctx).mode,'full');
+});
+
+test('new helper follows all verified test importers, not comments, shared runtime or missing sources',()=>{
+ const root=mkdtempSync(path.join(tmpdir(),'fabric-scope-'));
+ try{
+  mkdirSync(path.join(root,'tests/ui'),{recursive:true});
+  const helper='tests/ui/focus-utils.ts',spec='tests/ui/pattern-grid.spec.ts',other='tests/ui/sample-directory.spec.ts';
+  const file=(name,source)=>{writeFileSync(path.join(root,name),source);return {path:name,sha256:createHash('sha256').update(source).digest('hex')};};
+  const list=[...new Set([...smoke,spec,other])].map(p=>file(p,p===spec?"import './focus-utils';":p===other?"export * from './focus-utils';":''));
+  const ctx={root,previous:{files:list},current:{files:[...list,file(helper,'export const focus=1;')]}};
+  const p=selectBrowserValidation(ctx);
+  assert.equal(p.mode,'scoped');assert.deepEqual(p.priorities.p1,[spec,other].sort());
+  assert(!p.specs.includes(helper));
+  ctx.current.files.push(file('app.ts',"import './tests/ui/focus-utils';"));
+  assert.equal(selectBrowserValidation(ctx).importReview.find(x=>x.file===helper).testsOnly,false);
+  ctx.current.files.push(file('shell.ts',"import './app';"));
+  assert.deepEqual(selectBrowserValidation(ctx).importReview.find(x=>x.file===helper).indirect,['shell.ts']);
+  ctx.current.files.splice(-2);
+  for(const entry of list.filter(x=>[spec,other].includes(x.path)))Object.assign(entry,file(entry.path,"// import './focus-utils';"));
+  assert.equal(selectBrowserValidation(ctx).mode,'full');
+  writeFileSync(path.join(root,helper),'modified');
+  assert.throws(()=>selectBrowserValidation(ctx),/changed during import review/);
+ }finally{rmSync(root,{recursive:true,force:true});}
 });

@@ -5,7 +5,7 @@ import https from 'node:https';
 import {fileURLToPath} from 'node:url';
 import {spawnSync} from 'node:child_process';
 import {randomBytes,pbkdf2Sync,createDecipheriv,createHash} from 'node:crypto';
-import {migrationIds,parseArgs,validateProfile,hash,collectBrowserFiles,verifyFiles,assertWritable,runPhases,phasePlan,assertPublishedEvidence,releaseTimingReport,readReleaseProgress,recordRollbackReceipt,requireBusinessSimplificationMigration,requireProductCardsMigration,requireModelGalleryMigration,requireProductImageCategoryReuseMigration} from './core.mjs';
+import {fullUiReview,requireBrowserApproval,migrationIds,parseArgs,validateProfile,hash,collectBrowserFiles,verifyFiles,assertWritable,runPhases,phasePlan,assertPublishedEvidence,releaseTimingReport,readReleaseProgress,recordRollbackReceipt,requireBusinessSimplificationMigration,requireProductCardsMigration,requireModelGalleryMigration,requireProductImageCategoryReuseMigration} from './core.mjs';
 import {reviewContext} from './ui-quality-gate.mjs';
 import {seal as sealUiWorkflow,verify as verifyUiWorkflow} from '../ui-workflow-gate.mjs';
 import {reviewedSourceDiff,syncVerifiedPointer} from './source-automation.mjs';
@@ -117,9 +117,9 @@ function prepare(){
  const missingMigrations=candidate?migrationRequirements(candidate.changed,args.migrations):[];
  if(missingMigrations.length)throw Error(missingMigrations.join(' | '));
  const plannedBrowser=candidate&&!args.reusePrintReview&&!args.reuseGalleryReview&&!args.retryPrepared?
-  (args.manualMiniappUi?miniappManualPlan(candidate):selectBrowserValidation({...candidate,...args,packageEvidence:readPackageEvidence({root,baseline,context:candidate})})):null;
- if(plannedBrowser?.mode==='full'&&!args.fullUi)
-  throw Error('Browser scope requires confirmation before preparation. Register impact or explicitly pass --full-ui: '+JSON.stringify(plannedBrowser));
+  (args.manualMiniappUi?miniappManualPlan(candidate):selectBrowserValidation({root,...candidate,...args,packageEvidence:readPackageEvidence({root,baseline,context:candidate})})):null;
+ requireBrowserApproval(plannedBrowser,candidate,args);
+ if(plannedBrowser?.mode==='full')plannedBrowser.confirmationKey=args.fullUiConfirmation;
  const id=args.id??new Date().toISOString().replace(/[-:.]/g,'').toLowerCase().replace('z','')+'-'+randomBytes(4).toString('hex');
  const dir=path.join(root,'artifacts/releases',id);if(fs.existsSync(dir))throw Error('Release ID already exists; use status/run/resume');fs.mkdirSync(dir,{recursive:true});
  const start=Date.now(),releaseStartedAt=new Date(start).toISOString();
@@ -323,7 +323,7 @@ async function phases(run,last){
  return run;
 }
 async function main(){
- if(args.command==='help'){console.log('npm run release -- plan [--migrations IDs] [--quick-ui|--full-ui] | test | baseline --evidence <release-result.json> | prepare [--full-ui|--manual-miniapp-ui] [--migrations IDs] [--rehearse] | preflight|rehearse|deploy|verify|rollback|status|report|resume <id> | progress [id] | run [id] | prune [--apply]\nprepare builds once; run/deploy publish; rehearse restores in an isolated DB without deploying; progress/verify/status/report never deploy. Browser validation is selected automatically; --full-ui forces full browser regression. No full business unit suite is run.');return;}
+ if(args.command==='help'){console.log('npm run release -- plan [--migrations IDs] [--quick-ui|--full-ui] | test | baseline --evidence <release-result.json> | prepare [--full-ui|--manual-miniapp-ui] [--migrations IDs] [--rehearse] | preflight|rehearse|deploy|verify|rollback|status|report|resume <id> | progress [id] | run [id] | prune [--apply]\nprepare builds once; run/deploy publish; rehearse restores in an isolated DB without deploying; progress/verify/status/report never deploy. Browser validation is selected automatically; Use plan --summary for impact review. Full execution requires separate user approval and --full-ui --confirm-full-ui KEY. No full business unit suite is run.');return;}
  if(args.command==='progress'){
   const releases=path.join(root,'artifacts/releases');
   const id=args.id??(fs.existsSync(releases)?fs.readdirSync(releases,{withFileTypes:true}).filter(entry=>entry.isDirectory()&&/^\d{8}t\d{9}-[a-f0-9]{8}$/.test(entry.name)).map(entry=>entry.name).sort().findLast(name=>['prepare-progress.json','run.json'].some(file=>fs.existsSync(path.join(releases,name,file)))):undefined);
@@ -343,9 +343,29 @@ async function main(){
     context.sourceSha256=null; // A draft plan is never release evidence.
    }
    const plan=args.reuseGalleryReview?reuseGalleryBrowserReview(context,verifyUiWorkflow({root,active:root,pointer:draft.pointer}),head):
-    args.manualMiniappUi?miniappManualPlan(context):selectBrowserValidation({...context,...args,packageEvidence:readPackageEvidence({root,baseline,context})});
+    args.manualMiniappUi?miniappManualPlan(context):selectBrowserValidation({root,...context,...args,packageEvidence:readPackageEvidence({root,baseline,context})});
    browserValidation={...plan,sourceReviewPending:draft.changed,missingMigrations:migrationRequirements(plan.changedFiles,args.migrations),
+    ...fullUiReview(plan,context,migrationRequirements(plan.changedFiles,args.migrations),draft.changed),
     explicitFullUiRequired:!args.fullUi&&plan.mode==='full',restoreRehearsalRequired:args.rehearse||args.migrations.length>0};
+  }
+  if(args.summary){
+   if(!browserValidation)throw Error('No verified baseline');
+   const {mode,reason,automaticReason,baselineReleaseId,candidateManifestSha256,profiles,specs,unitFiles,postBuildScripts,impact=[],
+    sourceReviewPending,missingMigrations,missingChecks,unmappedFiles,unmappedMigrations,unscopedChanges,importReview,
+    needsUserConfirmation,confirmationKey,blockers,changedFiles}=browserValidation;
+   let uiEvidence='pending-source-review';
+   if(!sourceReviewPending.length){
+    try{const report=verifyUiWorkflow({root,active:root,pointer:json('docs/project/fabric-v2-active-workspace.json')});
+     uiEvidence=report.required===false?'not-required':report.status;
+    }catch(error){uiEvidence=error.message;blockers.push(uiEvidence);}
+   }
+   console.log(JSON.stringify({mode,reason:automaticReason??reason,baselineReleaseId,candidateManifestSha256,uiEvidence,
+    changes:changedFiles.length,profiles,triggerFiles:Object.fromEntries(profiles.map(name=>[name,
+     impact.filter(i=>i.areas.includes(name)).map(i=>i.file)])),specFiles:mode==='full'?'all':specs.length,units:unitFiles.length,postBuildScripts,
+    sourceReviewPending,missingMigrations,missingChecks,unmappedFiles,unmappedMigrations,unscopedChanges,
+    importReview:importReview?.map(({indirect,...rest})=>({...rest,indirectCount:indirect.length})),
+    needsUserConfirmation,confirmationKey:blockers.length?undefined:confirmationKey,blockers}));
+   return;
   }
   console.log(JSON.stringify({profile:profile.name,production:profile.production,process:profile.process,recoveryProcess:profile.recoveryProcess,url:profile.url,baselineInitialized:fs.existsSync(baselinePath),browserValidation,
    flow:['source and impact review','source-bound visual evidence if UI changed','focused engineering and release-tool checks','complete production HTTP contract check','build once and verify candidate source','scoped or explicitly authorized full browser validation','freeze artifact and browser references','preflight','consistent backup','encrypted offsite readback','restore rehearsal if migrations','registered migrations','atomic deploy','server and independent public verify','guarded code rollback on verification failure','Ego read-only production UI check after successful verification if UI changed'],

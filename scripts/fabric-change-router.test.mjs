@@ -143,3 +143,15 @@ test('path-based impact does not promote broad domain tests to selected tests',(
   fixture(({root})=>{const p=buildChangePlan(buildKnowledge(root),'src/catalog/Thing.tsx',{kind:'behavior'});
     assert.deepEqual(p.selectedTests,['src/catalog/Thing.test.tsx']);});
 });
+
+test('shared tiles select density and full-code contracts before release',()=>{
+ fixture(({root,put})=>{
+  const tile='src/components/product-master-v2/PatternTile.tsx';put(tile,'');
+  const plan=buildChangePlan(buildKnowledge(root),tile,{kind:'fix'});
+  assert.deepEqual(plan.focusedBrowserCases.map(c=>c.file),['tests/ui/card-colorway-flow.spec.ts','tests/ui/sample-directory.spec.ts']);
+  for(const c of plan.focusedBrowserCases){
+   assert(plan.selectedTests.includes(c.file));
+   assert(fs.readFileSync(c.file,'utf8').includes(c.title));
+  }
+ });
+});

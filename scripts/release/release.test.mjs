@@ -24,7 +24,9 @@ test('prepared product reference retry keeps the same app, tests and production 
 });
 
 test('full UI override works for read-only plan and fresh preparation but cannot alter immutable/reused runs',()=>{
- for(const command of ['plan','prepare','run'])assert.equal(parseArgs([command,'--full-ui']).fullUi,true);
+ assert.equal(parseArgs(['plan','--full-ui']).fullUi,true);
+ assert.equal(parseArgs(['plan','--summary']).summary,true);
+ for(const command of ['prepare','run'])assert.throws(()=>parseArgs([command,'--full-ui']),/confirmation/);
  assert.throws(()=>parseArgs(['run','existing','--full-ui']));
  assert.throws(()=>parseArgs(['prepare','--full-ui','--quick-ui']));
  assert.throws(()=>parseArgs(['prepare','--full-ui','--from-release','receipt.json']));
@@ -149,3 +151,24 @@ test('a stopped preparation with no frozen run is shown as interrupted',()=>fixt
   ownerPid:2147483647,startedAt:new Date(1000).toISOString()}));
  assert.equal(releaseCore.readReleaseProgress(dir,id,5000).status,'interrupted');
 }));
+
+test('full browser approval follows the reviewed files, migrations and baseline, never general release intent',()=>{
+ const plan={mode:'full',automaticReason:'added-or-removed-code',migrations:[],requiredSpecs:['example']};
+ const context={baselineReleaseId:'live',current:{files:[{path:'new.ts',sha256:'a'}]}};
+ const {fullUiReview,requireBrowserApproval}=releaseCore;
+ const key=fullUiReview(plan,context).confirmationKey;
+ const args=parseArgs(['run','--full-ui','--confirm-full-ui',key]);
+ assert.throws(()=>parseArgs(['run','--confirm-full-ui',key]));
+ assert.throws(()=>parseArgs(['run','--full-ui','--confirm-full-ui','yes']));
+ assert.throws(()=>requireBrowserApproval(plan,context,{}),/stopped/);
+ assert.throws(()=>requireBrowserApproval(plan,context,{fullUi:true}),/stopped/);
+ assert.doesNotThrow(()=>requireBrowserApproval(plan,context,args));
+ assert.doesNotThrow(()=>requireBrowserApproval({mode:'scoped'},context,{}));
+ assert.equal(fullUiReview(plan,context,[],['unreviewed']).confirmationKey,undefined);
+ assert.throws(()=>requireBrowserApproval({...plan,missingChecks:['missing']},context,args),/evidence/);
+ for(const changed of [{...plan,migrations:['new']},{...plan,requiredSpecs:['other']}])
+  assert.throws(()=>requireBrowserApproval(changed,context,args));
+ assert.throws(()=>requireBrowserApproval(plan,{...context,baselineReleaseId:'other'},args));
+ context.current.files[0].sha256='b';
+ assert.throws(()=>requireBrowserApproval(plan,context,args));
+});

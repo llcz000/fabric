@@ -7,6 +7,15 @@ export const migrationIds=['sample-contact-identity','sample-contact','sample-ca
 export function parseArgs(argv){
  const [first='help',...rest]=argv;const command=['--help','-h'].includes(first)?'help':first;if(!commands.has(command))throw Error('Unknown release command');
  const result={command,id:undefined,migrations:[],rehearse:false};
+ const summary=rest.indexOf('--summary');
+ if(summary>=0&&command==='plan'){rest.splice(summary,1);result.summary=true;}
+ const approval=rest.indexOf('--confirm-full-ui');
+ if(approval>=0){
+  const [,key]=rest.splice(approval,2);
+  if(!['prepare','run'].includes(command)||!rest.includes('--full-ui')||!/^[a-f0-9]{16}$/.test(key??''))
+   throw Error('Full UI requires separate user confirmation for this candidate');
+  result.fullUiConfirmation=key;
+ }
  const manualFlag=rest.indexOf('--manual-miniapp-ui');
  if(manualFlag>=0){rest.splice(manualFlag,1);result.manualMiniappUi=true;}
  const galleryReviewFlag=rest.indexOf('--reuse-gallery-review');
@@ -18,6 +27,7 @@ export function parseArgs(argv){
   result.retryPrepared=id;
  }
  for(let i=0;i<rest.length;i++){const v=rest[i];if(v==='--apply'&&command==='prune'&&!result.apply)result.apply=true;else if(v==='--full-ui'&&['plan','prepare','run'].includes(command))result.fullUi=true;else if(v==='--quick-ui'&&['plan','prepare','run'].includes(command))result.quickUi=true;else if(v==='--reuse-print-review'&&['prepare','run'].includes(command))result.reusePrintReview=true;else if(v==='--customer-history-hotfix'&&['prepare','run'].includes(command))result.customerHistoryHotfix=true;else if(v==='--rehearse')result.rehearse=true;else if(v==='--from-release'&&['prepare','run'].includes(command)){result.fromRelease=rest[++i];if(!result.fromRelease||result.fromRelease.startsWith('-'))throw Error('Published release evidence required');}else if(v==='--evidence'&&command==='baseline'){result.evidence=rest[++i];if(!result.evidence||result.evidence.startsWith('-'))throw Error('Evidence path required');}else if(v==='--migrations'){if(!rest[i+1])throw Error('Missing migration IDs');result.migrations=rest[++i].split(',');if(!result.migrations.length||new Set(result.migrations).size!==result.migrations.length||result.migrations.some(x=>!migrationIds.includes(x)))throw Error('Unknown/duplicate migration');}else if(!v.startsWith('-')&&!result.id&&/^[a-z0-9][a-z0-9_-]{0,63}$/.test(v))result.id=v;else throw Error('Unknown/unsafe argument');}
+ if(result.fullUi&&command!=='plan'&&!result.fullUiConfirmation)throw Error('Full browser run requires separate user confirmation after plan --summary');
  if(result.reusePrintReview&&(result.id||result.migrations.length||result.rehearse||result.fromRelease||result.quickUi||result.fullUi||result.customerHistoryHotfix))
   throw Error('Print review reuse requires a new build without migrations or other browser options');
  if(result.customerHistoryHotfix&&(result.id||result.migrations.length||result.rehearse||result.fromRelease||result.quickUi||result.fullUi))throw Error('Customer history date hotfix requires a new build without migration or other browser options');
@@ -32,6 +42,21 @@ export function parseArgs(argv){
  if(command==='prune'&&(result.id||result.rehearse))throw Error('Prune accepts only --apply');
  if(!['help','test','plan','prepare','run','baseline','progress','prune'].includes(command)&&!result.id)throw Error('Release ID required');
  if((!['plan','prepare','run'].includes(command)||command==='run'&&result.id)&&(result.migrations.length||result.rehearse||result.fromRelease||result.quickUi||result.fullUi&&command!=='plan'))throw Error('Preparation flags require a new prepare/run');if(command==='plan'&&result.id)throw Error('Plan accepts options only');if(result.fullUi&&(result.quickUi||result.fromRelease))throw Error('--full-ui cannot combine with --quick-ui or artifact reuse');return result;
+}
+// Bind a separate confirmation to the reviewed inputs, not to volatile Git metadata.
+export function fullUiReview(plan,context,missingMigrations=[],pending=[]){
+ const blockers=[...pending,...missingMigrations,...(plan.missingChecks??[]),...(plan.unmappedMigrations??[])];
+ const files=context.current.files.map(f=>[f.path,f.sha256]).sort(([a],[b])=>a.localeCompare(b));
+ const key=hash(JSON.stringify([context.baselineReleaseId,files,plan.migrations,plan.rulesVersion,
+  plan.automaticReason??plan.reason,plan.requiredSpecs,plan.unitFiles,plan.postBuildScripts])).slice(0,16);
+ return {blockers,needsUserConfirmation:plan.mode==='full',...(plan.mode==='full'&&!blockers.length?{confirmationKey:key}:{})};
+}
+export function requireBrowserApproval(plan,context,args){
+ if(!plan)return;
+ const review=fullUiReview(plan,context);
+ if(review.blockers.length)throw Error('Repair missing release evidence first: '+review.blockers.join(', '));
+ if(plan.mode==='full'&&(!args.fullUi||!review.confirmationKey||args.fullUiConfirmation!==review.confirmationKey))
+  throw Error('Full browser run stopped. Run release plan --summary, repair scope and evidence, then obtain separate user confirmation for this candidate. Reason: '+(plan.automaticReason??plan.reason));
 }
 export function validateProfile(p){
  const keys=['name','url','production','stageRoot','backupRoot','process','recoveryProcess','starter','nginx','database','serverUuid','port','recoveryPort','sshConfig'];
