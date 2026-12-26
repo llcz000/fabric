@@ -1037,3 +1037,22 @@ test('query registration cannot hide shared paths, removals or missing cases',()
   }}),/required.*case/i);
  }
 });
+
+test('shared pattern tiles cover consumers and control helper runs through its importing spec',()=>{
+ const helper='tests/ui/control-baseline.ts',owner='tests/ui/pattern-visual-polish.spec.ts';
+ const exhibition='tests/ui/miniapp-exhibition.spec.ts';
+ const ctx=context([helper,owner,exhibition,...['PatternTile.tsx','patternTile.css','PatternTagControls.tsx','PatternTopicQuickEdit.tsx']
+  .map(name=>'src/components/product-master-v2/'+name)]);
+ ctx.previous.files=ctx.previous.files.filter(f=>f.path!==helper);
+ const consumers=['acceptance-layout','product-image-grid','document-product-picker','pattern-grid','related-products',
+  'card-colorway-flow','sample-product-tile','sample-card-review','sample-directory','scan-selection'].map(name=>'tests/ui/'+name+'.spec.ts');
+ for(const path of selectBrowserValidation(ctx).missingChecks??[]){
+  for(const side of [ctx.previous,ctx.current])side.files.push({path,sha256:'old'});
+ }
+ const plan=selectBrowserValidation(ctx);
+ assert.equal(plan.mode,'scoped');
+ assert([owner,exhibition,...consumers].every(file=>plan.specs.includes(file)));
+ assert(!plan.specs.includes(helper));
+ ctx.current.files.find(f=>f.path===owner).sha256='old';
+ assert.equal(selectBrowserValidation(ctx).mode,'full');
+});

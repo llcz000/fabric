@@ -260,6 +260,7 @@ const patternLibraryPaths=[
  ...['patternImageImport','patternMastersRoutes'].map(name=>'server/product-master/'+name+'.ts'),
  ...['PatternBulkImportDialog.tsx','PatternColorwayEditor.tsx','PatternImageGrid.tsx','PatternLibraryV2.tsx','PatternMasterRows.tsx',
   'PatternOriginalViewer.tsx','PatternPagination.tsx','PatternThumbnail.tsx','PatternWorkspaceV2.tsx','TopicFilterDropdown.tsx',
+  'PatternTagControls.tsx','PatternTopicQuickEdit.tsx',
   'RelatedProductsDialog.tsx','patternBulkImportModel.ts','patternCreateModel.ts','patternModel.ts','patternWorkspace.css']
   .map(name=>'src/components/product-master-v2/'+name),
  'tools/ui-preview/internalPatternReview.tsx',...patternLibrarySpecs,...patternLibraryUnits
@@ -305,7 +306,20 @@ const queryCases=[
  {file:deleteSpec,title:'failed deletion keeps the document and allows retry without typing its number'},
 ];
 const queryChecks={specs:[dashboardSpec,deleteSpec],unitFiles:queryUnits,postBuildScripts:[queryQa]};
+const controlHelper='tests/ui/control-baseline.ts';
+const controlSpec='tests/ui/pattern-visual-polish.spec.ts';
+const exhibitionSpec='tests/ui/miniapp-exhibition.spec.ts';
 const profiles=[{
+ id:'pattern-control-check',paths:[controlHelper],specs:[controlSpec],unitFiles:[],postBuildScripts:[],
+},{
+ id:'exhibition-browser',paths:[exhibitionSpec],specs:[exhibitionSpec],unitFiles:[],postBuildScripts:[],
+},{
+ id:'shared-pattern-tile',paths:['PatternTile.tsx','patternTile.css'].map(name=>'src/components/product-master-v2/'+name),
+ specs:[dashboardSpec,productGridSpec,'tests/ui/document-product-picker.spec.ts','tests/ui/pattern-grid.spec.ts',
+  'tests/ui/related-products.spec.ts','tests/ui/card-colorway-flow.spec.ts','tests/ui/sample-product-tile.spec.ts',
+  'tests/ui/sample-card-review.spec.ts','tests/ui/sample-directory.spec.ts','tests/ui/scan-selection.spec.ts'],
+ unitFiles:[],postBuildScripts:[],
+},{
  id:'document-query',paths:[queryView,queryStyle,queryRoot+'documentSearchModel.ts',
   'src/product-master-v2-review/documentQueryMockApi.ts',queryQa,deleteSpec],...queryChecks,
 },{
@@ -539,7 +553,7 @@ export function selectBrowserValidation({previous,current,baselineReleaseId,sour
  const businessChange=code.some(p=>/^(src|server)\//.test(p)&&!p.includes('.test.'));
  const sampleUiChange=code.some(p=>p.startsWith('src/')&&!p.includes('.test.')&&sampleSelectionPaths.has(p));
  const deletionChange=code.some(p=>productDeletionPaths.includes(p)&&/^(src|server)\//.test(p)&&!p.includes('.test.'));
- const browserSpecs=code.filter(p=>p.startsWith('tests/ui/')&&profiles.some(profile=>profile.paths.includes(p)));
+ const browserSpecs=code.filter(p=>p.startsWith('tests/ui/')&&p!==controlHelper&&profiles.some(profile=>profile.paths.includes(p)));
  // A companion test does not activate another page profile, but its own spec must execute.
  const selected=profiles.filter(profile=>code.some(p=>profile.paths.includes(p)&&
   !(profile.id==='dashboard'&&directoryFiles.includes(p)&&!old.has(ranking)&&!next.has(ranking))&&
@@ -623,7 +637,8 @@ export function selectBrowserValidation({previous,current,baselineReleaseId,sour
  ])}));
  const unmappedFiles=impact.filter(entry=>!entry.areas.length).map(entry=>entry.file);
  base.impact=impact;
- const knownAddition=p=>(p===queryStyle&&code.includes(queryView)&&old.has(queryView))||governancePaths.has(p)||dashboardAddition(p)||productImagePaths.includes(p)||registeredPatternAdditions.includes(p)||p===productGridComponent||p===productGridSpec||[sampleReviewStyles,sampleTile,sampleTileSpec].includes(p);
+ const knownAddition=p=>(p===controlHelper&&code.includes(controlSpec)&&old.has(controlSpec))||
+  (p===queryStyle&&code.includes(queryView)&&old.has(queryView))||governancePaths.has(p)||dashboardAddition(p)||productImagePaths.includes(p)||registeredPatternAdditions.includes(p)||p===productGridComponent||p===productGridSpec||[sampleReviewStyles,sampleTile,sampleTileSpec].includes(p);
  const unscopedChanges=code.filter(p=>!next.has(p)||!old.has(p)&&!knownAddition(p)&&p!==productDeletionSchema);
  const stylesheetOnly=runtimeCode.length>0&&runtimeCode.every(p=>/^src\/.*\.(?:css|scss|sass|less)$/i.test(p)&&old.has(p)&&next.has(p));
  const governanceMissing=sortedUnique(selectedGovernance.flatMap(check=>[...check.paths,
