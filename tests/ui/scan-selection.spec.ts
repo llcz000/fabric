@@ -53,10 +53,9 @@ test('mobile scan toggles a whole tile once and saves the subset before detail p
  const recent=page.locator('[data-sample-session-row][data-recent=true]');
  await expect(recent.locator('.sample-directory-number')).toHaveText('#12');
  await recent.getByRole('button',{name:'选样明细 林女士',exact:true}).tap();
- await page.getByRole('button',{name:'批量移除',exact:true}).click();
  await expect(page.locator('[data-selection-item]')).toHaveCount(5);
  await expect(page.getByText('G0886-1-F018',{exact:true})).toHaveCount(0);
- await page.locator('.sample-review-detail-grid .sample-product-tile-image button').first().tap();
+ await page.locator('.sample-review-detail-grid .dw-zoom').first().tap();
  await expect(preview).toBeVisible();
 });
 
@@ -82,7 +81,7 @@ test('partial selection autosaves, rescan preserves it and explicit recheck rest
  await box.click();await expect(box).toBeChecked();await expect(page.getByText('已选 6/6')).toBeVisible();
  await expect(page.getByRole('button',{name:'完成选样'})).toBeEnabled();
  await expect(notices.getByText('已加入所选配色',{exact:true})).toHaveCount(0);
- await page.getByRole('button',{name:'完成选样'}).click();await page.getByRole('button',{name:'选样明细 林女士'}).click();await page.getByRole('button',{name:'批量移除',exact:true}).click();await expect(page.locator('[data-selection-item]')).toHaveCount(6);await expect(page.getByRole('checkbox',{name:'勾选配色 G0886-2，色卡 G0886-F018'})).toBeVisible();
+ await page.getByRole('button',{name:'完成选样'}).click();await page.getByRole('button',{name:'选样明细 林女士'}).click();await expect(page.locator('[data-selection-item]')).toHaveCount(6);await expect(page.getByRole('checkbox',{name:'勾选配色 G0886-2，色卡 G0886-F018'})).toBeVisible();
 });
 test('save failure keeps the desired selection and retry safely handles a lost successful response',async({page})=>{
  await ready(page);await page.evaluate(()=>{(window as any).scanSelectionFixture.state.loseNextResponse=true;});
@@ -158,7 +157,6 @@ test('last choice removes the only card and either position in a multi-card orde
  await expect(page.getByText('已选 2 张色卡，2 个配色')).toBeVisible();
  await finish.tap();
  await page.locator('[data-sample-session-row][data-recent=true]').getByRole('button',{name:'选样明细 林女士'}).tap();
- await page.getByRole('button',{name:'批量移除',exact:true}).click();
  await expect(page.locator('[data-selection-item]')).toHaveCount(2);
 });
 test('camera cancel and Escape keep selection, restore focus and never write',async({page})=>{

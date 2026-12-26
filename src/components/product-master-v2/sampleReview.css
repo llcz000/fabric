@@ -127,11 +127,7 @@ body:has(.sample-review-finish) .toast-region{bottom:calc(108px + env(safe-area-
  .sample-review-toolbar-title{display:none}
  .sample-review-actions{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);align-items:stretch;width:100%;order:-1}
  .sample-review-actions .sample-review-button{padding-inline:8px}
- .sample-review-actions:has(.sample-remove-mode){gap:4px;grid-template-columns:1fr 1.25fr 1fr 1fr}
- .sample-review-actions:has(.sample-remove-mode) button{font-size:13px;padding-inline:2px;gap:3px;min-width:0}
- .sample-review-actions:has(.sample-remove-mode) button svg{width:15px}
  .sample-review-summary[data-removing=true] button{padding-inline:6px}
- .sample-review-actions .sample-export-format{display:none}
  .sample-review-finish-actions .sample-review-button{padding-inline:8px}
  .sample-review-table th,.sample-review-table td{padding:4px}
 }
@@ -197,5 +193,12 @@ body:has(.sample-review-finish) .toast-region{bottom:calc(108px + env(safe-area-
  .sample-picked{padding:6px 8px}
 }
 
-.sample-review-detail-grid .is-selected{border-color:#bc2941;background:#fff2f3}
-.sample-review-detail-grid input[type=checkbox]{accent-color:#bc2941}
+.sample-review-summary[data-removing=true]>div{gap:8px;justify-content:flex-end}
+.sample-review-detail-grid .sample-product-tile.is-selected{border-color:transparent;background:transparent;box-shadow:none}
+.sample-review-detail-grid .is-selected .v2-sample-thumb{outline:2px solid var(--sample-blue)}
+.sample-review-detail-grid .sample-product-tile-image[data-selectable=true]{cursor:pointer}
+.sample-review-detail-grid .sample-product-tile-image[data-selectable=true]:hover .v2-sample-thumb{border-color:var(--sample-blue)}
+.sample-review-detail-grid .sample-review-remove-choice input:not(:checked):not(:focus-visible){opacity:0;transition:none}
+.sample-review-detail-grid .sample-review-remove-choice input:checked{width:20px;height:20px;transition:none;accent-color:var(--sample-blue)}
+.sample-review-summary .sample-review-danger:not(:disabled){background:#b42338;color:white;border-color:#b42338}
+.sample-review-table-scroll input[data-selection-item]{accent-color:var(--sample-blue)}

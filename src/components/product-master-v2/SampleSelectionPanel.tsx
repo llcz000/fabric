@@ -66,8 +66,9 @@ export function SampleSelectionPanel({sessionId,load,removeItems,undoRemoval,rea
  const [preview,setPreview]=useState<SelectedItem|null>(null);
  const [photoBusy,setPhotoBusy]=useState(false);
  useEffect(()=>{onBusyChange?.(busy||photoBusy);return()=>onBusyChange?.(false);},[busy,photoBusy,onBusyChange]);
- const [removing,setRemoving]=useState(false);
+
  const [selectedItems,setSelectedItems]=useState<string[]>([]);
+ const removing=selectedItems.length>0;
  const [undoQueue,setUndoQueue]=useState<string[][]>([]);
  const mounted=useRef(false);
  const groups=useMemo(()=>groupSelectedCards(page?.items??[],defaultPatternNumberSort),[page]);
@@ -103,7 +104,7 @@ export function SampleSelectionPanel({sessionId,load,removeItems,undoRemoval,rea
    if(latest.session.id!==sessionId)throw Error('Unexpected selection identity');
    setPage(latest);setCardOffset(0);
   }}):null,[sessionId,addManual,load]);
- function accessLost(error:unknown){setPage(null);setThumbnailData(null);setSelectedItems([]);setRemoving(false);setManualQuery(null);setPreview(null);setMessage(errorText(error));}
+ function accessLost(error:unknown){setPage(null);setThumbnailData(null);setSelectedItems([]);setManualQuery(null);setPreview(null);setMessage(errorText(error));}
  async function addOne(card:SelectionCard,productIds?:string[]){
   if(!manualAction||busy||manualPending.current||!page||readOnly)return false;
   manualPending.current=true;
@@ -134,7 +135,7 @@ export function SampleSelectionPanel({sessionId,load,removeItems,undoRemoval,rea
  useEffect(()=>{
   mounted.current=true;
   ticket.current++;
-  setSelectedItems([]);setRemoving(false);
+  setSelectedItems([]);
   setUndoQueue([]);
   setView('grid');setGridLimit(LIMIT);
   if(!initialPage||initialPage.session.id!==sessionId)setPage(null);
@@ -192,7 +193,7 @@ export function SampleSelectionPanel({sessionId,load,removeItems,undoRemoval,rea
   try{
    const result=await removeItems(sessionId,selectedItems,!!undoRemoval);
    if(current!==ticket.current)return;
-   setSelectedItems([]);setRemoving(false);
+   setSelectedItems([]);
    await refresh(0);
    if(!mounted.current)return;
    const events=result.eventIds;
@@ -226,9 +227,9 @@ export function SampleSelectionPanel({sessionId,load,removeItems,undoRemoval,rea
    failed={!!assetId&&thumbnails?.failed.has(assetId)} onOpen={resolveImages?()=>setPreview(item):undefined}
    reload={resolveThumbnails&&assetId?async signal=>(await resolveThumbnails([assetId],signal)).get(assetId):undefined}/></div>;
  };
- const checkbox=(group:SelectedCardRow,item:SelectedItem)=>removing&&!closed&&removeItems&&<label className="sample-review-remove-choice" title="勾选移除"><input type="checkbox" data-selection-item={item.id}
+ const checkbox=(group:SelectedCardRow,item:SelectedItem)=>!closed&&removeItems&&<label className="sample-review-remove-choice" title="勾选移除"><input type="checkbox" data-selection-item={item.id}
   aria-label={'勾选配色 '+item.current.patternNo+'-'+item.current.colorwayNo+'，色卡 '+group.cardNo}
-  disabled={busy} checked={selectedItems.includes(item.id)} onChange={event=>select(item.id,event.target.checked)}/></label>;
+  disabled={busy||photoBusy} checked={selectedItems.includes(item.id)} onChange={event=>select(item.id,event.target.checked)}/></label>;
  const tile=(group:SelectedCardRow,item:SelectedItem)=><div className="sample-review-tile">
   <SampleProductTile productNo={item.current.productNo} fabricName={item.current.fabricName} patternNo={item.current.patternNo+'-'+item.current.colorwayNo}
    assetId={item.current.patternImageAssetId??null} url={item.current.patternImageAssetId?thumbnails?.urls.get(item.current.patternImageAssetId):undefined}
@@ -236,7 +237,9 @@ export function SampleSelectionPanel({sessionId,load,removeItems,undoRemoval,rea
    failed={!!item.current.patternImageAssetId&&!!thumbnails?.failed.has(item.current.patternImageAssetId)}
    reload={resolveThumbnails&&item.current.patternImageAssetId?async signal=>(await resolveThumbnails([item.current.patternImageAssetId!],signal)).get(item.current.patternImageAssetId!):undefined}
    status={sampleSourceStatus(group,item)}
-   onOpen={resolveImages?()=>setPreview(item):undefined} selected={selectedItems.includes(item.id)}>
+   onPreview={resolveImages?()=>setPreview(item):undefined}
+   onImageClick={!closed&&removeItems&&!busy&&!photoBusy?()=>select(item.id,!selectedItems.includes(item.id)):undefined}
+   onOpen={resolveImages&&(closed||!removeItems)?()=>setPreview(item):undefined} selected={selectedItems.includes(item.id)}>
    {checkbox(group,item)}
   </SampleProductTile>
  </div>;
@@ -249,16 +252,15 @@ export function SampleSelectionPanel({sessionId,load,removeItems,undoRemoval,rea
    <div className="sample-review-summary" data-removing={!closed&&removing}>
     <p className="sample-review-meta" aria-live="polite">已选 {page.selectedCardCount} 张色卡，{page.total} 个配色</p>
     {!closed&&removeItems&&removing&&<div className="flex items-center">
-     <button type="button" className="sample-review-button" disabled={busy} onClick={()=>{setSelectedItems([]);setRemoving(false);}}>取消</button>
-     <button type="button" disabled={busy||!selectedItems.length} className="sample-review-button sample-review-danger" onClick={()=>void removeSelected()}>移除所选{selectedItems.length?'（'+selectedItems.length+'）':''}</button></div>}
+     <button type="button" className="sample-review-button" disabled={busy} onClick={()=>{setSelectedItems([]);}}>取消</button>
+     <button type="button" disabled={busy||photoBusy||!selectedItems.length} className="sample-review-button sample-review-danger" onClick={()=>void removeSelected()}>移除（{selectedItems.length}）</button></div>}
    </div>
    <div className="sample-review-actions">
-    {!closed&&removeItems&&!removing&&page.total>0&&<button type="button" className="sample-review-button sample-review-quiet sample-remove-mode" disabled={busy||photoBusy} onClick={()=>setRemoving(true)}>批量移除</button>}
     {!closed&&scanCard&&<div className="v2-sample-touch-scan"><CardPhotoInput compact label="扫码选样" disabled={busy} onBusyChange={setPhotoBusy} onDecoded={value=>void scan(value)}/></div>}
     {!closed&&!scanCard&&onRescan&&<button type="button" disabled={busy} onClick={()=>void rescan()} className={buttonClass+' v2-sample-touch-scan'}><ActionIcon name="scan"/>扫码选样</button>}
     {!closed&&manualAction&&searchManual&&<button type="button" disabled={busy||photoBusy} onClick={()=>{setManualQuery('');setMessage('');}}
      className="sample-review-button sample-review-device-primary">看图选样</button>}
-    {onExport&&<button type="button" aria-label="导出 Excel" disabled={busy||photoBusy||!page.total} onClick={()=>void exportExcel()} className="sample-review-button">导出<span className="sample-export-format"> Excel</span></button>}
+    {onExport&&<button type="button" aria-label="导出 Excel" disabled={busy||photoBusy||!page.total} onClick={()=>void exportExcel()} className="sample-review-button">导出 Excel</button>}
    </div>
   </header>
 
