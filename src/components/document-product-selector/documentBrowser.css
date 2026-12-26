@@ -307,3 +307,7 @@
  .dw-items tr td:last-child button{min-width:44px;min-height:44px;display:grid;place-items:center}
  .dw-items tr td input{min-height:44px;min-width:0}
 }
+
+@media(min-width:1200px){
+ .dw-picker .pattern-image-grid{grid-template-columns:repeat(10,minmax(0,1fr));column-gap:8px}
+}

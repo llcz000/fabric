@@ -86,6 +86,11 @@ test('sample tiles keep checks in the upper right, use regular product numbers a
  const swatches=picker.getByRole('list',{name:'可补选配色'});
  const excluded=swatches.getByRole('checkbox',{name:/^配色 G0886-/}).first();
  await expect(excluded).toBeVisible();
+ for(const width of [1440,360]){
+  await page.setViewportSize({width,height:850});
+  expect(await swatches.evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length)).toBe(width===1440?10:2);
+  if(width===1440)await page.screenshot({path:'artifacts/ui-workflow/sample-picker-ten.png'});
+ }
  const existing=swatches.locator('.sample-product-tile').filter({has:page.getByRole('checkbox',{name:/^配色 G0886-/})}).first();
  await expect(existing.locator('.fabric-tile-mark.is-existing')).toHaveText('本单已选');
  await existing.locator('.fabric-caption').click();

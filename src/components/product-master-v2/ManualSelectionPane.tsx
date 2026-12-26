@@ -60,10 +60,12 @@ export function ManualSelectionPane({sessionId,search,add,resolveImages,resolveT
    .filter(id=>!assets.current.has(id));
   setPendingImages(ids.length>0);
   void (async()=>{
-   for(let i=0;i<ids.length;i+=100){
-    const batch=ids.slice(i,i+100),urls=await resolveThumbnails(batch,controller.signal);
+   for(let i=0;i<ids.length;){
+    const batch=ids.slice(i,i+(i===0?20:100));
+    i+=batch.length;
+    const urls=await resolveThumbnails(batch,controller.signal);
     if(controller.signal.aborted)return;
-    batch.forEach(id=>assets.current.add(id));
+    urls.forEach((_,id)=>assets.current.add(id));
     setThumbnails(before=>new Map([...before,...urls]));
    }
   })().catch(error=>{

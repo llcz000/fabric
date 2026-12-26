@@ -4,7 +4,7 @@ import { ActionIcon } from './ActionIcon';
 import { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
 import { FolderOpen, Grid2X2, List, Pencil, Plus, Search, X } from 'lucide-react';
 import type { CatalogTag } from './catalogModel';
-import {TagSelector,masterColorPayload} from './PatternTagControls';
+import {ColorFilter,ColorQuickEdit,masterColorPayload} from './PatternTagControls';
 import {saveMasterColorTags} from './patternModel';
 import { TopicFilterDropdown } from './TopicFilterDropdown';
 import {ensureTopicTag,resolvePresetTopicForFilter,previewCustomTopicDeletion,deleteCustomTopic} from './topicCatalog';
@@ -76,6 +76,7 @@ export function PatternLibraryV2({apiFetch,canManage=false,initialView='grid',on
  const [imagesPending,setImagesPending]=useState(false);
  const [thumbs,setThumbs]=useState<Map<string,string>>(new Map());
  const [selected,setSelected]=useState<PatternMasterItem|null>(null);
+ const [quickColor,setQuickColor]=useState<PatternMasterItem|null>(null);
  const [quickTopicMaster,setQuickTopicMaster]=useState<PatternMasterItem|null>(null);
  const [exhibitionEditor,setExhibitionEditor]=useState<{master:PatternMasterItem;section?:'featured'}|null>(null);
  const [linkedSource,setLinkedSource]=useState<RelatedProductSource|null>(null);
@@ -302,15 +303,17 @@ export function PatternLibraryV2({apiFetch,canManage=false,initialView='grid',on
   setQuickTopicMaster(null);
   setRetry(v=>v+1);
  };
- const saveColors=async(draft:string[])=>{
-  if(!selected||!colors)throw Error('花型色系未加载');
+ const saveColors=async(draft:string[],master=selected)=>{
+  if(!master||!colors)throw Error('花型色系未加载');
   const {colorTagIds,newColorTags}=masterColorPayload(draft);
-  const ids=await saveMasterColorTags(apiFetch,selected.id,colorTagIds,newColorTags);
+  const ids=await saveMasterColorTags(apiFetch,master.id,colorTagIds,newColorTags);
   const additions=newColorTags.map((name,i)=>({id:ids[colorTagIds.length+i],name,isArchived:false}));
   const available=[...colors,...additions];
   setColors(available);
-  const byId=new Map([...available,...(selected.colorTags??[])].map(t=>[t.id,t]));
-  setSelected({...selected,colorTags:ids.map(id=>byId.get(id)!)});
+  const byId=new Map([...available,...(master.colorTags??[])].map(t=>[t.id,t]));
+  const updated={...master,colorTags:ids.map(id=>byId.get(id)!)};
+  setSelected(current=>current?.id===master.id?updated:current);
+  setPage(current=>current?{...current,items:current.items.map(item=>item.id===master.id?updated:item)}:current);
   setRetry(x=>x+1);
  };
  const masterTagsSave=async(ids:string[])=>{
@@ -348,21 +351,14 @@ export function PatternLibraryV2({apiFetch,canManage=false,initialView='grid',on
   <div className="v2-library-filters pattern-library-filterbar" role="search" aria-label="花型筛选">
    <label className="pattern-library-search">
     <Search size={17} aria-hidden="true"/>
-    <input ref={searchInput} aria-label="搜索编号" placeholder="花型编号或配色号" value={filters.number}
+    <input ref={searchInput} aria-label="搜索编号" placeholder="花型号/配色号" value={filters.number}
      onChange={event=>dispatch({type:'number',value:event.target.value})}/>
    </label>
    <TopicFilterDropdown topics={topics} selected={filters.topicTagIds}
     onToggle={id=>dispatch({type:'topic',id})} onResolveMissing={resolveMissingPreset}
     onAddCustom={canManage?addCustomFilter:undefined} onArchiveCustom={canManage?removeCustomFilter:undefined}/>
-   {!!colors?.length&&<>
-    <button type="button" className="pattern-grid-sort" popoverTarget="master-color-filter">色系{filters.colorTagIds.length?' · '+filters.colorTagIds.length:''}</button>
-    <div id="master-color-filter" popover="auto" className="fixed inset-0 m-auto w-80 max-w-[92vw] rounded-xl border border-slate-200 bg-white p-4 shadow-lg">
-     <div className="mb-3 flex items-center justify-between text-sm"><strong>花型色系</strong>
-      <button type="button" popoverTarget="master-color-filter" popoverTargetAction="hide">完成</button></div>
-     <TagSelector ariaLabel="筛选花型色系" options={colors} selected={filters.colorTagIds}
-      onChange={ids=>setFilters(current=>({...current,colorTagIds:ids,offset:0}))}/>
-    </div>
-   </>}
+   {!!colors?.length&&<ColorFilter options={colors} selected={filters.colorTagIds}
+    onChange={ids=>setFilters(current=>({...current,colorTagIds:ids,offset:0}))}/>}
    {miniappEnabled&&<div className="pattern-exhibition-filters">
     <select className="pattern-grid-sort" aria-label="筛选展出主题" value={filters.themeId??''} disabled={!themes}
      onChange={event=>dispatch({type:'theme',value:event.target.value})}>
@@ -422,6 +418,7 @@ export function PatternLibraryV2({apiFetch,canManage=false,initialView='grid',on
    <PatternPagination label="花型列表顶部分页" page={page} onPage={offset=>dispatch({type:'page',offset})}/>
    <PatternMasterRows items={page.items} thumbnailUrls={thumbs} onShare={onShareMaster}
    onPreview={setPreview} onEdit={openEdit} onDelete={canManage?setMasterToDelete:undefined}
+   onQuickColorEdit={canManage&&colors?setQuickColor:undefined}
    onQuickTopicEdit={canManage?setQuickTopicMaster:undefined} onViewProducts={master=>setLinkedSource({kind:'pattern',id:master.id,label:master.masterNo})}
    sort={filters.sort} onSort={()=>dispatch({type:'sort',value:filters.sort==='numberAsc'?'numberDesc':'numberAsc'})}
    onCreateProduct={canManage?onCreateProduct:undefined} canManage={canManage}
@@ -437,6 +434,8 @@ export function PatternLibraryV2({apiFetch,canManage=false,initialView='grid',on
   {masterToDelete&&<PatternDeleteDialog key={masterToDelete.id} apiFetch={apiFetch} kind="pattern"
    id={masterToDelete.id} label={masterToDelete.masterNo} onClose={()=>setMasterToDelete(null)}
    onDelete={()=>deleteMaster(masterToDelete)}/>}
+  {quickColor&&canManage&&colors&&<ColorQuickEdit number={quickColor.masterNo} options={colors} assigned={quickColor.colorTags??[]}
+   onSave={draft=>saveColors(draft,quickColor)} onClose={()=>setQuickColor(null)}/>}
   {quickTopicMaster&&canManage?<PatternTopicQuickEdit key={quickTopicMaster.id} master={quickTopicMaster}
    topics={topics} apiFetch={apiFetch} onCancel={()=>setQuickTopicMaster(null)} onSaved={saveQuickMasterTopics}/>:null}
   {selected?<>{editorLoading?<div role="status" className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 text-white">正在加载配色…</div>:

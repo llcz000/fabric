@@ -217,8 +217,9 @@ test('pattern master topics have a separate list column from master identity and
  const cells=[...html.matchAll(/role="cell"[^>]*>([\s\S]*?)<\/div>/g)].map(match=>match[1]);
  assert(cells[0]?.includes('G017'));assert(!cells[0]?.includes('花卉'));
  assert(cells[1]?.includes('花卉'),'topic labels belong to their own cell');
- assert(cells[2]?.includes('G017-1'),'colorways follow topic column directly');
- assert(!html.includes('颜色标签'),'color labels must not be a pattern list column');
+ assert(cells[3]?.includes('G017-1'),'colorways follow master palette');
+ assert(html.includes('role="columnheader">色系</span>'));
+ assert(!cells[2]?.includes('G017-1'));
 });
 test('P4-2 edit modal uses exactly seven columns; colorway/number read-only, draft controls per row',()=>{
  const html=renderToStaticMarkup(React.createElement(PatternColorwayEditor,{

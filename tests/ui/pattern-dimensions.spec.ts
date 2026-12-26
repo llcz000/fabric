@@ -105,3 +105,33 @@ for(const width of [1440,360])test(`master dimensions create edit clear cancel a
  await expect(page.getByLabel('G9001 花型尺寸',{exact:true})).toHaveText('48 × 32 cm');
  expect(errors).toEqual([]);
 });
+
+for(const width of [1440,360])test('list edits color family independently and filters the saved master '+width,async({page})=>{
+ await page.setViewportSize({width,height:850});
+ await page.goto(entry);
+ const edit=page.getByRole('button',{name:'修改 G0076 色系',exact:true});
+ await edit.click();
+ const modal=page.getByRole('dialog',{name:'修改色系 G0076'});
+ await modal.getByRole('button',{name:'蓝色',exact:true}).click();
+ await modal.getByText('取消').click();
+ await expect(edit).toContainText('添加色系');
+ await edit.click();
+ await modal.getByRole('button',{name:'蓝色',exact:true}).click();
+ await modal.getByText('保存色系').click();
+ await expect(edit).toContainText('蓝色');
+ const trigger=page.getByRole('button',{name:'色系',exact:true});
+ const buttons=page.locator('.pattern-library-filterbar .v2-topic-trigger');
+ await expect(buttons).toHaveCount(2);
+ const heights=await buttons.evaluateAll(nodes=>nodes.map(n=>n.getBoundingClientRect().height));
+ expect(heights).toEqual(width===360?[44,44]:[40,40]);
+ await trigger.click();
+ const panel=page.getByLabel('筛选花型色系');
+ await panel.getByText('蓝色').click();
+ await expect(page.getByRole('button',{name:'修改 G0075 色系'})).toHaveCount(0);
+ await expect(edit).toBeVisible();
+ await page.screenshot({path:'artifacts/ui-workflow/colors-list-'+width+'.png'});
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+ await page.keyboard.press('Escape');await expect(trigger).toBeFocused();
+ await trigger.click();await panel.getByText('清空色系').click();
+ await expect(page.getByRole('button',{name:'修改 G0075 色系'})).toBeVisible();
+});

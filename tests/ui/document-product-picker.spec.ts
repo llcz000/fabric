@@ -62,6 +62,8 @@ for(const width of [1440,360]){
   const picker=page.getByRole('dialog',{name:'选择产品添加',exact:true});
   const filter=picker.getByRole('search',{name:'产品筛选'});
   const grid=picker.getByRole('list',{name:'可选产品花型'});
+  await expect(grid).toBeVisible();
+  expect(await grid.evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length)).toBe(width===1440?10:2);
   const scroll=picker.getByRole('region',{name:'产品搜索结果'});
   const number=filter.getByRole('textbox',{name:'货号'});
   const name=filter.getByRole('textbox',{name:'品名'});

@@ -9,7 +9,7 @@ import {DialogDismissButton} from '../ui/DialogDismissButton';
 import {ProductPatternDialog} from '../product-master-v2/ProductPatternPreview';
 import {trapDialogTab} from '../product-master-v2/PatternPreviewDialog';
 import {PatternThumbnail,verifyPatternThumbnail} from '../product-master-v2/PatternThumbnail';
-import {resolveImageUrls} from '../product-master-v2/catalogModel';
+import {cachedThumbnailUrls,resolveImageUrls} from '../product-master-v2/catalogModel';
 import type {CatalogImageResolver} from '../product-master-v2/ProductImageTabs';
 
 const PAGE_SIZE=20;
@@ -68,6 +68,8 @@ export default function ProductSelectorDialog({
  const [inputNo,setInputNo]=useState('');
  const [inputName,setInputName]=useState('');
  const [filters,setFilters]=useState<Omit<ProductSelectorFilters,'limit'|'offset'>>({productNo:'',fabricName:''});
+ const [wide]=useState(()=>typeof window!=='undefined'&&window.innerWidth>=1200);
+ const pageSize=view==='grid'&&wide?50:PAGE_SIZE;
  const [offset,setOffset]=useState(0);
  const [reload,setReload]=useState(0);
  const [page,setPage]=useState<LoadedPage|null>(null);
@@ -97,7 +99,7 @@ export default function ProductSelectorDialog({
   const controller=new AbortController();setBusy(true);setError('');setImageError(false);
   (async()=>{
    try{
-    const url=buildProductSelectorUrl(endpoint,{...filters,limit:PAGE_SIZE,offset});
+    const url=buildProductSelectorUrl(endpoint,{...filters,limit:pageSize,offset});
     const response=await apiFetch(url,{signal:controller.signal,headers:{Accept:'application/json'}});
     if(!response.ok){
      if(controller.signal.aborted)return;
@@ -109,33 +111,39 @@ export default function ProductSelectorDialog({
      throw Error('产品检索失败，请重试');
     }
     let result=validateProductSelectorPage(await response.json());
-    if(result.offset!==offset||result.limit!==PAGE_SIZE)throw Error('产品检索结果位置错误，请重试');
-    try{result=await resolveProductSelectorThumbnails(apiFetch,result,controller.signal);}
-    catch{/* Image failure leaves all returned products available for selection. */}
+    if(result.offset!==offset||result.limit!==pageSize)throw Error('产品检索结果位置错误，请重试');
     if(controller.signal.aborted)return;
-    const next={...result,hasMore:result.items.length>0&&offset+PAGE_SIZE<result.total};
+    // Render text and cached images immediately, independently of missing grants.
+    const cached=cachedThumbnailUrls(apiFetch,result.items.flatMap(item=>item.patternImageAssetId?[item.patternImageAssetId]:[]));
+    const next={...result,items:result.items.map(item=>({...item,thumbnailUrl:item.thumbnailUrl??cached.get(item.patternImageAssetId??'')??null})),
+     hasMore:result.items.length>0&&offset+pageSize<result.total};
     setPage(previous=>{
      if(view!=='grid'||offset===0||!previous||previous.offset>=offset)return next;
      const seen=new Set(previous.items.map(item=>item.id));
      return {...next,items:[...previous.items,...next.items.filter(item=>!seen.has(item.id))]};
     });
+    try{result=await resolveProductSelectorThumbnails(apiFetch,result,controller.signal);}
+    catch{/* Keep the cached thumbnails and all products selectable. */result=next;}
+    if(controller.signal.aborted)return;
+    const resolved=new Map(result.items.map(item=>[item.id,item]));
+    setPage(previous=>previous&&{...previous,items:previous.items.map(item=>resolved.get(item.id)??item)});
     setImageError(result.items.some(item=>item.patternImageAssetId&&!item.thumbnailUrl));
    }catch(e){
     if(!controller.signal.aborted)setError(e instanceof Error?e.message:'产品检索失败');
    }finally{if(!controller.signal.aborted)setBusy(false);}
   })();
   return ()=>controller.abort();
- },[open,filters,offset,endpoint,apiFetch,reload,view]);
+ },[open,filters,offset,endpoint,apiFetch,reload,view,pageSize]);
  const hasMore=!!page?.hasMore&&page.offset===offset;
  useEffect(()=>{
   const marker=end.current;
   if(!open||view!=='grid'||busy||error||preview||!hasMore||!marker)return;
   const observer=new IntersectionObserver(entries=>{
-   if(entries.some(entry=>entry.isIntersecting))setOffset(offset+PAGE_SIZE);
+   if(entries.some(entry=>entry.isIntersecting))setOffset(offset+pageSize);
   },{root:results.current,rootMargin:'120px 0px'});
   observer.observe(marker);
   return ()=>observer.disconnect();
- },[open,view,busy,error,preview,hasMore,offset]);
+ },[open,view,busy,error,preview,hasMore,offset,pageSize]);
  if(!open)return null;
  const resetResults=(nextOffset=0)=>{
   setPage(null);setOffset(nextOffset);setBusy(true);setError('');setImageError(false);
@@ -197,7 +205,7 @@ export default function ProductSelectorDialog({
         <PatternTile code={item.productNo} fabricName={item.fabricName} onPreview={()=>showOriginal(item.thumbnailUrl??undefined)}
          image={<PatternThumbnail layout="grid" alt={item.productNo} hasImage={!!assetId} openOnPlaceholder
          openLabel={(selected?'移除产品 ':'添加产品 ')+item.productNo}
-         url={item.thumbnailUrl??undefined} pending={!!assetId&&item.thumbnailUrl===undefined}
+         url={item.thumbnailUrl??undefined} pending={!!assetId&&!item.thumbnailUrl&&busy}
          onOpen={()=>toggle(item)}
          onRetry={assetId?async()=>verifyPatternThumbnail((await resolveImages([assetId],'thumbnail')).get(assetId)):undefined}/>
          } selected={selected}/>

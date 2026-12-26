@@ -4,7 +4,7 @@ import React from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
 import {
  buildCatalogUrl,reduceCatalogFilters,emptyCatalogFilters,parseCatalogPage,
- loadCatalogTags,fetchCatalogPage,createLatestRequestGuard,resolveImageUrls,cacheSessionImageUrls
+ loadCatalogTags,fetchCatalogPage,createLatestRequestGuard,resolveImageUrls,cacheSessionImageUrls,cachedThumbnailUrls
 } from './catalogModel';
 import {CatalogV2Table,ProductCatalogV2,CatalogDeleteConfirmation} from './ProductCatalogV2';
 import type {CatalogProduct} from './catalogModel';
@@ -144,6 +144,8 @@ test('image URL reuse coalesces overlaps within a session and refreshes nearly e
  const [one,two]=await Promise.all([resolveImageUrls(fetcher,[first],'thumbnail'),resolveImageUrls(fetcher,[first,second],'thumbnail')]);
  assert.equal(one.get(first),two.get(first));
  assert.deepEqual(batches,[[first],[second]]);
+ assert.deepEqual([...cachedThumbnailUrls(fetcher,[first,second]).keys()],[first]);
+ assert.equal(cachedThumbnailUrls(transport,[first]).size,0);
  await resolveImageUrls(fetcher,[first,second],'thumbnail');
  assert.deepEqual(batches,[[first],[second],[second]]);
  await resolveImageUrls(cacheSessionImageUrls((input,init)=>transport(input,init)),[first],'thumbnail');

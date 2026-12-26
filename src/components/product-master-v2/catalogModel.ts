@@ -171,6 +171,17 @@ async function requestImageGrants(apiFetch:typeof fetch,ids:string[],variant:Ima
  return grants;
 }
 
+export function cachedThumbnailUrls(apiFetch:typeof fetch,ids:string[]){
+ const urls=new Map<string,string>(),session=imageSessions.get(apiFetch);
+ if(!session)return urls;
+ const cutoff=Date.now()+30_000;
+ for(const id of ids){
+  const grant=session.grants.get('thumbnail:'+id);
+  if(grant&&grant.expires>cutoff)urls.set(id,grant.url);
+ }
+ return urls;
+}
+
 export async function resolveImageUrls(apiFetch:typeof fetch,ids:string[],variant:ImageVariant,signal?:AbortSignal):Promise<Map<string,string>>{
  const unique=[...new Set(ids.filter(Boolean))];
  if(unique.some(id=>!validAssetId(id))||unique.length>100)throw Error('非法图片资产编号');
@@ -187,6 +198,9 @@ export async function resolveImageUrls(apiFetch:typeof fetch,ids:string[],varian
  const missing=unique.filter(id=>{
   const grant=session.grants.get(key(id));
   if(grant&&grant.expires>minimumExpiry){
+   // Keep frequently revisited thumbnails resident while browsing long galleries.
+   session.grants.delete(key(id));
+   session.grants.set(key(id),grant);
    urls.set(id,grant.url);
    return false;
   }

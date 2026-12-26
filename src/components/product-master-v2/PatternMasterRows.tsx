@@ -6,10 +6,11 @@ import {PatternThumbnail} from './PatternThumbnail';
 import type {ExhibitionSettings} from './MiniappExhibition';
 import {patternExhibitionTriggerId,type PatternExhibitionSection,type PatternMasterItem,type PatternVersionItem} from './patternModel';
 
-export function PatternMasterRows({items,thumbnailUrls,onPreview,onEdit,onDelete,onCreateProduct,onQuickTopicEdit,onViewProducts,onRetryThumbnail,imagesPending,canManage=false,sort='newest',onSort,showExhibition=false,onEditExhibition,themeOptions,themeEditor}:{
+export function PatternMasterRows({items,thumbnailUrls,onPreview,onEdit,onDelete,onCreateProduct,onQuickTopicEdit,onQuickColorEdit,onViewProducts,onRetryThumbnail,imagesPending,canManage=false,sort='newest',onSort,showExhibition=false,onEditExhibition,themeOptions,themeEditor}:{
  items:PatternMasterItem[];thumbnailUrls:Map<string,string>;
  onPreview(version:PatternVersionItem):void;onEdit(master:PatternMasterItem):void;onDelete?(master:PatternMasterItem):void;canManage?:boolean;
  onShare?(master:PatternMasterItem):void;onCreateProduct?(master:PatternMasterItem):void;
+ onQuickColorEdit?(master:PatternMasterItem):void;
  onQuickTopicEdit?(master:PatternMasterItem):void;onViewProducts?(master:PatternMasterItem):void;
  onRetryThumbnail?(assetId:string):Promise<string|undefined>;imagesPending?:boolean;
  sort?:'newest'|'numberAsc'|'numberDesc';onSort?():void;
@@ -40,7 +41,7 @@ export function PatternMasterRows({items,thumbnailUrls,onPreview,onEdit,onDelete
    <span role="columnheader" aria-sort={sort==='newest'?'none':sort==='numberAsc'?'ascending':'descending'}>
     {onSort?<button type="button" aria-label={'按花型号排序 '+(sort==='numberAsc'?'降序':'升序')} onClick={onSort}
      className="inline-flex min-h-10 items-center gap-1 rounded text-blue-800 focus-visible:outline-2 max-md:min-h-11">花型号 <SortIcon size={13}/></button>:'花型号'}
-   </span><span role="columnheader">题材标签</span><span role="columnheader">配色版本</span>
+   </span><span role="columnheader">题材标签</span><span role="columnheader">色系</span><span role="columnheader">配色版本</span>
    {showExhibition&&<><span role="columnheader">展出主题</span><span role="columnheader">精选作品</span></>}
    <span role="columnheader">关联产品</span><span role="columnheader">操作</span>
   </div>
@@ -53,6 +54,12 @@ export function PatternMasterRows({items,thumbnailUrls,onPreview,onEdit,onDelete
      onClick={()=>onQuickTopicEdit(master)} className="inline-flex min-h-10 max-w-full items-center gap-1 rounded px-1 text-left text-blue-800 focus-visible:outline-2 max-md:min-h-11">
      <span className="min-w-0 break-words">{master.topicTags.length?formatPatternTags(master.topicTags):'添加题材'}</span><Pencil size={12} aria-hidden="true" className="shrink-0"/>
     </button>:formatPatternTags(master.topicTags)}
+   </div>
+   <div role="cell" className="pattern-master-palette min-w-0 break-words text-xs text-slate-700">
+    {canManage&&onQuickColorEdit?<button type="button" aria-label={'修改 '+master.masterNo+' 色系'}
+     onClick={()=>onQuickColorEdit(master)} className="inline-flex min-h-10 max-w-full items-center gap-1 rounded px-1 text-left text-blue-800 focus-visible:outline-2 max-md:min-h-11">
+     <span className="min-w-0 break-words">{master.colorTags?.length?formatPatternTags(master.colorTags):'添加色系'}</span><Pencil size={12} aria-hidden="true" className="shrink-0"/>
+    </button>:formatPatternTags(master.colorTags??[])}
    </div>
    <div role="cell" className="pattern-master-colors flex min-w-0 flex-wrap gap-2">
     {master.versions.length?master.versions.map(version=>{

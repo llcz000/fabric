@@ -11,11 +11,13 @@ import {V2Shell} from '../../src/components/product-master-v2/V2Shell';
 import {ConfirmProvider} from '../../src/components/ui/ConfirmDialog';
 const gridReview=location.search.includes('grid-review');
 const catalogSize=location.search.includes('grid-large')?2000:76;
-const palette=[{id:'31',name:'蓝色',dimension:'color',isArchived:false}];
+const palette=(location.search.includes('palette-demo')?
+ ['蓝色','红色','橙色','黄色','绿色','紫色','粉色','大地色','黑色','白色','灰色','多彩']:['蓝色'])
+ .map((name,index)=>({id:String(31+index),name,dimension:'color',isArchived:false}));
 const all=Array.from({length:catalogSize},(_,i)=>{
  const id=String(i+1),masterNo='G'+String(i+1).padStart(4,'0');
  return {id,masterNo,productCount:i===75?21:0,isActive:true,nextColorwayNo:3,
-  topicTags:gridReview&&i%2===0?[{id:'1',name:'油画花卉',isArchived:false}]:[],colorTags:[] as typeof palette,
+  topicTags:gridReview&&i%2===0?[{id:'1',name:'油画花卉',isArchived:false}]:[],colorTags:location.search.includes('palette-demo')&&i%13?[palette[i%palette.length]]:[] as typeof palette,
   versions:Array.from({length:i<68?2:1},(_,j)=>({id:id+'0'+j,masterId:id,colorwayNo:j+1,patternNo:masterNo+'-'+(j+1),
    patternImageAssetId:gridReview||location.search.includes('gallery=1')&&id==='68'?relatedImageId(id+String(j+1)):null,
    remark:'',isActive:true,colorTags:[]}))};

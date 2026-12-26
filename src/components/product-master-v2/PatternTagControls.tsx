@@ -1,5 +1,6 @@
 import { ActionIcon } from './ActionIcon';
-import { useState } from 'react';
+import {Check,ChevronDown,X} from 'lucide-react';
+import { useEffect,useId,useLayoutEffect,useRef,useState } from 'react';
 import type { CatalogTag } from './catalogModel';
 import { addColorTagChoice } from './patternModel';
 
@@ -63,3 +64,57 @@ export function InlineColorTagEditor({options,tagIds,newColorTags,onChange,disab
  </div>;
 }
 
+
+
+export function ColorFilter({options,selected,onChange}:{options:CatalogTag[];selected:string[];onChange:(ids:string[])=>void}){
+ const [open,setOpen]=useState(false);
+ const root=useRef<HTMLDivElement>(null),trigger=useRef<HTMLButtonElement>(null),panel=useId();
+ const close=()=>{setOpen(false);trigger.current?.focus({preventScroll:true});};
+ useEffect(()=>{
+  if(!open)return;
+  const outside=(e:PointerEvent)=>{if(!root.current?.contains(e.target as Node))setOpen(false);};
+  const escape=(e:KeyboardEvent)=>{if(e.key==='Escape'&&!e.defaultPrevented)close();};
+  document.addEventListener('pointerdown',outside);document.addEventListener('keydown',escape);
+  return ()=>{document.removeEventListener('pointerdown',outside);document.removeEventListener('keydown',escape);};
+ },[open]);
+ const names=options.filter(t=>selected.includes(t.id)).map(t=>t.name).join('、');
+ return <div className="v2-topic-select pattern-color-filter" ref={root} onBlur={e=>{if(e.relatedTarget&&!e.currentTarget.contains(e.relatedTarget))setOpen(false);}}>
+  <button type="button" ref={trigger} className="v2-topic-trigger" aria-label="色系" aria-description={names||'全部色系'} title={names||'全部色系'}
+   aria-expanded={open} aria-controls={panel} onClick={()=>setOpen(v=>!v)}>
+   色系<span className="v2-topic-trigger-count">{selected.length}</span><ChevronDown size={16} aria-hidden="true" className="v2-topic-caret"/>
+  </button>
+  {open&&<div id={panel} className="v2-topic-panel v2-topic-panel-open" role="group" aria-label="筛选花型色系">
+   <ul className="v2-topic-option-list">{options.map(tag=>{
+    const checked=selected.includes(tag.id);
+    return <li key={tag.id}><button type="button" className="v2-topic-option" aria-pressed={checked} disabled={!checked&&(tag.isArchived||selected.length>=10)}
+     onClick={()=>onChange(checked?selected.filter(id=>id!==tag.id):[...selected,tag.id])}>
+     <span className="v2-topic-check" aria-hidden="true">{checked&&<Check size={13}/>}</span>{tag.name}</button></li>;
+   })}</ul>
+   <footer><button type="button" className="pattern-text-action" disabled={!selected.length} onClick={()=>onChange([])}>清空色系</button>
+    <button type="button" className="pattern-action pattern-action-primary" onClick={close}>完成</button></footer>
+  </div>}
+ </div>;
+}
+
+export function ColorQuickEdit({number,options,assigned,onSave,onClose}:{
+ number:string;options:CatalogTag[];assigned:CatalogTag[];onSave:(ids:string[])=>Promise<void>;onClose:()=>void;
+}){
+ const dialog=useRef<HTMLDialogElement>(null);
+ const [draft,setDraft]=useState(()=>assigned.map(tag=>tag.id));
+ const [busy,setBusy]=useState(false),[error,setError]=useState('');
+ useLayoutEffect(()=>{const node=dialog.current!;node.showModal();return ()=>node.close();},[]);
+ const choices=masterColorChoices([...options,...assigned.filter(t=>!options.some(c=>c.id===t.id))]);
+ const save=async()=>{
+  if(busy)return;
+  setBusy(true);setError('');
+  try{await onSave(draft);onClose();}catch{setBusy(false);setError('色系保存失败，请重试');}
+ };
+ return <dialog ref={dialog} aria-label={'修改色系 '+number} className="pattern-color-dialog"
+  onCancel={e=>{e.preventDefault();if(!busy)onClose();}}>
+  <header><h2>修改色系 · {number}</h2><button type="button" aria-label="关闭色系编辑" disabled={busy} onClick={onClose}><X size={18}/></button></header>
+  <TagSelector ariaLabel="修改花型色系" options={choices} selected={draft} onChange={setDraft} disabled={busy}/>
+  {error&&<p role="alert">{error}</p>}
+  <footer><button type="button" disabled={busy} className="pattern-action pattern-action-secondary" onClick={onClose}>取消</button>
+   <button type="button" disabled={busy} className="pattern-action pattern-action-primary" onClick={save}>{busy?'保存中…':'保存色系'}</button></footer>
+ </dialog>;
+}
