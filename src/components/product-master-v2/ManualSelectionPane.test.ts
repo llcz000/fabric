@@ -11,7 +11,8 @@ test('photo selection renders live search, cancel, draft count and its own save 
  }));
  assert.match(html,/<dialog[^>]*aria-label="看图选样"/);
  assert.match(html,/<input[^>]*type="search"[^>]*aria-label="搜索货号、花型号或品名"/);
- for(const text of ['取消','待加入 0 个配色','加入选样','加入失败请重试'])assert(html.includes(text));
+ for(const text of ['aria-label="关闭看图选样"','待加入 0 个配色','加入选样','加入失败请重试'])assert(html.includes(text));
+ assert.doesNotMatch(html,/只看待加入|返回全部|>取消</);
  assert(!html.includes('展开配色'));
  assert(!html.includes('操作色卡'));
 });

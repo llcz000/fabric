@@ -120,7 +120,7 @@ test('previewing, ticking and cancelling visual choices do not create an order; 
  assert.equal(candidate().props.checked,false);
  await act(async()=>candidate().props.onChange({target:{checked:true}}));
  assert.deepEqual(writes,[]);
- await click('取消');
+ await act(async()=>root.findByProps({'aria-label':'关闭看图选样'}).props.onClick());
  assert.deepEqual(writes,[]);
  await click('看图选样');
  assert.equal(candidate().props.checked,false);

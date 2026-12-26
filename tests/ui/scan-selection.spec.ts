@@ -202,7 +202,7 @@ test('manual selection finds a full card number through the only search entry',a
   const trigger=page.getByRole('button',{name:'看图选样',exact:true});await trigger.click();
   const dialog=page.getByRole('dialog',{name:'看图选样',exact:true});
   await expect(dialog.getByText('输入色卡编码',{exact:true})).toHaveCount(0);
-  const search=dialog.getByRole('searchbox',{name:'搜索货号、花型号或品名',exact:true});await expect(dialog.getByRole('button',{name:'取消',exact:true})).toBeFocused();
+  const search=dialog.getByRole('searchbox',{name:'搜索货号、花型号或品名',exact:true});await expect(dialog.getByRole('button',{name:'关闭看图选样',exact:true})).toBeFocused();
   const before=await page.evaluate(()=>(window as any).scanSelectionFixture.state.writes.length);
   await search.fill('G0626-F018');
   await expect(dialog.getByRole('list',{name:'可补选配色'}).getByRole('listitem')).toHaveCount(3);
@@ -278,7 +278,7 @@ test('manual add is explicit: closed/reopened modal never restores cancelled col
  await expect(choices).toHaveCount(6);
  for(const choice of await choices.all()){if(await choice.isDisabled())await expect(choice).toBeChecked();else await expect(choice).not.toBeChecked();}
  await expect(dialog.getByRole('button',{name:'加入选样'})).toBeDisabled();
- const close=dialog.getByRole('button',{name:'取消',exact:true});
+ const close=dialog.getByRole('button',{name:'关闭看图选样',exact:true});
  await expect(close).toBeEnabled();
  await expect(dialog.getByText('关闭补选',{exact:true})).toHaveCount(0);
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
@@ -312,7 +312,7 @@ test('manual add keeps a draft across live searches and cancellation writes noth
  await expect(dialog.getByText('待加入 3 个配色')).toBeVisible();
  expect(await page.evaluate(()=>(window as any).scanSelectionFixture.state.writes.length)).toBe(before);
  await page.screenshot({path:'artifacts/sample-directory/manual-add-1440.png',fullPage:true});
- await dialog.getByRole('button',{name:'取消',exact:true}).click();
+ await dialog.getByRole('button',{name:'关闭看图选样',exact:true}).click();
  await expect(dialog).toHaveCount(0);
 });
 
