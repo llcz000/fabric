@@ -206,9 +206,9 @@ export function FocusedSampleSelection({session,prepared,apiFetch,initialCardTok
      const on=selected.has(product.id);
      const disabled=readOnly||!!card.retired&&!on;
      const changeChoice=disabled||blocked?undefined:()=>toggle(card,product.id);
-     return <div key={product.id} className="sample-review-tile">
+     return <div key={product.id} className="sample-review-tile" data-scan={scanMode||undefined}>
       <SampleProductTile productNo={product.productNo} fabricName={card.fabricName} patternNo={product.patternNo} assetId={product.patternImageAssetId}
-       url={product.patternImageAssetId?urls.get(product.patternImageAssetId):undefined} selected={on}
+       url={product.patternImageAssetId?urls.get(product.patternImageAssetId):undefined} selected={on} showSelectionMark={scanMode}
        onOpen={scanMode?undefined:()=>setPreview({card,product})}
        onTileClick={scanMode?changeChoice:undefined}>
        <label className="sample-review-remove-choice" title="选择配色" onClick={event=>event.stopPropagation()}>

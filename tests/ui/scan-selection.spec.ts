@@ -34,12 +34,16 @@ test('mobile scan toggles a whole tile once and saves the subset before detail p
  const box=tile.getByRole('checkbox');
  const finish=page.getByRole('button',{name:'完成选样',exact:true});
  const preview=page.locator('[data-v2-image-dialog]');
+ await expect(finish).toHaveCSS('font-weight','500');
+ await expect(tile.locator('.fabric-tile-mark')).toHaveText('已选');
+ await expect(tile.getByRole('img')).toHaveCSS('outline-offset','-2px');
  await expect(tile.locator('.sample-product-tile-label b')).toHaveText('G0886-1-F018');
  await expect(tile.locator('.sample-product-tile-label span')).not.toBeEmpty();
  await expect(card.getByText('已选 6/6')).toBeVisible();
  await tile.getByRole('img').tap();
  await expect(preview).toHaveCount(0);
  await expect(box).not.toBeChecked();
+ await expect(tile.locator('.fabric-tile-mark')).toHaveCount(0);
  await expect(card.getByText('已选 5/6')).toBeVisible();
  await expect(finish).toBeEnabled();
  await tile.getByText('G0886-1-F018').tap();

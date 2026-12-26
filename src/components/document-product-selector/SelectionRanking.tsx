@@ -1,3 +1,4 @@
+import {PatternTile} from '../product-master-v2/PatternTile';
 import React,{useEffect,useRef,useState} from 'react';
 import {SwatchBook} from 'lucide-react';
 import type {SelectionRank} from '../../../server/customer-samples/sessionDirectory';
@@ -57,18 +58,16 @@ export function SelectionRanking({apiFetch,range,resolveImages=resolveImageUrls}
    <ol className="mt-3 grid grid-cols-2 gap-x-1.5 gap-y-3 @min-[292px]:grid-cols-3 @min-[416px]:grid-cols-4 @min-[416px]:gap-x-2 @min-[530px]:grid-cols-5 @min-[650px]:grid-cols-6 @min-[860px]:grid-cols-8 @min-[1060px]:grid-cols-10 @min-[1160px]:gap-x-3">
     {items.map(({productNo,fabricName,patternImageAssetId:id,selectionCount})=>
      <li key={productNo} className="min-w-0 text-xs [overflow-wrap:anywhere]">
-      <span className="block aspect-square w-full [&>.v2-sample-thumb]:h-full! [&>.v2-sample-thumb]:w-full!">
+      <PatternTile code={productNo} image={<span className="fabric-tile-frame block overflow-hidden aspect-square w-full [&>.v2-sample-thumb]:h-full! [&>.v2-sample-thumb]:w-full!">
        <SamplePatternThumbnail label={productNo} assetId={id} url={id?urls?.get(id):undefined}
         pending={!urls} failed={!!id&&!!urls&&!urls.has(id)}
         reload={id?async signal=>(await resolveImages(apiFetch,[id],'thumbnail',signal)).get(id):undefined}/>
-      </span>
-      <strong className="mt-1 block text-[13px] leading-5 font-semibold">{productNo}</strong>
-      <span className="flex items-start justify-between gap-0.5 leading-5">
+      </span>} controls={<span className="flex items-start justify-between gap-0.5 leading-5">
        <span className="min-w-0 text-slate-600 @max-[416px]:tracking-tight">{fabricName}</span>
        <span className="max-w-[60%] shrink-0 text-right text-blue-700 tabular-nums">
         <span className="sr-only">选样次数</span><strong className="text-sm leading-5 font-semibold @min-[1160px]:text-base">{selectionCount}</strong> 次
        </span>
-      </span>
+      </span>}/>
      </li>)}
    </ol>}
  </section>;

@@ -1,3 +1,4 @@
+import {DialogDismissButton} from '../ui/DialogDismissButton';
 import {useSampleCardExport} from './useSampleCardExport';
 import {MiniappTodo,useMiniappCapability} from './MiniappWorkspace';
 import {SamplePreparationSummary} from './SamplePreparationSummary';
@@ -64,7 +65,7 @@ function SamplePeek({id,apiFetch,resolveImages,onClose,onDetails}:{
  const row=page?.items[index],product=row?.current;
  const cardNo=product?.currentCardNo||row?.sources.find(source=>!source.retired)?.cardNo;
  const body=<>
-  <header><span>选样速览 · #{id}</span><button type="button" aria-label="关闭速览" onClick={onClose}><ActionIcon name="close"/></button></header>
+  <header><span>选样速览 · #{id}</span><DialogDismissButton label="关闭速览" onClick={onClose}/></header>
   {error?<p role="alert">{error} <button type="button" onClick={()=>setRetry(n=>n+1)}>重试</button></p>:!page&&<p role="status">正在读取…</p>}
   {page&&<>
    <h3>{page.session.customerReference}</h3>
@@ -72,7 +73,7 @@ function SamplePeek({id,apiFetch,resolveImages,onClose,onDetails}:{
    {product?<><div className="sample-peek-grid">
     {page.items.map(({id:key,current:item},i)=>{
      const url=urls.get(item.patternImageAssetId??'');
-     return <button type="button" key={key} aria-label={'定位配色 '+item.productNo} aria-pressed={i===index} onClick={()=>setIndex(i)}>
+     return <button type="button" className="fabric-tile-frame" key={key} aria-label={'定位配色 '+item.productNo} aria-pressed={i===index} onClick={()=>setIndex(i)}>
       {url?<img alt="" src={url} onError={()=>setUrls(old=>{const next=new Map(old);next.delete(item.patternImageAssetId!);return next;})}/>:<span>{item.patternImageAssetId?'暂无预览':'暂无图片'}</span>}
       <b>{item.colorwayNo}</b>
      </button>;

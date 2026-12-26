@@ -149,3 +149,23 @@ test('关联货号直接进入指定产品详情',async({page})=>{
  await page.keyboard.press('Escape');
  await expect(page.getByRole('button',{name:'查看产品花型 G0076-1-F018'})).toBeFocused();
 });
+
+test('产品库色卡弹窗共用图块，原图逐层关闭并恢复焦点',async({page})=>{
+ await page.setViewportSize({width:360,height:900});
+ await page.route('https://fabric-related-fixture.invalid/**',route=>route.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="140" height="180"><rect width="140" height="180" fill="#ebdfdc"/></svg>'}));
+ await page.goto(catalog);
+ await page.getByRole('button',{name:'查看产品花型 G0076-1-F018'}).click();
+ const card=page.getByRole('button',{name:'G0076-F018',exact:true});
+ await card.click();
+ const dialog=page.getByRole('dialog',{name:'色卡关联花型 G0076-F018'});
+ await expect(dialog.locator('.fabric-tile')).toHaveCount(1);
+ await expect(dialog.getByRole('button',{name:'下一页'})).toHaveCount(0);
+ await expect(dialog.locator('.fabric-caption')).toContainText('轻薄印花雪纺');
+ const open=dialog.getByRole('button',{name:'查看产品花型 G0076-1-F018'});
+ await open.click();
+ await expect(dialog.locator('[data-v2-image-dialog]')).toContainText('成分');
+ await page.keyboard.press('Escape');
+ await expect(open).toBeFocused();
+ await page.keyboard.press('Escape');
+ await expect(card).toBeFocused();
+});

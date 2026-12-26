@@ -13,11 +13,12 @@ export function ProductDetailsLink({item,children}:{item:Pick<CatalogProduct,'id
   href={v2Route('products',{productId:item.id,refNo:item.productNo,status:'all',preview:'1'})}>{children}</a>;
 }
 
-export function ProductPatternTile({productNo,fabricName,assetId,thumbnail,onOpen,placeholder,onRetry}:{
+export function ProductPatternTile({productNo,fabricName,assetId,thumbnail,onOpen,placeholder,onRetry,selected,selectionLabel,controls}:{
  productNo:string;fabricName:string;assetId:string|null;thumbnail?:string|null;onOpen(thumbnail?:string):void;
+ selected?:boolean;selectionLabel?:string;controls?:ReactNode;
  placeholder?:string;onRetry?():Promise<string|undefined>;
 }){
- return <PatternTile code={productNo} fabricName={fabricName} image={
+ return <PatternTile code={productNo} fabricName={fabricName} selected={selected} selectionLabel={selectionLabel} controls={controls} image={
   <PatternThumbnail layout="grid" alt={productNo} openLabel={'查看产品花型 '+productNo} hasImage={!!assetId}
    pending={!!assetId&&thumbnail===undefined} url={thumbnail??undefined} placeholder={placeholder}
    openOnPlaceholder onOpen={onOpen} onRetry={onRetry}/>

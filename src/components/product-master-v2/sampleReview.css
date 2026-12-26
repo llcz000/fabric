@@ -170,7 +170,6 @@ body:has(.sample-review-finish) .toast-region{bottom:calc(108px + env(safe-area-
 .sample-review-views button[aria-pressed=true]{color:#0053da;background:white;box-shadow:0 1px 4px #1a365224}
 .sample-catalog-tools{margin:8px 0 12px}
 .sample-catalog-tools .sample-search-field:has(:disabled){background:#f5f7fa}
-.sample-product-tile.is-tile-selectable:hover{border-color:#0053da}
 .sample-product-tile.is-selected{box-shadow:inset 0 0 0 1px var(--sample-blue)}
 .sample-product-tile:has(input:focus-visible){outline:2px solid #0053da;outline-offset:1px}
 .sample-product-tile.is-selected:has(input:disabled){box-shadow:none;border-color:#c3cddd;background:#f3f5f8}
@@ -184,14 +183,13 @@ body:has(.sample-review-finish) .toast-region{bottom:calc(108px + env(safe-area-
 }
 
 .sample-review-summary[data-removing=true]>div{gap:8px;justify-content:flex-end}
-:is(.sample-review-detail-grid,.sample-review-catalog-grid) .sample-product-tile.is-selected{border-color:transparent;background:transparent;box-shadow:none}
+:is(.sample-review-detail-grid,.sample-review-catalog-grid,.sample-review-tile[data-scan]) .sample-product-tile.is-selected{border-color:transparent;background:transparent;box-shadow:none}
 :is(.sample-review-detail-grid,.sample-review-catalog-grid) .sample-product-tile-image[data-selectable=true]{cursor:pointer}
 :is(.sample-review-detail-grid,.sample-review-catalog-grid) .sample-product-tile-image[data-selectable=true]:hover .v2-sample-thumb{border-color:var(--sample-blue)}
-:is(.sample-review-detail-grid,.sample-review-catalog-grid) .sample-review-remove-choice input{opacity:0;transition:none}
-:is(.sample-review-detail-grid,.sample-review-catalog-grid) .sample-product-tile:has(input:focus-visible){outline:none}
-.sample-review-catalog button.sample-review-button,
-.sample-review-detail-toolbar button.sample-review-button,
-.sample-review-detail-toolbar .v2-sample-touch-scan button{
+:is(.sample-review-detail-grid,.sample-review-catalog-grid,.sample-review-tile[data-scan]) .sample-review-remove-choice input{opacity:0;transition:none}
+:is(.sample-review-detail-grid,.sample-review-catalog-grid,.sample-review-tile[data-scan]) .sample-product-tile:has(input:focus-visible){outline:none}
+:is(.sample-review-catalog,.sample-review-detail-toolbar,.v2-sample-picker,.sample-peek) button.sample-review-button,
+:is(.sample-review-detail-toolbar,.v2-sample-picker) .v2-sample-touch-scan button{
  font:500 14px/20px "Microsoft YaHei UI","PingFang SC",system-ui,sans-serif;
  letter-spacing:normal;font-variant-numeric:tabular-nums;
 }

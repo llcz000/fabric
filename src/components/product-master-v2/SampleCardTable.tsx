@@ -136,13 +136,16 @@ export function SampleCardTable({page,selectedIds,onToggle,onPageAll,onPage,onCo
     const productNo=color?card.masterNo+'-'+color.colorwayNo+'-'+card.fabricNo:card.cardNo;
     const assetId=color?.patternImageAssetId??null;
     const selected=selecting&&selectedIds.includes(card.id);
-    return <li key={card.id+':'+(color?.productId??'empty')} className="pattern-image-tile card-gallery-tile" data-selected={selected||undefined}>
+    return <li key={card.id+':'+(color?.productId??'empty')} className="pattern-image-tile">
      <ProductPatternTile fabricName={card.description} productNo={productNo} assetId={assetId}
       thumbnail={assetId?(thumbnailUrls.get(assetId)??(thumbnailsPending?undefined:null)):null}
+      selected={selected} selectionLabel="整卡已选"
+      controls={selecting&&<label className="card-gallery-selection" title={"选择整张色卡 "+card.cardNo}>
+       {selection(card,productNo)}{!selected&&<span>整卡</span>}
+      </label>}
       placeholder={color?undefined:'暂无关联配色'}
       onOpen={image=>setPattern({card,thumbnail:image,item:{productNo,patternImageAssetId:assetId,fabricName:card.description,
        composition:card.composition,weightValue:card.weightValue,weightUnit:card.weightUnit,widthCm:card.widthValue}})}/>
-     {selecting&&<label className="card-gallery-selection" title={"选择整张色卡 "+card.cardNo}>{selection(card,productNo)}整卡</label>}
     </li>;
    }))}
   </ul>}

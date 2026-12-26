@@ -225,6 +225,7 @@ test('AC-142 dashboard selection ranking follows filters and recovers independen
   const rows=panel.getByRole('listitem');
   await expect(rows).toHaveCount(20);
   await expect(rows.first()).toHaveText('G0393-1-F001人丝顺纡绉选样次数42 次');
+  await expect(rows.first().locator('.pattern-image-code')).toHaveCSS('font-weight','400');
   await expect(rows.last()).toContainText('G0374-2-F004');
   await expect(rows.nth(5)).toContainText('暂无图片');
   await panel.scrollIntoViewIfNeeded();

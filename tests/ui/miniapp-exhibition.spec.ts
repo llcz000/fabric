@@ -275,6 +275,9 @@ test('切换色卡视图保留筛选和导出选择，只有导出模式能勾�
  await expect(wholeCard).toHaveCount(6);
  await wholeCard.last().check();
  await expect(grid.locator('input:checked')).toHaveCount(6);
+ await expect(grid.locator('.fabric-tile-mark',{hasText:'整卡已选'})).toHaveCount(6);
+ await expect(grid.locator('.pattern-grid-frame').first()).toHaveCSS('outline-offset','-2px');
+ await page.screenshot({path:'artifacts/miniapp-exhibition-review/card-grid-selected.png'});
  await bar.getByRole('button',{name:'列表',exact:true}).click();
  await expect(card).toBeChecked();
  await expect(query).toHaveValue('G0886');
