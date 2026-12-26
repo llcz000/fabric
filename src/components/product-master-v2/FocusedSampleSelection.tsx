@@ -221,7 +221,7 @@ export function FocusedSampleSelection({session,prepared,apiFetch,initialCardTok
    </article>;
   })}</div>
   {manualQuery!==null&&!readOnly&&<ManualSelectionPane sessionId={saved.current?.id??null} initialQuery={manualQuery} search={search}
-   add={addManual} selectedProductIds={data?.items.map(i=>i.productId)} resolveThumbnails={thumbnails} disabled={busy}
+   add={addManual} resolveImages={images} selectedProductIds={data?.items.map(i=>i.productId)} resolveThumbnails={thumbnails} disabled={busy}
    actionError={error} onAccessLost={revoke} onClose={()=>setManualQuery(null)}/>}
   {preview&&<ProductPatternDialog item={{productNo:preview.product.productNo,patternImageAssetId:preview.product.patternImageAssetId??null,
    fabricName:preview.card.fabricName,composition:preview.card.composition,weightValue:preview.card.weightValue,weightUnit:preview.card.weightUnit,widthCm:preview.card.widthCm}}

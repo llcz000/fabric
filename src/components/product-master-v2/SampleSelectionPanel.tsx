@@ -266,7 +266,7 @@ export function SampleSelectionPanel({sessionId,load,removeItems,undoRemoval,rea
 
   {message&&<p role="alert" className="mb-3 text-sm text-red-700">{message}</p>}
   {manualQuery!==null&&!closed&&searchManual&&manualAction&&<ManualSelectionPane sessionId={sessionId} initialQuery={manualQuery} search={searchManual} selectedProductIds={page.items.map(i=>i.productId)}
-   add={addOne} resolveThumbnails={resolveThumbnails} disabled={busy} actionError={message}
+   add={addOne} resolveImages={resolveImages} resolveThumbnails={resolveThumbnails} disabled={busy} actionError={message}
    onAccessLost={accessLost} onClose={()=>setManualQuery(null)}/>}
   {preview&&resolveImages&&<ProductPatternDialog item={{...preview.current,patternImageAssetId:preview.current.patternImageAssetId??null}}
    resolveImages={resolveImages} thumbnail={preview.current.patternImageAssetId?thumbnails?.urls.get(preview.current.patternImageAssetId):undefined}

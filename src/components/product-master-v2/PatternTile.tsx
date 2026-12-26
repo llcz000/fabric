@@ -7,15 +7,16 @@ type TileProps={
  fabricName?:string|null;
  image:ReactNode;
  status?:ReactNode;
+ cornerLabel?:string;
  controls?:ReactNode;
  selected?:boolean;
  onPreview?:()=>void;
 };
 
-export function PatternTile({code,fabricName,image,status,controls,selected,onPreview}:TileProps){
+export function PatternTile({code,fabricName,image,status,cornerLabel,controls,selected,onPreview}:TileProps){
  return <div className="fabric-tile" data-selected={selected||undefined}>
   {image}
-  {selected&&<span className="fabric-tile-mark" aria-hidden="true"><Check size={13} strokeWidth={2.5}/>已选</span>}
+  {cornerLabel?<span className="fabric-tile-mark is-existing">{cornerLabel}</span>:selected&&<span className="fabric-tile-mark" aria-hidden="true"><Check size={13} strokeWidth={2.5}/>已选</span>}
   <div className="fabric-caption sample-product-tile-label">
    <b translate="no" className="pattern-image-code">{code}</b>
    {fabricName!==undefined&&<span>{fabricName?.trim()||'—'}</span>}

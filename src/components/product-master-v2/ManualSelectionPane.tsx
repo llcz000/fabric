@@ -1,5 +1,8 @@
 import './sampleReview.css';
-import {Search,X} from 'lucide-react';
+import {DialogDismissButton} from '../ui/DialogDismissButton';
+import {ProductPatternDialog,type ProductPatternInfo} from './ProductPatternPreview';
+import type {CatalogImageResolver} from './ProductImageTabs';
+import {Search} from 'lucide-react';
 import {useToast} from '../ui/Toast';
 import {SampleProductTile} from './SampleProductTile';
 import React,{useCallback,useEffect,useRef,useState} from 'react';
@@ -14,6 +17,7 @@ export interface ManualSelectionPaneProps{
  initialQuery?:string;
  search:(filters:ManualFilters,signal?:AbortSignal)=>Promise<SelectionCardPage>;
  add:(card:SelectionCard,productIds:string[])=>Promise<boolean>;
+ resolveImages?:CatalogImageResolver;
  resolveThumbnails?:(ids:string[],signal?:AbortSignal)=>Promise<Map<string,string>>;
  selectedProductIds?:readonly string[];
  disabled:boolean;
@@ -22,8 +26,9 @@ export interface ManualSelectionPaneProps{
  onClose:()=>void;
 }
 
-export function ManualSelectionPane({sessionId,search,add,resolveThumbnails,disabled,onAccessLost,onClose,initialQuery='',actionError='',selectedProductIds=[]}:ManualSelectionPaneProps){
+export function ManualSelectionPane({sessionId,search,add,resolveImages,resolveThumbnails,disabled,onAccessLost,onClose,initialQuery='',actionError='',selectedProductIds=[]}:ManualSelectionPaneProps){
  const toast=useToast();
+ const [preview,setPreview]=useState<ProductPatternInfo|null>(null);
  const [query,setQuery]=useState(initialQuery),[filter,setFilter]=useState(initialQuery);
  const [draft,setDraft]=useState<ReadonlyMap<string,SelectionCard>>(()=>new Map());
  const [saving,setSaving]=useState(false),[unconfirmed,setUnconfirmed]=useState(0),[confirmedCount,setConfirmedCount]=useState(0);
@@ -106,12 +111,12 @@ export function ManualSelectionPane({sessionId,search,add,resolveThumbnails,disa
   }
  }
 
- return <dialog ref={dialog} aria-label="看图选样" aria-modal="true" className="sample-review-catalog"
+ return <><dialog ref={dialog} aria-label="看图选样" aria-modal="true" className="sample-review-catalog"
   onKeyDown={event=>{if(event.key==='Escape'){event.preventDefault();event.stopPropagation();if(!submitting)onClose();}}}
   onCancel={event=>{if(event.target!==event.currentTarget)return;event.preventDefault();if(!submitting)onClose();}}>
   <header className="sample-review-dialog-head">
    <h3>看图选样</h3>
-   <button ref={cancel} aria-label="关闭看图选样" type="button" disabled={submitting} onClick={onClose} className="sample-review-button sample-review-quiet sample-catalog-close"><X size={18} aria-hidden="true"/></button>
+   <DialogDismissButton ref={cancel} label="关闭看图选样" disabled={submitting} onClick={onClose}/>
   </header>
   <div className="sample-catalog-tools">
    <label className="sample-search-field"><Search size={16} aria-hidden="true"/>
@@ -130,8 +135,10 @@ export function ManualSelectionPane({sessionId,search,add,resolveThumbnails,disa
       <SampleProductTile productNo={product.productNo} fabricName={card.fabricName} patternNo={product.patternNo} assetId={assetId}
        url={assetId?thumbnails.get(assetId):undefined} pending={pendingImages&&!!assetId} failed={!!assetId&&!pendingImages&&!thumbnails.has(assetId)}
        reload={resolveThumbnails&&assetId?async signal=>(await resolveThumbnails([assetId],signal)).get(assetId):undefined}
-       showSelectionMark={!already} selected={already||checked} status={already?'本单已选':undefined}
-       onTileClick={submitting||already?undefined:()=>toggle(card,product.id,!checked)}>
+       showSelectionMark selected={checked&&!already} cornerLabel={already?'本单已选':undefined}
+       onPreview={resolveImages&&!submitting?()=>setPreview({productNo:product.productNo,patternImageAssetId:assetId,
+        fabricName:card.fabricName,composition:card.composition,weightValue:card.weightValue,weightUnit:card.weightUnit,widthCm:card.widthCm}):undefined}
+       onImageClick={submitting||already?undefined:()=>toggle(card,product.id,!checked)}>
        <label className="sample-review-remove-choice" onClick={event=>event.stopPropagation()}>
         <input type="checkbox" aria-label={'配色 '+product.productNo} checked={already||checked} disabled={submitting||already}
          onChange={event=>toggle(card,product.id,event.target.checked)}/>
@@ -146,5 +153,8 @@ export function ManualSelectionPane({sessionId,search,add,resolveThumbnails,disa
    <span className="sample-review-meta" aria-live="polite">待加入 {choices.length} 个配色</span>
    <button type="button" disabled={submitting||!choices.length} onClick={()=>void addSelected()} className="sample-review-button sample-review-primary">{saving?'正在加入…':'加入选样'}</button>
   </footer>
- </dialog>;
+ </dialog>
+ {preview&&resolveImages&&<ProductPatternDialog item={preview} resolveImages={resolveImages}
+  thumbnail={preview.patternImageAssetId?thumbnails.get(preview.patternImageAssetId):undefined} onClose={()=>setPreview(null)}/>}
+ </>;
 }

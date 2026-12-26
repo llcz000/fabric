@@ -119,8 +119,8 @@
 /* Document entry and its two selection dialogs. Keep these rules local to the workspace. */
 .dw{--ink:#18253b;--line:#e3e8f0;--blue:#0053da;--muted:#607089;color:var(--ink);background:white;border-radius:14px;padding:0 24px;min-width:0;font-size:14px;font-variant-numeric:tabular-nums}
 .dw button:enabled{cursor:pointer}
-.dw button:disabled{opacity:.48;cursor:default}
-.dw :is(button:not([aria-haspopup=dialog]),summary,input[type=checkbox]):focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.dw button:disabled:not([data-dialog-dismiss]){opacity:.48;cursor:default}
+.dw :is(button:not([aria-haspopup=dialog],[data-dialog-dismiss]),summary,input[type=checkbox]):focus-visible{outline:2px solid var(--blue);outline-offset:2px}
 .dw-title,.dw-tools,.dw-bottom,.dw-totals,.dw-find,.dw-filter label,.dw-settled,.dw-add{display:flex;align-items:center;gap:10px}
 .dw-title{padding:16px 0}
 .dw-title h2{font-size:20px;letter-spacing:.02em}
@@ -172,6 +172,7 @@
 .dw-customer fieldset>p[role=status]{font-size:13px;color:var(--blue)}
 .dw-customer dialog>footer{background:#fafbfe}
 .dw-picker>div>header{padding-block:14px}
+.dw-picker .dw-filter button,.dw-picker .dw-picker-foot button{min-height:44px;font-weight:500;font-size:14px}
 .dw-filter{display:grid;grid-template-columns:1fr 1fr auto auto;align-items:center;padding:12px 24px;gap:10px;border-bottom:1px solid var(--line)}
 .dw-filter label{border:1px solid #c3cddd;border-radius:8px;min-width:0;padding:0 12px;gap:6px;color:var(--muted)}
 /* A search wrapper owns its border; every other field owns its own. */
@@ -220,13 +221,13 @@
 }
 
 .dw-filter label svg{flex:none}
-.dw .dw-filter input{height:40px;width:100%;min-width:0;border:0;outline:0;padding:0;box-shadow:none;color:var(--ink);font-size:14px}
+.dw .dw-filter input{height:42px;width:100%;min-width:0;border:0;outline:0;padding:0;box-shadow:none;color:var(--ink);font-size:14px}
 .dw-find button:last-child{font-size:13px;color:#53627a;min-height:40px;padding:0 8px}
 .dw-picker .pattern-image-grid{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:12px 10px}
 .dw-picker .pattern-image-tile{position:relative;min-width:0}
 .dw-picker-foot{padding-block:10px}
 .dw-picker-foot>div:first-child{margin-right:auto;font-size:13px}
-.dw-picker-foot [role=status]{color:var(--blue)}
+.dw-picker-foot [role=status]{color:var(--blue);font-size:14px;font-weight:600}
 .dw-picker-foot>button:not(.dw-done){display:inline-flex;align-items:center;justify-content:center;gap:6px;color:#596880;text-decoration:none}
 .dw-picker-foot .dw-done{min-width:108px}
 .dw-picker-foot .dw-done:disabled{opacity:.45;cursor:not-allowed}
@@ -263,7 +264,6 @@
  .dw-customer fieldset>div:first-child button,.dw-filter .pattern-view-switch button{padding:0 9px;min-height:40px}
  .dw-filter{padding:10px 14px;gap:8px}
  .dw-filter label{padding:0 8px}
- .dw .dw-filter input{height:42px}
  .dw-find{gap:4px}
  .dw-find button[type=submit]{min-height:44px}
  .dw-picker .pattern-image-grid{grid-template-columns:repeat(2,minmax(0,1fr))}

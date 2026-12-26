@@ -116,6 +116,10 @@ test('ordinary first selection searches by full card number without adding a who
  const results=dialog.getByRole('list',{name:'可补选配色'});await expect(results.getByRole('listitem')).toHaveCount(3);
  await expect(results.getByRole('checkbox',{name:'配色 G0626-1-F018',exact:true})).toBeVisible();
  expect(await page.evaluate(()=>(window as any).scanSelectionFixture.state.writes.length)).toBe(0);
+ await results.getByRole('button',{name:'查看原图 G0626-1-F018'}).click();
+ await expect(page.locator('[data-v2-image-dialog]')).toContainText('门幅');
+ await page.keyboard.press('Escape');
+ await expect(dialog.getByText('待加入 0 个配色')).toBeVisible();
  await page.screenshot({path:'artifacts/card-colorways/search-picker-1440.png',fullPage:true});
  await dialog.getByRole('searchbox').fill('G0626-2-F018');
  await expect(results.getByRole('listitem')).toHaveCount(1);

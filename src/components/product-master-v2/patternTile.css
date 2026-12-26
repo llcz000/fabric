@@ -1,6 +1,9 @@
+/* Keep the two picking dialogs on the same typography scale. */
+dialog.dw-picker,dialog.sample-review-catalog{font:400 14px/1.5 "Microsoft YaHei UI","PingFang SC",system-ui,sans-serif}
+.dw-picker #fabric-product-selector-title,.sample-review-catalog .sample-review-dialog-head h3{font-size:17px;font-weight:600}
 .fabric-tile{position:relative;min-width:0;height:100%;text-align:left}
 .fabric-tile .fabric-caption{display:flex;flex-direction:column;gap:2px;min-width:0;padding:5px 1px 2px;font-size:12px;line-height:1.35;color:#52627a;overflow-wrap:anywhere}
-.fabric-tile .pattern-image-code{display:block;padding:0;font-size:13px;font-weight:600;color:#111;text-align:left;font-variant-numeric:tabular-nums}
+.fabric-tile .pattern-image-code{display:block;padding:0;font-size:13px;font-weight:400;color:#17263a;text-align:left;font-variant-numeric:tabular-nums}
 .fabric-tile .pattern-grid-frame,.fabric-tile .sample-product-tile-image .v2-sample-thumb{border:1px solid #dbe1e9;border-radius:8px;background:#f8fafc;aspect-ratio:1;object-fit:contain}
 .fabric-tile button:focus-visible,.fabric-tile:has(input:focus-visible){outline:2px solid #0053da;outline-offset:2px}
 .fabric-tile button.pattern-grid-frame:hover,.sample-product-tile.is-tile-selectable:hover .v2-sample-thumb{border-color:#0053da}
@@ -18,3 +21,5 @@
  font:500 12px/1 "Microsoft YaHei UI","PingFang SC",system-ui,sans-serif;
  pointer-events:none;
 }
+
+.fabric-tile-mark.is-existing{background:#eef1f6;color:#475569;border:1px solid #c3cddd}
