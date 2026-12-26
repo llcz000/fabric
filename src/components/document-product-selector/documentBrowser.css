@@ -224,8 +224,6 @@
 .dw-find button:last-child{font-size:13px;color:#53627a;min-height:40px;padding:0 8px}
 .dw-picker .pattern-image-grid{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:12px 10px}
 .dw-picker .pattern-image-tile{position:relative;min-width:0}
-.dw-picker .pattern-image-tile[data-pending=true] .pattern-grid-frame{outline:2px solid var(--blue)}
-.dw-mark{position:absolute;right:6px;top:6px;pointer-events:none;display:flex;align-items:center;gap:3px;background:#004cc8;color:white;font-size:11px;padding:3px 6px;border-radius:5px}
 .dw-picker-foot{padding-block:10px}
 .dw-picker-foot>div:first-child{margin-right:auto;font-size:13px}
 .dw-picker-foot [role=status]{color:var(--blue)}

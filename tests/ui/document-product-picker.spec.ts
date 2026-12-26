@@ -136,6 +136,7 @@ for(const width of [1440,360]){
   await expect(number).toHaveValue('G00');
   await expect(name).toHaveValue('高密棉麻');
   await expect(picker.getByText('已选 1 项')).toBeVisible();
+  await expect(grid.locator('.fabric-tile-mark')).toHaveText('已选');
   await page.screenshot({path:evidence+'continue-'+width+'.png'});
   const next=grid.getByRole('button',{name:'添加产品 G005-1-F018'});
   await next.click();

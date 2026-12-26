@@ -237,7 +237,7 @@ export function SampleSelectionPanel({sessionId,load,removeItems,undoRemoval,rea
    failed={!!item.current.patternImageAssetId&&!!thumbnails?.failed.has(item.current.patternImageAssetId)}
    reload={resolveThumbnails&&item.current.patternImageAssetId?async signal=>(await resolveThumbnails([item.current.patternImageAssetId!],signal)).get(item.current.patternImageAssetId!):undefined}
    status={sampleSourceStatus(group,item)}
-   onPreview={resolveImages?()=>setPreview(item):undefined}
+   showSelectionMark onPreview={resolveImages?()=>setPreview(item):undefined}
    onImageClick={!closed&&removeItems&&!busy&&!photoBusy?()=>select(item.id,!selectedItems.includes(item.id)):undefined}
    onOpen={resolveImages&&(closed||!removeItems)?()=>setPreview(item):undefined} selected={selectedItems.includes(item.id)}>
    {checkbox(group,item)}

@@ -1,7 +1,7 @@
 import {PatternTile} from '../product-master-v2/PatternTile';
 import {ActionIcon} from '../product-master-v2/ActionIcon';
 import React,{useCallback,useEffect,useRef,useState} from 'react';
-import {Grid2X2,List,Search,Check} from 'lucide-react';
+import {Grid2X2,List,Search} from 'lucide-react';
 import type {PickerPage,PickerProduct,ProductSelectorFilters} from './selection';
 import {buildProductSelectorUrl,validateProductSelectorPage,resolveProductSelectorThumbnails} from './selection';
 import {useConfirm} from '../ui/ConfirmDialog';
@@ -193,14 +193,14 @@ export default function ProductSelectorDialog({
        const assetId=item.patternImageAssetId;
        const selected=pendingIds.has(item.id);
        const showOriginal=(thumbnail?:string)=>setPreview({item,thumbnail});
-       return <li key={item.id} className="pattern-image-tile" data-pending={selected}>
+       return <li key={item.id} className="pattern-image-tile">
         <PatternTile code={item.productNo} fabricName={item.fabricName} onPreview={()=>showOriginal(item.thumbnailUrl??undefined)}
          image={<PatternThumbnail layout="grid" alt={item.productNo} hasImage={!!assetId} openOnPlaceholder
          openLabel={(selected?'移除产品 ':'添加产品 ')+item.productNo}
          url={item.thumbnailUrl??undefined} pending={!!assetId&&item.thumbnailUrl===undefined}
          onOpen={()=>toggle(item)}
          onRetry={assetId?async()=>verifyPatternThumbnail((await resolveImages([assetId],'thumbnail')).get(assetId)):undefined}/>
-         } controls={selected&&<span className="dw-mark"><Check size={13}/>已选</span>}/>
+         } selected={selected}/>
        </li>;
       })}
      </ul>)}

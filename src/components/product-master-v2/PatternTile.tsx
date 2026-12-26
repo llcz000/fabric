@@ -1,5 +1,5 @@
 import type {ReactNode} from 'react';
-import {ZoomIn} from 'lucide-react';
+import {Check,ZoomIn} from 'lucide-react';
 import './patternTile.css';
 
 type TileProps={
@@ -8,12 +8,14 @@ type TileProps={
  image:ReactNode;
  status?:ReactNode;
  controls?:ReactNode;
+ selected?:boolean;
  onPreview?:()=>void;
 };
 
-export function PatternTile({code,fabricName,image,status,controls,onPreview}:TileProps){
- return <div className="fabric-tile">
+export function PatternTile({code,fabricName,image,status,controls,selected,onPreview}:TileProps){
+ return <div className="fabric-tile" data-selected={selected||undefined}>
   {image}
+  {selected&&<span className="fabric-tile-mark" aria-hidden="true"><Check size={13} strokeWidth={2.5}/>已选</span>}
   <div className="fabric-caption sample-product-tile-label">
    <b translate="no" className="pattern-image-code">{code}</b>
    {fabricName!==undefined&&<span>{fabricName?.trim()||'—'}</span>}

@@ -7,3 +7,14 @@
 .fabric-caption:has(.dw-zoom){position:relative;padding-right:18px;min-height:44px}
 .fabric-tile .dw-zoom{position:absolute;inset:0;display:flex;align-items:center;width:100%;height:100%;justify-content:flex-end;cursor:pointer;color:#53627a}
 .fabric-caption:has(.dw-zoom:hover) b{color:#0053da}
+
+/* Shared selection feedback for document picking and sample detail review. */
+.fabric-tile[data-selected] :is(.pattern-grid-frame,.sample-product-tile-image .v2-sample-thumb){
+ border-color:transparent;outline:2px solid #0053da;outline-offset:-2px;
+}
+.fabric-tile-mark{
+ position:absolute;top:7px;right:7px;display:inline-flex;align-items:center;gap:3px;
+ height:22px;padding:0 7px 0 5px;border-radius:6px;background:#0053da;color:#fff;
+ font:500 12px/1 "Microsoft YaHei UI","PingFang SC",system-ui,sans-serif;
+ pointer-events:none;
+}

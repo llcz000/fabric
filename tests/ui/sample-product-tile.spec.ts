@@ -48,6 +48,11 @@ test('sample tiles keep checks in the upper right, use black product numbers and
  const removeChoice=detailTile.getByRole('checkbox');
  await detailTile.getByRole('img').click();
  await expect(removeChoice).toBeChecked();
+ await expect(detailTile.locator('.fabric-tile-mark')).toHaveText('已选');
+ await expect(detailTile.getByRole('img')).toHaveCSS('outline-offset','-2px');
+ const removeButton=page.getByRole('button',{name:'移除（1）'});
+ await expect(removeButton).toHaveCSS('font-size','14px');
+ await expect(removeButton).toHaveCSS('font-weight','500');
  await detailTile.getByRole('img').click();
  await expect(removeChoice).not.toBeChecked();
  await detailTile.getByRole('img').click();
