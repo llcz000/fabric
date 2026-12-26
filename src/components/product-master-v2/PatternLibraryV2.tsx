@@ -106,11 +106,20 @@ export function PatternLibraryV2({apiFetch,canManage=false,initialView='grid',on
  },[loading,page,error]);
  const dispatch=(action:Parameters<typeof reducePatternFilters>[1])=>setFilters(f=>action.type==='reset'
   ?{...reducePatternFilters(f,action),sort:defaultPatternNumberSort}:reducePatternFilters(f,action));
+ const [pendingTopics,setPendingTopics]=useState<string[]>([]);
+ const [pendingColors,setPendingColors]=useState<string[]>([]);
+ const [resolvingTopic,setResolvingTopic]=useState(false);
+ const sameIds=(a:string[],b:string[])=>a.length===b.length&&a.every(id=>b.includes(id));
+ const changed=!sameIds(pendingTopics,filters.topicTagIds)||!sameIds(pendingColors,filters.colorTagIds);
  const registerFilterTag=(tag:CatalogTag)=>{
   setTopics(items=>[...items.filter(t=>t.id!==tag.id),tag]);
-  setFilters(current=>current.topicTagIds.includes(tag.id)?current:{...current,topicTagIds:[...current.topicTagIds,tag.id],offset:0});
+  setPendingTopics(ids=>ids.includes(tag.id)?ids:[...ids,tag.id]);
  };
- const resolveMissingPreset=async(name:string)=>registerFilterTag(await resolvePresetTopicForFilter(apiFetch,topics,name));
+ const resolveMissingPreset=async(name:string)=>{
+  setResolvingTopic(true);
+  try{registerFilterTag(await resolvePresetTopicForFilter(apiFetch,topics,name));}
+  finally{setResolvingTopic(false);}
+ };
  const addCustomFilter=async(name:string)=>{
   const tag=await ensureTopicTag(apiFetch,topics,name);
   setTopics(items=>[...items.filter(item=>item.id!==tag.id),tag]);
@@ -122,6 +131,7 @@ export function PatternLibraryV2({apiFetch,canManage=false,initialView='grid',on
   if(!accepted)return;
   await deleteCustomTopic(apiFetch,tag,impact.affectedCount);
   setTopics(list=>list.filter(item=>item.id!==tag.id));
+  setPendingTopics(ids=>ids.filter(id=>id!==tag.id));
   setFilters(current=>({...current,topicTagIds:current.topicTagIds.filter(id=>id!==tag.id),offset:0}));
   setRetry(value=>value+1);
  };
@@ -354,11 +364,10 @@ export function PatternLibraryV2({apiFetch,canManage=false,initialView='grid',on
     <input ref={searchInput} type="search" autoComplete="off" aria-label="搜索编号" placeholder="花型号/配色号" value={filters.number}
      onChange={event=>dispatch({type:'number',value:event.target.value})}/>
    </label>
-   <TopicFilterDropdown topics={topics} selected={filters.topicTagIds}
-    onToggle={id=>dispatch({type:'topic',id})} onResolveMissing={resolveMissingPreset}
+   <TopicFilterDropdown topics={topics} selected={pendingTopics} showChips={false}
+    onToggle={id=>setPendingTopics(ids=>reducePatternFilters({...filters,topicTagIds:ids},{type:'topic',id}).topicTagIds)} onResolveMissing={resolveMissingPreset}
     onAddCustom={canManage?addCustomFilter:undefined} onArchiveCustom={canManage?removeCustomFilter:undefined}/>
-   {!!colors?.length&&<ColorFilter options={colors} selected={filters.colorTagIds}
-    onChange={ids=>setFilters(current=>({...current,colorTagIds:ids,offset:0}))}/>}
+   {!!colors?.length&&<ColorFilter options={colors} selected={pendingColors} onChange={setPendingColors}/>}
    {miniappEnabled&&<div className="pattern-exhibition-filters">
     <select className="pattern-grid-sort" aria-label="筛选展出主题" value={filters.themeId??''} disabled={!themes}
      onChange={event=>dispatch({type:'theme',value:event.target.value})}>
@@ -373,8 +382,10 @@ export function PatternLibraryV2({apiFetch,canManage=false,initialView='grid',on
      <option value="unselected">未选入精选</option>
     </select>
    </div>}
-   {(filters.number||filters.topicTagIds.length>0||filters.colorTagIds.length>0||filters.themeId||filters.featured||filters.sort!==defaultPatternNumberSort)&&
-    <button type="button" aria-label="清空筛选" onClick={()=>{dispatch({type:'reset'});searchInput.current?.focus();}} className="pattern-text-action pattern-library-reset">
+   <button type="button" className="pattern-action pattern-action-primary pattern-apply" disabled={!changed||resolvingTopic}
+    onClick={()=>setFilters(current=>({...current,topicTagIds:pendingTopics,colorTagIds:pendingColors,offset:0}))}>应用筛选</button>
+   {(changed||filters.number||filters.topicTagIds.length>0||filters.colorTagIds.length>0||filters.themeId||filters.featured||filters.sort!==defaultPatternNumberSort)&&
+    <button type="button" aria-label="清空筛选" disabled={resolvingTopic} onClick={()=>{setPendingTopics([]);setPendingColors([]);dispatch({type:'reset'});searchInput.current?.focus();}} className="pattern-text-action pattern-library-reset">
      <X size={16} aria-hidden="true"/><span className="pattern-library-reset-label">清空筛选</span></button>}
    <div className="pattern-view-tools">
     {view==='grid'&&<select className="pattern-grid-sort" aria-label="花型排序" value={filters.sort}

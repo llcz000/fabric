@@ -36,12 +36,12 @@ export function resolveSelectedTopicLabels(topics:CatalogTag[],selected:string[]
  });
 }
 
-export function TopicFilterDropdown({topics,selected,onToggle,onResolveMissing,onAddCustom,onArchiveCustom,label='题材标签',max=10}:{
+export function TopicFilterDropdown({topics,selected,onToggle,onResolveMissing,onAddCustom,onArchiveCustom,label='题材标签',showChips=true,max=10}:{
  topics:CatalogTag[];selected:string[];onToggle(id:string):void;
  onResolveMissing?(name:string):Promise<void>;
  onAddCustom?(name:string):Promise<void>;
  onArchiveCustom?(tag:CatalogTag):Promise<void>;
- label?:string;max?:number;
+ label?:string;showChips?:boolean;max?:number;
 }){
  const [open,setOpen]=useState(false);
  const [pending,setPending]=useState(false),[custom,setCustom]=useState(''),[error,setError]=useState('');
@@ -128,7 +128,7 @@ export function TopicFilterDropdown({topics,selected,onToggle,onResolveMissing,o
    {error?<p role="alert" className="v2-topic-panel-note text-rose-700">{error}</p>:null}
    {!managing&&atLimit?<p className="v2-topic-panel-note">最多可选择 {max} 个题材</p>:null}
   </div>
-  {chips.length?<div className="v2-topic-selected" aria-label="已选题材">
+  {showChips&&chips.length?<div className="v2-topic-selected" aria-label="已选题材">
    <span className="v2-topic-selected-label">已选题材</span>
    {chips.map(chip=><span key={chip.id} className="v2-topic-chip">
     <span>{chip.name}</span>

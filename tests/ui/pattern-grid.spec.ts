@@ -139,6 +139,7 @@ test('后续批次失败保留已浏览图片，修改题材和排序后继续�
  await page.getByRole('button',{name:/^题材标签/}).click();
  await page.getByRole('button',{name:'油画花卉',exact:true}).click();
  await page.keyboard.press('Escape');
+ await page.getByRole('button',{name:'应用筛选'}).click();
  await expect(grid.getByRole('listitem').nth(2)).toHaveText('G0003-1');
  await page.getByRole('button',{name:'列表',exact:true}).click();
  await expect(page.getByRole('columnheader',{name:/花型号/})).toHaveAttribute('aria-sort','ascending');

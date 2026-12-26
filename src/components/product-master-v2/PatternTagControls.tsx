@@ -98,7 +98,7 @@ export function ColorFilter({options,selected,onChange}:{options:CatalogTag[];se
  return <div className="v2-topic-select pattern-color-filter" ref={root} onBlur={e=>{if(e.relatedTarget&&!e.currentTarget.contains(e.relatedTarget))setOpen(false);}}>
   <button type="button" ref={trigger} className="v2-topic-trigger" aria-label="色系" aria-description={names||'全部色系'} title={names||'全部色系'}
    aria-expanded={open} aria-controls={panel} onClick={()=>setOpen(v=>!v)}>
-   色系<span className="v2-topic-trigger-count">{selected.length}</span><ChevronDown size={16} aria-hidden="true" className="v2-topic-caret"/>
+   色系<span className="v2-topic-trigger-count">{selected.length}</span><ChevronDown size={16} aria-hidden="true" className={open?"v2-topic-caret v2-topic-caret-open":"v2-topic-caret"}/>
   </button>
   {open&&<div id={panel} className="v2-topic-panel v2-topic-panel-open" role="group" aria-label="筛选花型色系">
    <ul className="v2-topic-option-list pattern-swatch-grid">{options.map(tag=>{
@@ -107,8 +107,6 @@ export function ColorFilter({options,selected,onChange}:{options:CatalogTag[];se
      onClick={()=>onChange(checked?selected.filter(id=>id!==tag.id):[...selected,tag.id])}>
      <Swatch name={tag.name}/><span>{tag.name}</span>{checked&&<Check size={13} aria-hidden="true"/>}</button></li>;
    })}</ul>
-   <footer><button type="button" className="pattern-text-action" disabled={!selected.length} onClick={()=>onChange([])}>清空色系</button>
-    <button type="button" className="pattern-action pattern-action-primary" onClick={close}>完成</button></footer>
   </div>}
  </div>;
 }

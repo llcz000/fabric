@@ -10,6 +10,8 @@ import {PatternWorkspaceV2} from '../../src/components/product-master-v2/Pattern
 import {V2Shell} from '../../src/components/product-master-v2/V2Shell';
 import {ConfirmProvider} from '../../src/components/ui/ConfirmDialog';
 const gridReview=location.search.includes('grid-review');
+const exhibition=location.search.includes('palette-demo')&&location.search.includes('shell=1');
+const themes=[{id:'1',title:'春日花园',active:true},{id:'2',title:'趣味涂鸦',active:true}];
 const catalogSize=location.search.includes('grid-large')?2000:76;
 const palette=(location.search.includes('palette-demo')?
  ['蓝色','红色','橙色','黄色','绿色','紫色','粉色','大地色','黑色','白色','灰色','多彩']:['蓝色'])
@@ -54,6 +56,7 @@ let deletionRaced=false,deletionReadFailed=false;
 const dimensionValues=new Map<string,{widthCm:number|null;heightCm:number|null}>([['76',{widthCm:48,heightCm:32}]]);
 const apiFetch=(async(input:RequestInfo|URL,init?:RequestInit)=>{
  const u=new URL(String(input),location.href);
+ if(exhibition&&u.pathname==='/api/v2/miniapp/settings')return Response.json({themes,featuredLimit:20});
  if(gridReview&&u.pathname.startsWith('/api/v2/'))gridRequests.push({path:u.pathname+u.search});
  if(deletionReview){
   const impact=/^\/api\/v2\/pattern-(masters|colorways)\/(\d+)\/deletion-impact$/.exec(u.pathname);
@@ -141,18 +144,26 @@ const apiFetch=(async(input:RequestInfo|URL,init?:RequestInit)=>{
   }
   return relatedProductsPreview(u,init);
  }
- if(u.pathname==='/api/v2/pattern-catalog'){
+ if(u.pathname==='/api/v2/pattern-catalog'||(exhibition&&u.pathname==='/api/v2/miniapp/pattern-catalog')){
   const limit=Number(u.searchParams.get('limit')||20),offset=Number(u.searchParams.get('offset')||0);
   if(failGridPage&&offset>0){failGridPage=false;return Response.json({},{status:503});}
   if(location.search.includes('shrink')&&offset>=60)shrunk=true;
   const q=u.searchParams.get('number')||'';
-  const topic=u.searchParams.get('topicTagIds');
+  const topic=u.searchParams.get('topicTagIds')?.split(',');
+  const themeId=u.searchParams.get('themeId'),featured=u.searchParams.get('featured');
+  const exhibit=(id:string)=>({theme:themes[Number(id)%3]??null,featuredCount:Number(id)%4===0?1:0});
   const colors=u.searchParams.get('colorTagIds')?.split(',');
-  const matched=(shrunk?all.slice(0,2):all).filter(m=>(!colors||m.colorTags.some(t=>colors.includes(t.id)))&&(!topic||m.topicTags.some(tag=>tag.id===topic))&&
+  const matched=(shrunk?all.slice(0,2):all).filter(m=>(!colors||m.colorTags.some(t=>colors.includes(t.id)))&&(!topic||m.topicTags.some(tag=>topic.includes(tag.id)))&&
+   (!themeId||(exhibit(m.id).theme?.id??'unassigned')===themeId)&&
+   (!featured||Boolean(exhibit(m.id).featuredCount)===(featured==='selected'))&&
    (m.masterNo.includes(q)||m.versions.some(version=>version.patternNo===q)));
   const sort=u.searchParams.get('sort');
   if(sort==='numberAsc'||sort==='numberDesc'){const direction=sort==='numberAsc'?1:-1;matched.sort((a,b)=>direction*(Number(a.masterNo.slice(1))-Number(b.masterNo.slice(1))||Number(a.id)-Number(b.id)));}
-  const matchedVersions=matched.map(m=>gridReview&&q.includes('-')?{...m,versions:m.versions.filter(v=>v.patternNo===q)}:m);
+  const matchedVersions=matched.map(m=>{
+   const versions=gridReview&&q.includes('-')?m.versions.filter(v=>v.patternNo===q):m.versions;
+   return {...m,...(exhibition?{exhibition:exhibit(m.id)}:{}),
+    versions:featured==='selected'&&u.searchParams.get('featuredScope')==='colorway'?versions.slice(0,1):versions};
+  });
   const result=Response.json({items:matchedVersions.slice(offset,offset+limit).map(m=>dimensionMode?{...m,...(dimensionValues.get(m.id)??{widthCm:null,heightCm:null})}:m),total:matched.length,totalColorways:matchedVersions.reduce((n,m)=>n+m.versions.length,0),limit,offset});
   if(dimensionMode&&location.search.includes('delay-list')&&++catalogReads===2)await new Promise(resolve=>setTimeout(resolve,900));
   return result;
@@ -180,10 +191,10 @@ const resolveGridImages=async(ids:string[],variant:'thumbnail'|'display'|'origin
  }));
 };
 const preview=<V2DocumentLookupContext.Provider value={!new URLSearchParams(location.search).has('sales')}>
- <ToastProvider><ConfirmProvider><Library apiFetch={apiFetch} canManage initialView={gridReview?undefined:'list'} onUploadPatternImage={uploadPatternImage}
+ <ToastProvider><ConfirmProvider><Library miniappEnabled={exhibition} apiFetch={apiFetch} canManage initialView={gridReview?undefined:'list'} onUploadPatternImage={uploadPatternImage}
   onCreateProduct={gridReview?(_master,version)=>Object.assign(window,{previewProductPattern:version?.patternNo}):undefined}
   resolvePatternImages={gridReview?resolveGridImages:undefined}/></ConfirmProvider></ToastProvider>
 </V2DocumentLookupContext.Provider>;
 createRoot(document.getElementById('root')!).render(location.search.includes('shell=1')?
- <V2Shell actor={{id:'1',username:'admin',displayName:'预览管理员',role:'admin'}} view="pattern"
+ <V2Shell miniappEnabled={exhibition} actor={{id:'1',username:'admin',displayName:'预览管理员',role:'admin'}} view="pattern"
   onNavigate={()=>{}} onLogout={()=>{}}>{preview}</V2Shell>:preview);

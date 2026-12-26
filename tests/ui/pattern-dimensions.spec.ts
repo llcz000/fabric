@@ -19,7 +19,7 @@ for(const width of [1440,360])test('master color selection and filtering at '+wi
  await dialog.getByLabel('关闭配色编辑').click();
  await page.getByRole('button',{name:'色系',exact:true}).click();
  await page.getByLabel('筛选花型色系').getByText('粉色').click();
- await page.getByText('完成',{exact:true}).click();
+ await page.keyboard.press('Escape');await page.getByRole('button',{name:'应用筛选'}).click();
  await expect(page.getByRole('button',{name:'编辑花型及配色 G0075'})).toHaveCount(0);
  await open.click();
  await dialog.getByText('编辑色系').click();
@@ -100,7 +100,7 @@ for(const width of [1440,360])test(`master dimensions create edit clear cancel a
  await expect(page.getByLabel('G0075 花型尺寸',{exact:true})).toHaveText('—');
  await page.getByRole('button',{name:'色系',exact:true}).click();
  await page.getByLabel('筛选花型色系').getByText('绿色').click();
- await page.getByText('完成',{exact:true}).click();
+ await page.keyboard.press('Escape');await page.getByRole('button',{name:'应用筛选'}).click();
  await expect(page.getByLabel('G0075 花型尺寸',{exact:true})).toHaveCount(0);
  await expect(page.getByLabel('G9001 花型尺寸',{exact:true})).toHaveText('48 × 32 cm');
  expect(errors).toEqual([]);
@@ -127,11 +127,13 @@ for(const width of [1440,360])test('list edits color family independently and fi
  await trigger.click();
  const panel=page.getByLabel('筛选花型色系');
  await panel.getByText('蓝色').click();
+ await expect(page.getByRole('button',{name:'修改 G0075 色系'})).toBeVisible();
+ await page.keyboard.press('Escape');await expect(trigger).toBeFocused();
+ await page.getByRole('button',{name:'应用筛选'}).click();
  await expect(page.getByRole('button',{name:'修改 G0075 色系'})).toHaveCount(0);
  await expect(edit).toBeVisible();
  await page.screenshot({path:'artifacts/ui-workflow/colors-list-'+width+'.png'});
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
- await page.keyboard.press('Escape');await expect(trigger).toBeFocused();
- await trigger.click();await panel.getByText('清空色系').click();
+ await page.getByRole('button',{name:'清空筛选'}).click();
  await expect(page.getByRole('button',{name:'修改 G0075 色系'})).toBeVisible();
 });
