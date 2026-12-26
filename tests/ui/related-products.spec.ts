@@ -86,14 +86,14 @@ test('linked product failure can retry and retains accessible focus and 360px la
 });
 test('closing a loading request cannot reopen stale products and keeps the current search',async({page})=>{
  await page.goto(pattern+'?linkedDelay=1');
- await page.getByRole('textbox',{name:'搜索编号'}).fill('G0076');
+ await page.getByRole('searchbox',{name:'搜索编号'}).fill('G0076');
  await expect(page.getByRole('navigation',{name:'花型分页'})).toContainText('共 1 个花型');
  const trigger=page.getByRole('button',{name:'查看 G0076 关联产品 21 个',exact:true});
  await trigger.click();
  await expect(page.getByRole('status',{name:'',exact:true}).filter({hasText:'正在读取关联产品'})).toBeVisible();
  await page.getByRole('button',{name:'关闭关联产品'}).click();
  await expect(trigger).toBeFocused();
- await expect(page.getByRole('textbox',{name:'搜索编号'})).toHaveValue('G0076');
+ await expect(page.getByRole('searchbox',{name:'搜索编号'})).toHaveValue('G0076');
  await trigger.click();
  await expect(page.getByRole('dialog')).toContainText('共 21 个产品');
  await page.keyboard.press('Escape');

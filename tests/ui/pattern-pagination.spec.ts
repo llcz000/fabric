@@ -31,7 +31,7 @@ test('both pattern pagination bars jump directly and stay in sync',async({page})
  await expect(top).toContainText('第 2 / 4 页');
  await expect(bottom).toContainText('第 2 / 4 页');
  await expect(rows).toHaveCount(21);
- await page.getByRole('textbox',{name:'搜索编号'}).fill('G0001');
+ await page.getByRole('searchbox',{name:'搜索编号'}).fill('G0001');
  await expect(top).toContainText('第 1 / 1 页');
  await expect(bottom).toContainText('第 1 / 1 页');
  await expect(bottom.getByRole('button',{name:'跳转'})).toBeDisabled();
@@ -57,7 +57,7 @@ test('76 masters / 144 versions: all four pages complete and unique, last-page c
  expect(masters.size).toBe(76);expect(versions.size).toBe(144);
  await expect(footer.getByRole('button',{name:'下一页'})).toBeDisabled();
  await page.screenshot({path:'artifacts/ui-ux-pilot/pattern-pagination-last.png',fullPage:true});
- await page.getByRole('textbox',{name:'搜索编号'}).fill('G0001');
+ await page.getByRole('searchbox',{name:'搜索编号'}).fill('G0001');
  await expect(footer).toContainText('共 1 个花型 · 2 个配色');
  await expect(footer).toContainText('第 1 / 1 页');
 });

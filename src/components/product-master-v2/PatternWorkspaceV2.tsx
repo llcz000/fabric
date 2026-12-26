@@ -5,7 +5,7 @@ import {useToast} from '../ui/Toast';
 import {PatternLibraryV2,type PatternLibraryV2Props} from './PatternLibraryV2';
 import {TopicTagPicker} from './TopicTagPicker';
 import {normalizePatternNumber,savePatternDraft,type PatternCreationProgress,type PatternColorDraft} from './patternCreateModel';
-import {TagSelector,masterColorChoices,masterColorPayload} from './PatternTagControls';
+import {ColorNames,TagSelector,masterColorChoices,masterColorPayload} from './PatternTagControls';
 import {loadCatalogTags,resolveImageUrls,type CatalogTag} from './catalogModel';
 import {uploadImageAsset} from '../../lib/imageAssets';
 import {parsePatternDimensionDraft} from '../../lib/patternDimensions';
@@ -154,7 +154,7 @@ export function CreatePattern({apiFetch,onCancel,onSaved,onUpload,resolveImages}
       </div>
      </details>
      <details className="pattern-create-topics">
-      <summary><span>花型色系</span><span className="pattern-create-topic-selection">{colors.filter(t=>colorIds.includes(t.id)).map(t=>t.name).join('、')||'选填'}</span></summary>
+      <summary><span>花型色系</span><span className="pattern-create-topic-selection"><ColorNames tags={colors.filter(t=>colorIds.includes(t.id))} empty="选填"/></span></summary>
       <div className="pattern-create-topic-body">
        <TagSelector ariaLabel="新增花型色系" options={colors} selected={colorIds} onChange={setColorIds}
         disabled={busy||tagsLoading||!!tagsError||!!progress.current.colorSaved}/>

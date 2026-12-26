@@ -1,5 +1,5 @@
+import {DialogDismissButton} from '../ui/DialogDismissButton';
 import {useEffect,useMemo,useRef,useState,type ChangeEvent} from 'react';
-import {ActionIcon} from './ActionIcon';
 import {PatternImportUnconfirmedError,patternImageDisplayName,planPatternImageImports,previewPatternImports,
  saveImportedPatternImage,type PatternImageImportEntry,type PatternImportMatch} from './patternBulkImportModel';
 import {useV2LeaveProtection,useV2DiscardGuard} from './useV2LeaveProtection';
@@ -74,7 +74,7 @@ export function PatternBulkImportDialog({apiFetch,onUpload,onClose,onImported}:{
   <div className="flex flex-col gap-3">
    <header className="flex items-center justify-between gap-3">
     <h2 className="text-lg font-semibold">批量导入花型库</h2>
-    <button type="button" disabled={busy} onClick={close} aria-label="关闭导入窗口" className="size-11 rounded hover:bg-slate-100 focus-visible:outline-2"><ActionIcon name="close"/></button>
+    <DialogDismissButton label="关闭导入窗口" disabled={busy} onClick={close}/>
    </header>
    <p className="text-sm text-slate-700">文件名示例：<code>G0008-1.jpg</code>。已删除编号可复用；已有同编号将替换图片，已关联产品同步显示新图。</p>
    <div className="grid gap-2 sm:grid-cols-2">

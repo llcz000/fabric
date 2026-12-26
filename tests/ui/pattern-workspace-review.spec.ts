@@ -6,7 +6,7 @@ const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42
 
 test('canceling a new master preserves list state and restores focus',async({page})=>{
  await page.goto(entry+'?dimensions=1');
- const number=page.getByRole('textbox',{name:'搜索编号'});
+ const number=page.getByRole('searchbox',{name:'搜索编号'});
  await number.fill('G00');
  await page.getByRole('button',{name:'按花型号排序 升序'}).click();
  const list=page.getByRole('navigation',{name:'花型列表顶部分页'});
@@ -39,7 +39,7 @@ test('topic filter returns focus and separates custom maintenance',async({page})
  await expect(page.getByRole('button',{name:'删除自定义题材 已归档题材'})).toBeEnabled();
  await expect(page.getByRole('textbox',{name:'添加自定义题材'})).toBeVisible();
  await expect(page.getByRole('button',{name:'油画花卉',exact:true})).toHaveCount(0);
- await page.getByRole('textbox',{name:'搜索编号'}).click();
+ await page.getByRole('searchbox',{name:'搜索编号'}).click();
  await expect(trigger).toHaveAttribute('aria-expanded','false');
 });
 

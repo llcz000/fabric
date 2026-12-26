@@ -1,3 +1,4 @@
+import {ColorNames} from './PatternTagControls';
 import {useEffect,useRef,useState} from 'react';
 import {ArrowDown,ArrowUp,ArrowUpDown,Edit3,MoreHorizontal,Pencil,Trash2} from 'lucide-react';
 import {formatPatternDimensions} from '../../lib/patternDimensions';
@@ -58,8 +59,8 @@ export function PatternMasterRows({items,thumbnailUrls,onPreview,onEdit,onDelete
    <div role="cell" className="pattern-master-palette min-w-0 break-words text-xs text-slate-700">
     {canManage&&onQuickColorEdit?<button type="button" aria-label={'修改 '+master.masterNo+' 色系'}
      onClick={()=>onQuickColorEdit(master)} className="inline-flex min-h-10 max-w-full items-center gap-1 rounded px-1 text-left text-blue-800 focus-visible:outline-2 max-md:min-h-11">
-     <span className="min-w-0 break-words">{master.colorTags?.length?formatPatternTags(master.colorTags):'添加色系'}</span><Pencil size={12} aria-hidden="true" className="shrink-0"/>
-    </button>:formatPatternTags(master.colorTags??[])}
+     <span className="min-w-0 break-words"><ColorNames tags={master.colorTags??[]} empty="添加色系"/></span><Pencil size={12} aria-hidden="true" className="shrink-0"/>
+    </button>:<ColorNames tags={master.colorTags??[]}/>}
    </div>
    <div role="cell" className="pattern-master-colors flex min-w-0 flex-wrap gap-2">
     {master.versions.length?master.versions.map(version=>{

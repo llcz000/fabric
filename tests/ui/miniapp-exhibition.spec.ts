@@ -123,7 +123,7 @@ test('列表编辑主题和精选，保留筛选并回到可用的焦点',async(
  await page.getByRole('button',{name:'保存主题',exact:true}).click();
  await expect(list.getByText('没有匹配的花型',{exact:false})).toBeVisible();
  await expect(themeFilter).toHaveValue('1');
- await expect(page.getByRole('textbox',{name:'搜索编号'})).toBeFocused();
+ await expect(page.getByRole('searchbox',{name:'搜索编号'})).toBeFocused();
  await themeFilter.selectOption('unassigned');
  await expect(theme).toContainText('未分配');
  await page.screenshot({path:'artifacts/pattern-exhibition-edit/desktop.png'});
@@ -189,7 +189,7 @@ test('花型主题和精选组合筛选跨视图保留，列表显示状态及�
  await page.getByRole('button',{name:'清空筛选'}).click();
  await expect(theme).toHaveValue('');
  await expect(featured).toHaveValue('');
- await expect(page.getByRole('textbox',{name:'搜索编号'})).toBeFocused();
+ await expect(page.getByRole('searchbox',{name:'搜索编号'})).toBeFocused();
  await expect(list.getByRole('row')).toHaveCount(4);
  await page.setViewportSize({width:360,height:800});
  await expect(row).toContainText('精选作品');

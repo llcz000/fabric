@@ -1,13 +1,14 @@
+import {DialogDismissButton} from '../ui/DialogDismissButton';
 import {useConfirm} from '../ui/ConfirmDialog';
 import {PatternDeleteDialog} from './PatternDeleteDialog';
 import {patternBox as box,formatPatternTags as asTags} from './patternPresentation';
 import { ActionIcon } from './ActionIcon';
 import { useState, useEffect, useRef } from 'react';
-import { Plus, X } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import type { CatalogTag } from './catalogModel';
 import { TopicTagPicker } from './TopicTagPicker';
 import { type PatternMasterItem, type PatternVersionItem } from './patternModel';
-import {TagSelector,masterColorChoices} from './PatternTagControls';
+import {ColorNames,TagSelector,masterColorChoices} from './PatternTagControls';
 import {parsePatternDimensionDraft,formatPatternDimensions,type PatternDimensions} from '../../lib/patternDimensions';
 import {PatternThumbnail,verifyPatternThumbnail} from './PatternThumbnail';
 import {PatternDimensionFields} from './PatternDimensionFields';
@@ -142,8 +143,7 @@ export function PatternColorwayEditor({
        onClick={()=>{setNewDraft({remark:'',isActive:true,patternImageAssetId:null});setImageAttempt(null);setAdding(true);}}
        className="inline-flex items-center gap-1 rounded border border-[#346ef6] px-2 py-1 text-xs text-[#0053da]">
        <Plus size={13}/>添加配色</button>:null}
-     <button ref={closeButton} type="button" onClick={close} className="rounded p-1 hover:bg-slate-100" aria-label="关闭配色编辑">
-      <X size={18}/></button>
+     <DialogDismissButton ref={closeButton} label="关闭配色编辑" onClick={close}/>
     </div>
    </header>
    <div className="flex max-h-[50dvh] shrink-0 flex-wrap items-center gap-4 overflow-y-auto border-b border-[#e2e8f0] bg-[#fafbfe] px-4 py-3 text-xs">
@@ -166,7 +166,7 @@ export function PatternColorwayEditor({
       <button type="button" disabled={working} className="rounded bg-[#0053da] px-3 py-1 text-white"
        onClick={()=>call(()=>onSaveColors(colorDraft),()=>setColorDraft(null))}>保存色系</button>
       <button type="button" disabled={working} onClick={()=>setColorDraft(null)}>取消</button></>:
-      <><span>{asTags(assigned)}</span>
+      <><ColorNames tags={assigned}/>
        {canManage&&onSaveColors&&<button type="button" disabled={working||!colors} className="text-[#0053da] underline"
         onClick={()=>setColorDraft(assigned.map(t=>t.id))}>编辑色系</button>}</>}
     </div>

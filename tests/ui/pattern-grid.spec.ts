@@ -13,7 +13,7 @@ for(const {width,columns} of [{width:1440,columns:10},{width:1280,columns:10},{w
   await expect(page.getByRole('button',{name:'看图',exact:true})).toHaveAttribute('aria-pressed','true');
   const grid=page.getByRole('list',{name:'花型配色图片'});
   const filterbar=page.getByRole('search',{name:'花型筛选'});
-  const search=filterbar.getByRole('textbox',{name:'搜索编号'});
+  const search=filterbar.getByRole('searchbox',{name:'搜索编号'});
   await expect(grid.getByRole('button',{name:'查看花型原图 G2000-1'})).toBeVisible();
   expect(await grid.evaluate(element=>getComputedStyle(element).gridTemplateColumns.split(' ').length)).toBe(columns);
   await expect.poll(async()=>{
@@ -50,7 +50,7 @@ test('看图按配色展示，预览关闭后原位继续，并保留列表查�
   body:'<svg xmlns="http://www.w3.org/2000/svg" width="96" height="72"><rect width="96" height="72" fill="#38685a"/></svg>',
  }));
  await page.goto(entry);
- const search = page.getByRole('textbox', {name:'搜索编号'});
+ const search = page.getByRole('searchbox', {name:'搜索编号'});
  await search.fill('G0068');
  await page.getByRole('button', {name:'看图', exact:true}).click({timeout:2500});
  const grid = page.getByRole('list', {name:'花型配色图片'});
@@ -192,7 +192,7 @@ test('2,000 个母版首屏按需取图，滚动跨批无重复配色，精确�
  expect(gridThumbnails.length).toBeGreaterThan(0);
  expect(gridThumbnails.every(item=>item.ids!.length<=48)).toBe(true);
  expect(afterScroll.some(item=>item.variant==='original')).toBe(false);
- await page.getByRole('textbox',{name:'搜索编号'}).fill('G0001-2');
+ await page.getByRole('searchbox',{name:'搜索编号'}).fill('G0001-2');
  const hit=grid.getByRole('button',{name:'查看花型原图 G0001-2'});
  await expect(grid.getByRole('listitem')).toHaveCount(1);
  await hit.click();

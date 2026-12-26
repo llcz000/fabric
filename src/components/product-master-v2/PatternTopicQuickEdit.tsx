@@ -1,5 +1,6 @@
+import {DialogDismissButton} from '../ui/DialogDismissButton';
 import React,{useEffect,useMemo,useRef,useState} from 'react';
-import {Check,X} from 'lucide-react';
+import {Check} from 'lucide-react';
 import type {CatalogTag} from './catalogModel';
 import type {PatternMasterItem} from './patternModel';
 import {saveMasterTopicTags} from './patternModel';
@@ -82,8 +83,7 @@ export function PatternTopicQuickEdit({master,topics,apiFetch,onCancel,onSaved}:
    <header className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
     <div><strong className="text-sm text-[#191b24]">{master.masterNo} · 题材标签</strong>
      <p className="mt-1 text-xs text-slate-500">直接调整花型题材，不影响配色及图片</p></div>
-    <button ref={closeRef} aria-label="取消修改题材" type="button" disabled={busy} onClick={onCancel}
-     className="rounded-md p-1.5 text-slate-600 hover:bg-slate-100"><X size={18}/></button>
+    <DialogDismissButton ref={closeRef} label="取消修改题材" onClick={onCancel} disabled={busy}/>
    </header>
    <div className="space-y-3 overflow-auto px-4 py-3 text-xs">
     <div className="flex items-center justify-between"><span className="font-medium text-[#434655]">预设题材</span>

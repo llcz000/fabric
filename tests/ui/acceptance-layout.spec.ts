@@ -16,7 +16,7 @@ for(const width of [360,1440]){
    contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="240" height="180"><rect width="240" height="180" fill="navy"/></svg>'
   }));
   await page.goto(entry+'patterns.html?gallery=1&dimensions');
-  await page.getByRole('textbox',{name:'搜索编号'}).fill('G0068');
+  await page.getByRole('searchbox',{name:'搜索编号'}).fill('G0068');
   const trigger=page.getByRole('button',{name:'查看花型原图 G0068-1',exact:true});
   await trigger.click();
   const dialog=page.getByRole('dialog',{name:/花型原图 G0068-/});

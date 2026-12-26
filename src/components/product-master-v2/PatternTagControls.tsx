@@ -1,8 +1,25 @@
 import { ActionIcon } from './ActionIcon';
-import {Check,ChevronDown,X} from 'lucide-react';
+import {Check,ChevronDown} from 'lucide-react';
 import { useEffect,useId,useLayoutEffect,useRef,useState } from 'react';
 import type { CatalogTag } from './catalogModel';
 import { addColorTagChoice } from './patternModel';
+
+import {DialogDismissButton} from '../ui/DialogDismissButton';
+
+const swatches=new Map([
+ ['红色','#d44749'],['橙色','#ed8739'],['黄色','#f4cc42'],['绿色','#409568'],
+ ['蓝色','#447bd7'],['紫色','#9062bf'],['粉色','#f1a0bd'],['大地色','#a67b55'],
+ ['黑色','#22252b'],['白色','#fff'],['灰色','#939aa5'],
+ ['多彩','conic-gradient(#d44749 0 25%,#f4cc42 25% 50%,#409568 50% 75%,#447bd7 75%)']
+]);
+function Swatch({name}:{name:string}){
+ const background=swatches.get(name);
+ return background?<span className="pattern-swatch" style={{background}} aria-hidden="true"/>:null;
+}
+export function ColorNames({tags,empty='—'}:{tags:CatalogTag[];empty?:string}){
+ return tags.length?<span className="pattern-color-names">{tags.map(tag=>
+  <span key={tag.id}><Swatch name={tag.name}/>{tag.name}</span>)}</span>:<>{empty}</>;
+}
 
 export function TagSelector({options,selected,onChange,disabled=false,ariaLabel,reserved=0}:{
  options:CatalogTag[];selected:string[];onChange(value:string[]):void;disabled?:boolean;ariaLabel:string;
@@ -14,12 +31,12 @@ export function TagSelector({options,selected,onChange,disabled=false,ariaLabel,
    return <button key={tag.id} type="button" aria-label={tag.name} aria-pressed={on} disabled={disabled||(!on&&(selected.length+reserved>=10||tag.isArchived))}
     onClick={()=>onChange(on?selected.filter(x=>x!==tag.id):[...selected,tag.id])}
     title={tag.isArchived?'已归档标签（仅可从历史关联移除）':tag.name}
-    >{tag.name}</button>;
+    ><Swatch name={tag.name}/><span>{tag.name}</span>{on&&<Check size={13} aria-hidden="true"/>}</button>;
   }):<span className="text-[11px] text-[#737686]">暂无可选标签</span>}
  </div>;
 }
 
-const presets=['红色','橙色','黄色','绿色','蓝色','紫色','粉色','大地色','黑色','白色','灰色','多彩'];
+const presets=Array.from(swatches.keys());
 
 // Preset names are resolved by the master write transaction on first use.
 export function masterColorChoices(tags:CatalogTag[]){
@@ -84,11 +101,11 @@ export function ColorFilter({options,selected,onChange}:{options:CatalogTag[];se
    色系<span className="v2-topic-trigger-count">{selected.length}</span><ChevronDown size={16} aria-hidden="true" className="v2-topic-caret"/>
   </button>
   {open&&<div id={panel} className="v2-topic-panel v2-topic-panel-open" role="group" aria-label="筛选花型色系">
-   <ul className="v2-topic-option-list">{options.map(tag=>{
+   <ul className="v2-topic-option-list pattern-swatch-grid">{options.map(tag=>{
     const checked=selected.includes(tag.id);
     return <li key={tag.id}><button type="button" className="v2-topic-option" aria-pressed={checked} disabled={!checked&&(tag.isArchived||selected.length>=10)}
      onClick={()=>onChange(checked?selected.filter(id=>id!==tag.id):[...selected,tag.id])}>
-     <span className="v2-topic-check" aria-hidden="true">{checked&&<Check size={13}/>}</span>{tag.name}</button></li>;
+     <Swatch name={tag.name}/><span>{tag.name}</span>{checked&&<Check size={13} aria-hidden="true"/>}</button></li>;
    })}</ul>
    <footer><button type="button" className="pattern-text-action" disabled={!selected.length} onClick={()=>onChange([])}>清空色系</button>
     <button type="button" className="pattern-action pattern-action-primary" onClick={close}>完成</button></footer>
@@ -111,7 +128,7 @@ export function ColorQuickEdit({number,options,assigned,onSave,onClose}:{
  };
  return <dialog ref={dialog} aria-label={'修改色系 '+number} className="pattern-color-dialog"
   onCancel={e=>{e.preventDefault();if(!busy)onClose();}}>
-  <header><h2>修改色系 · {number}</h2><button type="button" aria-label="关闭色系编辑" disabled={busy} onClick={onClose}><X size={18}/></button></header>
+  <header><h2>修改色系 · {number}</h2><DialogDismissButton label="关闭色系编辑" disabled={busy} onClick={onClose}/></header>
   <TagSelector ariaLabel="修改花型色系" options={choices} selected={draft} onChange={setDraft} disabled={busy}/>
   {error&&<p role="alert">{error}</p>}
   <footer><button type="button" disabled={busy} className="pattern-action pattern-action-secondary" onClick={onClose}>取消</button>

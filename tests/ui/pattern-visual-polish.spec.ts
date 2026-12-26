@@ -1,3 +1,4 @@
+import {checkFieldBaseline} from './control-baseline';
 import {expect,test} from '@playwright/test';
 
 const entry='/tools/ui-preview/entries/ui-ux-internal-patterns.html?dimensions=1&create-upload-review=1&image-variants=1';
@@ -9,7 +10,7 @@ for(const width of [1440,360,390]){
   await page.setViewportSize({width,height:width===1440?900:800});
   await page.route('https://fabric-related-fixture.invalid/**',route=>route.fulfill({contentType:'image/svg+xml',body:sample}));
   await page.goto(entry+'&gallery=1');
-  const number=page.getByRole('textbox',{name:'搜索编号'});
+  const number=page.getByRole('searchbox',{name:'搜索编号'});
   const filter=page.getByRole('button',{name:/^题材标签/});
   await expect(page.getByRole('button',{name:'清空筛选'})).toHaveCount(0);
   const searchRect=await number.boundingBox(),filterRect=await filter.boundingBox();
@@ -81,4 +82,42 @@ test('select image, show row progress, keep draft on failure, and retry the same
  await expect(dialog).toHaveCount(0);
  await expect(page.getByRole('region',{name:'操作提示'})).toContainText('花型 G9002 及配色已保存。');
  await expect(page.getByText('G9002-1',{exact:true})).toBeVisible();
+});
+
+for(const width of [1440,360])test('rendered control baseline across pattern views and dialogs '+width,async({page})=>{
+ await page.setViewportSize({width,height:850});
+ await page.goto(entry+'&grid-review&palette-demo&shell=1');
+ const library=page.locator('.pattern-workspace');
+ await library.locator('.pattern-grid-frame').first().waitFor();
+ await checkFieldBaseline(library);
+ const filter=library.getByRole('button',{name:'色系',exact:true});
+ await filter.click();
+ const panel=library.getByLabel('筛选花型色系');
+ await expect(panel.locator('.pattern-swatch')).toHaveCount(12);
+ await expect(panel.getByRole('button',{name:'白色',exact:true}).locator('.pattern-swatch')).toHaveCSS('background-color','rgb(255, 255, 255)');
+ await expect(panel.getByRole('button',{name:'多彩',exact:true}).locator('.pattern-swatch')).toHaveCSS('background-image',/conic-gradient/);
+ const blue=panel.getByRole('button',{name:'蓝色',exact:true});
+ await blue.click();await expect(blue).toHaveCSS('background-color','rgb(234, 242, 255)');
+ await expect(blue.locator('svg')).toBeVisible();
+ await panel.getByText('清空色系').click();await page.keyboard.press('Escape');
+ await library.getByRole('button',{name:'列表',exact:true}).click();
+ await library.locator('.pattern-master-row').first().waitFor();
+ await checkFieldBaseline(library);
+ await library.getByRole('button',{name:'新增花型'}).click();
+ const create=page.getByRole('dialog',{name:'新增花型',exact:true});
+ await checkFieldBaseline(create);
+ await create.getByText('花型色系',{exact:true}).click();
+ await expect(create.locator('.pattern-color-options .pattern-swatch')).toHaveCount(12);
+ await create.getByRole('button',{name:'取消',exact:true}).click();
+ for(const trigger of ['修改 G0076 色系','修改 G0076 题材标签','编辑花型及配色 G0076','导入花型库']){
+  await library.getByRole('button',{name:trigger,exact:true}).click();
+  const modal=page.getByRole('dialog').last();
+  const close=modal.locator('[data-dialog-dismiss]').first();
+  await expect(close).toBeVisible();
+  await expect(close).toHaveCSS('width','44px');await expect(close).toHaveCSS('height','44px');
+  await close.hover();await expect(close).toHaveCSS('background-color','rgb(241, 245, 249)');
+  await expect(close).toHaveCSS('border-top-color','rgb(226, 232, 240)');
+  if(trigger.includes('题材')||trigger.includes('配色'))await checkFieldBaseline(modal);
+  await close.click();
+ }
 });

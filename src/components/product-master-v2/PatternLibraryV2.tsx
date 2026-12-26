@@ -349,9 +349,9 @@ export function PatternLibraryV2({apiFetch,canManage=false,initialView='grid',on
    </div>}
   </header>
   <div className="v2-library-filters pattern-library-filterbar" role="search" aria-label="花型筛选">
-   <label className="pattern-library-search">
+   <label className="pattern-library-search" data-field-shell>
     <Search size={17} aria-hidden="true"/>
-    <input ref={searchInput} aria-label="搜索编号" placeholder="花型号/配色号" value={filters.number}
+    <input ref={searchInput} type="search" autoComplete="off" aria-label="搜索编号" placeholder="花型号/配色号" value={filters.number}
      onChange={event=>dispatch({type:'number',value:event.target.value})}/>
    </label>
    <TopicFilterDropdown topics={topics} selected={filters.topicTagIds}
