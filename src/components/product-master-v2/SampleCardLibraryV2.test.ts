@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import React from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
-import {sampleCardGallerySlots,SampleCardDraftController,fetchSampleCardPage,createSampleCard,exportSampleCards,retireSampleCard,confirmSampleCardReprinted,parseSampleCardPage,toggleCardSelection,setPageSelection,fetchCardMasters,fetchCardFabrics} from './sampleCardModel';
-import {SampleCardLibraryV2,SampleCardTable,SampleCardCreateDialog,NumberCandidates,SampleCardQr,createCardQrMatrix} from './SampleCardLibraryV2';
+import {sampleCardGallerySlots,fetchSampleCardPage,createSampleCard,exportSampleCards,retireSampleCard,confirmSampleCardReprinted,parseSampleCardPage,toggleCardSelection,setPageSelection,fetchCardMasters,fetchCardFabrics} from './sampleCardModel';
+import {SampleCardLibraryV2,SampleCardTable,SampleCardQr,createCardQrMatrix} from './SampleCardLibraryV2';
 import jsQR from 'jsqr';
 import ExcelJS from 'exceljs';
 import sharp from 'sharp';
@@ -12,9 +12,7 @@ const master={id:'2',masterNo:'0012',isActive:true,nextColorwayNo:3,topicTags:[]
 const fabric={id:'3',fabricNo:'00018',fabricName:'丝绸',composition:'100%真丝',weightValue:16.5,weightUnit:'mm' as const,widthValue:140,remark:null,isActive:true,productCount:0};
 const card={id:'1',masterId:'2',masterNo:'0012',fabricId:'3',fabricNo:'00018',cardNo:'0012-00018',description:'丝绸',composition:'100%真丝',weightValue:16.5,weightUnit:'mm' as const,widthValue:140,qrPayload:'raw_TOKEN-Case_000',isActive:true};
 const json=(v:any)=>new Response(JSON.stringify(v),{headers:{'Content-Type':'application/json'}});
-const deferred=()=>{let resolve!:(x:any)=>void;const promise=new Promise<any>(r=>resolve=r);return {promise,resolve};};
 const page=(items:any[],offset=0,total=items.length)=>({items,total,limit:20,offset});
-function controller(overrides:any={}){return new SampleCardDraftController({searchMasters:async()=>page([master]),searchFabrics:async()=>page([fabric]),loadVersions:async()=>master.versions,...overrides});}
 test('B2-3 card API strictly parses complete DTO and pagination',()=>{
  assert.deepEqual(parseSampleCardPage(page([card])),page([card]));
  for(const bad of [{...card,qrPayload:null},{...card,weightValue:null},{...card,cardNo:'0012-1-00018'},{...card,id:1},{...card,widthValue:0}])assert.throws(()=>parseSampleCardPage(page([bad])));
@@ -34,33 +32,12 @@ test('B2-3 export never expands an empty or partial selection and preserves expl
  await assert.rejects(()=>exportSampleCards(f,[]));assert.equal(calls,0);
  await exportSampleCards(f,['9','1']);assert.deepEqual(body,{cardIds:['9','1']});
 });
-test('B2-3 candidates use actual catalog number/name query and full colorway lookup without regex',async()=>{
+test('B2-3 catalog lookups retain number, name and offset for mock card data',async()=>{
  const urls:string[]=[];const f=(async(u:any)=>{urls.push(String(u));return json(String(u).includes('pattern-catalog')?page([master]):page([fabric]));}) as typeof fetch;
  await fetchCardMasters(f,'0012-1',20);await fetchCardFabrics(f,'丝绸',20);
  assert.equal(new URL(urls[0],'https://t').searchParams.get('number'),'0012-1');
  assert.equal(new URL(urls[1],'https://t').searchParams.get('query'),'丝绸');
  assert.equal(new URL(urls[1],'https://t').searchParams.get('offset'),'20');
-});
-test('B2-3 query edits immediately clear selected identity, QC, number and generated code',async()=>{
- const d=controller();await d.edit('master','0012');await d.selectMaster(master);await d.edit('fabric','丝绸');d.selectFabric(fabric);
- assert.equal(d.cardNo,'0012-00018');d.setCreated(card);assert.equal(d.state.createdCard?.qrPayload,card.qrPayload);
- const work=d.edit('master','00');assert.equal(d.state.master,null);assert.deepEqual(d.state.versions,[]);assert.equal(d.cardNo,'');assert.equal(d.state.createdCard,null);await work;
-});
-test('B2-3 late candidate response cannot overwrite newer input or candidate set',async()=>{
- const old=deferred(),fresh=deferred();const d=controller({searchMasters:(q:string)=>q==='old'?old.promise:fresh.promise});
- const a=d.edit('master','old'),b=d.edit('master','new');fresh.resolve(page([{...master,masterNo:'9999'}]));await b;old.resolve(page([master]));await a;
- assert.equal(d.state.masterText,'new');assert.equal(d.state.masterPage.items[0].masterNo,'9999');
-});
-test('B2-3 late QC versions do not rebind after editing input',async()=>{
- const detail=deferred();const d=controller({loadVersions:()=>detail.promise});
- await d.edit('master','0012');const select=d.selectMaster(master);await d.edit('master','0099');detail.resolve(master.versions);await select;
- assert.equal(d.state.master,null);assert.deepEqual(d.state.versions,[]);
-});
-test('B2-3 candidate pagination keeps keyword and exposes later records',async()=>{
- const calls:any[]=[];const d=controller({searchFabrics:async(q:string,o:number)=>{calls.push([q,o]);return page(o?[{...fabric,id:'8',fabricNo:'F888'}]:[fabric],o,41);}});
- await d.edit('fabric','丝');await d.loadMore('fabric');
- assert.deepEqual(calls,[['丝',0],['丝',20]]);assert.equal(d.state.fabricPage.items.length,2);
- d.selectFabric(d.state.fabricPage.items[1]);assert.equal(d.state.fabricText,'F888');
 });
 test('B2-3 explicit selection across pages never expands to unseen rows',()=>{
  let ids=toggleCardSelection([],'9',true);ids=setPageSelection(ids,[card],true);assert.deepEqual(ids,['9','1']);
@@ -94,16 +71,6 @@ test('AC-98/99 B2-5 printing and retirement actions appear per card without modi
  assert.match(cells.at(-1)??'',/删除色卡/,'delete action belongs to the rightmost cell');
  assert(!cells[1].includes('删除色卡'),'card number cell has no delete action');
 });
-test('B2-3 dropdown option labels contain ONLY master number or fabric number',()=>{
- const m=renderToStaticMarkup(React.createElement(NumberCandidates,{kind:'master',items:[master],onSelect:()=>{}}));
- const f=renderToStaticMarkup(React.createElement(NumberCandidates,{kind:'fabric',items:[fabric],onSelect:()=>{}}));
- assert.match(m,/>0012</);assert(!m.includes('0012-1'));assert(!m.includes('<img'));assert.match(f,/>00018</);assert(!f.includes('丝绸'));assert(!f.includes('100%'));
-});
-test('B2-3 selected QC contains full colorway IDs and read-only specs, modal has only two inputs',async()=>{
- const d=controller();await d.selectMaster(master);d.selectFabric(fabric);
- const html=renderToStaticMarkup(React.createElement(SampleCardCreateDialog,{controller:d,onClose:()=>{},onCreate:async()=>{},imageUrls:new Map()}));
- assert.equal((html.match(/<input/g)||[]).length,2);assert.match(html,/0012-1/);assert.match(html,/缺少图片/);assert.match(html,/100%真丝/);assert.match(html,/16.5 mm/);assert.match(html,/140 cm/);assert.match(html,/0012-00018/);
-});
 test('B2-3 actual default QR matrix decodes to exact server payload and is rendered as SVG',()=>{
  const matrix=createCardQrMatrix(card.qrPayload),scale=7,margin=4,size=(matrix.size+margin*2)*scale;
  const pixels=new Uint8ClampedArray(size*size*4);pixels.fill(255);
@@ -136,16 +103,7 @@ test('B2-3 actual rendered QR SVG decodes exactly to real XLSX QRcode text for t
   assert.equal(workbook.worksheets[0].getCell(i+2,1).value,cards[i].cardNo);
  }
 });
-test('B2-3 cancelled draft ignores all pending requests and a new dialog starts without saved state',async()=>{
- const result=deferred(),d=controller({searchFabrics:()=>result.promise});
- const pending=d.edit('fabric','丝');d.dispose();result.resolve(page([fabric]));await pending;
- assert.equal(d.state.fabricPage.items.length,0);
- const reopened=controller();assert.equal(reopened.cardNo,'');assert.equal(reopened.state.master,null);assert.equal(reopened.state.fabric,null);assert.equal(reopened.state.createdCard,null);
-});
-test('B2-3 no selection or inactive records cannot create card and foreign server QR cannot bind',async()=>{
- const d=controller();d.selectFabric({...fabric,isActive:false});await d.selectMaster({...master,isActive:false});
- assert.equal(d.cardNo,'');assert.equal(d.state.fabric,null);assert.equal(d.state.master,null);
- await d.selectMaster(master);d.selectFabric(fabric);assert.throws(()=>d.setCreated({...card,fabricId:'88'}));
+test('card list rejects oversized queries and offsets before requesting data',async()=>{
  await assert.rejects(()=>fetchSampleCardPage(fetch,'x'.repeat(101)));
  await assert.rejects(()=>fetchSampleCardPage(fetch,'',1000001));
 });

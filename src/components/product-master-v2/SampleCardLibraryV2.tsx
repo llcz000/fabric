@@ -7,7 +7,6 @@ import type {CatalogImageResolver} from './ProductImageTabs';
 import {useConfirm} from '../ui/ConfirmDialog';
 import { sampleCardGallerySlots, fetchSampleCardPage, exportSampleCards, retireSampleCard, confirmSampleCardReprinted, toggleCardSelection, setPageSelection, type SampleCard, type SampleCardPage } from './sampleCardModel';
 import {SampleCardQr,type SampleCardQrRenderer} from './SampleCardQr';
-import {SampleCardCreateDialog} from './SampleCardCreateDialog';
 import {SampleCardTable} from './SampleCardTable';
 import {GalleryPageEnd,useGalleryPages} from './GalleryPageLoading';
 import {defaultPatternNumberSort,type PatternNumberSort} from '../../lib/patternNumberOrder';
@@ -161,7 +160,6 @@ export function SampleCardLibraryV2({apiFetch,QrRenderer=SampleCardQr,onDownload
   {sharingCard&&<CardShareDialog key={sharingCard.id} card={sharingCard} apiFetch={apiFetch} onClose={()=>setSharingCard(null)}/>}
  </main>;
 }
-export {SampleCardQr,SampleCardCreateDialog,SampleCardTable};
+export {SampleCardQr,SampleCardTable};
 export {createCardQrMatrix} from './SampleCardQr';
 export type {SampleCardQrRenderer} from './SampleCardQr';
-export {NumberCandidates} from './SampleCardCreateDialog';

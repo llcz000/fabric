@@ -1,7 +1,7 @@
 import {readSampleCardScanToken} from '../../lib/sampleCardScanLink';
-import type {PatternMasterItem,PatternVersionItem,PatternPage} from './patternModel';
-import {fetchPatternPage,fetchMasterColorways,initialPatternFilters} from './patternModel';
-import type {FabricCatalogItem,FabricCatalogPage} from './fabricModel';
+import type {PatternMasterItem} from './patternModel';
+import {fetchPatternPage,initialPatternFilters} from './patternModel';
+import type {FabricCatalogItem} from './fabricModel';
 import {fetchFabricCatalog,emptyFabricFilters} from './fabricModel';
 export interface SampleCard{
  id:string;masterId:string;masterNo:string;fabricId:string;fabricNo:string;
@@ -108,82 +108,4 @@ export function fetchCardMasters(apiFetch:typeof fetch,query:string,offset=0){
 }
 export function fetchCardFabrics(apiFetch:typeof fetch,query:string,offset=0){
  return fetchFabricCatalog(apiFetch,{...emptyFabricFilters,query,offset,limit:20});
-}
-export interface SampleCardDraftServices{
- searchMasters(query:string,offset:number):Promise<PatternPage>;
- searchFabrics(query:string,offset:number):Promise<FabricCatalogPage>;
- loadVersions(master:PatternMasterItem):Promise<PatternVersionItem[]>;
-}
-export interface SampleCardDraft{
- masterText:string;fabricText:string;master:PatternMasterItem|null;fabric:FabricCatalogItem|null;
- versions:PatternVersionItem[];masterPage:PatternPage;fabricPage:FabricCatalogPage;
- masterLoading:boolean;fabricLoading:boolean;versionsLoading:boolean;
- masterError:string;fabricError:string;versionsError:string;createdCard:SampleCard|null;
-}
-const emptyPage=()=>({items:[],total:0,offset:0,limit:20});
-/** Controller shared by React and behavioral tests. Every edit invalidates binding before the request. */
-export class SampleCardDraftController{
- state:SampleCardDraft={masterText:'',fabricText:'',master:null,fabric:null,versions:[],
-  masterPage:emptyPage(),fabricPage:emptyPage(),masterLoading:false,fabricLoading:false,versionsLoading:false,
-  masterError:'',fabricError:'',versionsError:'',createdCard:null};
- private epochs={master:0,fabric:0,versions:0};
- private listeners=new Set<()=>void>();
- constructor(private services:SampleCardDraftServices){}
- subscribe=(listener:()=>void)=>{this.listeners.add(listener);return ()=>{this.listeners.delete(listener);};};
- private change(patch:Partial<SampleCardDraft>){this.state={...this.state,...patch};this.listeners.forEach(x=>x());}
- get cardNo(){return this.state.master&&this.state.fabric?this.state.master.masterNo+'-'+this.state.fabric.fabricNo:'';}
- dispose(){this.epochs.master++;this.epochs.fabric++;this.epochs.versions++;this.listeners.clear();}
- async edit(kind:'master'|'fabric',text:string){
-  if(kind==='master'){this.epochs.versions++;this.change({masterText:text,master:null,versions:[],versionsLoading:false,versionsError:'',createdCard:null,masterPage:emptyPage()});}
-  else this.change({fabricText:text,fabric:null,createdCard:null,fabricPage:emptyPage()});
-  await this.search(kind,0,false);
- }
- private async search(kind:'master'|'fabric',offset:number,append:boolean){
-  const epoch=++this.epochs[kind],query=this.state[kind+'Text' as 'masterText'|'fabricText'];
-  this.change(kind==='master'?{masterLoading:true,masterError:''}:{fabricLoading:true,fabricError:''});
-  try{
-   if(kind==='master'){
-    const p=await this.services.searchMasters(query,offset);
-    if(epoch===this.epochs.master)this.change({masterPage:{...p,items:append?[...this.state.masterPage.items,...p.items]:p.items},masterLoading:false});
-   }else{
-    const p=await this.services.searchFabrics(query,offset);
-    if(epoch===this.epochs.fabric)this.change({fabricPage:{...p,items:append?[...this.state.fabricPage.items,...p.items]:p.items},fabricLoading:false});
-   }
-  }catch(e){
-   if(epoch!==this.epochs[kind])return;
-   const message=e instanceof Error?e.message:'检索失败，请重试';
-   this.change(kind==='master'?{masterLoading:false,masterError:message}:{fabricLoading:false,fabricError:message});
-  }
- }
- async loadMore(kind:'master'|'fabric'){
-  const p=kind==='master'?this.state.masterPage:this.state.fabricPage;
-  if(this.state[kind+'Loading' as 'masterLoading'|'fabricLoading']||p.offset+p.limit>=p.total)return;
-  await this.search(kind,p.offset+p.limit,true);
- }
- async selectMaster(master:PatternMasterItem){
-  if(!master.isActive)return;
-  this.epochs.master++;const epoch=++this.epochs.versions;
-  this.change({master,masterText:master.masterNo,masterPage:emptyPage(),masterLoading:false,
-   versions:[],versionsLoading:true,versionsError:'',createdCard:null});
-  try{
-   const versions=await this.services.loadVersions(master);
-   if(epoch===this.epochs.versions&&this.state.master?.id===master.id)this.change({versions,versionsLoading:false});
-  }catch(e){
-   if(epoch===this.epochs.versions)this.change({versionsLoading:false,versionsError:e instanceof Error?e.message:'配色校对资料加载失败'});
-  }
- }
- selectFabric(fabric:FabricCatalogItem){
-  if(!fabric.isActive)return;this.epochs.fabric++;
-  this.change({fabric,fabricText:fabric.fabricNo,fabricPage:emptyPage(),fabricLoading:false,createdCard:null});
- }
- setCreated(card:SampleCard){
-  if(card.masterId!==this.state.master?.id||card.fabricId!==this.state.fabric?.id)throw Error('色卡与当前选择不一致');
-  this.change({createdCard:card});
- }
-}
-export function makeSampleCardDraftController(apiFetch:typeof fetch){
- return new SampleCardDraftController({
-  searchMasters:(q,o)=>fetchCardMasters(apiFetch,q,o),searchFabrics:(q,o)=>fetchCardFabrics(apiFetch,q,o),
-  loadVersions:async m=>(await fetchMasterColorways(apiFetch,m)).items
- });
 }

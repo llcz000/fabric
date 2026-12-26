@@ -326,7 +326,6 @@
         "src/components/product-master-v2/ManualSelectionPane.tsx",
         "src/components/product-master-v2/SampleBusinessWorkspaceV2.test.ts",
         "src/components/product-master-v2/SampleBusinessWorkspaceV2.tsx",
-        "src/components/product-master-v2/SampleCardCreateDialog.tsx",
         "src/components/product-master-v2/SampleCardLibraryV2.test.ts",
         "src/components/product-master-v2/SampleCardLibraryV2.tsx",
         "src/components/product-master-v2/SampleCardPatternsDialog.tsx",
