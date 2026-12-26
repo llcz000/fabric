@@ -80,7 +80,7 @@ export function SampleCardTable({page,selectedIds,onToggle,onPageAll,onPage,onCo
     {onShare&&<button type="button" disabled={busy||!c.isActive} className="v2-icon-button" title="分享花型产品" aria-label={'分享花型产品 '+c.cardNo} onClick={()=>onShare(c)}><ActionIcon name="share"/></button>}
     {onRetire&&<button type="button" disabled={busy} className="v2-icon-button v2-icon-danger" title="删除色卡" aria-label={'删除色卡 '+c.cardNo} onClick={()=>onRetire(c)}><ActionIcon name="delete"/></button>}
  </div>;
- const selection=(c:SampleCard)=><input type="checkbox" aria-label={'选择色卡 '+c.cardNo} checked={selectedIds.includes(c.id)}
+ const selection=(c:SampleCard,productNo?:string)=><input type="checkbox" aria-label={'选择色卡 '+c.cardNo+(productNo?' 整卡 · '+productNo:'')} checked={selectedIds.includes(c.id)}
   disabled={busy} onChange={event=>onToggle(c.id,event.target.checked)}/>;
  const renderCell=(c:SampleCard,key:string)=>{
   switch(key){
@@ -132,17 +132,17 @@ export function SampleCardTable({page,selectedIds,onToggle,onPageAll,onPage,onCo
     </tr>)}</tbody>
    </table>
   </div>:<ul className="pattern-image-grid card-gallery-grid" aria-label="色卡平铺">
-   {rows.flatMap(card=>sampleCardGallerySlots(card).map((color,index)=>{
+   {rows.flatMap(card=>sampleCardGallerySlots(card).map(color=>{
     const productNo=color?card.masterNo+'-'+color.colorwayNo+'-'+card.fabricNo:card.cardNo;
     const assetId=color?.patternImageAssetId??null;
     const selected=selecting&&selectedIds.includes(card.id);
     return <li key={card.id+':'+(color?.productId??'empty')} className="pattern-image-tile card-gallery-tile" data-selected={selected||undefined}>
-     <ProductPatternTile productNo={productNo} assetId={assetId}
+     <ProductPatternTile fabricName={card.description} productNo={productNo} assetId={assetId}
       thumbnail={assetId?(thumbnailUrls.get(assetId)??(thumbnailsPending?undefined:null)):null}
       placeholder={color?undefined:'暂无关联配色'}
       onOpen={image=>setPattern({card,thumbnail:image,item:{productNo,patternImageAssetId:assetId,fabricName:card.description,
        composition:card.composition,weightValue:card.weightValue,weightUnit:card.weightUnit,widthCm:card.widthValue}})}/>
-     {selecting&&index===0&&<label className="card-gallery-selection">{selection(card)}</label>}
+     {selecting&&<label className="card-gallery-selection" title={"选择整张色卡 "+card.cardNo}>{selection(card,productNo)}整卡</label>}
     </li>;
    }))}
   </ul>}

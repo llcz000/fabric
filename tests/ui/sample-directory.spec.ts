@@ -267,6 +267,7 @@ test('customer name is the only details entry and supports keyboard without maki
  await expect(row.locator('.sample-directory-quantity')).toBeFocused();
  await row.click({position:{x:1,y:1}});await expect(page.getByRole('region',{name:'客户选样明细'})).toHaveCount(0);
  await name.focus();await page.keyboard.press('Enter');await expect(page.getByRole('region',{name:'客户选样明细'})).toBeVisible();
+ await page.getByRole('button',{name:'批量移除',exact:true}).click();
  await expect(page.locator('[data-selection-item]')).toHaveCount(6);
  await page.getByRole('button',{name:'返回列表',exact:true}).click();await name.focus();await page.keyboard.press('Space');await expect(page.getByRole('region',{name:'客户选样明细'})).toBeVisible();
 });
@@ -467,6 +468,7 @@ test('details export the whole current order using the same ten-column selection
   await page.evaluate(()=>{const f=(window as any).scanSelectionFixture;f.state.known.add('13');f.state.selected.add('200');});
   await page.getByRole('button',{name:'选样明细 林女士',exact:true}).click();const panel=page.getByRole('region',{name:'客户选样明细'});
   await expect(panel.getByText('G0886-1-F018',{exact:true})).toBeVisible();await expect(panel.locator('[title="G0886-1-F018"]')).toHaveCount(0);
+ await page.getByRole('button',{name:'批量移除',exact:true}).click();
   await panel.locator('[data-selection-item]').first().check();const exported=page.waitForEvent('download');await panel.getByRole('button',{name:'导出 Excel',exact:true}).click();const download=await exported;const exportToast=page.getByRole('region',{name:'操作提示'}).getByRole('status').filter({hasText:'Excel 已导出'});await expect(exportToast).toBeVisible();await expect(panel.getByText('Excel 已导出',{exact:true})).toHaveCount(0);if(width===1440)await expect(exportToast).toHaveCount(0,{timeout:5200});expect(download.suggestedFilename()).toBe('林女士_20261025_色卡.xlsx');
   const workbook=new ExcelJS.Workbook();await workbook.xlsx.load(await fs.readFile((await download.path())!));const sheet=workbook.worksheets[0];expect(sheet.getRow(1).values).toEqual([undefined,'色卡编号','品名','成分','克重','门幅','二维码','选样单号','客户','联系人','选样日期']);expect(sheet.rowCount).toBe(3);expect([sheet.getCell('A2').text,sheet.getCell('A3').text]).toEqual(['G0886-F018','G0626-F018']);
   await expect(panel.locator('[data-selection-item]').first()).toBeChecked();expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
@@ -474,7 +476,7 @@ test('details export the whole current order using the same ten-column selection
  }
 });
 test('details export failures retain choices and retry; permission loss clears the private details',async({page})=>{
- await page.goto(entry);await page.getByRole('button',{name:'选样明细 林女士',exact:true}).click();const panel=page.getByRole('region',{name:'客户选样明细'}),button=panel.getByRole('button',{name:'导出 Excel',exact:true});await panel.locator('[data-selection-item]').first().check();
+ await page.goto(entry);await page.getByRole('button',{name:'选样明细 林女士',exact:true}).click();const panel=page.getByRole('region',{name:'客户选样明细'}),button=panel.getByRole('button',{name:'导出 Excel',exact:true});await page.getByRole('button',{name:'批量移除',exact:true}).click();await panel.locator('[data-selection-item]').first().check();
  await page.evaluate(()=>{(window as any).scanSelectionFixture.state.failExport=true;});await button.click();await expect(panel.getByRole('alert')).toContainText('导出失败');await expect(button).toBeEnabled();await expect(panel.locator('[data-selection-item]').first()).toBeChecked();const next=page.waitForEvent('download');await button.click();await next;
  await page.evaluate(()=>{(window as any).scanSelectionFixture.state.deny=true;});await button.click();await expect(page.getByRole('alert')).toContainText('访问权限已失效');await expect(page.locator('[data-selection-item]')).toHaveCount(0);await expect(page.getByRole('heading',{name:'林女士 · 选样明细',exact:true})).toHaveCount(0);
 });
@@ -488,17 +490,19 @@ test('removal applies immediately and Undo restores only the removed item at bot
   await page.setViewportSize({width,height:900});await page.goto(entry);
   await page.getByRole('button',{name:'选样明细 林女士',exact:true}).click();
   const panel=page.getByRole('region',{name:'客户选样明细'});
+ await page.getByRole('button',{name:'批量移除',exact:true}).click();
   const items=panel.locator('[data-selection-item]');
   await expect(items).toHaveCount(6);
   await items.first().check();
   await panel.getByRole('button',{name:/^移除所选/}).click();
   await expect(page.getByRole('alertdialog')).toHaveCount(0);
-  await expect(items).toHaveCount(5);
+  await expect(items).toHaveCount(0);
+  await expect(panel.locator('.sample-review-detail-grid li')).toHaveCount(5);
   const toast=page.getByRole('region',{name:'操作提示'});
   await expect(toast).toContainText('已移除 1 款配色');
   await page.screenshot({path:'artifacts/selection-details/remove-toast-'+width+'.png'});
   await toast.getByRole('button',{name:'撤销',exact:true}).click();
-  await expect(items).toHaveCount(6);
+  await expect(panel.locator('.sample-review-detail-grid li')).toHaveCount(6);
  }
 });
 
@@ -565,6 +569,7 @@ test('ordinary orders and saved edits keep one contact per company selection',as
   await expect(page.getByText('联系人 未指定')).toBeVisible();
   await edit.click();await contact.selectOption({label:'王先生'});await dialog.getByRole('button',{name:'保存',exact:true}).click();
   await expect(page.getByText('联系人 王先生')).toBeVisible();
+ await page.getByRole('button',{name:'批量移除',exact:true}).click();
   await expect(page.getByRole('checkbox',{name:'勾选配色 G0886-1，色卡 G0886-F018'})).toBeVisible();
   await page.getByRole('button',{name:'返回列表',exact:true}).click();
   await page.getByRole('button',{name:'新建选样单',exact:true}).click();

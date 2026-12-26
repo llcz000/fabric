@@ -1,0 +1,9 @@
+.fabric-tile{position:relative;min-width:0;height:100%;text-align:left}
+.fabric-tile .fabric-caption{display:flex;flex-direction:column;gap:2px;min-width:0;padding:5px 1px 2px;font-size:12px;line-height:1.35;color:#52627a;overflow-wrap:anywhere}
+.fabric-tile .pattern-image-code{display:block;padding:0;font-size:13px;font-weight:600;color:#111;text-align:left;font-variant-numeric:tabular-nums}
+.fabric-tile .pattern-grid-frame,.fabric-tile .sample-product-tile-image .v2-sample-thumb{border:1px solid #dbe1e9;border-radius:8px;background:#f8fafc;aspect-ratio:1;object-fit:contain}
+.fabric-tile button:focus-visible,.fabric-tile:has(input:focus-visible){outline:2px solid #0053da;outline-offset:2px}
+.fabric-tile button.pattern-grid-frame:hover,.sample-product-tile.is-tile-selectable:hover .v2-sample-thumb{border-color:#0053da}
+.fabric-caption:has(.dw-zoom){position:relative;padding-right:18px;min-height:44px}
+.fabric-tile .dw-zoom{position:absolute;inset:0;height:100%;justify-content:flex-end}
+.fabric-caption:has(.dw-zoom:hover) b{color:#0053da}

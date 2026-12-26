@@ -1,3 +1,4 @@
+import {PatternTile} from './PatternTile';
 import type {ReactNode} from 'react';
 import type {CatalogProduct} from './catalogModel';
 import type {CatalogImageResolver} from './ProductImageTabs';
@@ -12,16 +13,15 @@ export function ProductDetailsLink({item,children}:{item:Pick<CatalogProduct,'id
   href={v2Route('products',{productId:item.id,refNo:item.productNo,status:'all',preview:'1'})}>{children}</a>;
 }
 
-export function ProductPatternTile({productNo,assetId,thumbnail,onOpen,placeholder,onRetry}:{
- productNo:string;assetId:string|null;thumbnail?:string|null;onOpen(thumbnail?:string):void;
+export function ProductPatternTile({productNo,fabricName,assetId,thumbnail,onOpen,placeholder,onRetry}:{
+ productNo:string;fabricName:string;assetId:string|null;thumbnail?:string|null;onOpen(thumbnail?:string):void;
  placeholder?:string;onRetry?():Promise<string|undefined>;
 }){
- return <>
+ return <PatternTile code={productNo} fabricName={fabricName} image={
   <PatternThumbnail layout="grid" alt={productNo} openLabel={'查看产品花型 '+productNo} hasImage={!!assetId}
    pending={!!assetId&&thumbnail===undefined} url={thumbnail??undefined} placeholder={placeholder}
    openOnPlaceholder onOpen={onOpen} onRetry={onRetry}/>
-  <span className="pattern-image-code">{productNo}</span>
- </>;
+ }/>;
 }
 
 export type ProductPatternInfo=Pick<CatalogProduct,

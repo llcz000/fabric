@@ -57,7 +57,7 @@ export function SelectionRanking({apiFetch,range,resolveImages=resolveImageUrls}
    <ol className="mt-3 grid grid-cols-2 gap-x-1.5 gap-y-3 @min-[292px]:grid-cols-3 @min-[416px]:grid-cols-4 @min-[416px]:gap-x-2 @min-[530px]:grid-cols-5 @min-[650px]:grid-cols-6 @min-[860px]:grid-cols-8 @min-[1060px]:grid-cols-10 @min-[1160px]:gap-x-3">
     {items.map(({productNo,fabricName,patternImageAssetId:id,selectionCount})=>
      <li key={productNo} className="min-w-0 text-xs [overflow-wrap:anywhere]">
-      <span className="block aspect-[4/3] w-full max-h-32 [&>.v2-sample-thumb]:h-full! [&>.v2-sample-thumb]:w-full!">
+      <span className="block aspect-square w-full [&>.v2-sample-thumb]:h-full! [&>.v2-sample-thumb]:w-full!">
        <SamplePatternThumbnail label={productNo} assetId={id} url={id?urls?.get(id):undefined}
         pending={!urls} failed={!!id&&!!urls&&!urls.has(id)}
         reload={id?async signal=>(await resolveImages(apiFetch,[id],'thumbnail',signal)).get(id):undefined}/>

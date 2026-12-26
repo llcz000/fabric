@@ -30,6 +30,7 @@ test('one missing asset does not blank the other colorways and failed thumbnails
  await page.goto(directory+'&networkImages&badAsset');await page.getByRole('button',{name:'选样明细 林女士'}).click();
  await expect(page.locator(detailGrid+' img')).toHaveCount(5);
  await expect(page.getByRole('button',{name:'重试花型 G0886-1 缩略图'})).toBeVisible();
+ await page.getByRole('button',{name:'批量移除',exact:true}).click();
  await expect(page.getByRole('checkbox',{name:'勾选配色 G0886-1，色卡 G0886-F018',exact:true})).not.toBeChecked();
  await page.getByRole('button',{name:'重试花型 G0886-1 缩略图'}).click();
  await expect(page.getByRole('checkbox',{name:'勾选配色 G0886-1，色卡 G0886-F018',exact:true})).not.toBeChecked();
@@ -72,6 +73,7 @@ test('details default to image tiles and retain selection when switching to the 
   await expect(item.getByText('G0886-6-F018',{exact:true})).toBeVisible();
   await expect(item.getByText('轻薄印花雪纺',{exact:true})).toBeVisible();
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+ await page.getByRole('button',{name:'批量移除',exact:true}).click();
   await page.screenshot({path:'artifacts/card-colorways/details-'+width+'.png',fullPage:true});
   await choice.check();
   await views.getByRole('button',{name:'列表',exact:true}).click();
@@ -289,6 +291,7 @@ test('a permanently broken thumbnail stops automatic retries and its manual retr
  await page.goto(directory+'&networkImages');await page.getByRole('button',{name:'选样明细 林女士'}).click();
  const retry=page.getByRole('button',{name:'重试花型 G0886-1 缩略图'});await expect(retry).toBeEnabled();expect(attempts).toBe(2);
  await retry.click();await expect.poll(()=>attempts).toBe(3);await expect(retry).toBeEnabled();
+ await page.getByRole('button',{name:'批量移除',exact:true}).click();
  await expect(page.getByRole('checkbox',{name:'勾选配色 G0886-1，色卡 G0886-F018',exact:true})).not.toBeChecked();
  await page.screenshot({path:'artifacts/sample-detail-fixes/thumbnail-error-360.png',fullPage:true});
 });

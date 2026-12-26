@@ -120,13 +120,16 @@ button.card-text-action { min-height: 32px; }
  outline: 1px solid var(--card-accent);
 }
 .card-gallery-selection {
- position: absolute;
- z-index: 1;
- inset-block-start: 4px;
- inset-inline-start: 4px;
- display: grid;
- width: 32px;
- height: 32px;
+ position:absolute;
+ z-index:1;
+ inset-block-start:4px;
+ inset-inline-end:4px;
+ display:flex;
+ align-items:center;
+ gap:4px;
+ padding:4px 7px;
+ font-size:12px;
+ min-height:32px;
  place-items: center;
  border: 1px solid var(--card-edge);
  border-radius: 4px;

@@ -43,6 +43,9 @@ test('sample tiles keep checks in the upper right, use black product numbers and
  await expect(detailCaption.locator('b')).toHaveCSS('color','rgb(17, 17, 17)');
  await expect(detailCaption.locator('span')).not.toBeEmpty();
  expect((await detailCaption.textContent())??'').not.toContain('G0886-F018');
+ await expect(detailTile.getByRole('checkbox')).toHaveCount(0);
+ await expect(detailTile.getByRole('img')).toHaveCSS('object-fit','contain');
+ await page.getByRole('button',{name:'批量移除',exact:true}).click();
  const removeChoice=detailTile.getByRole('checkbox');
  await removeChoice.check();
  await expect(removeChoice).toHaveCSS('width','14px');
@@ -54,6 +57,8 @@ test('sample tiles keep checks in the upper right, use black product numbers and
  await page.keyboard.press('Escape');
  await expect(preview).toHaveCount(0);
 
+ await page.getByRole('button',{name:'取消',exact:true}).click();
+ await expect(removeChoice).toHaveCount(0);
  await page.getByRole('button',{name:'看图选样'}).click();
  const picker=page.getByRole('dialog',{name:'看图选样'});
  const swatches=picker.getByRole('list',{name:'可补选配色'});

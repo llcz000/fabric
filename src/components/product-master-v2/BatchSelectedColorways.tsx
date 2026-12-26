@@ -17,7 +17,7 @@ export function BatchSelectedColorways({items,urls,failedIds,onRemove,onImageErr
    const thumbnail=url&&!failedIds.has(item.id);
    return <li key={item.id} className="flex min-w-0 items-center gap-2 rounded-lg border border-[#dee4f2] bg-[#f7f9ff] p-2">
     {thumbnail?<img src={url} alt={'已选花型配色 '+item.patternNo+' 缩略图'} width={60} height={60}
-     className="h-[60px] w-[60px] shrink-0 rounded-md border border-[#dee4f2] bg-white object-cover" loading="lazy" onError={()=>onImageError?.(item.id)}/>:
+     className="h-[60px] w-[60px] shrink-0 rounded-md border border-[#dee4f2] bg-white object-contain" loading="lazy" onError={()=>onImageError?.(item.id)}/>:
      <span role="img" aria-label={id?'花型图片暂不可用':'花型图片未上传'}
       className="flex h-[60px] w-[60px] shrink-0 flex-col items-center justify-center gap-1 rounded-md border border-dashed border-[#c3c6d7] bg-white text-[10px] text-slate-500">
       <ImageIcon size={15} aria-hidden="true"/>{id?'图片不可用':'待上传'}

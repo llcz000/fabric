@@ -1,3 +1,4 @@
+import {PatternTile} from './PatternTile';
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {PatternThumbnail} from './PatternThumbnail';
 import {fetchPatternPage, type PatternFilters, type PatternMasterItem, type PatternVersionItem} from './patternModel';
@@ -125,12 +126,12 @@ export function PatternImageGrid({apiFetch, filters, exhibitionEnabled=false, re
     const id = version.patternImageAssetId;
     const url = id ? thumbnails.get(id) : undefined;
     return <li key={version.id} ref={observeThumbnail} data-asset-id={id ?? undefined} className="pattern-image-tile">
-     <PatternThumbnail
+     <PatternTile code={version.patternNo} image={<PatternThumbnail
       layout="grid" alt={version.patternNo} hasImage={!!id} pending={!!id && url === undefined}
       url={url ?? undefined} onOpen={thumbnail => onPreview(master, version, thumbnail)}
       onRetry={id ? async () => (await resolveImages([id], 'thumbnail')).get(id) : undefined}
      />
-     <span className="pattern-image-code">{version.patternNo}</span>
+     }/>
     </li>;
    }))}
   </ul>}

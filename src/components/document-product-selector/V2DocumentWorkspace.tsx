@@ -57,7 +57,7 @@ export default function V2DocumentWorkspace({apiFetch,role,companyProfile,docume
  const [termsEdited,setTermsEdited]=useState(Boolean(initialDraft));
  const [draft,setDraft]=useState<DocumentData>(()=>emptyDocument(companyProfile));
  const [removed,setRemoved]=useState<string[]>([]);
- const [picker,setPicker]=useState<{rowId:string;mode:'add'|'replace'}|null>(null);
+ const [picker,setPicker]=useState(false);
  const [saving,setSaving]=useState(false);
  const [loading,setLoading]=useState(Boolean(documentId));
  const [error,setError]=useState('');
@@ -114,21 +114,17 @@ export default function V2DocumentWorkspace({apiFetch,role,companyProfile,docume
   setDraft(before=>({...before,items:before.items.filter(item=>item.id!==id)}));
   if(idPattern.test(id))setRemoved(before=>before.includes(id)?before:[...before,id]);
  };
- const openPicker=(id:string,mode:'add'|'replace')=>setPicker({rowId:id,mode});
- const addItem=()=>setPicker({rowId:'',mode:'add'});
- const pickProduct=(product:Parameters<typeof applySelectedProductToDraft>[2])=>{
-  if(!picker)return;setDirty(true);setError('');
-  const added=picker.mode==='add'?newItem():null;
-  setDraft(before=>({...before,items:added
-   ? [...before.items,applySelectedProductToDraft(before.type,added,product)]
-   : before.items.map(item=>item.id===picker.rowId?applySelectedProductToDraft(before.type,item,product):item)}));
-  return added?.id;
+ const addItem=()=>setPicker(true);
+ const pickProducts=(products:Parameters<typeof applySelectedProductToDraft>[2][])=>{
+  if(!picker||!products.length)return;
+  const rows=products.map(product=>applySelectedProductToDraft(draft.type,newItem(),product));
+  setDirty(true);setError('');
+  setDraft(before=>({...before,items:[...before.items,...rows]}));
  };
  const manual=()=>{
   if(role!=='admin'||!picker)return;
-  if(picker.mode==='add'){setDirty(true);setError('');setDraft(before=>({...before,items:[...before.items,{...newItem(),v2SourceKind:'manual',v2SelectionChanged:true}]}));}
-  else updateItem(picker.rowId,{v2ProductId:undefined,v2SourceKind:'manual',v2SelectionChanged:true});
-  setPicker(null);
+  setDirty(true);setError('');
+  setDraft(before=>({...before,items:[...before.items,{...newItem(),v2SourceKind:'manual',v2SelectionChanged:true}]}));
  };
  const clearItems=async()=>{
   if(!draft.items.length)return;
@@ -230,7 +226,7 @@ export default function V2DocumentWorkspace({apiFetch,role,companyProfile,docume
     {draft.items.length===0?<div className="dw-empty">
      <Layers3 aria-hidden="true" size={28}/><strong>暂无明细</strong>
      <span>从产品库添加面料，可按货号或品名查找</span>
-    </div>:<DocumentItemsTable draft={draft} role={role} disabled={!canEdit} onChange={updateItem} onReplace={id=>openPicker(id,'replace')} onRemove={removeItem}/>}
+    </div>:<DocumentItemsTable draft={draft} role={role} disabled={!canEdit} onChange={updateItem} onRemove={removeItem}/>}
    </section>
    <details className="dw-contact"><summary className="cursor-pointer text-sm font-semibold">单据签署与联系信息</summary><div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
     {contactFields.map(([key,label])=><label key={key} className="text-xs font-semibold">{label}<input name={key} className={input} maxLength={key==='customerName'?160:key==='receiverAddress'?500:100} disabled={!canEdit} value={String(draft[key]??'')} onChange={event=>change(key,event.target.value)}/></label>)}
@@ -244,8 +240,8 @@ export default function V2DocumentWorkspace({apiFetch,role,companyProfile,docume
     </button>
    </footer>
   </>}
-  <ProductSelectorDialog open={picker!==null} mode={picker?.mode??'add'} role={role}
-   apiFetch={apiFetch} onSelect={pickProduct} onUndo={removeItem} onCancel={()=>setPicker(null)} onRequestManual={manual}/>
+  <ProductSelectorDialog open={picker} role={role}
+   apiFetch={apiFetch} onSelect={pickProducts} onCancel={()=>setPicker(false)} onRequestManual={manual}/>
  </section>;
 }
 

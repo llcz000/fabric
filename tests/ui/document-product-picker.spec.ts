@@ -123,9 +123,11 @@ for(const width of [1440,360]){
 
   await trigger.click();
   const first=grid.getByRole('button',{name:'添加产品 G003-1-F018'});
+  await expect(picker.getByRole('button',{name:'完成添加'})).toBeDisabled();
   await first.click();
-  await expect(picker.locator('.dw-picked')).toContainText('125 gsm');
-  await picker.getByRole('button',{name:'移除已添加 G003-1-F018'}).click();
+  await expect(grid.getByRole('listitem').filter({hasText:'G003-1-F018'})).toContainText('高密棉麻');
+  await expect(rows).toHaveCount(0);
+  await picker.getByRole('button',{name:'移除产品 G003-1-F018'}).click();
   await expect(picker.locator('.dw-picked')).toHaveCount(0);
   await first.click();
   await expect(details).toHaveCount(0);
@@ -133,13 +135,14 @@ for(const width of [1440,360]){
   await expect(grid.getByRole('button',{name:'移除产品 G003-1-F018'})).toBeFocused();
   await expect(number).toHaveValue('G00');
   await expect(name).toHaveValue('高密棉麻');
-  await expect(picker.getByText('已添加 1 项')).toBeVisible();
+  await expect(picker.getByText('已选 1 项')).toBeVisible();
   await page.screenshot({path:evidence+'continue-'+width+'.png'});
   const next=grid.getByRole('button',{name:'添加产品 G005-1-F018'});
   await next.click();
   await expect(grid.getByRole('button',{name:'移除产品 G005-1-F018'})).toBeFocused();
-  await expect(picker.getByText('已添加 2 项')).toBeVisible();
-  await picker.getByRole('button',{name:'关闭产品选择窗口'}).click();
+  await expect(picker.getByText('已选 2 项')).toBeVisible();
+  await expect(rows).toHaveCount(0);
+  await picker.getByRole('button',{name:'完成添加'}).click();
   await expect(picker).toHaveCount(0);
   await expect(trigger).toBeFocused();
   await expect(rows).toHaveCount(2);
@@ -194,17 +197,16 @@ test('看图续载失败可重试，缺图及原图失败也能选用',async({pa
  await preview.getByRole('button',{name:'重试原图'}).click();
  await expect(preview.getByRole('alert')).toHaveCount(0);
  await preview.getByRole('button',{name:'选用产品 G001-1-F018'}).click();
- await picker.getByRole('button',{name:'关闭产品选择窗口'}).click();
+ await picker.getByRole('button',{name:'完成添加'}).click();
  await expect(page.getByRole('table',{name:'单据明细录入'})).toContainText('G001-1-F018');
 
  const draft=page.getByRole('table',{name:'单据明细录入'});
- await draft.getByRole('row').filter({hasText:'G001-1-F018'}).getByRole('button',{name:'更换产品',exact:true}).click();
- const replace=page.getByRole('dialog',{name:'更换产品',exact:true});
- await replace.getByRole('button',{name:'查看产品花型 G002-1-F018'}).click();
- await page.getByRole('button',{name:'选用产品 G002-1-F018'}).click();
- await expect(replace).toHaveCount(0);
+ await expect(draft.getByRole('button',{name:'更换产品'})).toHaveCount(0);
+ await page.getByRole('button',{name:'从产品库添加',exact:true}).click();
+ await grid.getByRole('button',{name:'添加产品 G002-1-F018'}).click();
+ await page.keyboard.press('Escape');
  await expect(draft.locator('tbody tr')).toHaveCount(2);
- await expect(draft).toContainText('G002-1-F018');
+ await expect(draft).not.toContainText('G002-1-F018');
  await expect(draft).toContainText('G056-1-F018');
  expect(requests.saves).toBe(0);
 });
@@ -228,6 +230,9 @@ test('列表分页可选库内产品，取消管理员手工录入回到选品�
  await expect(confirm).toHaveCount(0);
  await expect(manual).toBeFocused();
  await table.getByRole('button',{name:'选用产品 G056-1-F018'}).click();
+ await picker.getByRole('button',{name:'看图',exact:true}).click();
+ await expect(picker.getByText('已选 1 项')).toBeVisible();
+ await picker.getByRole('button',{name:'完成添加'}).click();
  const draft=page.getByRole('table',{name:'单据明细录入'});
  await expect(draft.locator('tbody tr')).toHaveCount(1);
  await expect(draft).toContainText('G056-1-F018');

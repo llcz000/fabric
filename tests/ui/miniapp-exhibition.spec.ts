@@ -271,8 +271,10 @@ test('切换色卡视图保留筛选和导出选择，只有导出模式能勾�
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
  await expect(card).toHaveCount(0);
  await page.getByRole('button',{name:'导出 Excel',exact:true}).click();
- await expect(card).toHaveCount(1);
- await card.check();
+ const wholeCard=grid.getByRole('checkbox',{name:/^选择色卡 G0886-F018 整卡/});
+ await expect(wholeCard).toHaveCount(6);
+ await wholeCard.last().check();
+ await expect(grid.locator('input:checked')).toHaveCount(6);
  await bar.getByRole('button',{name:'列表',exact:true}).click();
  await expect(card).toBeChecked();
  await expect(query).toHaveValue('G0886');

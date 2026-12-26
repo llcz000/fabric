@@ -16,11 +16,11 @@ test('P6-1 eight columns, signed thumbnail, unique choose action, nullable specs
  assert.equal((html.match(/>选用<\/button>/g)||[]).length,2);
 });
 test('P6-1 modal exposes filters, accessible dialog and admin-only manual escape hatch',()=>{
- const common={open:true,mode:'replace' as const,apiFetch:fetch,onSelect:()=>{},onCancel:()=>{},onRequestManual:()=>{}};
+ const common={open:true,apiFetch:fetch,onSelect:()=>{},onCancel:()=>{},onRequestManual:()=>{}};
  const admin=renderToStaticMarkup(React.createElement(ProductSelectorDialog,{...common,role:'admin'}));
  const sales=renderToStaticMarkup(React.createElement(ProductSelectorDialog,{...common,role:'sales'}));
  assert(admin.includes('aria-modal="true"'));
- assert(admin.includes('更换产品'));
+ assert(!admin.includes('更换产品'));assert(admin.includes('完成添加'));
  assert(admin.includes('货号'));assert(admin.includes('品名'));
  assert(admin.includes('aria-label="产品筛选"'));
  assert.match(admin,/<button[^>]+aria-pressed="true"[^>]*>.*?看图<\/button>/);

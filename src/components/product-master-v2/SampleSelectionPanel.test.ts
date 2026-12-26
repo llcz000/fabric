@@ -21,10 +21,10 @@ const props:SampleSelectionPanelProps={sessionId:'51',initialPage:page,
 test('each selected product has one independently keyed checkbox and only one removal entry',()=>{
  const rows={...page,total:2,items:[page.items[0],{...page.items[0],id:'62',productId:'82',current:{...page.items[0].current,productNo:'0012-2-F018',colorwayNo:2}}]};
  const html=renderToStaticMarkup(React.createElement(SampleSelectionPanel,{...props,initialPage:rows,removeItems:async()=>({removedCount:1})}));
- assert(html.includes('勾选配色 0012-1，色卡 0012-F018'));assert(html.includes('勾选配色 0012-2，色卡 0012-F018'));assert(html.includes('data-removing="false"'));
- assert.equal((html.match(/data-selection-item=/g)??[]).length,2);
- assert(!html.includes('移除该款'));assert(!html.includes('移除所选色卡'));assert(html.includes('移除所选'));assert(!html.includes('>操作<'));
- const view=renderToStaticMarkup(React.createElement(SampleSelectionPanel,{...props,readOnly:true,removeItems:async()=>({removedCount:1})}));assert(!view.includes('移除所选'));assert(!view.includes('type="checkbox"'));
+ assert(!html.includes('勾选配色'));assert(html.includes('data-removing="false"'));
+ assert.equal((html.match(/data-selection-item=/g)??[]).length,0);
+ assert(!html.includes('移除该款'));assert(!html.includes('移除所选色卡'));assert(html.includes('批量移除'));assert(!html.includes('>操作<'));
+ const view=renderToStaticMarkup(React.createElement(SampleSelectionPanel,{...props,readOnly:true,removeItems:async()=>({removedCount:1})}));assert(!view.includes('批量移除'));assert(!view.includes('type="checkbox"'));
 });
 test('B3 selected items display the label and associated card without valid badge',()=>{
  const html=renderToStaticMarkup(React.createElement(SampleSelectionPanel,props));
@@ -38,7 +38,7 @@ test('B3 selected items display the label and associated card without valid badg
 test('legacy closed session remains editable when the caller has write permission',()=>{
  const legacyPage={...page,session:{...page.session,status:'closed'}};
  const html=renderToStaticMarkup(React.createElement(SampleSelectionPanel,{...props,initialPage:legacyPage}));
- assert(!html.includes('已结束'));assert(html.includes('移除所选'));assert(html.includes('勾选配色'));
+ assert(!html.includes('已结束'));assert(html.includes('批量移除'));assert(!html.includes('勾选配色'));
 });
 test('B3 empty response does not fabricate selection records or reveal customer name from another page',()=>{
  const html=renderToStaticMarkup(React.createElement(SampleSelectionPanel,{...props,initialPage:{...page,items:[],total:0,selectedCardCount:0}}));
@@ -49,11 +49,11 @@ test('B3 authenticated workspace composes the real client adapter and current se
  assert(html.includes('已选配色平铺'));assert(html.includes('0012-F018'));
 });
 
-test('selected details display direct colorway tiles by default and preserve source history',()=>{const rows={...page,total:2,items:[page.items[0],{...page.items[0],id:'62',productId:'82',current:{...page.items[0].current,productNo:'0012-2-F018',colorwayNo:2}}]};const html=renderToStaticMarkup(React.createElement(SampleSelectionPanel,{...props,initialPage:rows}));assert(html.includes('已选配色平铺'));assert(html.includes('暂无图片'));assert.equal((html.match(/data-selection-item=/g)??[]).length,2);assert(html.includes('0012-F019'));assert(html.includes('已失效'));});
+test('selected details display direct colorway tiles by default and preserve source history',()=>{const rows={...page,total:2,items:[page.items[0],{...page.items[0],id:'62',productId:'82',current:{...page.items[0].current,productNo:'0012-2-F018',colorwayNo:2}}]};const html=renderToStaticMarkup(React.createElement(SampleSelectionPanel,{...props,initialPage:rows}));assert(html.includes('已选配色平铺'));assert(html.includes('暂无图片'));assert.equal((html.match(/data-selection-item=/g)??[]).length,0);assert(html.includes('0012-F019'));assert(html.includes('已失效'));});
 
 test('details expose a read-only compatible whole-session Excel export',()=>{
  const html=renderToStaticMarkup(React.createElement(SampleSelectionPanel,{...props,onExport:async()=>{}}));
  assert(html.includes('导出 Excel'));
- const read=renderToStaticMarkup(React.createElement(SampleSelectionPanel,{...props,readOnly:true,onExport:async()=>{}}));assert(read.includes('导出 Excel'));assert(!read.includes('移除所选'));
+ const read=renderToStaticMarkup(React.createElement(SampleSelectionPanel,{...props,readOnly:true,onExport:async()=>{}}));assert(read.includes('导出 Excel'));assert(!read.includes('批量移除'));
  const empty=renderToStaticMarkup(React.createElement(SampleSelectionPanel,{...props,onExport:async()=>{},initialPage:{...page,total:0,selectedCardCount:0,items:[]}}));assert.match(empty,/<button[^>]*aria-label="导出 Excel"[^>]*disabled/);
 });

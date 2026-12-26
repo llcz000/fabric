@@ -109,7 +109,7 @@ export function ProductCatalogGrid({
    {products.map(product=>{
     const assetId=product.patternImageAssetId;
     return <li key={product.id} className="pattern-image-tile" data-product-id={product.id}>
-     <ProductPatternTile productNo={product.productNo} assetId={assetId} onOpen={image=>onPreview(product,image)}
+     <ProductPatternTile fabricName={product.fabricName} productNo={product.productNo} assetId={assetId} onOpen={image=>onPreview(product,image)}
       thumbnail={assetId?thumbnails.get(assetId):null}
       onRetry={assetId?async()=>verifyPatternThumbnail((await imageResolver([assetId],'thumbnail')).get(assetId)):undefined}/>
     </li>;
