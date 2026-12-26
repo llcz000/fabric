@@ -1,21 +1,21 @@
 import {LibraryPagination} from '../product-master-v2/LibraryPagination';
 import {ActionIcon} from '../product-master-v2/ActionIcon';
 import React,{useEffect,useRef,useState} from 'react';
-import {CalendarDays,ChevronLeft,ChevronRight,Ellipsis,Plus,Info,X,Search,SlidersHorizontal,Pencil,FileSearch} from 'lucide-react';
+import {CalendarDays,ChevronLeft,ChevronRight,Ellipsis,Plus,Info,X,Search,Pencil,FileSearch} from 'lucide-react';
 import {resolveImageUrls} from '../product-master-v2/catalogModel';
 import {resolveSelectionThumbnails} from '../product-master-v2/selectedCardModel';
 import type {DocumentSummary} from './documentSearchModel';
 import type {CompanyProfile} from '../../types';
 import V2DocumentWorkspace from './V2DocumentWorkspace';
 import V2DocumentPrintView from './V2DocumentPrintView';
-import {createDocumentSearchController,emptySearchFilters,loadMatchingItems,DocumentQueryError,
+import {documentResourceUrl,createDocumentSearchController,emptySearchFilters,loadMatchingItems,DocumentQueryError,
  type DocumentSearchFilters,type DocumentSearchState,type MatchingPage} from './documentSearchModel';
 
 const names={sample:'样布码单',bulk:'销售发货码单',deposit:'定金单'};
 const decimal=new Intl.NumberFormat('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2});
 const money=(n:number)=>decimal.format(n);
 const hasLines=(f:DocumentSearchFilters)=>!!(f.productNo.trim()||f.productName.trim()||f.colorNo.trim()||f.productId);
-const labels={customer:'客户',productNo:'货号',colorNo:'色号',productName:'品名',from:'起始日期',to:'截止日期'};
+const labels={customer:'客户',productNo:'货号',productName:'品名',from:'起始日期',to:'截止日期'};
 const periods=['全部日期','今天','昨天','近7天','本月','上月'];
 function dateRange(period:string){
  if(period==='全部日期')return {from:'',to:''};
@@ -26,7 +26,8 @@ function dateRange(period:string){
  const to=date(month,period==='昨天'?day-1:day);
  return {from:period==='近7天'?date(month,day-6):to,to};
 }
-type SearchKey='customer'|'productNo'|'colorNo'|'productName';
+const searchKeys=['customer','productNo','productName'] as const;
+type SearchKey=typeof searchKeys[number];
 function QuerySearch({field,value,update}:{field:SearchKey;value:string;update:(key:SearchKey,value:string)=>void}){
  return <label className="dq-search"><Search size={16} aria-hidden="true"/>
   <input type="search" name={field} autoComplete="off" spellCheck={false} maxLength={100} value={value}
@@ -89,8 +90,14 @@ function PreviewButton({onClick}:{onClick():void}){
 function DocumentTypeLabel({type}:{type:DocumentSummary['type']}){
  return <span className={'dq-type dq-type-'+type}>{names[type]}</span>;
 }
-function Settlement({item}:{item:DocumentSummary}){
+type SettlementEdit={busy:string|null;save:(item:DocumentSummary,value:boolean)=>void};
+function Settlement({item,edit}:{item:DocumentSummary;edit?:SettlementEdit}){
  if(item.type==='deposit')return <span className="text-slate-500">不适用</span>;
+ if(edit)return <select className={'dq-status dq-settlement '+(item.settled?'dq-paid':'')}
+  aria-label={item.orderNo+' 结清状态'} value={String(item.settled)} disabled={!!edit.busy}
+  aria-busy={edit.busy===item.id} onChange={event=>edit.save(item,event.target.value==='true')}>
+  <option value="false">未结清</option><option value="true">已结清</option>
+ </select>;
  return <span className={'dq-status '+(item.settled?'dq-paid':'')}>{item.settled?'已结清':'未结清'}</span>;
 }
 function Stats({state}:{state:DocumentSearchState}){
@@ -116,8 +123,8 @@ function Figure({item,field}:{item:DocumentSummary;field:'meters'|'amount'|'piec
   {format(total)}{label==='整单合同'&&<small>合同金额</small>}</>}
   {field==='meters'&&item.type==='bulk'&&!!item.deductionMeters&&<small>扣损 {money(item.deductionMeters)} 米</small>}</>;
 }
-export function DocumentSearchResults({state,expanded,onToggle,onEdit,onPreview,onCopy,onDelete,renderDetails,filtered=false,reset}: {
- state:DocumentSearchState;expanded:string|null;onToggle(id:string):void;onEdit(id:string):void;onPreview(id:string):void;
+export function DocumentSearchResults({state,settlement,expanded,onToggle,onEdit,onPreview,onCopy,onDelete,renderDetails,filtered=false,reset}: {
+ settlement?:SettlementEdit;state:DocumentSearchState;expanded:string|null;onToggle(id:string):void;onEdit(id:string):void;onPreview(id:string):void;
  onCopy?:(id:string,no:string)=>void;onDelete?:(id:string,no:string)=>void;
  renderDetails?:(id:string)=>React.ReactNode;filtered?:boolean;reset?:()=>void;
 }){
@@ -131,7 +138,7 @@ export function DocumentSearchResults({state,expanded,onToggle,onEdit,onPreview,
   <div className="dq-scroll" role="region" aria-label="单据列表" tabIndex={0}><table>
    <thead><tr>{['开单日期','单据编号','类型','客户',...(filtered?['命中米数','命中匹数','命中金额']:['整单米数','整单匹数','整单金额']),'结清状态','操作'].map(label=><th key={label}>{label}</th>)}</tr></thead>
    <tbody>{state.page.items.map(item=><tr key={item.id} className={expanded===item.id?'dq-active':''}
-    onClick={e=>{if(!(e.target as Element).closest('button, .dq-actions')&&!window.getSelection()?.toString()){
+    onClick={e=>{if(!(e.target as Element).closest('button, select, .dq-actions')&&!window.getSelection()?.toString()){
      e.currentTarget.querySelector<HTMLButtonElement>('.dq-no')?.focus({preventScroll:true});onToggle(item.id);
     }}}>
     <td>{item.date}</td>
@@ -140,7 +147,7 @@ export function DocumentSearchResults({state,expanded,onToggle,onEdit,onPreview,
     <td data-label={filtered?'命中米数':'米数'}><Figure item={item} field="meters"/></td>
     <td data-label={filtered?'命中匹数':'匹数'}><Figure item={item} field="pieces"/></td>
     <td data-label={filtered?'命中金额':'金额'}><Figure item={item} field="amount"/></td>
-    <td><Settlement item={item}/></td>
+    <td><Settlement item={item} edit={settlement}/></td>
     <td className="dq-actions"><div>
      <PreviewButton onClick={()=>onPreview(item.id)}/>
      <button aria-label="编辑单据" onClick={()=>onEdit(item.id)}><Pencil size={17}/><span>编辑</span></button>
@@ -237,7 +244,6 @@ function MatchingDetails({apiFetch,orderId,filters,onDenied}:{apiFetch:typeof fe
 }
 export function V2DocumentBrowser({apiFetch,role,companyProfile,initialFilters,referenceNo,onCreate}:{apiFetch:typeof fetch;role:'admin'|'sales';companyProfile:CompanyProfile;initialFilters?:Partial<DocumentSearchFilters>;referenceNo?:string;onCreate?:()=>void}){
  const [filters,setFilters]=useState<DocumentSearchFilters>(()=>({...emptySearchFilters(),...initialFilters})),[applied,setApplied]=useState<DocumentSearchFilters>(()=>({...emptySearchFilters(),...initialFilters}));
- const [showExtraFilters,setShowExtraFilters]=useState(false);
  const [state,setState]=useState<DocumentSearchState>({loading:true,error:'',page:null,totals:null});
  const [expanded,setExpanded]=useState<string|null>(null),[limit,setLimit]=useState(20),[offset,setOffset]=useState(0);
  const [selected,setSelected]=useState<{id:string;mode:'edit'|'preview'}|null>(null);
@@ -253,6 +259,44 @@ export function V2DocumentBrowser({apiFetch,role,companyProfile,initialFilters,r
   node?.querySelector<HTMLButtonElement>('[data-delete-cancel]')?.focus();
   return ()=>{node?.close();if(typeof HTMLElement!=='undefined'&&before instanceof HTMLElement&&before.isConnected)before.focus();};
  },[action]);
+ const [saving,setSaving]=useState<string|null>(null),[settleError,setSettleError]=useState('');
+ const settlementRequest=useRef<AbortController|null>(null);
+ const query=useRef({applied,offset,limit,total:0});
+ query.current={applied,offset,limit,total:state.page?.total??0};
+ const saveSettlement=async(item:DocumentSummary,value:boolean)=>{
+  if(settlementRequest.current||item.type==='deposit'||item.settled===value)return;
+  const request=new AbortController(),{signal}=request;
+  settlementRequest.current=request;setSaving(item.id);setSettleError('');
+  const refresh=(saved:boolean)=>{
+   const q=query.current;
+   const leavesPage=saved&&q.applied.settled===String(item.settled)&&q.total===q.offset+1;
+   search(q.applied,leavesPage?Math.max(0,q.offset-q.limit):q.offset,q.limit);
+  };
+  try{
+   const url=documentResourceUrl(item.id);
+   const response=await apiFetch(url,{signal});
+   if(!response.ok)throw new DocumentQueryError('',response.status);
+   const doc=await response.json();
+   if(signal.aborted)return;
+   if(doc.id!==item.id||doc.type!==item.type||doc.settled!==item.settled||!doc.revision)
+    throw new DocumentQueryError('',409);
+   const result=await apiFetch(url,{method:'PATCH',signal,headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({expectedRevision:doc.revision,settled:value,items:doc.items.map(({id}:{id:string})=>({id,fields:{}})),removeIds:[]})});
+   if(!result.ok)throw new DocumentQueryError('',result.status);
+   if(signal.aborted)return;
+   if(!query.current.applied.settled&&query.current.applied===applied&&query.current.offset===offset&&query.current.limit===limit){
+    setState(current=>current.page?{...current,page:{...current.page,items:current.page.items.map(row=>row.id===item.id?{...row,settled:value}:row)}}:current);
+   }else refresh(true);
+  }catch(error){
+   if(signal.aborted)return;
+   const status=error instanceof DocumentQueryError?error.status:0;
+   if([401,403,404].includes(status)){onDenied('单据不存在或无权修改，请重新查询');return;}
+   setSettleError(item.orderNo+' · '+(status===409?'单据已变更，请核对后重试':'结清状态保存失败，请核对后重试'));
+   refresh(false);
+  }finally{
+   if(settlementRequest.current===request){settlementRequest.current=null;setSaving(null);}
+  }
+ };
  const [actionBusy,setActionBusy]=useState(false);
  const [actionError,setActionError]=useState('');
  const activeAction=useRef<AbortController|null>(null),[exporting,setExporting]=useState(false);
@@ -286,7 +330,7 @@ export function V2DocumentBrowser({apiFetch,role,companyProfile,initialFilters,r
   const next=createDocumentSearchController(apiFetch,setState);controller.current=next;
   const initial={...emptySearchFilters(),...initialFilters};setFilters(initial);setApplied(initial);setOffset(0);setLimit(20);setExpanded(null);setSelected(null);
   setAction(null);setActionError('');setActionBusy(false);setExporting(false);activeAction.current?.abort();activeAction.current=null;
-  void next.search(initial);return ()=>{next.dispose();activeAction.current?.abort();};
+  setSaving(null);setSettleError('');void next.search(initial);return ()=>{settlementRequest.current?.abort();settlementRequest.current=null;next.dispose();activeAction.current?.abort();};
  },[apiFetch,role,initialFilters?.customer,initialFilters?.productName,initialFilters?.productNo,initialFilters?.productId,initialFilters?.colorNo,initialFilters?.type,initialFilters?.from,initialFilters?.to,initialFilters?.settled]);
  const search=(next:DocumentSearchFilters,nextOffset=0,nextLimit=limit)=>{
   setApplied(next);setOffset(nextOffset);setLimit(nextLimit);setExpanded(null);void controller.current?.search(next,nextOffset,nextLimit);
@@ -296,8 +340,6 @@ export function V2DocumentBrowser({apiFetch,role,companyProfile,initialFilters,r
  if(selected?.mode==='edit')return <V2DocumentWorkspace apiFetch={apiFetch} role={role} companyProfile={companyProfile} documentId={selected.id}
   onCancel={()=>setSelected(null)} onSaved={()=>{setSelected(null);search(applied,offset);}}/>;
  if(selected?.mode==='preview')return <V2DocumentPrintView apiFetch={apiFetch} documentId={selected.id} onBack={()=>setSelected(null)} backLabel="返回查询"/>;
- const extraKeys=['colorNo','productName'] as const;
- const extraStatus=extraKeys.some(key=>applied[key])?'其他筛选已生效':extraKeys.some(key=>filters[key])?'其他筛选已填写':undefined;
  const apply=(next:DocumentSearchFilters)=>{setFilters(next);search(next);};
  const reset=()=>apply({...emptySearchFilters(),productId:initialFilters?.productId});
  const update=(key:keyof DocumentSearchFilters,value:string)=>setFilters({...filters,[key]:value});
@@ -319,23 +361,19 @@ export function V2DocumentBrowser({apiFetch,role,companyProfile,initialFilters,r
      onClick={()=>apply({...filters,type,settled:type==='deposit'?'':filters.settled})}>{type?names[type]:'全部单据'}</button>)}
    </div>
    <div className="dq-tools">
-    {(['customer','productNo'] as const).map(key=><QuerySearch key={key} field={key} value={filters[key]} update={update}/>)}
+    {searchKeys.map(key=><QuerySearch key={key} field={key} value={filters[key]} update={update}/>)}
     <select name="settled" aria-label="结清状态" disabled={filters.type==='deposit'} value={filters.settled}
      onChange={e=>apply({...filters,settled:e.target.value as DocumentSearchFilters['settled']})}>
      <option value="">全部状态</option><option value="false">未结清</option><option value="true">已结清</option></select>
     <QueryDates value={filters} onApply={range=>apply({...filters,...range})}/>
-    <button type="button" aria-description={extraStatus} aria-expanded={showExtraFilters} onClick={()=>setShowExtraFilters(!showExtraFilters)}><SlidersHorizontal size={15}/>更多筛选</button>
     <button type="submit" className="dq-primary">查询</button>
     <button type="button" onClick={reset}>清除筛选</button>
    </div>
-   <div hidden={!showExtraFilters}><div className="dq-tools dq-extra">
-    {extraKeys.map(key=><QuerySearch key={key} field={key} value={filters[key]} update={update}/>)}
-   </div></div>
    <div className="dq-chips">
     {(applied.from||applied.to)&&<button type="button" onClick={()=>{
      const cleared={from:'',to:''};setFilters({...filters,...cleared});search({...applied,...cleared});
     }}>{rangeText(applied)} <X size={13}/></button>}
-    {(['customer','productNo',...extraKeys] as const).map(key=>applied[key]&&<button type="button" key={key}
+    {searchKeys.map(key=>applied[key]&&<button type="button" key={key}
     onClick={()=>{const next={...applied,[key]:''};setFilters({...filters,[key]:''});search(next);}}>{labels[key]} · {applied[key]} <X size={13}/></button>)}</div>
   </form>
   {action&&<dialog ref={actionDialog} role="dialog" aria-modal={true} aria-label={action.kind==='copy'?'复制单据':'确认删除单据'} onCancel={event=>{event.preventDefault();if(!actionBusy){setAction(null);setActionError('');}}} className="rounded-xl border border-slate-200 bg-white p-5 space-y-3 m-auto w-[min(92vw,448px)] backdrop:bg-[#0f172a66]">
@@ -349,7 +387,8 @@ export function V2DocumentBrowser({apiFetch,role,companyProfile,initialFilters,r
    <div className="flex gap-3"><button type="button" className={button} disabled={actionBusy} onClick={()=>void act()}>{actionBusy?'处理中…':action.kind==='copy'?'确认创建副本':'确认删除'}</button>
     <button className={button} type="button" data-delete-cancel={action.kind==='delete'?'':undefined} disabled={actionBusy} onClick={()=>{setAction(null);setActionError('');}}><ActionIcon name="close"/>取消</button></div>
   </dialog>}
-  <DocumentSearchResults state={state} filtered={hasLines(applied)} reset={reset} expanded={expanded} onToggle={setExpanded}
+  {settleError&&<div role="alert" className="text-sm text-rose-800">{settleError} <button type="button" onClick={()=>setSettleError('')}>关闭</button></div>}
+  <DocumentSearchResults settlement={{busy:saving,save:saveSettlement}} state={state} filtered={hasLines(applied)} reset={reset} expanded={expanded} onToggle={setExpanded}
    onEdit={id=>open(id,'edit')} onPreview={id=>open(id,'preview')}
    onCopy={(id,orderNo)=>{setAction({id,orderNo,kind:'copy'});setNewOrderNo('');setActionError('');}} onDelete={(id,orderNo)=>{setAction({id,orderNo,kind:'delete'});setActionError('');}}
    renderDetails={id=><Drawer key={id} item={state.page!.items.find(item=>item.id===id)!} apiFetch={apiFetch} filters={applied}

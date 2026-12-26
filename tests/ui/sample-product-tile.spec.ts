@@ -39,6 +39,21 @@ test('sample tiles keep checks in the upper right, use regular product numbers a
 
  const detailTile=page.locator('.sample-review-detail-grid .sample-product-tile').first();
  const detailCaption=detailTile.locator('.sample-product-tile-label');
+ const fit=await detailCaption.evaluate(el=>{
+  const code=el.querySelector('b')!,name=el.querySelector('.fabric-tile-name')!;
+  const original=[code.textContent,name.textContent],height=el.getBoundingClientRect().height;
+  code.textContent='G0913-1-11118';name.textContent='80*80+20D/190*100棉弹贡缎';
+  const result={sameHeight:el.getBoundingClientRect().height===height,codeFits:code.scrollWidth<=code.clientWidth};
+  [code.textContent,name.textContent]=original;
+  return result;
+ });
+ expect(fit).toEqual({sameHeight:true,codeFits:true});
+ await expect(detailCaption.locator('svg')).toHaveCount(0);
+ for(const selector of ['b','.fabric-tile-name']){
+  const line=detailCaption.locator(selector);
+  await expect(line).toHaveCSS('white-space','nowrap');
+  await expect(line).toHaveCSS('text-overflow','ellipsis');
+ }
  await expect(detailCaption.locator('b')).toHaveText('G0886-1-F018');
  await expect(detailCaption.locator('b')).toHaveCSS('font-weight','400');
  await expect(detailCaption.locator('span')).not.toBeEmpty();

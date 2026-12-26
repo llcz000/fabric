@@ -7,7 +7,7 @@ import type {DocumentStatsData} from '../../src/components/document-product-sele
 import type {CompanyProfile} from '../../src/types';
 import type {DocumentPrintModel} from '../../src/lib/documentPrintModel';
 
-const qa={deleted:false,deletes:0,fail:false,rankUrl:'',failImages:false};
+const qa={settled:false,deleted:false,deletes:0,fail:false,rankUrl:'',failImages:false};
 const swatches=[
  new URL('./assets/miniapp/fabric-a.webp',import.meta.url).href,
  new URL('./assets/miniapp/fabric-b.webp',import.meta.url).href,
@@ -31,6 +31,16 @@ const printModel:DocumentPrintModel={
 };
 const apiFetch=(async(input,init)=>{
  const url=String(input);
+ if(url==='/api/v2/documents/47'&&init?.method!=='DELETE'){
+  const revision=(qa.settled?'b':'a').repeat(64);
+  if(init?.method==='PATCH'){
+   const payload=JSON.parse(String(init.body));
+   if(qa.fail||payload.expectedRevision!==revision)return json({},409);
+   if(type==='deposit'||JSON.stringify(payload.items)!==JSON.stringify([{id:'51',fields:{}}])||payload.removeIds.length)return json({},400);
+   qa.settled=payload.settled;
+  }
+  return json({id:'47',type,revision,settled:qa.settled,items:[{id:'51'}]});
+ }
  if(init?.method==='DELETE'){
   qa.deletes++;
   if(JSON.stringify(JSON.parse(String(init.body)))!==JSON.stringify({confirm:true}))return json({},400);
@@ -52,7 +62,7 @@ const apiFetch=(async(input,init)=>{
   }))});
  }
  if(url.includes('matching-totals'))return json({matchingLineCount:qa.deleted?0:1,metersTotal:10,piecesTotal:1,amountTotal:200});
- return json({total:qa.deleted?0:1,limit:20,offset:0,items:qa.deleted?[]:[{id:'47',orderNo:'XS20261029-047',date:'2026-10-29',receivingUnit:'测试客户',type,totalMeters:10,totalPieces:1,totalAmount:200,settled:false}]});
+ return json({total:qa.deleted?0:1,limit:20,offset:0,items:qa.deleted?[]:[{id:'47',orderNo:'XS20261029-047',date:'2026-10-29',receivingUnit:'测试客户',type,totalMeters:10,totalPieces:1,totalAmount:200,settled:qa.settled}]});
 }) as typeof fetch;
 export function DocumentStatsReview(){return <V2DocumentStats apiFetch={apiFetch} onProduct={()=>{}} onDocument={()=>{}}
  resolveImages={async(_,ids,variant)=>{

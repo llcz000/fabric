@@ -10,7 +10,7 @@ const line=(id:number,productNo:string,colorNo:string,productName:string,meters:
 });
 function record(id:number,ownerId='7'):DocumentRecord{
  const type=(['sample','bulk','deposit'] as const)[id%3],items=[line(id*10+1,'P001','1','棉麻布',10,type),line(id*10+2,'P002','2','轻薄雪纺',20,type)];
- return {id:String(id),ownerId,orderNo:({sample:'YB',bulk:'XS',deposit:'DJ'}[type])+'-DEMO-'+String(id).padStart(3,'0'),
+ return {revision:'a'.repeat(64),id:String(id),ownerId,orderNo:({sample:'YB',bulk:'XS',deposit:'DJ'}[type])+'-DEMO-'+String(id).padStart(3,'0'),
   date:'2026-10-'+String(id%16+1).padStart(2,'0'),receivingUnit:ownerId==='7'?'演示客户甲':'演示客户乙',type,deposit:type==='deposit'?25:0,
   styleNo:'',issuer:'演示开单人',receiver:'',receiverPhone:'',receiverAddress:'',settled:type!=='deposit'&&id%2===0,displaySnapshot:null,
   totalMeters:30,totalPieces:type==='sample'?2:type==='bulk'?4:0,totalAmount:600,deductionMeters:0,items};
@@ -27,6 +27,16 @@ export function createDocumentQueryReviewApi(role:'admin'|'sales'){
    const {requests}=JSON.parse(String(init?.body));
    return response({results:requests.filter((r:{assetId:string;variant:string})=>r.assetId===reviewThumbnail&&r.variant==='thumbnail')
     .map((r:{assetId:string;variant:string})=>({...r,url:'https://fabric-review.invalid/pattern/'+r.assetId+'.png'}))});
+  }
+  if(method==='PATCH'&&/^\/api\/v2\/documents\/\d+$/.test(url.pathname)){
+   const doc=documents.find(row=>row.id===url.pathname.split('/').pop()&&(role==='admin'||row.ownerId==='7'));
+   if(!doc||doc.type==='deposit')return response({},404);
+   const body=JSON.parse(String(init?.body));
+   if(body.expectedRevision!==doc.revision)return response({},409);
+   if(typeof body.settled!=='boolean'||body.removeIds?.length!==0||
+    JSON.stringify(body.items)!==JSON.stringify(doc.items.map(({id})=>({id,fields:{}}))))return response({},400);
+   doc.settled=body.settled;doc.revision=crypto.randomUUID().replaceAll('-','').repeat(2);
+   return response(structuredClone(doc));
   }
   if(method!=='GET')return response({error:'查询评审不模拟保存或文件导出'},405);
   if(!url.pathname.startsWith('/api/v2/documents'))return response({error:'Not found'},404);
