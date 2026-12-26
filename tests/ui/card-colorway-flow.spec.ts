@@ -130,7 +130,7 @@ test('ordinary first selection searches by full card number without adding a who
  expect(await page.evaluate(()=>(window as any).scanSelectionFixture.state.writes.length)).toBe(0);
 });
 
-test('manual selection fits eight desktop and two mobile columns and links thumbnails to reusable product details',async({page})=>{
+test('manual selection fits ten desktop and two mobile columns and links thumbnails to reusable product details',async({page})=>{
  await page.setViewportSize({width:1440,height:900});
  await page.goto(directory+'&manyCandidates');
  await page.getByRole('button',{name:'选样明细 林女士',exact:true}).click();
@@ -145,7 +145,7 @@ test('manual selection fits eight desktop and two mobile columns and links thumb
  const gallery=page.getByRole('list',{name:'可补选配色'}),tiles=gallery.getByRole('listitem');
  await expect.poll(()=>tiles.count()).toBeGreaterThanOrEqual(20);
  const columns=()=>gallery.evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length);
- expect(await columns()).toBe(8);
+ expect(await columns()).toBe(10);
  await page.screenshot({path:'artifacts/card-colorways/tile-density-1440.png'});
  await page.setViewportSize({width:360,height:800});
  await expect.poll(columns).toBe(2);
