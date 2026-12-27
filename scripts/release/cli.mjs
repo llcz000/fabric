@@ -1,3 +1,4 @@
+import {retainAttempt,isReadInterruption,backupBatch,retryRead} from './core.mjs';
 import {assertPreparedSampleReferenceRetry,requireSampleCardReviewMigration,requireSampleContactMigration,requireSampleContactIdentityMigration} from './core.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -20,9 +21,12 @@ const privateRoot=path.resolve(path.dirname(profile.sshConfig),'../release-state
 const baselinePath=path.join(privateRoot,'baseline.json');
 const json=p=>JSON.parse(fs.readFileSync(p,'utf8'));
 const write=(p,v)=>{fs.mkdirSync(path.dirname(p),{recursive:true});const next=p+'.next';fs.writeFileSync(next,JSON.stringify(v,null,2));fs.renameSync(next,p);};
-function processRun(exe,argv,{input,log,timeout=600000,acceptRemoteFailure=false}={}){
- const r=spawnSync(exe,argv,{cwd:root,input,encoding:'utf8',timeout,maxBuffer:20*1024*1024});
+function processRun(exe,argv,{cwd=root,input,log,timeout=600000,acceptRemoteFailure=false}={}){
+ const r=spawnSync(exe,argv,{cwd,input,encoding:'utf8',timeout,maxBuffer:20*1024*1024});
  if(log)fs.writeFileSync(log,(r.stdout??'')+(r.stderr??''));
+ if(['scp','ssh','sftp'].includes(exe)&&isReadInterruption(r)){
+  throw Object.assign(Error(exe+' '+(r.error?.code??'connection interrupted')+'; inspect '+log),{transient:true});
+ }
  if(r.error||r.status!==0){let failure;try{failure=JSON.parse(r.stdout?.trim());}catch{}if(!r.error&&r.status!==null&&acceptRemoteFailure&&failure?.ok===false)return r.stdout;throw Error(failure?.error||'Command failed ('+exe+'); inspect '+(log??'local environment'));}return r.stdout;
 }
 function transport(){
@@ -40,7 +44,8 @@ function remote(action,run,extra={}){
  const frozenExecutor=run&&fs.readFileSync(path.join(run.dir,'package/remote.py'));
  if(run&&hash(frozenExecutor)!==run.manifest.executorSha256)throw Error('Frozen executor drift');
  const executor=historical||!run?fs.readFileSync('scripts/release/remote.py'):frozenExecutor;
- const output=processRun('ssh',[...c.opts,'-p',c.port,c.host,'python3 - '+Buffer.from(JSON.stringify(request)).toString('base64')],{input:executor,log:run?path.join(run.dir,'remote-'+action+'.log'):undefined,acceptRemoteFailure:true});
+ const invoke=()=>processRun('ssh',[...c.opts,...(['status','offsite'].includes(action)?readOptions:[]),'-p',c.port,c.host,'python3 - '+Buffer.from(JSON.stringify(request)).toString('base64')],{timeout:action==='status'?30000:action==='offsite'?45000:600000,input:executor,log:run?path.join(run.dir,'remote-'+action+'.log'):undefined,acceptRemoteFailure:true});
+ const output=action==='status'?retryRead(invoke,reportRetry):invoke();
  const response=JSON.parse(output.trim());if(response.ok!==true){if(run&&response.automaticRollback){recordRollbackReceipt(run,response.automaticRollback);write(path.join(run.dir,'run.json'),run);}throw Error(response.error??'Remote operation failed');}return response.result;
 }
 function copy(source,destination,log){const c=transport();return processRun('scp',[...c.opts,'-P',c.port,source,destination],{log});}
@@ -268,9 +273,18 @@ async function offsiteProof(encrypted,key){
  try{for await(const chunk of fs.createReadStream(encrypted,{start:16})){cipherHash.update(chunk);plainHash.update(decipher.update(chunk));}plainHash.update(decipher.final());}finally{material.fill(0);}
  return {verified:true,encryptedSha256:cipherHash.digest('hex'),decryptedSha256:plainHash.digest('hex'),bytes:fs.statSync(encrypted).size,keyStoredSeparately:true};
 }
+const readOptions=['-o','ConnectTimeout=10','-o','ServerAliveInterval=5','-o','ServerAliveCountMax=3'];
+function reportRetry(attempt,error){console.warn(JSON.stringify({attempt,nextAttempt:attempt+1,error:error.message}));}
 async function offsite(run,backup){
  const c=transport(),encrypted=path.join(run.dir,'database.sql.gz.enc'),key=path.join(privateRoot,run.id+'.passphrase.local');
- fs.mkdirSync(privateRoot,{recursive:true});copy(c.host+':'+backup.encrypted,encrypted,path.join(run.dir,'offsite-download.log'));copy(c.host+':'+backup.key,key,path.join(run.dir,'offsite-key-download.log'));
+ fs.mkdirSync(privateRoot,{recursive:true});
+ const opts=[...c.opts,...readOptions,'-P',c.port];
+ retryRead(attempt=>{
+  const bytes=fs.existsSync(encrypted)?fs.statSync(encrypted).size:0;
+  console.log(JSON.stringify({stage:'offsite',attempt,bytes}));
+  processRun('sftp',[...opts,'-R','8','-b','-',c.host],{cwd:run.dir,input:backupBatch(backup.encrypted,bytes),timeout:60000,log:path.join(run.dir,'offsite-sftp-'+attempt+'.log')});
+ },reportRetry);
+ retryRead(attempt=>processRun('scp',[...opts,c.host+':'+backup.key,key],{timeout:30000,log:path.join(run.dir,'offsite-key-download-'+attempt+'.log')}),reportRetry);
  const proof=await offsiteProof(encrypted,key);
  if(proof.encryptedSha256!==backup.encryptedSha256||proof.decryptedSha256!==backup.sqlSha256)throw Error('Offsite cipher/decrypted backup mismatch');
  write(path.join(run.dir,'offsite.json'),proof);remote('offsite',run,{offsite:proof,resume:args.command==='resume'});return proof;
@@ -292,7 +306,8 @@ async function prune(){
  else console.log(JSON.stringify({kept:plan.kept,rollbackReleaseId:plan.rollbackReleaseId,eligible:Object.keys(localProofs),retainedWithoutLocalProof:Object.keys(plan.candidates).filter(id=>!(id in localProofs))}));
 }
 async function publicVerify(run){
- const get=p=>new Promise((resolve,reject)=>{const req=https.get(profile.url+p,{timeout:20000},res=>{const chunks=[];res.on('data',b=>chunks.push(b));res.on('end',()=>resolve({code:res.statusCode,body:Buffer.concat(chunks)}));});req.on('timeout',()=>req.destroy(Error('Public timeout')));req.on('error',reject);});
+ const request=p=>new Promise((resolve,reject)=>{const req=https.get(profile.url+p,{timeout:20000},res=>{res.on('error',reject);const chunks=[];res.on('data',b=>chunks.push(b));res.on('end',()=>resolve({code:res.statusCode,body:Buffer.concat(chunks)}));});req.on('timeout',()=>req.destroy(Object.assign(Error('Public timeout'),{code:'ETIMEDOUT'})));req.on('error',reject);});
+ const get=p=>retryRead(()=>request(p),reportRetry);
  for(const n of run.manifest.browserFiles){const r=await get('/'+n.slice(5));if(r.code!==200||hash(r.body)!==run.manifest.files[n].sha256)throw Error('Independent public resource mismatch '+n);}
  const runtime=await get('/api/runtime');if(runtime.code!==200)throw Error('Public runtime unavailable');assertWritable(JSON.parse(runtime.body));const health=await get('/api/health');const h=JSON.parse(health.body);if(health.code!==200||h.storage!=='mysql'||h.mode!=='v2')throw Error('Public health mismatch');
  return {defaultTlsValidation:true,browserFiles:run.manifest.browserFiles.length,runtime:'writable-v2-mysql',utc:new Date().toISOString()};
@@ -309,11 +324,16 @@ async function phases(run,last){
    verifyPublishedWorkspace(root,{expectedCommit:run.manifest.sourceGit.commit});
    result=remote(phase,run,extra);
   }else result=remote(phase,run,extra);
-  console.log(JSON.stringify({stage:phase,result:'passed',id:run.id,durationMs:Date.now()-start}));return result;
+  const timing=readReleaseProgress(run.dir,run.id);
+  console.log(JSON.stringify({stage:phase,result:'passed',id:run.id,durationMs:Date.now()-start,
+   wallElapsedMs:timing.wallElapsedMs,targetMs:timing.targetMs,overTarget:timing.overTarget}));return result;
  },()=>write(path.join(run.dir,'run.json'),run));
  if(run.phases.verify?.status==='passed'){
   const v=run.phases.verify.result.remote.version;const receipt={state:'released',sourceGit:run.manifest.sourceGit,gitCloseout:'pending',artifactSha256:run.archiveSha256,indexSha256:v.index,backendSha256:v.backend,sourceManifestSha256:run.manifest.sourceManifestSha256,migrations:run.manifest.migrations,backup:run.phases.backup.result.folder,fullSuiteRun:false,browserFullSuiteRun:run.manifest.browserFullSuiteRun??false,uiBrowserScope:run.manifest.uiBrowserScope,browserValidation:run.manifest.browserValidation??null,browserUiAcceptance:'pending',phases:Object.fromEntries(Object.entries(run.phases).map(([k,v])=>[k,{status:v.status,durationMs:v.durationMs}])),utc:new Date().toISOString()};
   write(path.join(run.dir,'release-result.json'),receipt);syncVerifiedPointer(root,run,receipt);
+  const timing=releaseTimingReport(run,readReleaseProgress(run.dir,run.id));
+  console.log(JSON.stringify({stage:'release-time',id:run.id,wallElapsedMs:timing.wallElapsedMs,
+   targetMs:timing.targetMs,overByMs:timing.overByMs,withinTarget:timing.withinTarget}));
   const onlineUiCheck=run.manifest.uiQualityGate?.required?{
    tool:'ego-browser',status:'pending',evidence:path.relative(root,path.join(run.dir,'online-ui-check.json'))}:undefined;
   console.log(JSON.stringify({stage:'release-pointer',result:'synced',id:run.id,gitCloseout:'pending',onlineUiCheck,
@@ -323,7 +343,7 @@ async function phases(run,last){
  return run;
 }
 async function main(){
- if(args.command==='help'){console.log('npm run release -- plan [--migrations IDs] [--quick-ui|--full-ui] | test | baseline --evidence <release-result.json> | prepare [--full-ui|--manual-miniapp-ui] [--migrations IDs] [--rehearse] | preflight|rehearse|deploy|verify|rollback|status|report|resume <id> | progress [id] | run [id] | prune [--apply]\nprepare builds once; run/deploy publish; rehearse restores in an isolated DB without deploying; progress/verify/status/report never deploy. Browser validation is selected automatically; Use plan --summary for impact review. Full execution requires separate user approval and --full-ui --confirm-full-ui KEY. No full business unit suite is run.');return;}
+ if(args.command==='help'){console.log('npm run release -- plan [--migrations IDs] [--quick-ui|--full-ui] | test | baseline --evidence <release-result.json> | prepare [--full-ui|--manual-miniapp-ui] [--migrations IDs] [--rehearse] | preflight|rehearse|deploy|verify|rollback|status|report <id> | resume <id> [--offsite-only] | progress [id] | run [id] | prune [--apply]\nprepare builds once; run/deploy publish; rehearse restores in an isolated DB without deploying; progress/verify/status/report never deploy. Browser validation is selected automatically; Use plan --summary for impact review. Full execution requires separate user approval and --full-ui --confirm-full-ui KEY. No full business unit suite is run.');return;}
  if(args.command==='progress'){
   const releases=path.join(root,'artifacts/releases');
   const id=args.id??(fs.existsSync(releases)?fs.readdirSync(releases,{withFileTypes:true}).filter(entry=>entry.isDirectory()&&/^\d{8}t\d{9}-[a-f0-9]{8}$/.test(entry.name)).map(entry=>entry.name).sort().findLast(name=>['prepare-progress.json','run.json'].some(file=>fs.existsSync(path.join(releases,name,file)))):undefined);
@@ -379,18 +399,33 @@ async function main(){
  }
  let run=args.command==='prepare'||args.command==='run'&&!args.id?prepare():loadRun(args.id);
  if(args.command==='prepare')return;
- if(args.command==='report'){console.log(JSON.stringify(releaseTimingReport(run),null,2));return;}
+ if(args.command==='report'){console.log(JSON.stringify(releaseTimingReport(run,readReleaseProgress(run.dir,run.id)),null,2));return;}
  if(historicalTarget(run.manifest.profile)&&!['status','report','verify','rollback'].includes(args.command))throw Error('This release uses a retired storage or production target; prepare a new release');
  if(args.command==='status'||args.command==='resume'){
   const remoteStatus=remote('status',run);write(path.join(run.dir,'remote-status.json'),remoteStatus);
   if(remoteStatus.state.archiveSha256&&remoteStatus.state.archiveSha256!==run.archiveSha256)throw Error('Remote release identity mismatch');
   if(remoteStatus.state.automaticRollback){recordRollbackReceipt(run,remoteStatus.state.automaticRollback);write(path.join(run.dir,'run.json'),run);if(args.command==='resume')throw Error('Remote rollback recorded; inspect status and prepare a new immutable release');}
   if(args.command==='status'){const compact=s=>Object.fromEntries(Object.entries(s).map(([k,v])=>[k,{status:v.status,error:v.error,durationMs:v.durationMs}]));console.log(JSON.stringify({id:run.id,local:compact(run.phases),remote:compact(remoteStatus.state.phases),automaticRollback:remoteStatus.state.automaticRollback,retired:remoteStatus.state.retired===true,live:remoteStatus.inventory}));return;}
-  for(const [phase,s]of Object.entries(run.phases)){if(s.status==='passed')continue;const remotePhase=remoteStatus.state.phases[phase==='upload'?'unpack':phase];if(remotePhase?.status==='passed'&&phase!=='verify')run.phases[phase]={status:'passed',result:remotePhase.result,recoveredFromRemoteReceipt:true};else if(s.status==='failed'||['upload','preflight','offsite','verify'].includes(phase))delete run.phases[phase];}
+  if(args.offsiteOnly&&(!['upload','preflight','backup'].every(p=>run.phases[p]?.status==='passed')||
+   ['rehearse','deploy','verify'].some(p=>run.phases[p]||remoteStatus.state.phases[p])))
+   throw Error('Offsite-only recovery requires completed backup and no later stages');
+  for(const [phase,step] of Object.entries(run.phases)){
+   if(step.status==='passed')continue;
+   const remotePhase=remoteStatus.state.phases[phase==='upload'?'unpack':phase];
+   const recovered=remotePhase?.status==='passed'&&phase!=='verify';
+   if(!recovered&&step.status!=='failed'&&!['upload','preflight','offsite','verify'].includes(phase))continue;
+   retainAttempt(run,phase,step);
+   if(recovered)run.phases[phase]={status:'passed',result:remotePhase.result,recoveredFromRemoteReceipt:true};
+   else delete run.phases[phase];
+  }
   write(path.join(run.dir,'run.json'),run);
  }
  if(args.command==='rollback'){const result=remote('rollback',run);write(path.join(run.dir,'rollback.json'),result);run.rolledBack=true;write(path.join(run.dir,'run.json'),run);write(baselinePath,{...run.manifest.baseline,verifiedAt:new Date().toISOString(),rolledBackRelease:run.id});console.log(JSON.stringify(result));return;}
  if(args.command==='verify'){const status=remote('status',run);if(status.state.phases.deploy?.status!=='passed')throw Error('Verify requires an installed release; it never triggers deployment');const result={remote:remote('verify',run),independentPublic:await publicVerify(run)};run.phases.verify={status:'passed',result};write(path.join(run.dir,'run.json'),run);console.log(JSON.stringify({stage:'verify',result:'passed',id:run.id}));return;}
+ if(args.offsiteOnly){
+  if(run.phases.backup?.status!=='passed')throw Error('Existing backup required');
+  await phases(run,'offsite');return;
+ }
  await phases(run,['run','resume','deploy'].includes(args.command)?'verify':args.command);
  console.log(JSON.stringify({id:run.id,state:run.phases.verify?.status==='passed'?'released-and-verified':'ready-through-'+args.command,evidence:path.relative(root,run.dir)}));
 }

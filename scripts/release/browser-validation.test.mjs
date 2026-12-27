@@ -311,6 +311,22 @@ test('pattern library scope registers upload and image-grid additions without ac
  assert.equal(editPlan.mode,'scoped');
  assert(editPlan.specs.includes('tests/ui/deletion-guidance.spec.ts'));
  assert(units.every(file=>editPlan.unitFiles.includes(file)));
+ const editor=structuredClone(edit);
+ const editorFile='src/components/product-master-v2/PatternColorwayEditor.tsx';
+ for(const item of editor.current.files){
+  if(!editor.previous.files.some(old=>old.path===item.path))editor.previous.files.push({...item});
+  if(!sources.includes(item.path))item.sha256=editor.previous.files.find(old=>old.path===item.path).sha256;
+ }
+ editor.previous.files.push({path:editorFile,sha256:'old'});
+ editor.current.files.push({path:editorFile,sha256:'new'});
+ const focused=selectBrowserValidation(editor);
+ assert.equal(focused.mode,'scoped',JSON.stringify(focused.missingChecks));
+ assert.equal(focused.requiredCases?.length,5);
+ assert.equal(focused.priorities.p0.length,2);
+ assert(units.every(file=>focused.unitFiles.includes(file)));
+ assert.equal(selectBrowserValidation({...editor,fullUi:true}).mode,'full');
+ editor.current.files.find(item=>item.path.endsWith('/patternImageImport.ts')).sha256='also-changed';
+ assert.equal(selectBrowserValidation(editor).caseFilter,undefined);
  const missing=structuredClone(edit);
  missing.current.files=missing.current.files.filter(item=>item.path!==units[1]);
  assert.notEqual(selectBrowserValidation(missing).mode,'scoped');
