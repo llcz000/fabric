@@ -22,6 +22,29 @@ export function ColorNames({tags,empty='—'}:{tags:CatalogTag[];empty?:string})
 }
 
 /** A draft stays with its owner. Opening and dismissing the picker never commits it. */
+export function usePatternDesktop(){
+ const [desktop,setDesktop]=useState(()=>typeof window!=='undefined'&&!!window.matchMedia?.('(min-width:1024px)').matches);
+ useEffect(()=>{
+  if(typeof window==='undefined'||!window.matchMedia)return;
+  const query=window.matchMedia('(min-width:1024px)');
+  const update=()=>setDesktop(query.matches);
+  query.addEventListener('change',update);
+  return ()=>query.removeEventListener('change',update);
+ },[]);
+ return desktop;
+}
+
+export function PatternTopics({desktop,...props}:React.ComponentProps<typeof TagDropdown>&{desktop:boolean}){
+ if(!desktop)return <TagDropdown {...props}/>;
+ return <section className="pattern-inline-topics">
+  <div className="flex items-center gap-2"><span>{props.label}</span>
+   {props.pending&&<small className="text-amber-800">未保存</small>}
+   <span className="ml-auto text-slate-500">{props.selected.length} / 10</span>
+  </div>
+  {props.children}
+ </section>;
+}
+
 export function TagDropdown({label,selected,colors=false,disabled=false,pending=false,children,actions}:{
  label:string;selected:CatalogTag[];colors?:boolean;disabled?:boolean;pending?:boolean;
  children:React.ReactNode;actions?:(close:()=>void)=>React.ReactNode;

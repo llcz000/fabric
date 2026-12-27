@@ -34,7 +34,8 @@ for(const width of [1440,360,390]){
   await expect(dialog.getByRole('button',{name:'油画花卉',exact:true})).toBeVisible();
   await dialog.getByRole('button',{name:'油画花卉',exact:true}).click();
   await dialog.getByText('题材标签',{exact:true}).click();
-  await expect(dialog.locator('.pattern-tag-trigger').filter({hasText:'题材标签'})).toContainText('油画花卉');
+  if(width===1440)await expect(dialog.getByRole('button',{name:'油画花卉',exact:true})).toHaveAttribute('aria-pressed','true');
+  else await expect(dialog.locator('.pattern-tag-trigger').filter({hasText:'题材标签'})).toContainText('油画花卉');
   await expect(dialog.locator('.pattern-tag-trigger').filter({hasText:'花型色系'})).toContainText('选填');
   await dialog.getByRole('button',{name:'添加配色'}).click();
   await dialog.getByRole('button',{name:'添加配色'}).click();
@@ -179,6 +180,7 @@ for(const width of [1440,360])test('drop multiple images, preview and keep sibli
  await page.goto(entry);
  await page.getByRole('button',{name:'新增花型'}).click();
  const dialog=page.getByRole('dialog',{name:'新增花型'});
+ if(width>=1024)await dialog.getByText('添加备注').first().click();
  await dialog.getByLabel('配色 1 备注').fill('保留备注');
  const dataTransfer=await page.evaluateHandle(()=>{
   const data=new DataTransfer();
@@ -236,6 +238,15 @@ for(const width of [1440,360])test('stable tag popovers, checkmarks, keyboard an
    nodes.map(n=>{const r=n.getBoundingClientRect();return [r.x,r.y,r.width,r.height];}));
   const before=await positions();
   for(const [label,choice] of [['题材标签','油画花卉'],['花型色系','蓝色']]){
+   if(width>=1024&&label==='题材标签'){
+    const option=dialog.getByRole('button',{name:choice,exact:true});
+    await option.click();
+    await expect(option).toHaveAttribute('aria-pressed','true');
+    await expect(option.locator('svg')).toBeVisible();
+    await expect(option).toHaveCSS('font-size','14px');
+    expect(await positions()).toEqual(before);
+    continue;
+   }
    const trigger=dialog.getByRole('button',{name:new RegExp('^'+label)});
    await trigger.click();
    const panel=dialog.getByRole('group',{name:label+'选项',exact:true});
@@ -280,10 +291,8 @@ test('unified gallery batches two pictures and saves tags, dimensions and remova
  await expect(dialog.getByAltText('新配色花型图')).toHaveCount(2);
  await dialog.getByLabel('花型宽度（cm）').fill('42');
  await dialog.getByLabel('花型高度（cm）').fill('33');
- await dialog.getByRole('button',{name:/^题材标签/}).click();
  await dialog.getByLabel('自定义题材').fill('新题材');
  await dialog.getByText('添加题材',{exact:true}).click();
- await page.keyboard.press('Escape');
  const remove=dialog.getByLabel('删除配色 G0074-1');
  await dialog.getByLabel('更多操作 G0074-1').click();
  await remove.click();
@@ -296,7 +305,7 @@ test('unified gallery batches two pictures and saves tags, dimensions and remova
  await open.click();
  await expect(dialog.locator('article')).toHaveCount(3);
  await expect(dialog.getByLabel('花型宽度（cm）')).toHaveValue('42');
- await expect(dialog.getByRole('button',{name:/^题材标签/})).toContainText('新题材');
+ await expect(dialog.getByRole('button',{name:'新题材',exact:true})).toHaveAttribute('aria-pressed','true');
  await dialog.getByLabel('更多操作 G0074-1').click();
  await remove.click();
  await page.getByText('标记待删除').click();
@@ -306,4 +315,32 @@ test('unified gallery batches two pictures and saves tags, dimensions and remova
  await open.click();
  await expect(dialog.locator('article')).toHaveCount(2);
  await expect(remove).toHaveCount(0);
+});
+
+// PAT-01 / AC-57. Desktop design review precedes handset work.
+for(const create of [true,false])test('desktop gallery counts '+(create?'create':'edit'),async({page})=>{
+ await page.setViewportSize({width:1440,height:900});
+ await page.goto('/tools/ui-preview/entries/ui-ux-internal-patterns.html?dimensions=1&grid-review=1');
+ await page.getByRole('button',{name:'列表',exact:true}).click();
+ await page.getByRole('button',{name:create?'新增花型':'编辑花型及配色 G0074',exact:true}).click();
+ const dialog=page.getByRole('dialog',{name:create?'新增花型':'编辑花型 G0074'});
+ const w=await dialog.getByLabel('花型宽度（cm）').boundingBox(),h=await dialog.getByLabel('花型高度（cm）').boundingBox();
+ expect(Math.abs(w!.y-h!.y)).toBeLessThan(1);
+ expect(w!.width).toBeGreaterThan(80);
+ const topics=dialog.locator('.pattern-inline-topics .pattern-topic-option');
+ await expect(topics.nth(15)).toBeInViewport();
+ if(create)await dialog.getByRole('textbox',{name:'花型编号'}).fill('G9056');
+ for(let i=0;i<6;i++)await topics.nth(i).click();
+ await expect(dialog.locator('.pattern-inline-topics [aria-pressed=true]')).toHaveCount(6);
+ const cards=dialog.locator(create?'.pattern-create-draft':'.pattern-gallery article');
+ for(let count=1;count<=6;count++){
+  if(count>1)await dialog.getByRole('button',{name:create?'添加配色':'添加空白配色',exact:true}).click();
+  await expect(cards).toHaveCount(count);
+  const rows=await cards.evaluateAll(ns=>new Set(ns.map(n=>n.getBoundingClientRect().top)).size);
+  expect(rows).toBe(Math.ceil(count/3));
+  await expect(dialog.getByText('保存花型',{exact:true})).toBeInViewport();
+  if([1,2,3,6].includes(count))await page.screenshot({path:proof+'desktop-'+(create?'create':'edit')+'-'+count+'.png'});
+ }
+ await page.setViewportSize({width:1024,height:768});
+ expect(await dialog.evaluate(e=>e.scrollWidth-e.clientWidth)).toBeLessThanOrEqual(1);
 });

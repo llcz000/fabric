@@ -6,7 +6,7 @@ import {useToast} from '../ui/Toast';
 import {PatternLibraryV2,type PatternLibraryV2Props} from './PatternLibraryV2';
 import {TopicTagPicker} from './TopicTagPicker';
 import {normalizePatternNumber,savePatternDraft,type PatternCreationProgress,type PatternColorDraft} from './patternCreateModel';
-import {TagDropdown,TagSelector,masterColorChoices,masterColorPayload} from './PatternTagControls';
+import {PatternTopics,usePatternDesktop,TagDropdown,TagSelector,masterColorChoices,masterColorPayload} from './PatternTagControls';
 import {loadCatalogTags,resolveImageUrls,type CatalogTag} from './catalogModel';
 import {uploadImageAsset} from '../../lib/imageAssets';
 import {parsePatternDimensionDraft} from '../../lib/patternDimensions';
@@ -48,7 +48,9 @@ export function CreatePattern({apiFetch,onCancel,onSaved,onUpload,resolveImages}
  const dialog=useRef<HTMLDialogElement>(null),progress=useRef<PatternCreationProgress>({}),sequence=useRef(1);
  const submitting=useRef(false);
  const [number,setNumber]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState('');
+ const desktop=usePatternDesktop();
  const [width,setWidth]=useState(''),[height,setHeight]=useState('');
+ const [notes,setNotes]=useState<string[]>([]);
  const [drafts,setDrafts]=useState<Draft[]>([{key:'1',remark:''}]);
  const [step,setStep]=useState<UploadStep|null>(null);
  const [imageErrors,setImageErrors]=useState<Record<string,string>>({});
@@ -151,12 +153,12 @@ export function CreatePattern({apiFetch,onCancel,onSaved,onUpload,resolveImages}
       <PatternDimensionFields width={width} height={height} disabled={busy||!!progress.current.master}
        onChange={(w,h)=>{setWidth(w);setHeight(h);}}/>
      </div>
-     <TagDropdown label="题材标签" selected={topics.filter(t=>topicIds.includes(t.id))}
+     <PatternTopics desktop={desktop} label="题材标签" selected={topics.filter(t=>topicIds.includes(t.id))}
       disabled={busy||tagsLoading||!!tagsError||!!progress.current.topicSaved}>
        <TopicTagPicker apiFetch={apiFetch} ariaLabel="新增花型题材标签" options={topics} selected={topicIds} onChange={setTopicIds}
         onTagCreated={tag=>setTopics(items=>[...items.filter(item=>item.id!==tag.id),tag])}
         disabled={busy||tagsLoading||!!tagsError||!!progress.current.topicSaved}/>
-     </TagDropdown>
+     </PatternTopics>
      <TagDropdown label="花型色系" colors selected={colors.filter(t=>colorIds.includes(t.id))}
       disabled={busy||tagsLoading||!!tagsError||!!progress.current.colorSaved}>
        <TagSelector ariaLabel="新增花型色系" options={colors} selected={colorIds} onChange={setColorIds}
@@ -179,7 +181,7 @@ export function CreatePattern({apiFetch,onCancel,onSaved,onUpload,resolveImages}
        const state=working?(step.stage==='upload'?'正在上传…':'正在核对缩略图…'):applied?'已保存':draft.thumbnail?'图片已验证':draft.patternImageAssetId?'已上传，缩略图待核对':'已选图，保存时上传';
        return <fieldset key={draft.key} disabled={busy||applied} className="pattern-create-draft">
         <div className="pattern-create-draft-head">
-         <strong>配色 {index+1}</strong>
+         <strong>{desktop&&number.trim()?number.trim().toUpperCase()+'-'+(index+1):'配色 '+(index+1)}</strong>
          {!progress.current.master&&drafts.length>1&&<button type="button" className="pattern-text-action pattern-remove-draft"
           aria-label={'移除配色 '+(index+1)} onClick={()=>setDrafts(items=>items.filter(item=>item.key!==draft.key))}>
           <Trash2 size={15} aria-hidden="true"/>移除配色</button>}
@@ -193,10 +195,12 @@ export function CreatePattern({apiFetch,onCancel,onSaved,onUpload,resolveImages}
            <span className="pattern-create-filename" title={draft.file.name}>{draft.file.name}</span>
            <span role="status" className="pattern-create-note">{state}</span>
           </>}/>
+         {desktop&&!draft.remark&&!notes.includes(draft.key)?
+          <button type="button" className="pattern-note-toggle" onClick={()=>setNotes(keys=>[...keys,draft.key])}>添加备注</button>:
          <label className="pattern-create-remark">配色备注
           <input aria-label={'配色 '+(index+1)+' 备注'} maxLength={500} placeholder="选填" value={draft.remark}
            onChange={event=>setDrafts(items=>items.map(item=>item.key===draft.key?{...item,remark:event.target.value}:item))}/>
-         </label>
+         </label>}
         </div>
         <div data-colorway-error={draft.key}>{imageErrors[draft.key]&&<p role="alert" className="pattern-create-error">{imageErrors[draft.key]}</p>}</div>
        </fieldset>;

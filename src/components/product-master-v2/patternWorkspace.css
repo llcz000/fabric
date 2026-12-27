@@ -493,3 +493,51 @@
 @media(max-width:480px){
  .pattern-topic-choices,.pattern-tag-panel .pattern-color-options{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
+
+/* Desktop pattern workbench. Keep the reference image and all subjects in view. */
+@media(min-width:1024px){
+ .pattern-create-dialog,[data-pattern-editor]{width:min(1140px,calc(100vw - 48px));max-width:none}
+ .pattern-create-body,.pattern-edit-body{display:grid;grid-template-columns:388px minmax(0,1fr);align-items:start;gap:24px;padding:20px 24px}
+ .pattern-edit-base,.pattern-create-base{display:grid;grid-template-columns:minmax(0,1fr);align-content:start;gap:16px;margin:0}
+ .pattern-create-fields{grid-template-columns:minmax(0,1fr) 214px;gap:12px}
+ .pattern-create-fields fieldset input,.pattern-edit-size fieldset input{width:92px}
+ .pattern-edit-size fieldset{flex-wrap:nowrap;align-items:center;width:100%}
+ .pattern-edit-size fieldset legend{margin-right:0;white-space:nowrap}
+ .pattern-edit-size fieldset label{flex:1}
+ .pattern-edit-size fieldset input{width:100%;min-width:0}
+ .pattern-edit-size fieldset>span{padding-bottom:0}
+ .pattern-inline-topics{display:grid;gap:8px;font-size:13px;font-weight:500}
+ .pattern-inline-topics .pattern-topic-choices{grid-template-columns:repeat(4,minmax(0,1fr))}
+ .pattern-inline-topics .pattern-topic-option{
+  display:flex;align-items:center;justify-content:center;gap:4px;font-size:14px;font-weight:400;
+  min-height:40px;padding:4px;border:1px solid #dbe3ed;border-radius:8px;background:white;color:#18263a;overflow-wrap:anywhere
+ }
+ .pattern-inline-topics .pattern-topic-option[aria-pressed=true]{background:#eaf2ff;color:#0053da;border-color:#0053da;font-weight:500}
+ .pattern-inline-topics button:hover:enabled{border-color:#0053da}
+ .pattern-inline-topics button:disabled{opacity:.55}
+ .pattern-inline-topics input[aria-label]{flex:1;min-width:0;width:auto}
+ .pattern-inline-topics button{min-height:40px;font-size:14px}
+ .pattern-edit-gallery-area,.pattern-create-colors{min-width:0;border-left:1px solid #e2e8f0;padding-left:22px}
+ .pattern-gallery,.pattern-create-drafts{
+  display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:start;gap:12px;--upload-height:168px
+ }
+ .pattern-gallery:not(:has(article:nth-child(3))),.pattern-create-drafts:not(:has(fieldset:nth-child(3))){
+  grid-template-columns:repeat(2,minmax(0,1fr));--upload-height:245px
+ }
+ .pattern-gallery:not(:has(article:nth-child(2))),.pattern-create-drafts:has(>fieldset:only-child){
+  grid-template-columns:minmax(0,1fr);--upload-height:clamp(250px,35vh,340px)
+ }
+ .pattern-create-draft:only-child .pattern-create-draft-grid{grid-template-columns:minmax(0,1fr);gap:4px}
+ .pattern-create-draft{background:white;padding:8px 10px}
+ .pattern-create-draft-head strong{overflow-wrap:anywhere}
+ .pattern-create-draft-head button{flex:none}
+ .pattern-gallery article{padding:0 9px}
+ .pattern-gallery .image-upload-tools,.pattern-create-draft .image-upload-tools{gap:10px;justify-content:center}
+ .pattern-gallery .image-upload-tools button,.pattern-create-draft .image-upload-tools button{font-size:13px}
+ .pattern-note-toggle{font-size:13px;color:#51617a;justify-self:start;min-height:40px}
+ .pattern-gallery-add{grid-column:1/-1;padding:0;display:flex;align-items:center;gap:14px}
+ .pattern-gallery-add>.image-upload-field{flex:1}
+ .pattern-gallery-add .image-upload-empty{height:auto;min-height:48px;flex-direction:row;gap:8px}
+ .pattern-gallery-add .image-upload-empty svg{width:19px}
+ .pattern-create-draft .pattern-create-filename{overflow-wrap:anywhere}
+}

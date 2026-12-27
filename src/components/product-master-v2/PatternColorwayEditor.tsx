@@ -10,7 +10,7 @@ import { useState, useEffect, useRef } from 'react';
 import type { CatalogTag } from './catalogModel';
 import { TopicTagPicker } from './TopicTagPicker';
 import { type PatternMasterItem, type PatternVersionItem } from './patternModel';
-import {ColorNames,TagDropdown,TagSelector,masterColorPayload,masterColorChoices} from './PatternTagControls';
+import {ColorNames,PatternTopics,usePatternDesktop,TagDropdown,TagSelector,masterColorPayload,masterColorChoices} from './PatternTagControls';
 import {parsePatternDimensionDraft,formatPatternDimensions,type PatternDimensions} from '../../lib/patternDimensions';
 import {PatternThumbnail,verifyPatternThumbnail} from './PatternThumbnail';
 import {PatternDimensionFields} from './PatternDimensionFields';
@@ -58,6 +58,7 @@ export function PatternColorwayEditor({
  const [custom,setCustom]=useState<CatalogTag[]>([]);
  const topicOptions=[...topics,...master.topicTags.filter(t=>!topics.some(x=>x.id===t.id)),...custom];
  const colorOptions=masterColorChoices([...(colors??[]),...assigned.filter(t=>!colors?.some(c=>c.id===t.id))]);
+ const desktop=usePatternDesktop();
  const [width,setWidth]=useState(String(master.widthCm??'')),[height,setHeight]=useState(String(master.heightCm??''));
  const [confirmRemove,setConfirmRemove]=useState<PatternVersionItem|null>(null);
  const [working,setWorking]=useState(false),[error,setError]=useState('');
@@ -162,17 +163,18 @@ export function PatternColorwayEditor({
      {canManage?<PatternDimensionFields width={width} height={height} disabled={working} onChange={(w,h)=>{setWidth(w);setHeight(h);}}/>:
       <span>花型尺寸 {formatPatternDimensions(master)}</span>}
     </div>
-    {canManage?<TagDropdown label="题材标签" disabled={working} pending={!!topicDraft}
+    {canManage?<PatternTopics desktop={desktop} label="题材标签" disabled={working} pending={!!topicDraft}
      selected={topicDraft?topicOptions.filter(t=>topicDraft.includes(t.id)):master.topicTags}>
      <TopicTagPicker defer apiFetch={apiFetch} ariaLabel="修改题材标签" options={topicOptions}
       selected={topicDraft??master.topicTags.map(t=>t.id)} onChange={setTopicDraft} onTagCreated={tag=>setCustom(list=>[...list,tag])} disabled={working}/>
-    </TagDropdown>:<div>题材标签　{asTags(master.topicTags)}</div>}
+    </PatternTopics>:<div>题材标签　{asTags(master.topicTags)}</div>}
     {canManage?<TagDropdown label="花型色系" colors disabled={working||!colors} pending={!!colorDraft}
      selected={colorDraft?colorOptions.filter(t=>colorDraft.includes(t.id)):assigned}>
      <TagSelector ariaLabel="修改花型色系" selected={colorDraft??assigned.map(t=>t.id)}
       onChange={setColorDraft} options={colorOptions} disabled={working}/>
     </TagDropdown>:<div>花型色系　<ColorNames tags={assigned}/></div>}
    </section>
+   <section className="pattern-edit-gallery-area">
    <h3 className="text-sm font-semibold mb-2">配色与图片 · {tiles.filter(t=>!t.removed).length}</h3>
    <div className="pattern-gallery">
     {tiles.map(tile=>{
@@ -225,6 +227,7 @@ export function PatternColorwayEditor({
      <button type="button" disabled={working} onClick={()=>append([])}>添加空白配色</button>
     </div>}
    </div>
+   </section>
    </div>
    {error&&<p role="alert" className="px-4 py-2 text-sm text-rose-700">{error}</p>}
    {canManage&&<footer className="flex shrink-0 justify-end gap-2 border-t border-slate-200 px-4 py-3">

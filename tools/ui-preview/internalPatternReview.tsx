@@ -13,6 +13,17 @@ const gridReview=location.search.includes('grid-review');
 const exhibition=location.search.includes('palette-demo')&&location.search.includes('shell=1');
 const themes=[{id:'1',title:'春日花园',active:true},{id:'2',title:'趣味涂鸦',active:true}];
 const catalogSize=location.search.includes('grid-large')?2000:76;
+const previewTopics=[
+ {id:'1',name:'油画花卉',isArchived:false,dimension:'topic'},
+ {id:'2',name:'已归档题材',isArchived:true,dimension:'topic'}
+];
+function previewTopic(name:string){
+ const known=previewTopics.find(item=>item.name===name);
+ if(known)return known;
+ const tag={id:String(previewTopics.length+1),name,isArchived:false,dimension:'topic'};
+ previewTopics.push(tag);
+ return tag;
+}
 const palette=(location.search.includes('palette-demo')?
  ['蓝色','红色','橙色','黄色','绿色','紫色','粉色','大地色','黑色','白色','灰色','多彩']:['蓝色'])
  .map((name,index)=>({id:String(31+index),name,dimension:'color',isArchived:false}));
@@ -95,8 +106,8 @@ const apiFetch=(async(input:RequestInfo|URL,init?:RequestInit)=>{
     }
     m.colorTags=palette.filter(t=>ids.includes(t.id));
    }
-   if(data.topics)m.topicTags=[...data.topics.ids.map((id:string)=>({id,name:'油画花卉',isArchived:false})),
-    ...data.topics.names.map((name:string,i:number)=>({id:String(i+101),name,isArchived:false}))];
+   if(data.topics)m.topicTags=[...previewTopics.filter(tag=>data.topics.ids.includes(tag.id)),
+    ...data.topics.names.map(previewTopic)];
    for(const {id,remove,...fields} of data.changes){
     if(remove)m.versions=m.versions.filter(v=>v.id!==id);
     else if(id)Object.assign(m.versions.find(v=>v.id===id)!,fields);
@@ -135,7 +146,8 @@ const apiFetch=(async(input:RequestInfo|URL,init?:RequestInit)=>{
   master.colorTags=palette.filter(t=>tagIds.includes(t.id));
   return Response.json({tagIds});
  }
- if(u.pathname==='/api/v2/tags')return Response.json({items:[{id:'1',name:'油画花卉',isArchived:false,dimension:'topic'},{id:'2',name:'已归档题材',isArchived:true,dimension:'topic'}]});
+ if(u.pathname==='/api/v2/tags'&&init?.method==='POST')return Response.json(previewTopic(JSON.parse(String(init.body)).name));
+ if(u.pathname==='/api/v2/tags')return Response.json({items:previewTopics});
  if(u.pathname==='/api/v2/pattern-catalog/import-preview'){
   const targets=JSON.parse(String(init?.body)) as {masterNo:string;colorwayNo:number}[];
   return Response.json({items:targets.flatMap(target=>{
