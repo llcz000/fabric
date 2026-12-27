@@ -62,8 +62,10 @@ test('mobile shows relevant actions and a failed upload preview can be retried w
  await page.setViewportSize({width:360,height:800});
  await page.getByRole('button',{name:'编辑花型及配色 G0076'}).click();
  const editor=page.getByRole('dialog',{name:'编辑花型 G0076'});
- await editor.getByRole('button',{name:'添加配色'}).click();
- const save=editor.getByRole('button',{name:'保存新配色'});
+ await editor.getByRole('button',{name:'添加空白配色'}).click();
+ await editor.getByLabel('更多操作 G0076-3').click();
+ await editor.getByText('添加备注').last().click();
+ const save=editor.getByRole('button',{name:'保存花型'});
  await expect(save).toBeInViewport();
  await editor.getByRole('textbox',{name:'新版本备注'}).fill('保留备注');
  await editor.locator('input[aria-label="新配色花型图"]').setInputFiles({name:'color.png',mimeType:'image/png',buffer:png});
@@ -75,8 +77,7 @@ test('mobile shows relevant actions and a failed upload preview can be retried w
  await expect(editor.getByRole('img',{name:'新配色花型图'})).toBeVisible();
  await expect(editor.getByRole('textbox',{name:'新版本备注'})).toHaveValue('保留备注');
  await save.click();
- await expect(editor.getByText('G0076-3',{exact:true})).toBeVisible();
- await editor.getByRole('button',{name:'关闭配色编辑'}).click();
+ await expect(editor).toHaveCount(0);
  await page.getByRole('button',{name:'编辑花型及配色 G0076'}).click();
  const original=editor.getByRole('button',{name:'查看花型原图 G0076-3'});
  await expect(original).toBeVisible();

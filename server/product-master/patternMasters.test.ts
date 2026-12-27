@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type {AppPrincipal} from '../access/types';
-import {createPatternMaster,listPatternMasters,updatePatternMaster,deletePatternMaster,PatternMasterError} from './patternMasters';
+import {savePatternEdit,createPatternMaster,listPatternMasters,updatePatternMaster,deletePatternMaster,PatternMasterError} from './patternMasters';
 import express from 'express';
 import type {Server} from 'node:http';
 import {hashSessionToken} from '../access/password';
@@ -52,7 +52,8 @@ class TestDb {
    if(!item)return [{affectedRows:0},[]];
    if(sql.includes('master_no='))item.master_no=String(params[0]);
    if(sql.includes('is_active='))item.is_active=Number(params[sql.includes('master_no=')?1:0]);
-   if(sql.includes('width_cm=')){item.width_cm=params[2] as number|null;item.height_cm=params[3] as number|null;}
+   if(sql.startsWith('UPDATE pattern_masters SET width_cm')){item.width_cm=params[0] as number|null;item.height_cm=params[1] as number|null;}
+   else if(sql.includes('width_cm=')){item.width_cm=params[2] as number|null;item.height_cm=params[3] as number|null;}
    return [{affectedRows:1},[]];
   }
   if(sql.startsWith('DELETE FROM pattern_masters')){
@@ -287,3 +288,16 @@ test('P3-1a HTTP rejects malformed JSON and non-JSON content without leaking sta
  });
 });
 test('LITE old clients cannot write a new disabled pattern',async()=>{const db=new TestDb();await createPatternMaster(db,actor,{masterNo:'LITE'});await assert.rejects(updatePatternMaster(db,actor,'1',{isActive:false}),/status/i);});
+
+test('one edit commits once, rejects stale additions and rolls back dimensions on a foreign colorway',async()=>{
+ const db=new TestDb();
+ db.items=[{id:'1',master_no:'G1',is_active:1,next_colorway_no:'3'}];
+ await savePatternEdit(db,actor,'1',{dimensions:{widthCm:12,heightCm:14},changes:[]});
+ assert.equal(db.commits,1);
+ await assert.rejects(savePatternEdit(db,actor,'1',{dimensions:{widthCm:23,heightCm:24},changes:[{id:'42',remark:'x'}]}),errorStatus(409));
+ assert.equal(db.items[0].width_cm,12);
+ await assert.rejects(savePatternEdit(db,actor,'1',{expectedNext:2,changes:[{remark:'new'}]}),errorStatus(409));
+ assert.equal(db.rollbacks,2);
+ db.session=false;
+ await assert.rejects(savePatternEdit(db,actor,'1',{changes:[{remark:'new'}],expectedNext:3}),errorStatus(401));
+});

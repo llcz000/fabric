@@ -46,7 +46,8 @@ test('360px shows colorway scope and recovers from failed precheck and new refer
  await page.goto(path);
  await page.getByRole('button',{name:'编辑花型及配色 G0076',exact:true}).click();
  const editor=page.getByRole('dialog',{name:'编辑花型 G0076'});
- await editor.getByRole('button',{name:'删除',exact:true}).click();
+ await editor.getByLabel('更多操作 G0076-1').click();
+ await editor.getByRole('button',{name:'删除配色 G0076-1',exact:true}).click();
  const color=page.getByRole('alertdialog',{name:'删除配色确认'});
  await expect(color).toContainText('删除配色 G0076-1');
  await expect(color).toContainText('关联 21 款产品');

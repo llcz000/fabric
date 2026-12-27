@@ -161,11 +161,10 @@ test('P4-2 new colorway accepts selected color tags within its ONE allocating PO
 test('P4-2 edit entry shows colors once at master level only',()=>{
  const html=renderToStaticMarkup(React.createElement(PatternColorwayEditor,{
   master,items:master.versions,topics:[],apiFetch:fetch,nextColorwayNo:6,
-  onClose:()=>{},onSaveVersion:async()=>{},onAdd:async()=>{},
-  onSaveMasterTags:async()=>{},onDeleteVersion:async()=>{},canManage:true
+  onClose:()=>{},onSave:async()=>{},canManage:true
  }));
  assert(html.includes('花型色系'));
- assert.equal(html.split('藏蓝').length,2);
+ assert.equal(html.replace(/<[^>]+>/g,'').split('藏蓝').length,2);
  assert(!html.includes('米白'));
  assert(!html.includes('保存颜色标签'));
  assert(!html.includes('修改颜色标签 G017-1'));
@@ -221,25 +220,20 @@ test('pattern master topics have a separate list column from master identity and
  assert(html.includes('role="columnheader">色系</span>'));
  assert(!cells[2]?.includes('G017-1'));
 });
-test('P4-2 edit modal uses exactly seven columns; colorway/number read-only, draft controls per row',()=>{
+test('edit gallery has a plain identifier and a single save action',()=>{
  const html=renderToStaticMarkup(React.createElement(PatternColorwayEditor,{
   master,items:master.versions,topics:[],apiFetch:fetch,nextColorwayNo:6,
-  onClose:()=>{},onSaveVersion:async()=>{},onAdd:async()=>{},
-  onSaveMasterTags:async()=>{},onDeleteVersion:async()=>{},canManage:true
+  onClose:()=>{},onSave:async()=>{},canManage:true
  }));
- const cols=Array.from(html.matchAll(/<th[^>]*>([^<]+)/g)).map(x=>x[1]);
- assert.deepEqual(cols,['花型图','配色序号','花型编号','版本备注','操作']);
- assert(html.includes('G017-5')&&html.includes('配色 5'));
- assert(html.includes('下一配色 6'));
- assert(html.includes('花型编号')&&html.includes('题材标签')&&!html.includes('颜色标签')&&html.includes('添加配色'));
- assert(html.includes('>编辑花型</h2>'));assert(!html.includes('编辑母版及配色资料'));
- assert(!html.includes('颜色身份')&&!html.includes('配色名称'));
+ assert(html.includes('G017-5')&&html.includes('题材标签')&&!html.includes('下一配色'));
+ assert(!html.includes('aria-label="花型编号"'));
+ assert.equal(html.match(/保存花型/g)?.length,1);
+ assert.doesNotMatch(html,/保存配色|保存尺寸|保存题材|保存色系/);
 });
 test('P4-2 edit view shows selected-version actual thumbnail and no fake upload action',()=>{
  const html=renderToStaticMarkup(React.createElement(PatternColorwayEditor,{
   master,items:master.versions,topics:[],apiFetch:fetch,nextColorwayNo:6,
-  onClose:()=>{},onSaveVersion:async()=>{},onAdd:async()=>{},
-  onSaveMasterTags:async()=>{},onDeleteVersion:async()=>{},canManage:true,
+  onClose:()=>{},onSave:async()=>{},canManage:true,
   thumbnailUrls:new Map([['a1111111-1111-4111-8111-111111111111','https://signed.example/2']]),
   onPreview:()=>{}
  }));
@@ -271,19 +265,17 @@ test('uploaded TIFF renamed as WebP previews the processed server thumbnail, nev
  try{
   await act(async()=>{renderer=create(React.createElement(PatternColorwayEditor,{
    master,items:master.versions,topics:[],apiFetch:fetch,nextColorwayNo:6,canManage:true,
-   onClose:()=>{},onSaveVersion:async()=>{},onAdd:async value=>{savedAssetId=value.patternImageAssetId;},onSaveMasterTags:async()=>{},onDeleteVersion:async()=>{},
+   onClose:()=>{},onSave:async value=>{savedAssetId=value.changes[0].patternImageAssetId;},
    onUploadPatternImage:async()=>assetId,onResolveThumbnail:async id=>{assert.equal(id,assetId);if(thumbnailFailed)throw Error('Unavailable');return thumbnail;}
   }));});
-  const add=renderer.root.findAllByType('button').find(node=>node.children.includes('添加配色'))!;
-  await act(async()=>add.props.onClick());
-  const input=renderer.root.findAllByType('input').find(node=>node.props['aria-label']==='新配色花型图')!;
+  const input=renderer.root.findAllByType('input').find(node=>node.props['aria-label']==='添加配色')!;
   await act(async()=>input.props.onChange({target:{files:[file],value:'G0736-2.webp'}}));
   const image=renderer.root.findAllByType('img').find(node=>node.props.alt==='新配色花型图');
   assert(image);assert.equal(image.props.src,thumbnail);assert.equal(createUrlCalls,0);
   thumbnailFailed=true;
-  await act(async()=>input.props.onChange({target:{files:[file],value:'G0736-2.webp'}}));
+  await act(async()=>renderer.root.findByProps({'aria-label':'新配色花型图'}).props.onChange({target:{files:[file],value:'G0736-2.webp'}}));
   assert.match(renderer.root.findByProps({role:'alert'}).children.join(''),/缩略图无法显示/);
-  const save=renderer.root.findAllByType('button').find(node=>node.children.includes('保存新配色'))!;
+  const save=renderer.root.findAllByType('button').find(node=>node.children.includes('保存花型'))!;
   assert.equal(save.props.disabled,true);
   thumbnailFailed=false;
   const retry=renderer.root.findAllByType('button').find(node=>node.children.includes('重试图片'))!;

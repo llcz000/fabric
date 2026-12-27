@@ -3,7 +3,9 @@ import {Router,json,type ErrorRequestHandler,type RequestHandler,type Response} 
 import type {Pool} from '../order-v2/lines';
 import {requireV2Principal,requireV2Action,type AccessDatabase} from '../access/middleware';
 import type {AppPrincipal} from '../access/types';
-import {createPatternMaster,listPatternMasters,updatePatternMaster,deletePatternMaster,PatternMasterError} from './patternMasters';
+import {ColorwayIdentityError} from './colorwayIdentity';
+import {TagError} from './sharedTags';
+import {savePatternEdit,createPatternMaster,listPatternMasters,updatePatternMaster,deletePatternMaster,PatternMasterError} from './patternMasters';
 import {searchPatternCatalog,parsePatternCatalogQuery,loadPatternEditor,readPatternDeletionImpact,PatternCatalogError} from './patternCatalog';
 import {importPatternImageAsColorway,previewPatternImageImports} from './patternImageImport';
 
@@ -19,7 +21,7 @@ export function createPatternMasterRouter(database:AccessDatabase,pool:Pool):Rou
   next();
  };
  const errorResponse=(res:Response,error:unknown)=>{
-  if(error instanceof PatternMasterError||error instanceof PatternCatalogError){res.status(error.status).json({error:error.message});return;}
+  if(error instanceof ColorwayIdentityError||error instanceof TagError||error instanceof PatternMasterError||error instanceof PatternCatalogError){res.status(error.status).json({error:error.message});return;}
   res.status(503).json({error:'Pattern master service temporarily unavailable'});
  };
  router.use((_req,res,next)=>{res.setHeader('Cache-Control','no-store');next();});
@@ -55,6 +57,10 @@ export function createPatternMasterRouter(database:AccessDatabase,pool:Pool):Rou
  });
  router.post('/pattern-masters',principal,write,requireJson,parser,async(req,res)=>{
   try{res.status(201).json(await createPatternMaster(pool,res.locals.principal as AppPrincipal,req.body));}
+  catch(e){errorResponse(res,e);}
+ });
+ router.patch('/pattern-masters/:id/edit',principal,write,requireJson,json({limit:'512kb'}),async(req,res)=>{
+  try{res.json(await savePatternEdit(pool,res.locals.principal as AppPrincipal,String(req.params.id),req.body));}
   catch(e){errorResponse(res,e);}
  });
  router.patch('/pattern-masters/:id',principal,write,requireJson,parser,async(req,res)=>{

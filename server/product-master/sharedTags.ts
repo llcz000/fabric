@@ -109,16 +109,20 @@ export async function readEntityTags(db:TagQuery,kind:TagEntity,entityId:string)
  * Archived tags may remain attached only if already present on this exact entity.
  */
 export async function replaceEntityTags(pool:Pool,actor:AppPrincipal,kind:TagEntity,entityId:string,ids:unknown,newColorTags:unknown=[]):Promise<string[]>{
+ if(!Array.isArray(newColorTags)||(newColorTags.length>0&&kind!=='masterColor'))throw new TagError('Invalid custom colors');
+ return tx(pool,actor,db=>replaceTagsInEdit(db,kind,entityId,ids,newColorTags));
+}
+export async function replaceTagsInEdit(db:TagQuery,kind:TagEntity,entityId:string,ids:unknown,newColorTags:unknown=[]):Promise<string[]>{
  const {table,key,domain,entityTable}=linkTable(kind);
  validId(entityId);
  if(!Array.isArray(ids)||ids.length>10||ids.some(x=>typeof x!=='string'))throw new TagError('Expected up to ten tag IDs');
  for(const x of ids)validId(x);
  const tags=[...ids] as string[];
  if(new Set(tags).size!==tags.length)throw new TagError('Duplicate tag IDs');
- if(!Array.isArray(newColorTags)||(newColorTags.length>0&&kind!=='masterColor')||newColorTags.length+tags.length>10)throw new TagError('Invalid custom colors');
+ if(!Array.isArray(newColorTags)||newColorTags.length+tags.length>10)throw new TagError('Invalid custom colors');
  const names=newColorTags.map(normalizeName);
  if(new Set(names.map(name=>name.normalized)).size!==names.length)throw new TagError('Duplicate custom colors');
- return tx(pool,actor,async db=>{
+
   const [target]=await db.query('SELECT id FROM '+entityTable+' WHERE id=? FOR UPDATE',[entityId]);
   if(!rows(target).length)throw new TagError('Tag target not found',404);
   const [oldRaw]=await db.query('SELECT tag_id FROM '+table+' WHERE '+key+'=?',[entityId]);
@@ -126,9 +130,9 @@ export async function replaceEntityTags(pool:Pool,actor:AppPrincipal,kind:TagEnt
   const [oldTags]=previousIds.length?await db.query('SELECT id,dimension FROM shared_tags WHERE id IN ('+previousIds.map(()=>'?').join(',')+') FOR SHARE',previousIds):[[],[]];
   const previous=new Set(rows(oldTags).filter(tag=>tag.dimension===domain).map(tag=>sqlId(tag.id)));
   for(const name of names){
-   await db.query('INSERT INTO shared_tags(dimension,name,normalized_name) VALUES (?,?,?) ON DUPLICATE KEY UPDATE id=id',['color',name.name,name.normalized]);
-   const [raw]=await db.query('SELECT id,dimension,name,normalized_name,is_archived FROM shared_tags WHERE dimension=? AND normalized_name=? FOR SHARE',['color',name.normalized]);
-   const tag=rows(raw)[0];if(!tag||tag.dimension!=='color')throw Error('Cannot resolve pattern color');
+   await db.query('INSERT INTO shared_tags(dimension,name,normalized_name) VALUES (?,?,?) ON DUPLICATE KEY UPDATE id=id',[domain,name.name,name.normalized]);
+   const [raw]=await db.query('SELECT id,dimension,name,normalized_name,is_archived FROM shared_tags WHERE dimension=? AND normalized_name=? FOR SHARE',[domain,name.normalized]);
+   const tag=rows(raw)[0];if(!tag||tag.dimension!==domain)throw Error('Cannot resolve pattern color');
    const resolved=sqlId(tag.id);if(tags.includes(resolved))throw new TagError('Duplicate color selection');tags.push(resolved);
   }
   if(tags.length){
@@ -144,7 +148,6 @@ export async function replaceEntityTags(pool:Pool,actor:AppPrincipal,kind:TagEnt
   for(const old of previous)if(!tags.includes(old))await db.query('DELETE FROM '+table+' WHERE '+key+'=? AND tag_id=?',[entityId,old]);
   for(const id of tags)if(!previous.has(id))await db.query('INSERT INTO '+table+'('+key+',tag_id) VALUES (?,?)',[entityId,id]);
   return tags;
- });
 }
 async function impact(db:TagQuery,raw:Row):Promise<TagImpact>{
  const tag=asTag(raw);

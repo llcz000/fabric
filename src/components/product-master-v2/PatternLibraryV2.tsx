@@ -1,5 +1,5 @@
 import './patternWorkspace.css';
-import {patternExhibitionTriggerId,saveMasterDimensions} from './patternModel';
+import {patternExhibitionTriggerId} from './patternModel';
 import { ActionIcon } from './ActionIcon';
 import { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
 import { FolderOpen, Grid2X2, List, Pencil, Plus, Search, X } from 'lucide-react';
@@ -10,7 +10,7 @@ import { TopicFilterDropdown } from './TopicFilterDropdown';
 import {ensureTopicTag,resolvePresetTopicForFilter,previewCustomTopicDeletion,deleteCustomTopic} from './topicCatalog';
 import { uploadImageAsset } from '../../lib/imageAssets';
 import { createLatestRequestGuard, loadCatalogTags, resolveImageUrls } from './catalogModel';
-import { initialPatternFilters, reducePatternFilters, fetchPatternPage, fetchMasterColorways, createNextColorway, saveColorwayProperties, saveMasterTopicTags,  deleteUnreferencedColorway, type PatternMasterItem, type PatternVersionItem, type PatternPage, type PatternFilters } from './patternModel';
+import { initialPatternFilters, reducePatternFilters, fetchPatternPage, fetchMasterColorways, type PatternMasterItem, type PatternVersionItem, type PatternPage, type PatternFilters } from './patternModel';
 import {defaultPatternNumberSort} from '../../lib/patternNumberOrder';
 import {PatternPagination} from './PatternPagination';
 import {PatternRelatedProducts,RelatedProductsDialog,type RelatedProductSource} from './RelatedProductsDialog';
@@ -54,6 +54,7 @@ export function PatternLibraryV2({apiFetch,canManage=false,initialView='grid',on
  const [view,setView]=useState(initialView);
  const [page,setPage]=useState<PatternPage|null>(null),[loading,setLoading]=useState(false);
  const [error,setError]=useState(''),[retry,setRetry]=useState(0);
+ const [tagRevision,setTagRevision]=useState(0);
  const [colors,setColors]=useState<CatalogTag[]>();
  const [topics,setTopics]=useState<CatalogTag[]>([]);
  const [themes,setThemes]=useState<ExhibitionSettings['themes']|null>(null);
@@ -142,7 +143,7 @@ export function PatternLibraryV2({apiFetch,canManage=false,initialView='grid',on
   loadCatalogTags(apiFetch,'topic',ctrl.signal,true).then(a=>{if(!ctrl.signal.aborted)setTopics(a);})
    .catch(()=>{if(!ctrl.signal.aborted)setTagsError('标签加载失败，请刷新重试。');});
   return ()=>ctrl.abort();
- },[apiFetch,catalogRevision]);
+ },[apiFetch,catalogRevision,tagRevision]);
  useEffect(()=>{
   if(!miniappEnabled)return;
   const controller=new AbortController();
@@ -261,21 +262,6 @@ export function PatternLibraryV2({apiFetch,canManage=false,initialView='grid',on
   }catch(e){if(editGuard.current.isCurrent(rev))setEditorError(e instanceof Error?e.message:'配色编辑加载失败');}
   finally{if(editGuard.current.isCurrent(rev))setEditorLoading(false);}
  };
- const refreshEdit=async(master:PatternMasterItem)=>{
-  const revision=editGuard.current.next();
-  const result=await fetchMasterColorways(apiFetch,master);
-  if(!editGuard.current.isCurrent(revision))return;
-  if(selected?.id===master.id){
-   setEditingItems(result.items);setNext(result.nextColorwayNo);
-   const identities=[...new Set(result.items.map(item=>item.patternImageAssetId).filter((id):id is string=>Boolean(id)))],urls=new Map<string,string>();
-   for(const batch of chunks(identities,throttle)){
-    try{for(const [id,url] of await imageResolver(batch,'thumbnail'))urls.set(id,url);}catch{/* Unavailable image remains a placeholder. */}
-    if(!editGuard.current.isCurrent(revision))return;
-   }
-   setEditorThumbs(urls);
-  }
-  setRetry(x=>x+1);
- };
  const closePreview=useCallback(()=>{
   setPreview(null);
   setGridPreview(null);setGridVersions(null);setGridVersionsFailed(false);
@@ -291,18 +277,6 @@ export function PatternLibraryV2({apiFetch,canManage=false,initialView='grid',on
   });
   return ()=>controller.abort();
  },[apiFetch,gridPreview,gridVersionsRetry]);
- const selectedVersionSave=async(item:PatternVersionItem,draft:{remark:string;isActive:boolean;patternImageAssetId?:string|null})=>{
-  await saveColorwayProperties(apiFetch,item,draft);
-  try{await refreshEdit(selected!);}catch{setEditorError('配色已保存，但刷新失败。请重新打开花型核对，不要重复保存。');}
- };
- const add=async(input:{remark:string;isActive:boolean;patternImageAssetId?:string|null})=>{
-  if(!selected)throw Error('Missing master');
-  // A successful POST permanently reserves its number. Failure of the following
-  // GET must NEVER leave the Add button treating that committed POST as retryable.
-  await createNextColorway(apiFetch,selected.id,input);
-  try{await refreshEdit(selected);}
-  catch{setEditorError('新配色已保存，但刷新失败。请重新打开配色资料核对，切勿重复新增。');}
- };
  const saveQuickMasterTopics=(ids:string[],added:CatalogTag[])=>{
   if(!quickTopicMaster)return;
   const master=quickTopicMaster;
@@ -326,23 +300,12 @@ export function PatternLibraryV2({apiFetch,canManage=false,initialView='grid',on
   setPage(current=>current?{...current,items:current.items.map(item=>item.id===master.id?updated:item)}:current);
   setRetry(x=>x+1);
  };
- const masterTagsSave=async(ids:string[])=>{
-  if(!selected)throw Error('Missing master');
-  await saveMasterTopicTags(apiFetch,selected.id,ids);
-  // Refresh list and editor; newly loaded list is canonical for parent badges.
-  setSelected({...selected,topicTags:topics.filter(t=>ids.includes(t.id))});
-  setRetry(x=>x+1);
- };
  const uploadPatternImage=async(file:File)=>onUploadPatternImage?onUploadPatternImage(file):(await uploadImageAsset(file,'product_image',{apiFetch})).id;
  const resolveUploadedThumbnail=async(assetId:string)=>{
    const urls=await imageResolver([assetId],'thumbnail');
    return urls.get(assetId);
   };
-  const deleteVersion=async(item:PatternVersionItem)=>{
-  if(!selected)throw Error('Missing master');
-  await deleteUnreferencedColorway(apiFetch,item.id);await refreshEdit(selected);
- };
- const deleteMaster=async(master:PatternMasterItem)=>{
+  const deleteMaster=async(master:PatternMasterItem)=>{
   await deleteWholePatternMaster(apiFetch,master.id);
   toast.success('整个花型 '+master.masterNo+' 及全部配色已删除。');
   if(page?.items.length===1&&page.offset>0)dispatch({type:'page',offset:Math.max(0,page.offset-page.limit)});
@@ -456,18 +419,21 @@ export function PatternLibraryV2({apiFetch,canManage=false,initialView='grid',on
      <button type="button" onClick={()=>openEdit(selected,initialVersionId)} className="ml-3 underline"><ActionIcon name="refresh"/>重试</button>
     </div></div>:
    <PatternColorwayEditor key={selected.id} master={selected} items={editingItems} initialVersionId={initialVersionId}
-    nextColorwayNo={next} topics={topics} colors={colors} onSaveColors={saveColors} apiFetch={apiFetch} canManage={canManage} onTopicCreated={tag=>setTopics(items=>[...items.filter(item=>item.id!==tag.id),tag])}
+    nextColorwayNo={next} topics={topics} colors={colors} apiFetch={apiFetch} canManage={canManage}
     thumbnailUrls={editorThumbs} onPreview={setPreview} onResolveThumbnail={resolveUploadedThumbnail}
-    onClose={()=>{editGuard.current.cancel();setSelected(null);onEditorStateChange?.(false);}} onSaveVersion={selectedVersionSave}
-    onAdd={add} onSaveMasterTags={masterTagsSave} onSaveDimensions={async dimensions=>{
-     const saved=await saveMasterDimensions(apiFetch,selected.id,dimensions);
-     listGuard.current.cancel();
-     setSelected(current=>current?.id===selected.id?{...current,...saved}:current);
-     setPage(current=>current?{...current,items:current.items.map(item=>item.id===selected.id?{...item,...saved}:item)}:current);
-     setRetry(value=>value+1);
-    }}
+    onClose={()=>{editGuard.current.cancel();setSelected(null);onEditorStateChange?.(false);}}
     onUploadPatternImage={uploadPatternImage}
-    onDeleteVersion={deleteVersion}/>}</>:null}
+    onSave={async draft=>{
+     const response=await apiFetch('/api/v2/pattern-masters/'+selected.id+'/edit',{
+      method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify(draft)
+     });
+     const result=await response.json().catch(()=>null);
+     if(!response.ok||result?.saved!==true)throw Error(result?.error||'保存结果未确认，请重新核对花型。');
+     listGuard.current.cancel();
+     setTagRevision(n=>n+1);
+     setRetry(n=>n+1);
+     toast.success('花型 '+selected.masterNo+' 已保存');
+    }}/>}</>:null}
   {importOpen&&canManage?<PatternBulkImportDialog apiFetch={apiFetch} onUpload={uploadPatternImage}
    onClose={()=>setImportOpen(false)} onImported={count=>{
     toast.success('成功导入 '+count+' 张花型图片。');setRetry(n=>n+1);

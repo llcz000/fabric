@@ -5,21 +5,23 @@ import {ensureTopicTag,TOPIC_PRESETS,sortedTopicTags} from './topicCatalog';
 
 /** Presets can be chosen even before corresponding DB tags exist.
  * New tags are written only after an explicit user selection. */
-export function TopicTagPicker({apiFetch,options,selected,onChange,onTagCreated,disabled=false,ariaLabel}:{
+export function TopicTagPicker({apiFetch,options,selected,onChange,onTagCreated,defer=false,disabled=false,ariaLabel}:{
  apiFetch:typeof fetch;options:CatalogTag[];selected:string[];onChange(ids:string[]):void;
- onTagCreated?(tag:CatalogTag):void;disabled?:boolean;ariaLabel:string;
+ defer?:boolean;onTagCreated?(tag:CatalogTag):void;disabled?:boolean;ariaLabel:string;
 }){
  const [custom,setCustom]=useState(''),[working,setWorking]=useState(false),[error,setError]=useState('');
  const merged=sortedTopicTags(options);
  const others=merged.filter(t=>!TOPIC_PRESETS.some(name=>name===t.name));
  const add=async(name:string)=>{
   if(working||disabled)return;
-  const found=options.find(t=>t.name===name);
+  const found=options.find(t=>t.name===name.trim());
   if(found&&selected.includes(found.id)){onChange(selected.filter(id=>id!==found.id));return;}
   if(selected.length>=10)return;
   setWorking(true);setError('');
   try{
-   const tag=await ensureTopicTag(apiFetch,options,name);
+   const text=name.trim();
+   if(!text||text.length>32)throw Error('题材名称须为 1 至 32 个字');
+   const tag=defer?(options.find(t=>t.name===text)??{id:'draft:'+text,name:text,isArchived:false}):await ensureTopicTag(apiFetch,options,name);
    if(!found)onTagCreated?.(tag);
    onChange([...selected,tag.id]);setCustom('');
   }catch(e){setError(e instanceof Error?e.message:'题材标签保存失败');}

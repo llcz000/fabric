@@ -143,8 +143,8 @@ for(const width of [1440,360])test('single colorway separates actions and shows 
  await page.getByRole('button',{name:'列表',exact:true}).click();
  await page.getByRole('button',{name:'编辑花型及配色 G0074',exact:true}).click();
  const dialog=page.getByRole('dialog',{name:'编辑花型 G0074'});
- await expect(dialog.locator('footer')).toHaveCount(0);
- await dialog.getByRole('button',{name:'编辑',exact:true}).click();
+ await expect(dialog.locator('footer button')).toHaveCount(2);
+ await expect(dialog.getByRole('textbox',{name:'花型编号'})).toHaveCount(0);
  const trigger=dialog.getByRole('button',{name:/^花型色系/});
  const options=dialog.locator('.pattern-color-options button');
  for(const count of [6,10]){
@@ -165,12 +165,11 @@ for(const width of [1440,360])test('single colorway separates actions and shows 
   })).toBe(true);
   await page.screenshot({path:proof+'palette-'+count+'-'+width+'.png'});
  }
- const tools=(await dialog.locator('.image-upload-tools').boundingBox())!;
- const save=(await dialog.getByRole('button',{name:'保存配色',exact:true}).boundingBox())!;
- if(width===1440)expect(save.x-tools.x-tools.width).toBeGreaterThan(80);
- else expect(save.y-tools.y-tools.height).toBeGreaterThan(44);
- await trigger.click();
- await dialog.getByRole('button',{name:'保存色系'}).click();
+ const save=dialog.getByRole('button',{name:'保存花型',exact:true});
+ await expect(save).toBeInViewport();
+ await save.click();
+ await expect(dialog).toHaveCount(0);
+ await page.getByRole('button',{name:'编辑花型及配色 G0074',exact:true}).click();
  await expect(trigger.locator('.pattern-swatch')).toHaveCount(10);
  await expect(trigger).not.toContainText('未保存');
 });
@@ -221,10 +220,8 @@ for(const width of [1440,360])test('edit controls and size fields remain readabl
  await page.goto(entry);
  await page.getByRole('button',{name:'编辑花型及配色 G0076'}).click();
  const editor=page.getByRole('dialog',{name:'编辑花型 G0076'});
- await editor.getByText('修改尺寸').click();
  expect((await editor.getByLabel('花型宽度（cm）').boundingBox())!.width).toBeGreaterThan(80);
  expect(await editor.locator('.pattern-edit-body').evaluate(e=>e.scrollWidth-e.clientWidth)).toBeLessThanOrEqual(1);
- await editor.getByRole('button',{name:'编辑',exact:true}).click();
  await expect(editor.getByLabel('上传花型图 G0076-1')).toHaveCount(1);
  await page.screenshot({path:proof+'edit-'+width+'.png'});
 });
@@ -261,8 +258,7 @@ for(const width of [1440,360])test('stable tag popovers, checkmarks, keyboard an
    if(edit)await expect(trigger).toContainText('未保存');
    await trigger.click();
    await expect(option).toHaveAttribute('aria-pressed','true');
-   if(edit)await panel.getByRole('button',{name:'取消',exact:true}).click();
-   else await dialog.locator('h2').click();
+   await dialog.locator('h2').click();
    await expect(trigger).toHaveAttribute('aria-expanded','false');
    expect(await positions()).toEqual(before);
   }
@@ -271,4 +267,43 @@ for(const width of [1440,360])test('stable tag popovers, checkmarks, keyboard an
    await page.getByRole('alertdialog').getByRole('button',{name:'确认关闭'}).click();
   }
  }
+});
+
+test('unified gallery batches two pictures and saves tags, dimensions and removals together',async({page})=>{
+ await page.goto('/tools/ui-preview/entries/ui-ux-internal-patterns.html?dimensions=1&grid-review=1&deletion-review=1');
+ await page.getByRole('button',{name:'列表',exact:true}).click();
+ const open=page.getByRole('button',{name:'编辑花型及配色 G0074',exact:true});
+ await open.click();
+ const dialog=page.getByRole('dialog',{name:'编辑花型 G0074'});
+ const file={name:'a.png',mimeType:'image/png',buffer:Buffer.from('preview')};
+ await dialog.locator('input[multiple]').setInputFiles([file,{...file,name:'b.png'}]);
+ await expect(dialog.getByAltText('新配色花型图')).toHaveCount(2);
+ await dialog.getByLabel('花型宽度（cm）').fill('42');
+ await dialog.getByLabel('花型高度（cm）').fill('33');
+ await dialog.getByRole('button',{name:/^题材标签/}).click();
+ await dialog.getByLabel('自定义题材').fill('新题材');
+ await dialog.getByText('添加题材',{exact:true}).click();
+ await page.keyboard.press('Escape');
+ const remove=dialog.getByLabel('删除配色 G0074-1');
+ await dialog.getByLabel('更多操作 G0074-1').click();
+ await remove.click();
+ await page.getByText('标记待删除').click();
+ await dialog.getByText('撤销删除').click();
+ await expect(dialog.getByLabel('更多操作 G0074-1')).toBeVisible();
+ await page.screenshot({path:proof+'gallery-batch.png'});
+ await dialog.getByText('保存花型').click();
+ await expect(dialog).toHaveCount(0);
+ await open.click();
+ await expect(dialog.locator('article')).toHaveCount(3);
+ await expect(dialog.getByLabel('花型宽度（cm）')).toHaveValue('42');
+ await expect(dialog.getByRole('button',{name:/^题材标签/})).toContainText('新题材');
+ await dialog.getByLabel('更多操作 G0074-1').click();
+ await remove.click();
+ await page.getByText('标记待删除').click();
+ await dialog.getByText('保存花型').click();
+ await page.getByRole('button',{name:'保存并删除'}).click();
+ await expect(dialog).toHaveCount(0);
+ await open.click();
+ await expect(dialog.locator('article')).toHaveCount(2);
+ await expect(remove).toHaveCount(0);
 });

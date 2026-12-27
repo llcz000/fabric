@@ -14,8 +14,8 @@ const fields=['colorwayCount','productCount','orderedProductCount','independentC
 const secondary='rounded border border-slate-300 px-4 py-2 text-sm';
 const primary='rounded bg-[#0053da] px-4 py-2 text-sm text-white';
 
-export function PatternDeleteDialog({apiFetch,kind,id,label,onClose,onDelete}:{
- apiFetch:typeof fetch;kind:'pattern'|'colorway';id:string;label:string;onClose():void;onDelete():Promise<void>;
+export function PatternDeleteDialog({apiFetch,kind,id,label,onClose,onDelete,staged=false}:{
+ staged?:boolean;apiFetch:typeof fetch;kind:'pattern'|'colorway';id:string;label:string;onClose():void;onDelete():Promise<void>;
 }){
  const canQueryDocuments=useContext(V2DocumentLookupContext);
  const dialog=useRef<HTMLDialogElement>(null),closeButton=useRef<HTMLButtonElement>(null);
@@ -78,14 +78,14 @@ export function PatternDeleteDialog({apiFetch,kind,id,label,onClose,onDelete}:{
     {impact.independentCardCount>0&&<p>另有 {impact.independentCardCount} 张有效色卡没有对应产品，请到色卡库核对。</p>}
    </>:<p className="text-slate-700">{kind==='pattern'
      ?'将删除整个花型及其 '+impact.colorwayCount+' 个配色。'
-     :'将删除该配色及其花型图。'}删除后无法恢复。</p>}
+     :staged?'保存花型时才会删除此配色及花型图，保存前可撤销。':'将删除该配色及其花型图。'}删除后无法恢复。</p>}
   </div>}
   <div className="mt-5 flex flex-wrap justify-end gap-2">
    <button ref={closeButton} type="button" disabled={busy} onClick={onClose} className={secondary}>{blocked?'关闭':'取消'}</button>
    {readError&&<button type="button" className={primary} onClick={refresh}>重试</button>}
    {impact&&impact.independentCardCount>0&&<a href={v2Route('cards',{query:label})} target="_blank" rel="noopener" className={secondary}>去色卡库核对</a>}
    {impact&&impact.productCount>0&&<button type="button" onClick={()=>setShowProducts(true)} className={primary}>查看关联产品</button>}
-   {impact&&!blocked&&!checking&&<button type="button" disabled={busy} onClick={()=>void remove()} className="rounded bg-rose-700 px-4 py-2 text-sm text-white">{busy?'正在删除…':'确认删除'}</button>}
+   {impact&&!blocked&&!checking&&<button type="button" disabled={busy} onClick={()=>void remove()} className="rounded bg-rose-700 px-4 py-2 text-sm text-white">{busy?'正在删除…':staged?'标记待删除':'确认删除'}</button>}
   </div>
   {showProducts&&<RelatedProductsDialog apiFetch={apiFetch} source={{kind,id,label}} showActions
    onClose={()=>{setShowProducts(false);refresh();}}/>}

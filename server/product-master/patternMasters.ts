@@ -3,7 +3,8 @@ import type {AppPrincipal} from '../access/types';
 import {withCatalogTransaction} from '../access/catalogTransaction';
 import type {Pool} from '../order-v2/lines';
 import {hasSampleCardReference} from './sampleCardReferences';
-import {replacePatternImage} from './colorwayIdentity';
+import {replaceTagsInEdit} from './sharedTags';
+import {attributes,createColorwayInEdit,updateColorwayInEdit,deleteColorwayInEdit,replacePatternImage} from './colorwayIdentity';
 import {validatePatternDimensions,type PatternDimensions} from '../../src/lib/patternDimensions';
 
 /** P3-1a: isolated master identity service. Tags and HTTP mounting are separate gates. */
@@ -145,4 +146,49 @@ export async function deletePatternMaster(pool:Pool,actor:AppPrincipal,identity:
    return {id:identity,deleted:true as const};
   });
  }catch(e){return referenceConflict(e);}
+}
+
+function editFields(input:unknown,keys:string[]){
+ if(!input||typeof input!=='object'||Array.isArray(input)||Object.keys(input).some(key=>!keys.includes(key)))
+  throw new PatternMasterError('花型修改内容无效');
+ return input as Record<string,unknown>;
+}
+
+// One lock and one commit for the entire editor. Uploaded assets are only linked here.
+export async function savePatternEdit(pool:Pool,actor:AppPrincipal,identity:string,body:unknown){
+ positiveId(identity);
+ const {dimensions,topics,colors,changes,expectedNext}=editFields(body,['dimensions','topics','colors','changes','expectedNext']);
+ if(!Array.isArray(changes)||changes.length>200)throw new PatternMasterError('每次最多修改 200 个配色');
+ try{
+  return await transaction(pool,actor,async db=>{
+   const parent=await selected(db,identity);
+   if(dimensions!==undefined){
+    const patch=patchInput(editFields(dimensions,['widthCm','heightCm']));
+    await db.query('UPDATE pattern_masters SET width_cm=?,height_cm=? WHERE id=?',[patch.widthCm,patch.heightCm,identity]);
+   }
+   for(const [kind,data] of [['master',topics],['masterColor',colors]] as const){
+    if(data===undefined)continue;
+    const selection=editFields(data,['ids','names']);
+    await replaceTagsInEdit(db,kind,identity,selection.ids,selection.names);
+   }
+   const seen=new Set<string>();
+   for(const change of changes){
+    const {id,remove,...fields}=editFields(change,['id','remove','remark','patternImageAssetId']);
+    if(id===undefined){
+     if(remove!==undefined||expectedNext!==Number(parent.next_colorway_no))
+      throw new PatternMasterError('配色编号已变化，请重新打开花型核对',409);
+     await createColorwayInEdit(db,identity,attributes(fields));
+     continue;
+    }
+    positiveId(id);
+    if(seen.has(id))throw new PatternMasterError('配色重复');
+    seen.add(id);
+    const [owned]=await db.query('SELECT id FROM pattern_colorways WHERE master_id=? AND id=? FOR UPDATE',[identity,id]);
+    if(!rows(owned).length)throw new PatternMasterError('配色不属于此花型或已删除',409);
+    if(remove===true)await deleteColorwayInEdit(db,actor,id);
+    else await updateColorwayInEdit(db,id,attributes(fields));
+   }
+   return {id:identity,saved:true};
+  });
+ }catch(error){return referenceConflict(error);}
 }

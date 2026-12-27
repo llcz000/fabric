@@ -115,10 +115,10 @@ test('original viewer actions open the colorway currently displayed',async({page
  await viewer.getByRole('button',{name:'创建产品',exact:true}).click();
  expect(await page.evaluate(()=>(window as Window&{previewProductPattern?:string}).previewProductPattern)).toBe('G0068-2');
  await viewer.getByRole('button',{name:'编辑配色',exact:true}).click();
- await expect(page.getByRole('textbox',{name:'版本备注 G0068-2',exact:true})).toBeFocused();
+ await expect(page.getByRole('article',{name:'G0068-2',exact:true})).toBeFocused();
  await expect(page.getByRole('textbox',{name:'版本备注 G0068-1',exact:true})).toHaveCount(0);
  await page.keyboard.press('Escape');
- await expect(page.getByRole('textbox',{name:'版本备注 G0068-2',exact:true})).toHaveCount(0);
+ await expect(page.getByRole('article',{name:'G0068-2',exact:true})).toHaveCount(0);
 });
 
 // AC-178

@@ -82,6 +82,31 @@ const apiFetch=(async(input:RequestInfo|URL,init?:RequestInit)=>{
  if(dimensionMode||deletionReview){
   const editor=/^\/api\/v2\/pattern-masters\/(\d+)\/colorway-details$/.exec(u.pathname);
   if(editor){const m=all.find(x=>x.id===editor[1])!;return Response.json({items:m.versions.map(v=>({...v,masterNo:m.masterNo})),nextColorwayNo:m.nextColorwayNo,...(dimensionValues.get(m.id)??{widthCm:null,heightCm:null})});}
+  const edit=/^\/api\/v2\/pattern-masters\/(\d+)\/edit$/.exec(u.pathname);
+  if(edit&&init?.method==='PATCH'){
+   const m=all.find(x=>x.id===edit[1])!,data=JSON.parse(String(init.body));
+   if(failDimensionSave){failDimensionSave=false;return Response.json({error:'保存失败'},{status:503});}
+   if(data.dimensions)dimensionValues.set(m.id,data.dimensions);
+   if(data.colors){
+    const {ids,names}=data.colors;
+    for(const name of names){
+     const id=String(31+palette.length);
+     palette.push({id,name,dimension:'color',isArchived:false});ids.push(id);
+    }
+    m.colorTags=palette.filter(t=>ids.includes(t.id));
+   }
+   if(data.topics)m.topicTags=[...data.topics.ids.map((id:string)=>({id,name:'油画花卉',isArchived:false})),
+    ...data.topics.names.map((name:string,i:number)=>({id:String(i+101),name,isArchived:false}))];
+   for(const {id,remove,...fields} of data.changes){
+    if(remove)m.versions=m.versions.filter(v=>v.id!==id);
+    else if(id)Object.assign(m.versions.find(v=>v.id===id)!,fields);
+    else{
+     const n=m.nextColorwayNo++;
+     m.versions.push({id:m.id+'0'+n,masterId:m.id,colorwayNo:n,patternNo:m.masterNo+'-'+n,isActive:true,colorTags:[],...fields});
+    }
+   }
+   return Response.json({id:m.id,saved:true});
+  }
   const patch=/^\/api\/v2\/pattern-masters\/(\d+)$/.exec(u.pathname);
   if(patch&&init?.method==='PATCH'){
    if(failDimensionSave){failDimensionSave=false;return Response.json({error:'保存失败'},{status:503});}

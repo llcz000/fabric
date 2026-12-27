@@ -14,9 +14,9 @@ for(const width of [1440,360])test('master color selection and filtering at '+wi
   await tag.click();await expect(tag).toHaveAttribute('aria-pressed','true');
  }
  await page.screenshot({path:`artifacts/pattern-dimensions/colors-${width}.png`});
- await dialog.getByText('保存色系').click();
+ await page.keyboard.press('Escape');
  await expect(dialog.getByRole('button',{name:/^花型色系/})).toHaveAttribute('aria-expanded','false');
- await dialog.getByLabel('关闭配色编辑').click();
+ await dialog.getByText('保存花型').click();
  await page.getByRole('button',{name:'色系',exact:true}).click();
  await page.getByLabel('筛选花型色系').getByText('粉色').click();
  await page.keyboard.press('Escape');await page.getByRole('button',{name:'应用筛选'}).click();
@@ -27,9 +27,9 @@ for(const width of [1440,360])test('master color selection and filtering at '+wi
   const button=dialog.getByRole('button',{name,exact:true});
   await expect(button).toHaveAttribute('aria-pressed','true');await button.click();
  }
- await dialog.getByText('保存色系').click();
+ await page.keyboard.press('Escape');
  await expect(dialog.getByRole('button',{name:/^花型色系/})).toHaveAttribute('aria-expanded','false');
- await dialog.getByLabel('关闭配色编辑').click();
+ await dialog.getByText('保存花型').click();
  await expect(open).toHaveCount(0);
 });
 test('late list response from colorway save cannot overwrite saved master dimensions',async({page})=>{
@@ -37,10 +37,11 @@ test('late list response from colorway save cannot overwrite saved master dimens
  await expect(page.getByLabel('G0076 花型尺寸',{exact:true})).toHaveText('48 × 32 cm');
  await page.getByRole('button',{name:'编辑花型及配色 G0076',exact:true}).click();
  const dialog=page.getByRole('dialog',{name:'编辑花型 G0076',exact:true});
- await dialog.getByRole('button',{name:'编辑',exact:true}).click();await dialog.getByRole('button',{name:'保存配色',exact:true}).click();
- await dialog.getByRole('button',{name:'修改尺寸',exact:true}).click();
+ await dialog.getByLabel('更多操作 G0076-1').click();
+ await dialog.getByText('添加备注').first().click();
+ await dialog.getByLabel('版本备注 G0076-1').fill('同步保存');
  await dialog.getByLabel('花型宽度（cm）',{exact:true}).fill('47.5');
- await dialog.getByLabel('花型高度（cm）',{exact:true}).fill('31.25');await dialog.getByRole('button',{name:'保存尺寸',exact:true}).click();
+ await dialog.getByLabel('花型高度（cm）',{exact:true}).fill('31.25');await dialog.getByRole('button',{name:'保存花型',exact:true}).click();
  await page.waitForTimeout(1200);
  await expect(page.getByLabel('G0076 花型尺寸',{exact:true})).toHaveText('47.5 × 31.25 cm');
 });
@@ -55,29 +56,26 @@ for(const width of [1440,360])test(`master dimensions create edit clear cancel a
  await page.screenshot({path:`artifacts/pattern-dimensions/list-${width}.png`,fullPage:true});
  await page.getByRole('button',{name:'编辑花型及配色 G0076',exact:true}).click();
  const dialog=page.getByRole('dialog',{name:'编辑花型 G0076',exact:true});
- await dialog.getByRole('button',{name:'修改尺寸',exact:true}).click();
  await dialog.getByLabel('花型宽度（cm）',{exact:true}).fill('47.5');
  await dialog.getByLabel('花型高度（cm）',{exact:true}).fill('31.25');
  await expect(dialog.getByLabel('花型宽度（cm）',{exact:true})).toHaveCount(1);
- await dialog.getByRole('button',{name:'保存尺寸',exact:true}).click();
- await expect(dialog.getByRole('alert')).toContainText('HTTP 503');
+ await dialog.getByRole('button',{name:'保存花型',exact:true}).click();
+ await expect(dialog.getByRole('alert')).toContainText('保存失败');
  await expect(dialog.getByLabel('花型宽度（cm）',{exact:true})).toHaveValue('47.5');
  await page.screenshot({path:`artifacts/pattern-dimensions/edit-${width}.png`,fullPage:true});
- await dialog.getByRole('button',{name:'保存尺寸',exact:true}).click();
- await expect(dialog.getByText('47.5 × 31.25 cm',{exact:true})).toBeVisible();
- await dialog.getByRole('button',{name:'关闭配色编辑',exact:true}).click();
+ await dialog.getByRole('button',{name:'保存花型',exact:true}).click();
+ await expect(dialog).toHaveCount(0);
  await expect(page.getByLabel('G0076 花型尺寸',{exact:true})).toHaveText('47.5 × 31.25 cm');
  await page.getByRole('button',{name:'编辑花型及配色 G0076',exact:true}).click();
- await expect(dialog.getByText('47.5 × 31.25 cm',{exact:true})).toBeVisible();
- await dialog.getByRole('button',{name:'修改尺寸',exact:true}).click();
+ await expect(dialog.getByLabel('花型宽度（cm）')).toHaveValue('47.5');
  for(const bad of ['0','-1','abc','']){
   await dialog.getByLabel('花型宽度（cm）',{exact:true}).fill(bad);
-  await dialog.getByRole('button',{name:'保存尺寸',exact:true}).click();await expect(dialog.getByRole('alert')).toBeVisible();
+  await dialog.getByRole('button',{name:'保存花型',exact:true}).click();await expect(dialog.getByRole('alert')).toBeVisible();
  }
  await dialog.getByLabel('花型高度（cm）',{exact:true}).fill('');
- await dialog.getByRole('button',{name:'保存尺寸',exact:true}).click();
- await expect(dialog.getByRole('button',{name:'修改尺寸',exact:true})).toBeVisible();
- await dialog.getByRole('button',{name:'修改尺寸',exact:true}).click();
+ await dialog.getByRole('button',{name:'保存花型',exact:true}).click();
+ await expect(dialog).toHaveCount(0);
+ await page.getByRole('button',{name:'编辑花型及配色 G0076',exact:true}).click();
  await dialog.getByLabel('花型宽度（cm）',{exact:true}).fill('99');
  await page.keyboard.press('Escape');
  await page.getByRole('button',{name:'放弃修改',exact:true}).click();

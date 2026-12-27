@@ -25,7 +25,7 @@ function colorName(raw:unknown):{name:string;normalized:string}{
   throw new ColorwayIdentityError('Color tag must contain 1–32 visible characters');
  return {name,normalized};
 }
-function attributes(body:unknown):ColorwayAttributes{
+export function attributes(body:unknown):ColorwayAttributes{
  if(!body||typeof body!=='object'||Array.isArray(body)||
   Object.keys(body).some(k=>!['remark','isActive','tagIds','newColorTags','patternImageAssetId'].includes(k)))
   throw new ColorwayIdentityError('Only remark, isActive and color tags may be supplied');
@@ -142,18 +142,7 @@ export async function replacePatternImage(db:ColorwayQuery,colorwayId:string,pre
  */
 export async function createColorway(pool:Pool,actor:AppPrincipal,masterId:string,body:unknown):Promise<ColorwayIdentity>{
  id(masterId);const value=attributes(body);
- return transaction(pool,actor,async db=>{
-  const parent=await master(db,masterId,true),next=counter(parent.next_colorway_no);
-  if(next>MAX_COLORWAY)throw new ColorwayIdentityError('Colorway sequence exhausted',409);
-  const [updated]=await db.query('UPDATE pattern_masters SET next_colorway_no=next_colorway_no+1 WHERE id=?',[masterId]);
-  if(Number((updated as {affectedRows?:number}).affectedRows)!==1)throw Error('Master counter update failed');
-  const remark=value.remark??'',isActive=value.isActive??true;
-  const [inserted]=await db.query('INSERT INTO pattern_colorways(master_id,colorway_no,remark,is_active) VALUES (?,?,?,?)',[masterId,next.toString(),remark,isActive?1:0]);
-  const result=inserted as {insertId:unknown};const newId=databaseId(result.insertId);
-  if(value.patternImageAssetId)await replacePatternImage(db,newId,null,value.patternImageAssetId);
-  if(value.tagIds!==undefined)await replaceVersionColorTags(db,newId,value.tagIds,true,value.newColorTags);
-  return record({id:newId,master_id:masterId,colorway_no:next.toString(),pattern_image_asset_id:value.patternImageAssetId??null,remark,is_active:isActive?1:0},parent);
- });
+ return transaction(pool,actor,db=>createColorwayInEdit(db,masterId,value));
 }
 /** Expected next number is informational; reading/cancelling a draft reserves nothing. */
 export async function listColorways(db:ColorwayQuery,masterId:string):Promise<{items:ColorwayIdentity[];nextColorwayNo:number}>{
@@ -164,7 +153,31 @@ export async function listColorways(db:ColorwayQuery,masterId:string):Promise<{i
 }
 export async function updateColorway(pool:Pool,actor:AppPrincipal,colorwayId:string,body:unknown):Promise<ColorwayIdentity>{
  id(colorwayId);const value=attributes(body);
- return transaction(pool,actor,async db=>{
+ return transaction(pool,actor,db=>updateColorwayInEdit(db,colorwayId,value));
+}
+export async function deleteColorway(pool:Pool,actor:AppPrincipal,colorwayId:string):Promise<{id:string;deleted:true}>{
+ id(colorwayId);
+ try{return await transaction(pool,actor,db=>deleteColorwayInEdit(db,actor,colorwayId));}catch(error){
+  if(error&&typeof error==='object'&&['ER_ROW_IS_REFERENCED','ER_ROW_IS_REFERENCED_2'].includes(String((error as {code?:unknown}).code)))
+   throw new ColorwayIdentityError('Colorway is referenced and cannot be deleted',409);
+  throw error;
+ }
+}
+
+export async function createColorwayInEdit(db:ColorwayQuery,masterId:string,value:ReturnType<typeof attributes>){
+  const parent=await master(db,masterId,true),next=counter(parent.next_colorway_no);
+  if(next>MAX_COLORWAY)throw new ColorwayIdentityError('Colorway sequence exhausted',409);
+  const [updated]=await db.query('UPDATE pattern_masters SET next_colorway_no=next_colorway_no+1 WHERE id=?',[masterId]);
+  if(Number((updated as {affectedRows?:number}).affectedRows)!==1)throw Error('Master counter update failed');
+  const remark=value.remark??'',isActive=value.isActive??true;
+  const [inserted]=await db.query('INSERT INTO pattern_colorways(master_id,colorway_no,remark,is_active) VALUES (?,?,?,?)',[masterId,next.toString(),remark,isActive?1:0]);
+  const result=inserted as {insertId:unknown};const newId=databaseId(result.insertId);
+  if(value.patternImageAssetId)await replacePatternImage(db,newId,null,value.patternImageAssetId);
+  if(value.tagIds!==undefined)await replaceVersionColorTags(db,newId,value.tagIds,true,value.newColorTags);
+  return record({id:newId,master_id:masterId,colorway_no:next.toString(),pattern_image_asset_id:value.patternImageAssetId??null,remark,is_active:isActive?1:0},parent);
+}
+
+export async function updateColorwayInEdit(db:ColorwayQuery,colorwayId:string,value:ReturnType<typeof attributes>){
   const row=await saved(db,colorwayId),parent=await master(db,databaseId(row.master_id));
   const remark=value.remark??String(row.remark),isActive=value.isActive??(Number(row.is_active)===1);
   if(value.tagIds!==undefined)await replaceVersionColorTags(db,colorwayId,value.tagIds,false,value.newColorTags);
@@ -172,11 +185,9 @@ export async function updateColorway(pool:Pool,actor:AppPrincipal,colorwayId:str
   if(value.patternImageAssetId!==undefined)await replacePatternImage(db,colorwayId,row.pattern_image_asset_id==null?null:String(row.pattern_image_asset_id),image);
   await db.query('UPDATE pattern_colorways SET remark=?,is_active=? WHERE id=?',[remark,isActive?1:0,colorwayId]);
   return record({...row,remark,is_active:isActive?1:0,pattern_image_asset_id:image},parent);
- });
 }
-export async function deleteColorway(pool:Pool,actor:AppPrincipal,colorwayId:string):Promise<{id:string;deleted:true}>{
- id(colorwayId);
- try{return await transaction(pool,actor,async db=>{
+
+export async function deleteColorwayInEdit(db:ColorwayQuery,actor:AppPrincipal,colorwayId:string){
   const row=await saved(db,colorwayId);
   const [references]=await db.query('SELECT id FROM v2_products WHERE pattern_colorway_id=? LIMIT 1',[colorwayId]);
   if(rows(references).length)throw new ColorwayIdentityError('Colorway is referenced by a product',409);
@@ -186,9 +197,4 @@ export async function deleteColorway(pool:Pool,actor:AppPrincipal,colorwayId:str
   const [deleted]=await db.query('DELETE FROM pattern_colorways WHERE id=?',[colorwayId]);
   if(Number((deleted as {affectedRows?:number}).affectedRows)!==1)throw new ColorwayIdentityError('Colorway not found',404);
   return {id:colorwayId,deleted:true as const};
- });}catch(error){
-  if(error&&typeof error==='object'&&['ER_ROW_IS_REFERENCED','ER_ROW_IS_REFERENCED_2'].includes(String((error as {code?:unknown}).code)))
-   throw new ColorwayIdentityError('Colorway is referenced and cannot be deleted',409);
-  throw error;
- }
 }
