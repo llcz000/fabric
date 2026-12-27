@@ -7,6 +7,16 @@ import path from 'node:path';
 import {validateProfile,assertWritable,collectBrowserFiles,verifyFiles,runPhases,parseArgs,hash,phasePlan,assertPublishedEvidence,releaseTimingReport,recordRollbackReceipt} from './core.mjs';
 import * as releaseCore from './core.mjs';
 
+test('self-test cannot deploy or take full-run flags, and reuse is never counted as execution',()=>{
+ const args=parseArgs(['self-test']);
+ assert.equal(args.command,'plan');
+ assert.equal(args.selfTest,true);
+ for(const opt of ['--full-ui','--rehearse','deploy'])assert.throws(()=>parseArgs(['self-test',opt]));
+ const scope=releaseCore.scopeAcceptance({mode:'scoped',result:{reused:true,executed:false,passed:7}});
+ assert.equal(scope.status,'reused');
+ assert.equal(scope.reusedCases,7);
+ assert.equal(scope.executedCases,0);
+});
 test('unresolved changes have no confirmation key or executable fallback',()=>{
  const plan={mode:'review',reason:'added-or-removed-code',unscopedChanges:['new.ts']};
  const context={current:{files:[]}};
@@ -187,7 +197,8 @@ test('confirmed automatic rollback is retained locally and prevents treating the
 
 test('UI browser release gate runs from the single repository root, not a retired parent workspace',()=>{
  const cli=fs.readFileSync(new URL('./cli.mjs',import.meta.url),'utf8');
- assert.match(cli,/executeBrowserValidation\(browserValidation,\{root,dir,/);
+ assert.match(cli,/candidateChecks\(browserValidation,\{root,dir,/);
+ assert.match(cli,/candidateChecks\(plan,\{root,dir,/);
  const runner=fs.readFileSync(new URL('./browser-validation.mjs',import.meta.url),'utf8');
  assert.match(runner,/node_modules\/@playwright\/test\/cli\.js/);
  assert.match(runner,/--config=playwright\.ui\.config\.ts/);

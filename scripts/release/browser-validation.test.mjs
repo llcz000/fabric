@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
-import {mkdirSync,mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs';
+import {readdirSync,mkdirSync,mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {createHash} from 'node:crypto';
 import * as packageScope from './browser-validation.mjs';
@@ -894,6 +894,58 @@ function reportFor(specs,root){return JSON.stringify({config:{rootDir:path.join(
   return {file:path.relative(path.join(root,'tests/ui'),path.join(root,file)),title:basic?.title??'affected test',
    tags:basic?['p0']:[],tests:[{status:'expected',results:[{status:'passed'}]}]};
  })}]});}
+test('same source across commit reuses the validated report and units, retaining release checks and build',t=>{
+ const root=mkdtempSync(path.join(tmpdir(),'candidate-checks-'));
+ t.after(()=>rmSync(root,{recursive:true,force:true}));
+ const plan={...selectBrowserValidation(context([gallery])),unitFiles:['gallery.test.ts'],releaseChecks:['node']};
+ let input='source-a';
+ const keyFor=()=>packageScope.candidateCheckKey(plan,input);
+ const calls=[],run=(exe,argv,opts)=>{
+  calls.push(opts.label);
+  if(opts.liveLog)return reportFor(plan.specs,root);
+ };
+ const check=(selfTest=false)=>packageScope.candidateChecks(plan,{root,dir:root,run,
+  buildCandidate:selfTest?undefined:()=>calls.push('build')},{cache:root,keyFor,selfTest});
+ const first=check(true);
+ assert.deepEqual(calls.splice(0),['uiFocusedUnit','uiBrowserTests']);
+ plan.candidateManifestSha256='after-commit';
+ const reused=check();
+ assert.deepEqual(calls.splice(0),['releaseScopeCheck','build']);
+ assert.equal(reused.executed,false);
+ assert.equal(reused.reused,true);
+ assert.deepEqual(reused.passedCases,first.passedCases);
+ assert.equal(reused.selfTest.key,first.selfTest.key);
+ assert.equal(check(true).reused,true);
+ assert.deepEqual(calls,[]);
+ input='source-b';
+ assert.equal(check().executed,true);
+ assert.deepEqual(calls.splice(0),['releaseScopeCheck','uiFocusedUnit','build','uiBrowserTests']);
+ input='source-a';
+ const file=path.join(root,keyFor()+'.json'),record=JSON.parse(readFileSync(file,'utf8'));
+ writeFileSync(file,JSON.stringify({...record,raw:'{}'}));
+ assert.throws(()=>check(),/evidence damaged/);
+ assert.deepEqual(calls,[]);
+ for(const field of ['rulesVersion','baselineReleaseId','requiredCases','specs','unitFiles','migrations'])
+  assert.notEqual(packageScope.candidateCheckKey({...plan,[field]:'changed'},input),keyFor());
+});
+test('failed, skipped and drifting self-tests never become reusable',t=>{
+ const root=mkdtempSync(path.join(tmpdir(),'self-test-fail-'));
+ t.after(()=>rmSync(root,{recursive:true,force:true}));
+ const plan=selectBrowserValidation(context([gallery]));
+ for(const reason of ['failed','skipped','drift']){
+  let n=0;
+  const keyFor=()=>reason==='drift'?String(++n):reason;
+  const run=()=>{
+   const report=JSON.parse(reportFor(plan.specs,root));
+   if(reason==='failed')report.stats.unexpected=1;
+   if(reason==='skipped')report.stats.skipped=1;
+   return JSON.stringify(report);
+  };
+  assert.throws(()=>packageScope.candidateChecks(plan,{root,dir:root,run},{cache:root,keyFor,selfTest:true}),
+   /failed|Incomplete|inputs changed/);
+  assert.deepEqual(readdirSync(root),[]);
+ }
+});
 test('execution streams browser progress separately from the machine-readable release report',()=>{
  const plan=selectBrowserValidation(context([gallery])),root=path.resolve('fixture-root'),calls=[];
  const dir=path.join(root,'artifacts/run');

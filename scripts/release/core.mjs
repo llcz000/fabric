@@ -2,10 +2,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {createHash} from 'node:crypto';
 export const hash=b=>createHash('sha256').update(b).digest('hex');
-export const commands=new Set(['help','test','plan','prepare','preflight','rehearse','deploy','verify','rollback','status','progress','report','run','resume','baseline','prune']);
+export const commands=new Set(['help','test','self-test','plan','prepare','preflight','rehearse','deploy','verify','rollback','status','progress','report','run','resume','baseline','prune']);
 export const migrationIds=['sample-contact-identity','sample-contact','sample-card-review','product-auto-cards','business-simplification','card-share','light-customers','customer-v12','fabric-deletion','pattern-deletion','pattern-number-reuse','pattern-dimensions','fabric-number-nonempty','model-gallery','product-image-category-reuse','active-sample-product-reference','miniapp-schema'];
 export function parseArgs(argv){
  const [first='help',...rest]=argv;const command=['--help','-h'].includes(first)?'help':first;if(!commands.has(command))throw Error('Unknown release command');
+ if(command==='self-test'){
+  if(rest.length)throw Error('self-test takes no options and cannot deploy');
+  return {command:'plan',selfTest:true,migrations:[],rehearse:false};
+ }
  const result={command,id:undefined,migrations:[],rehearse:false};
  if(command==='resume'&&rest.includes('--offsite-only')){
   rest.splice(rest.indexOf('--offsite-only'),1);result.offsiteOnly=true;
@@ -148,9 +152,10 @@ export function scopeAcceptance(plan){
  const actual=result?.passedCases??[];
  const matches=expected.length>0&&expected.length===actual.length&&result?.passed===expected.length&&
   result.skipped===0&&expected.every(e=>actual.some(a=>a.file===e.file&&a.title===e.title));
- const status=!result?'planned':!result.executed?'not-executed':!plan.caseFilter?'case-filter-not-applied':
+ const status=!result?'planned':result.reused?'reused':!result.executed?'not-executed':!plan.caseFilter?'case-filter-not-applied':
   matches?'matched':'unverified';
- return {status:plan.mode==='review'?'impact-review-required':status,caseSources:plan.caseSources,mode:plan.mode,reason:plan.automaticReason??plan.reason,profiles:plan.profiles,
+ return {reusedCases:result?.reused?result.passed:0,executedCases:result?.executed?result.passed:0,
+  reuseReason:result?.reuseReason,selfTest:result?.selfTest,status:plan.mode==='review'?'impact-review-required':status,caseSources:plan.caseSources,mode:plan.mode,reason:plan.automaticReason??plan.reason,profiles:plan.profiles,
   originalSpecCount:plan.originalSpecs?.length??null,selectedSpecCount:plan.specs?.length??null,
   excludedSpecs:plan.originalSpecs?.filter(file=>!plan.specs.includes(file)),
   expectedCases:expected.length||null,passed:result?.passed??null,skipped:result?.skipped??null,

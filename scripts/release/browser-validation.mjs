@@ -798,30 +798,83 @@ export function runBrowserWithProgress(executable,args,{root,log,liveLog,env,tim
  return fs.readFileSync(log,'utf8');
 }
 
-export function executeBrowserValidation(plan,{root,dir,execPath=process.execPath,run,buildCandidate=()=>{}}){
+// Source manifests change their Git metadata at commit time. Bind actual bytes and the
+// complete selection, including case titles and order, instead of the mutable envelope.
+export function candidateCheckKey(plan,inputs){
+ const {candidateManifestSha256,...selection}=plan;
+ return createHash('sha256').update(JSON.stringify({version:1,selection,inputs})).digest('hex');
+}
+const digestReport=raw=>createHash('sha256').update(raw).digest('hex');
+export function candidateChecks(plan,options,{selfTest=false,cache,keyFor}){
+ const eligible=plan.mode==='scoped'&&!plan.migrations?.length&&!plan.specialistChanges?.length;
+ if(!eligible){
+  if(!selfTest)return executeBrowserValidation(plan,options);
+  if(plan.mode==='none')return {mode:'none',executed:false,passed:0,reason:plan.reason};
+  throw Error('Self-test requires a resolved local scope without migration or specialist changes');
+ }
+ const key=keyFor(),started=Date.now();
+ const proofPath=path.join(cache,key+'.json');
+ let proof;
+ if(fs.existsSync(proofPath)){
+  const saved=JSON.parse(fs.readFileSync(proofPath,'utf8'));
+  if(saved.key!==key||saved.sha256!==digestReport(saved.raw)||!isDeepStrictEqual(saved.unitFiles,plan.unitFiles)||
+     saved.binding!==digestReport(JSON.stringify([key,saved.sha256,saved.command,saved.at,saved.durationMs])))throw Error('Self-test evidence damaged: '+key);
+  proof=saved;
+ }
+ let raw;
+ const run=(exe,args,opts)=>{
+  if(opts.label!=='uiBrowserTests')return options.run(exe,args,opts);
+  raw=proof?proof.raw:options.run(exe,args,opts);
+  return raw;
+ };
+ // A cached report passes through the very same Playwright parser and coverage assertions.
+ const result=executeBrowserValidation(plan,{...options,run,selfTest,reuseUnits:Boolean(proof)});
+ if((proof||selfTest)&&keyFor()!==key)throw Error('Self-test inputs changed during validation');
+ if(proof){
+  if(!isDeepStrictEqual(result.passedCases,proof.passedCases)||result.skipped||result.passed!==result.passedCases.length)
+   throw Error('Self-test coverage mismatch');
+  const {command,...validated}=result;
+  return {...validated,executed:false,reused:true,selfTest:{key,sha256:proof.sha256,at:proof.at,
+   durationMs:proof.durationMs,command:proof.command,units:plan.unitFiles.length}};
+ }
+ if(!selfTest)return {...result,reuseReason:'no-matching-self-test'};
+ if(result.skipped||result.passed!==result.passedCases.length)throw Error('Incomplete self-test cannot be reused');
+ const record={key,unitFiles:plan.unitFiles,at:new Date().toISOString(),durationMs:Date.now()-started,sha256:digestReport(raw),
+  command:result.command,passedCases:result.passedCases,raw};
+ record.binding=digestReport(JSON.stringify([key,record.sha256,record.command,record.at,record.durationMs]));
+ fs.mkdirSync(cache,{recursive:true});
+ const temp=proofPath+'.'+process.pid+'.next';
+ fs.writeFileSync(temp,JSON.stringify(record),{flag:'wx'});
+ fs.renameSync(temp,proofPath);
+ return {...result,selfTest:{key,sha256:record.sha256,at:record.at,durationMs:record.durationMs}};
+}
+
+export function executeBrowserValidation(plan,{root,dir,execPath=process.execPath,run,buildCandidate=()=>{},selfTest=false,reuseUnits=false}){
  if(plan.missingChecks?.length)throw Error('Browser validation: missing required checks: '+plan.missingChecks.join(', '));
  if(plan.mode==='review')throw Error('Browser validation: unresolved change impact: '+plan.reason);
  if(!['full','scoped','none'].includes(plan.mode))throw Error('Browser validation: invalid mode');
- if(plan.releaseChecks?.includes('node'))run(execPath,['--test','scripts/release/release.test.mjs','scripts/release/browser-validation.test.mjs'],
-  {log:path.join(dir,'release-scope-check.log'),label:'releaseScopeCheck'});
- if(plan.releaseChecks?.includes('python'))run('python',['scripts/release/remote_test.py'],
-  {log:path.join(dir,'release-remote-check.log'),label:'releaseRemoteCheck'});
- const governanceUnitFiles=new Set();
- const governanceCommands=new Map();
- for(const check of governanceChecks)if(plan.releaseChecks?.includes(check.id)){
-  for(const args of check.commands){
-   if(args[0]==='--test')args.slice(1).forEach(file=>governanceUnitFiles.add(file));
-   else governanceCommands.set(JSON.stringify(args),args);
+ if(!selfTest){
+  if(plan.releaseChecks?.includes('node'))run(execPath,['--test','scripts/release/release.test.mjs','scripts/release/browser-validation.test.mjs'],
+   {log:path.join(dir,'release-scope-check.log'),label:'releaseScopeCheck'});
+  if(plan.releaseChecks?.includes('python'))run('python',['scripts/release/remote_test.py'],
+   {log:path.join(dir,'release-remote-check.log'),label:'releaseRemoteCheck'});
+  const governanceUnitFiles=new Set();
+  const governanceCommands=new Map();
+  for(const check of governanceChecks)if(plan.releaseChecks?.includes(check.id)){
+   for(const args of check.commands){
+    if(args[0]==='--test')args.slice(1).forEach(file=>governanceUnitFiles.add(file));
+    else governanceCommands.set(JSON.stringify(args),args);
+   }
   }
+  for(const [index,args] of [...governanceCommands.values()].entries())run(execPath,args,
+   {log:path.join(dir,'governance-check-'+index+'.log'),label:'developmentGovernanceCheck'});
+  if(governanceUnitFiles.size)run(execPath,['--test',...sortedUnique(governanceUnitFiles)],
+   {log:path.join(dir,'governance-unit.log'),label:'developmentGovernanceCheck'});
  }
- for(const [index,args] of [...governanceCommands.values()].entries())run(execPath,args,
-  {log:path.join(dir,'governance-check-'+index+'.log'),label:'developmentGovernanceCheck'});
- if(governanceUnitFiles.size)run(execPath,['--test',...sortedUnique(governanceUnitFiles)],
-  {log:path.join(dir,'governance-unit.log'),label:'developmentGovernanceCheck'});
- if(plan.unitFiles.length)run(execPath,['scripts/run-ts-tests.mjs',...plan.unitFiles],
+ if(plan.unitFiles.length&&!reuseUnits)run(execPath,['scripts/run-ts-tests.mjs',...plan.unitFiles],
   {log:path.join(dir,'ui-focused-unit.log'),label:'uiFocusedUnit'});
  buildCandidate();
- const completed={unitFiles:plan.unitFiles,releaseChecks:plan.releaseChecks??[]};
+ const completed={unitFiles:plan.unitFiles,releaseChecks:selfTest?[]:plan.releaseChecks??[]};
  if(plan.mode==='none')return {mode:'none',passed:0,skipped:0,executed:false,...completed};
  const runId=path.basename(dir);
  const port=54000+createHash('sha256').update(runId).digest().readUInt16BE(0)%8000;

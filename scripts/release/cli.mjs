@@ -10,7 +10,7 @@ import {fullUiReview,requireBrowserApproval,migrationIds,parseArgs,validateProfi
 import {reviewContext} from './ui-quality-gate.mjs';
 import {seal as sealUiWorkflow,verify as verifyUiWorkflow} from '../ui-workflow-gate.mjs';
 import {reviewedSourceDiff,syncVerifiedPointer} from './source-automation.mjs';
-import {selectBrowserValidation,executeBrowserValidation,runBrowserWithProgress,PACKAGE_INPUT_SNAPSHOT,packageSourceHash,readPackageEvidence} from './browser-validation.mjs';
+import {selectBrowserValidation,candidateChecks,candidateCheckKey,runBrowserWithProgress,PACKAGE_INPUT_SNAPSHOT,packageSourceHash,readPackageEvidence} from './browser-validation.mjs';
 import {verifyPublishedWorkspace} from '../fabric-workspace.mjs';
 import {miniappManualPlan,miniappManualSource,requireMiniappManualReview} from './miniapp-manual-review.mjs';
 
@@ -114,6 +114,23 @@ function reuseGalleryBrowserReview(candidate,review,head){
   specs:[],unitFiles:[],postBuildScripts:[],reviewedCommit,reviewSha256:review.reportSha256,
   reusedChecks:review.browserChecks,reusedBrowserEvidence:{path:browserEvidence,sha256:browserSha256}};
 }
+function selfTestOptions(plan,source,selfTest=false){
+ const cache=path.join(privateRoot,'candidate-checks');
+ return {cache,selfTest,keyFor:()=>{
+  const inputs=snapshot(source);
+  for(const file of source.files)if(inputs[file.path]!==file.sha256)throw Error('Self-test source drift: '+file.path);
+  for(const file of ['playwright.ui.config.ts','scripts/serve-ui-ux-pilot.mjs','node_modules/.package-lock.json',
+   'node_modules/@playwright/test/package.json','node_modules/playwright-core/package.json','.env','.env.local','.env.production','.env.production.local']){
+   inputs[file]=fs.existsSync(file)?hash(fs.readFileSync(file)):null;
+  }
+  const edge=path.join(process.env['ProgramFiles(x86)']??'', 'Microsoft/Edge/Application/msedge.exe');
+  const browser=fs.existsSync(edge)?fs.statSync(edge).mtimeMs:null;
+  for(const name of ['NODE_OPTIONS','NODE_ENV','CI','TZ','PLAYWRIGHT_BROWSERS_PATH'])
+   inputs[name]=hash(process.env[name]??'');
+  return candidateCheckKey(plan,{inputs,browser,node:process.version,platform:process.platform,arch:process.arch,
+   timezone:Intl.DateTimeFormat().resolvedOptions().timeZone,locale:Intl.DateTimeFormat().resolvedOptions().locale});
+ }};
+}
 function prepare(){
  const start=Date.now();
  const sourceGit=verifyPublishedWorkspace(root);
@@ -192,7 +209,7 @@ function prepare(){
   }else browserValidation=plannedBrowser;
   write(path.join(dir,'browser-validation-plan.json'),browserValidation);
   console.log(JSON.stringify({stage:'browser-validation',mode:browserValidation.mode,reason:browserValidation.reason,profiles:browserValidation.profiles,priorities:browserValidation.priorities,specs:browserValidation.specs,unmappedFiles:browserValidation.unmappedFiles}));
-  const browserResult=executeBrowserValidation(browserValidation,{root,dir,
+  const browserResult=candidateChecks(browserValidation,{root,dir,
    run:(exe,argv,{label,...options})=>timed(label,()=>options.liveLog?runBrowserWithProgress(exe,argv,{root,...options}):processRun(exe,argv,options)),
    buildCandidate:()=>{
     localHttpContract=timed('httpContract',()=>checkHttpContract(dir));
@@ -200,7 +217,8 @@ function prepare(){
      process.platform==='win32'?['/d','/s','/c','npm run build']:['run','build'],{log:path.join(dir,'build.log')}));
     checkSource('source-after-build');
    }
-  });
+  },selfTestOptions(browserValidation,source));
+  if(browserResult.reused)console.log(JSON.stringify({stage:'self-test-reuse',...scopeAcceptance({...browserValidation,result:browserResult})}));
   browserValidation={...browserValidation,result:browserResult};
   write(path.join(dir,'browser-validation-result.json'),browserResult);
   if(uiReport)timed('uiEvidenceAfterBrowser',()=>{
@@ -365,7 +383,7 @@ async function phases(run,last){
  return run;
 }
 async function main(){
- if(args.command==='help'){console.log('npm run release -- plan [--migrations IDs] [--quick-ui|--full-ui] | test | baseline --evidence <release-result.json> | prepare [--full-ui|--manual-miniapp-ui] [--migrations IDs] [--rehearse] | preflight|rehearse|deploy|verify|rollback|status|report <id> | resume <id> [--offsite-only] | progress [id] | run [id] | prune [--apply]\nprepare builds once; run/deploy publish; rehearse restores in an isolated DB without deploying; progress/verify/status/report never deploy. Browser validation is selected automatically; Use plan --summary for impact review. Full execution requires separate user approval and --full-ui --confirm-full-ui KEY. No full business unit suite is run.');return;}
+ if(args.command==='help'){console.log('npm run release -- self-test | plan [--migrations IDs] [--quick-ui|--full-ui] | test | baseline --evidence <release-result.json> | prepare [--full-ui|--manual-miniapp-ui] [--migrations IDs] [--rehearse] | preflight|rehearse|deploy|verify|rollback|status|report <id> | resume <id> [--offsite-only] | progress [id] | run [id] | prune [--apply]\nprepare builds once; run/deploy publish; rehearse restores in an isolated DB without deploying; progress/verify/status/report never deploy. Browser validation is selected automatically; Use plan --summary for impact review. Full execution requires separate user approval and --full-ui --confirm-full-ui KEY. No full business unit suite is run.');return;}
  if(args.command==='progress'){
   const releases=path.join(root,'artifacts/releases');
   const id=args.id??(fs.existsSync(releases)?fs.readdirSync(releases,{withFileTypes:true}).filter(entry=>entry.isDirectory()&&/^\d{8}t\d{9}-[a-f0-9]{8}$/.test(entry.name)).map(entry=>entry.name).sort().findLast(name=>['prepare-progress.json','run.json'].some(file=>fs.existsSync(path.join(releases,name,file)))):undefined);
@@ -389,7 +407,24 @@ async function main(){
    browserValidation={...plan,sourceReviewPending:draft.changed,missingMigrations:migrationRequirements(plan.changedFiles,args.migrations),
     ...fullUiReview(plan,context,migrationRequirements(plan.changedFiles,args.migrations),draft.changed),
     explicitFullUiRequired:!args.fullUi&&plan.mode==='full',restoreRehearsalRequired:args.rehearse||args.migrations.length>0};
+   if(args.selfTest){
+    requireBrowserApproval(plan,context,args);
+    const missing=migrationRequirements(plan.changedFiles,[]);
+    if(missing.length)throw Error(missing.join(' | '));
+    const dir=path.join(root,'artifacts','release-tool-validation','self-'+randomBytes(8).toString('hex'));
+    const result=candidateChecks(plan,{root,dir,run:(exe,argv,options)=>{
+     fs.mkdirSync(dir,{recursive:true});
+     return options.liveLog?runBrowserWithProgress(exe,argv,{root,...options}):processRun(exe,argv,options);
+    }},selfTestOptions(plan,context.current,true));
+    console.log(JSON.stringify({stage:'self-test',productionModified:false,scope:scopeAcceptance({...plan,result}),result}));
+    return;
+   }
+   if(plan.mode==='scoped'&&!plan.migrations?.length&&!plan.specialistChanges?.length){
+    const {cache,keyFor}=selfTestOptions(plan,context.current);
+    browserValidation.selfTestEvidence=fs.existsSync(path.join(cache,keyFor()+'.json'))?'available-pending-validation':'missing';
+   }
   }
+  if(args.selfTest)throw Error('No verified baseline');
   if(args.summary){
    if(!browserValidation)throw Error('No verified baseline');
    const {mode,reason,automaticReason,baselineReleaseId,candidateManifestSha256,profiles,specs,unitFiles,postBuildScripts,impact=[],
@@ -402,7 +437,7 @@ async function main(){
     }catch(error){uiEvidence=error.message;blockers.push(uiEvidence);}
    }
    console.log(JSON.stringify({mode,reason:automaticReason??reason,baselineReleaseId,candidateManifestSha256,uiEvidence,
-    scopeAcceptance:scopeAcceptance(browserValidation),changes:changedFiles.length,profiles,triggerFiles:Object.fromEntries(profiles.map(name=>[name,
+    selfTestEvidence:browserValidation.selfTestEvidence,scopeAcceptance:scopeAcceptance(browserValidation),changes:changedFiles.length,profiles,triggerFiles:Object.fromEntries(profiles.map(name=>[name,
      impact.filter(i=>i.areas.includes(name)).map(i=>i.file)])),specFiles:mode==='full'?'all':specs.length,units:unitFiles.length,postBuildScripts,
     sourceReviewPending,missingMigrations,missingChecks,unmappedFiles,unmappedMigrations,unscopedChanges,
     importReview:importReview?.map(({indirect,...rest})=>({...rest,indirectCount:indirect.length})),
