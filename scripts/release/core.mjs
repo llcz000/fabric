@@ -7,9 +7,6 @@ export const migrationIds=['sample-contact-identity','sample-contact','sample-ca
 export function parseArgs(argv){
  const [first='help',...rest]=argv;const command=['--help','-h'].includes(first)?'help':first;if(!commands.has(command))throw Error('Unknown release command');
  const result={command,id:undefined,migrations:[],rehearse:false};
- if(command==='resume'&&rest.includes('--offsite-only')){
-  rest.splice(rest.indexOf('--offsite-only'),1);result.offsiteOnly=true;
- }
  const summary=rest.indexOf('--summary');
  if(summary>=0&&command==='plan'){rest.splice(summary,1);result.summary=true;}
  const approval=rest.indexOf('--confirm-full-ui');
@@ -86,28 +83,6 @@ export function collectBrowserFiles(dist){
  return [...names].sort();
 }
 export function verifyFiles(root,files){for(const [name,want]of Object.entries(files)){safeRelative(name);const f=path.join(root,name);if(!fs.existsSync(f)||!fs.lstatSync(f).isFile()||hash(fs.readFileSync(f))!==want.sha256||fs.statSync(f).size!==want.size)throw Error('Frozen artifact drift: '+name);}}
-export function backupBatch(remote,bytes){
- if(!/^\/[a-zA-Z0-9_./-]+$/.test(remote)||remote.includes('..'))throw Error('Invalid backup path');
- return (bytes?'reget':'get')+' '+remote+' database.sql.gz.enc\n';
-}
-export function isReadInterruption(r){
- if(r.error?.code==='ETIMEDOUT')return true;
- return r.status!==0&&/connection (reset|(?:to .* )?timed out|to .* closed by remote host)|broken pipe|timeout, server/i.test(r.stderr);
-}
-export function retryRead(operation,notify){
- function retry(attempt,error){
-  if(attempt>=3||!(error.transient||['ECONNRESET','ETIMEDOUT','EPIPE'].includes(error.code)))throw error;
-  notify(attempt,error);
-  return run(attempt+1);
- }
- function run(attempt){
-  try{
-   const result=operation(attempt);
-   return result instanceof Promise?result.catch(error=>retry(attempt,error)):result;
-  }catch(error){return retry(attempt,error);}
- }
- return run(1);
-}
 export async function runPhases(state,phases,run,save=()=>{}){
  for(const phase of phases){const old=state[phase];if(old?.status==='passed')continue;if(old?.status==='running')throw Error('Stage outcome uncertain: '+phase+'; inspect status before recovery');if(old?.status==='failed')throw Error('Stage failed: '+phase+'; inspect evidence before retry');const start=Date.now();state[phase]={status:'running',startedAt:new Date().toISOString()};save();try{const result=await run(phase);state[phase]={status:'passed',durationMs:Date.now()-start,result};save();}catch(e){state[phase]={status:'failed',durationMs:Date.now()-start,error:e.message};save();throw e;}}
  return state;
@@ -140,29 +115,10 @@ export function assertPreparedSampleReferenceRetry(run,baseline,original,current
   throw Error('Prepared retry requires unchanged application and browser test inputs');
 }
 
-export function releaseTimingReport(run,progress={}){
- const prior=run.previousAttempts??[];
- const {wallElapsedMs=null,status='unknown'}=progress;
- const targetMs=300000;
- const total=wallElapsedMs??null;
+export function releaseTimingReport(run){
  const phases=Object.fromEntries(Object.entries(run.phases??{}).map(([name,s])=>[name,{status:s.status,durationMs:s.durationMs??0,...(s.error?{error:s.error}:{})}]));
  const duration=(s)=>Number.isFinite(s.durationMs)&&s.durationMs>=0?s.durationMs:0;
- const intervals=[...Object.values(phases),...prior];
- const measuredTotalMs=(run.preparedMs??0)+intervals.reduce((n,s)=>n+duration(s),0);
- return {id:run.id,status,wallElapsedMs,targetMs,
-  overTarget:total===null?null:total>targetMs,
-  overByMs:total===null?null:Math.max(0,total-targetMs),
-  withinTarget:status==='released'&&total!==null&&total<=targetMs,
-  measuredTotalMs,unattributedMs:total===null?null:Math.max(0,total-measuredTotalMs),
-  failedStageMs:intervals.filter(s=>s.status==='failed').reduce((n,s)=>n+duration(s),0),
-  previousAttempts:prior,preparationMs:run.preparedMs??0,preparation:run.preparation??null,phases,
-  browserValidation:run.manifest?.browserValidation??null,rolledBack:run.rolledBack===true,
-  automaticRollback:run.automaticRollback??null,
-  note:'以实际起止时间判定五分钟。未归因时间包含等待、恢复查询和缺少记录的阶段，不计作备份耗时。'};
-}
-export function retainAttempt(run,phase,step){
- (run.previousAttempts??=[]).push({phase,status:step.status,startedAt:step.startedAt,
-  durationMs:step.durationMs??null,error:step.error,observedAt:new Date().toISOString()});
+ return {id:run.id,preparationMs:run.preparedMs??0,preparation:run.preparation??null,phases,browserValidation:run.manifest?.browserValidation??null,measuredTotalMs:(run.preparedMs??0)+Object.values(phases).reduce((n,s)=>n+duration(s),0),failedStageMs:Object.values(phases).filter(s=>s.status==='failed').reduce((n,s)=>n+duration(s),0),rolledBack:run.rolledBack===true,automaticRollback:run.automaticRollback??null,note:'Recorded local stage intervals only; excludes human/debugging gaps and does not add nested remote work again.'};
 }
 export function readReleaseProgress(dir,id,now=Date.now()){
  const read=name=>{try{return fs.readFileSync(path.join(dir,name),'utf8');}catch(error){if(error.code!=='ENOENT')throw error;return undefined;}};
@@ -187,12 +143,8 @@ export function readReleaseProgress(dir,id,now=Date.now()){
  const elapsedMs=step.durationMs??(step.startedAt?Math.max(0,now-Date.parse(step.startedAt)):null);
  const finishedAt=receipt?.utc?Date.parse(receipt.utc):now;
  const wallElapsedMs=prepare?.releaseStartedAt?Math.max(0,finishedAt-Date.parse(prepare.releaseStartedAt)):null;
- const targetMs=300000;
- if(step.stage==='offsite'){
-  const file=path.join(dir,'database.sql.gz.enc');
-  if(fs.existsSync(file))step.downloadedBytes=fs.statSync(file).size;
- }
- return {id,stage:step.stage,status,downloadedBytes:step.downloadedBytes,elapsedMs,wallElapsedMs,targetMs,overTarget:targetMs!==null&&wallElapsedMs!==null?wallElapsedMs>targetMs:null,browser,...(step.error?{error:step.error}:{})};
+ const targetMs=plan?.mode==='scoped'?300000:null;
+ return {id,stage:step.stage,status,elapsedMs,wallElapsedMs,targetMs,overTarget:targetMs!==null&&wallElapsedMs!==null?wallElapsedMs>targetMs:null,browser,...(step.error?{error:step.error}:{})};
 }
 export function recordRollbackReceipt(run,receipt){
  if(receipt&&typeof receipt==='object')run.automaticRollback=receipt;

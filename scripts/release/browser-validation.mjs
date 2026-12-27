@@ -11,22 +11,6 @@ export const releaseBasics=[
  {file:'tests/ui/wechat-card-api.spec.ts',title:'whitelist parser blocks unapproved extra fields instead of exposing internal data'},
 ];
 const smoke=releaseBasics.map(test=>test.file);
-const editorCases=[
- {file:'tests/ui/pattern-visual-polish.spec.ts',title:'unified gallery batches two pictures and saves tags, dimensions and removals together'},
- {file:'tests/ui/pattern-visual-polish.spec.ts',title:'stable tag popovers, checkmarks, keyboard and pending drafts 360'},
- {file:'tests/ui/deletion-guidance.spec.ts',title:'360px shows colorway scope and recovers from failed precheck and new references'},
- {file:'tests/ui/product-image-upload.spec.ts',title:'AC-05: a TIFF named WebP displays the decoded server thumbnail in the colorway editor'},
- {file:'tests/ui/pattern-visual-polish.spec.ts',title:'desktop gallery counts create'}
-];
-const editorPaths=new Set([
- ...['PatternColorwayEditor.tsx','PatternDeleteDialog.tsx','PatternDimensionFields.tsx','PatternTagControls.tsx',
-  'TopicTagPicker.tsx','ImageUploadField.tsx','imageUploadField.css','PatternWorkspaceV2.tsx','PatternLibraryV2.tsx',
-  'PatternLibraryV2.test.ts','patternWorkspace.css'].map(name=>'src/components/product-master-v2/'+name),
- ...['colorwayIdentity','patternMasters','sharedTags','patternMastersRoutes'].map(name=>'server/product-master/'+name+'.ts'),
- 'tools/ui-preview/internalPatternReview.tsx',
- ...['deletion-guidance','pattern-dimensions','pattern-grid','pattern-visual-polish','pattern-workspace-review','product-image-upload']
-  .map(name=>'tests/ui/'+name+'.spec.ts')
-]);
 const specialistSpecs=['tests/ui/fabric-import.spec.ts','tests/ui/sample-card-ux.spec.ts',
  'tests/ui/wechat-card-local-real-media.spec.ts'];
 const priorities=(p0=[],p1=[])=>({p0,p1,p2:'manual'});
@@ -743,16 +727,6 @@ export function selectBrowserValidation({root,previous,current,baselineReleaseId
    ...contractUnitFiles.map(contractArea)]),unitFiles};
  else result={...base,mode:'scoped',reason:'exact-registered-page-scope',profiles:sortedUnique(applied.length?applied.map(p=>p.id):imageAssets?['image-asset-ingestion']:[]),
   specs,unitFiles,postBuildScripts,priorities:priorities(releaseBasics,affectedSpecs)};
- // Only specialize after all missing-check, mapping and migration decisions.
- if(!fullUi&&result.mode==='scoped'&&!migrations.length&&!specialistChanges.length&&!helperFiles.size&&
-    runtimeCode.includes('src/components/product-master-v2/PatternColorwayEditor.tsx')&&
-    runtimeCode.every(file=>editorPaths.has(file)||releaseToolPaths.includes(file))&&
-    result.profiles.every(name=>['pattern-library','product-image-upload'].includes(name))&&
-    editorCases.every(item=>next.has(item.file))){
-  const files=sortedUnique(editorCases.map(item=>item.file));
-  result={...result,caseFilter:true,requiredCases:editorCases,specs:sortedUnique([...smoke,...files]),
-   priorities:priorities(releaseBasics,files)};
- }
  // Widening the browser run must not discard required unit/post-build checks or hide why it was requested.
  if(fullUi||result.mode==='full'){
   const automaticReason=styleReview?'stylesheet-only-visual-change':result.reason;
@@ -805,9 +779,7 @@ export function executeBrowserValidation(plan,{root,dir,execPath=process.execPat
  if(plan.mode==='scoped'){
   const affected=plan.priorities.p1.map(file=>path.basename(file));
   if(affected.some(file=>!/^[a-z0-9-]+[.]spec[.]ts$/.test(file)))throw Error('Browser validation: invalid affected spec name');
-  const matches=plan.caseFilter?plan.requiredCases.map(item=>tagPattern(item.title.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'))):
-   affected.map(file=>tagPattern(file.replaceAll('.','[.]')));
-  args.push('--grep',[tagPattern('@p0'),...matches].join('|'));
+  args.push('--grep',[tagPattern('@p0'),...affected.map(file=>tagPattern(file.replaceAll('.','[.]')))].join('|'));
  }
  args.push('--reporter=line,json',...plan.specs);
  const log=path.join(dir,'ui-browser-tests.log');

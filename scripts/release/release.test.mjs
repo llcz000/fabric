@@ -7,47 +7,6 @@ import path from 'node:path';
 import {validateProfile,assertWritable,collectBrowserFiles,verifyFiles,runPhases,parseArgs,hash,phasePlan,assertPublishedEvidence,releaseTimingReport,recordRollbackReceipt} from './core.mjs';
 import * as releaseCore from './core.mjs';
 
-test('wall time includes waits and earlier attempts without double counting them',()=>{
- const run={id:'fixture',preparedMs:10000,phases:{offsite:{status:'passed',durationMs:2000}}};
- releaseCore.retainAttempt(run,'offsite',{status:'failed',durationMs:5000,error:'reset'});
- const report=releaseTimingReport(run,{status:'released',wallElapsedMs:301000});
- assert.equal(report.measuredTotalMs,17000);
- assert.equal(report.failedStageMs,5000);
- assert.equal(report.unattributedMs,284000);
- assert.equal(report.overByMs,1000);
- assert.equal(report.withinTarget,false);
- assert.equal(releaseTimingReport(run,{status:'failed',wallElapsedMs:2000}).withinTarget,false);
- assert.equal(releaseTimingReport(run,{status:'released',wallElapsedMs:300000}).withinTarget,true);
-});
-
-test('interrupted SSH reads and public GET retry, trust and validation errors do not',async()=>{
- for(const stderr of ['client_loop: send disconnect: Connection reset','Connection to example port 22 timed out','Connection to example closed by remote host.'])
-  assert.equal(releaseCore.isReadInterruption({status:255,stderr}),true);
- assert.equal(releaseCore.isReadInterruption({status:255,stderr:'Host key verification failed'}),false);
- const result=await releaseCore.retryRead(async n=>{if(n===1)throw Object.assign(Error('reset'),{code:'ECONNRESET'});return n;},()=>{});
- assert.equal(result,2);
- await assert.rejects(releaseCore.retryRead(async()=>{throw Error('hash mismatch');},assert.fail),/hash mismatch/);
-});
-
-test('offsite recovery stops before deployment and resumes only a safe backup path',()=>{
- assert.equal(parseArgs(['resume','abc123','--offsite-only']).offsiteOnly,true);
- assert.deepEqual(phasePlan('offsite',true),['upload','preflight','backup','offsite']);
- assert.match(releaseCore.backupBatch('/backup/db.enc',0),/^get /);
- assert.match(releaseCore.backupBatch('/backup/db.enc',1343488),/^reget /);
- assert.throws(()=>releaseCore.backupBatch('/backup/db.enc\n!cmd',1));
-});
-
-test('read retry is bounded and fails immediately for permanent errors',()=>{
- const errors=[],reset=Object.assign(Error('reset'),{transient:true});
- const read=n=>{if(n<3)throw reset;return n;};
- assert.equal(releaseCore.retryRead(read,n=>errors.push(n)),3);
- assert.deepEqual(errors,[1,2]);
- let count=0;
- assert.throws(()=>releaseCore.retryRead(()=>{count++;throw reset;},()=>{}),/reset/);
- assert.equal(count,3);
- assert.throws(()=>releaseCore.retryRead(()=>{throw Error('host key');},assert.fail),/host key/);
-});
-
 test('prepared product reference retry keeps the same app, tests and production baseline',()=>{
  const id='20261124t115321046-335ed7d5',migration='active-sample-product-reference';
  assert.equal(parseArgs(['run','--migrations',migration,'--retry-prepared',id]).retryPrepared,id);
