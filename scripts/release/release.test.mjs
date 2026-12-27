@@ -7,6 +7,26 @@ import path from 'node:path';
 import {validateProfile,assertWritable,collectBrowserFiles,verifyFiles,runPhases,parseArgs,hash,phasePlan,assertPublishedEvidence,releaseTimingReport,recordRollbackReceipt} from './core.mjs';
 import * as releaseCore from './core.mjs';
 
+test('acceptance distinguishes exact evidence from file selection, reuse and missing timing',()=>{
+ const item={file:'a',title:'one'},plan={caseFilter:true,priorities:{p0:[]},requiredCases:[item],
+  originalSpecs:['a','b'],specs:['a'],result:{executed:true,passed:1,skipped:0,passedCases:[item]}};
+ const run={manifest:{browserValidation:plan},preparation:{build:7},preparedMs:10,
+  phases:{deploy:{status:'passed',recoveredFromRemoteReceipt:true,remoteDurationMs:9}},substeps:[{durationMs:4}]};
+ const report=releaseTimingReport(run,{wallElapsedMs:30});
+ assert.equal(report.scopeAcceptance.status,'matched');
+ assert.deepEqual(report.scopeAcceptance.excludedSpecs,['b']);
+ assert.equal(report.preparationOtherMs,3);
+ assert.equal(report.phases.deploy.durationMs,null);
+ assert.equal(report.phases.deploy.remoteDurationMs,9);
+ assert.equal(report.unattributedMs,20);
+ plan.result.passedCases=[];
+ assert.equal(releaseCore.scopeAcceptance(plan).status,'unverified');
+ plan.caseFilter=false;
+ assert.equal(releaseCore.scopeAcceptance(plan).status,'case-filter-not-applied');
+ plan.result.executed=false;
+ assert.equal(releaseCore.scopeAcceptance(plan).status,'not-executed');
+});
+
 test('wall time includes waits and earlier attempts without double counting them',()=>{
  const run={id:'fixture',preparedMs:10000,phases:{offsite:{status:'passed',durationMs:2000}}};
  releaseCore.retainAttempt(run,'offsite',{status:'failed',durationMs:5000,error:'reset'});

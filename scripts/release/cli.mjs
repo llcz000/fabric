@@ -1,4 +1,4 @@
-import {retainAttempt,isReadInterruption,backupBatch,retryRead} from './core.mjs';
+import {scopeAcceptance,retainAttempt,isReadInterruption,backupBatch,retryRead} from './core.mjs';
 import {assertPreparedSampleReferenceRetry,requireSampleCardReviewMigration,requireSampleContactMigration,requireSampleContactIdentityMigration} from './core.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -115,6 +115,7 @@ function reuseGalleryBrowserReview(candidate,review,head){
   reusedChecks:review.browserChecks,reusedBrowserEvidence:{path:browserEvidence,sha256:browserSha256}};
 }
 function prepare(){
+ const start=Date.now();
  const sourceGit=verifyPublishedWorkspace(root);
  if(!fs.existsSync(baselinePath))throw Error('Initialize a verified baseline first: baseline --evidence <release-result.json>');
  const baseline=json(baselinePath),pointer=json('docs/project/fabric-v2-active-workspace.json');
@@ -127,13 +128,13 @@ function prepare(){
  if(plannedBrowser?.mode==='full')plannedBrowser.confirmationKey=args.fullUiConfirmation;
  const id=args.id??new Date().toISOString().replace(/[-:.]/g,'').toLowerCase().replace('z','')+'-'+randomBytes(4).toString('hex');
  const dir=path.join(root,'artifacts/releases',id);if(fs.existsSync(dir))throw Error('Release ID already exists; use status/run/resume');fs.mkdirSync(dir,{recursive:true});
- const start=Date.now(),releaseStartedAt=new Date(start).toISOString();
+ const preparation={sourceAndImpact:Date.now()-start},releaseStartedAt=new Date(start).toISOString();
  let stage='prepare',stageStarted=start;
- const progress=(status,extra={})=>write(path.join(dir,'prepare-progress.json'),{id,stage,status,ownerPid:process.pid,startedAt:new Date(stageStarted).toISOString(),releaseStartedAt,...extra});
+ const progress=(status,extra={})=>write(path.join(dir,'prepare-progress.json'),{id,stage,status,ownerPid:process.pid,startedAt:new Date(stageStarted).toISOString(),releaseStartedAt,preparation,...extra});
  progress('running');console.log(JSON.stringify({id,stage,status:'running',progressCommand:'node scripts/release/cli.mjs progress '+id}));
  try{
  let sourcePath=json('docs/project/fabric-v2-active-workspace.json').sourceManifest;if(typeof sourcePath!=='string'||sourcePath.includes('..')||path.isAbsolute(sourcePath))throw Error('Unsafe source manifest pointer');
- const preparation={},timed=(name,run)=>{
+ const timed=(name,run)=>{
   stage=name;stageStarted=Date.now();progress('running');
   const result=run(),durationMs=Date.now()-stageStarted;preparation[name]=(preparation[name]??0)+durationMs;
   progress('passed',{durationMs});return result;
@@ -259,7 +260,13 @@ function prepare(){
  write(path.join(dir,'artifact.json'),{sha256:run.archiveSha256,manifest});
  stage='prepare';stageStarted=start;progress('passed',{durationMs:run.preparedMs});
  console.log(JSON.stringify({stage:'prepare',result:'passed',id,files:Object.keys(files).length,migrations:args.migrations,durationMs:run.preparedMs}));return run;
- }catch(error){progress('failed',{durationMs:Date.now()-stageStarted,error:error.message});throw error;}
+ }catch(error){
+  const durationMs=Date.now()-stageStarted;
+  progress('failed',{durationMs,error:error.message});
+  console.error(JSON.stringify({id,stage,status:'failed',durationMs,preparation,wallElapsedMs:Date.now()-start,
+   scopeAcceptance:scopeAcceptance(plannedBrowser)}));
+  throw error;
+ }
 }
 function awaitlessBuildMigration(pkg){
  // Run esbuild in a separate native process so the prepared bundle is fully flushed before hashing.
@@ -275,19 +282,24 @@ async function offsiteProof(encrypted,key){
 }
 const readOptions=['-o','ConnectTimeout=10','-o','ServerAliveInterval=5','-o','ServerAliveCountMax=3'];
 function reportRetry(attempt,error){console.warn(JSON.stringify({attempt,nextAttempt:attempt+1,error:error.message}));}
+async function substep(run,name,action){
+ const start=Date.now(),step={name,status:'failed'};
+ try{const value=await action();step.status='passed';return value;}
+ finally{step.durationMs=Date.now()-start;(run.substeps??=[]).push(step);}
+}
 async function offsite(run,backup){
  const c=transport(),encrypted=path.join(run.dir,'database.sql.gz.enc'),key=path.join(privateRoot,run.id+'.passphrase.local');
  fs.mkdirSync(privateRoot,{recursive:true});
  const opts=[...c.opts,...readOptions,'-P',c.port];
- retryRead(attempt=>{
+ await substep(run,'offsite.download',()=>retryRead(attempt=>{
   const bytes=fs.existsSync(encrypted)?fs.statSync(encrypted).size:0;
   console.log(JSON.stringify({stage:'offsite',attempt,bytes}));
   processRun('sftp',[...opts,'-R','8','-b','-',c.host],{cwd:run.dir,input:backupBatch(backup.encrypted,bytes),timeout:60000,log:path.join(run.dir,'offsite-sftp-'+attempt+'.log')});
- },reportRetry);
- retryRead(attempt=>processRun('scp',[...opts,c.host+':'+backup.key,key],{timeout:30000,log:path.join(run.dir,'offsite-key-download-'+attempt+'.log')}),reportRetry);
- const proof=await offsiteProof(encrypted,key);
+ },reportRetry));
+ await substep(run,'offsite.key',()=>retryRead(attempt=>processRun('scp',[...opts,c.host+':'+backup.key,key],{timeout:30000,log:path.join(run.dir,'offsite-key-download-'+attempt+'.log')}),reportRetry));
+ const proof=await substep(run,'offsite.check',()=>offsiteProof(encrypted,key));
  if(proof.encryptedSha256!==backup.encryptedSha256||proof.decryptedSha256!==backup.sqlSha256)throw Error('Offsite cipher/decrypted backup mismatch');
- write(path.join(run.dir,'offsite.json'),proof);remote('offsite',run,{offsite:proof,resume:args.command==='resume'});return proof;
+ write(path.join(run.dir,'offsite.json'),proof);await substep(run,'offsite.receipt',()=>remote('offsite',run,{offsite:proof,resume:args.command==='resume'}));return proof;
 }
 async function prune(){
  const baseline=json(baselinePath);
@@ -318,7 +330,7 @@ async function phases(run,last){
   const extra={resume:args.command==='resume'};let result;
   if(phase==='upload'){remote('stage',run);const c=transport();copy(run.archive,c.host+':'+profile.stageRoot+'/'+run.id+'/release.tar.gz',path.join(run.dir,'upload.log'));result=remote('unpack',run,extra);}
   else if(phase==='offsite')result=await offsite(run,run.phases.backup.result);
-  else if(phase==='verify'){result={remote:remote('verify',run,extra),independentPublic:await publicVerify(run)};const v=result.remote.version;write(baselinePath,{...run.manifest.baseline,index:v.index,backend:v.backend,releaseId:run.id,archiveSha256:run.archiveSha256,packageSourceSha256:run.manifest.files[PACKAGE_INPUT_SNAPSHOT]?.sha256,verifiedAt:new Date().toISOString()});}
+  else if(phase==='verify'){result={remote:await substep(run,'verify.server',()=>remote('verify',run,extra)),independentPublic:await substep(run,'verify.public',()=>publicVerify(run))};const v=result.remote.version;write(baselinePath,{...run.manifest.baseline,index:v.index,backend:v.backend,releaseId:run.id,archiveSha256:run.archiveSha256,packageSourceSha256:run.manifest.files[PACKAGE_INPUT_SNAPSHOT]?.sha256,verifiedAt:new Date().toISOString()});}
   else if(phase==='deploy'){
    if(!run.manifest.sourceGit?.commit)throw Error('Prepared release lacks a published Git source commit; prepare a new release');
    verifyPublishedWorkspace(root,{expectedCommit:run.manifest.sourceGit.commit});
@@ -327,11 +339,21 @@ async function phases(run,last){
   const timing=readReleaseProgress(run.dir,run.id);
   console.log(JSON.stringify({stage:phase,result:'passed',id:run.id,durationMs:Date.now()-start,
    wallElapsedMs:timing.wallElapsedMs,targetMs:timing.targetMs,overTarget:timing.overTarget}));return result;
- },()=>write(path.join(run.dir,'run.json'),run));
+ },()=>{
+  write(path.join(run.dir,'run.json'),run);
+  if(Object.values(run.phases).some(s=>s.status==='failed')){
+   const {browserValidation,...timing}=releaseTimingReport(run,readReleaseProgress(run.dir,run.id));
+   console.error(JSON.stringify({stage:'release-acceptance',...timing}));
+  }
+ });
  if(run.phases.verify?.status==='passed'){
   const v=run.phases.verify.result.remote.version;const receipt={state:'released',sourceGit:run.manifest.sourceGit,gitCloseout:'pending',artifactSha256:run.archiveSha256,indexSha256:v.index,backendSha256:v.backend,sourceManifestSha256:run.manifest.sourceManifestSha256,migrations:run.manifest.migrations,backup:run.phases.backup.result.folder,fullSuiteRun:false,browserFullSuiteRun:run.manifest.browserFullSuiteRun??false,uiBrowserScope:run.manifest.uiBrowserScope,browserValidation:run.manifest.browserValidation??null,browserUiAcceptance:'pending',phases:Object.fromEntries(Object.entries(run.phases).map(([k,v])=>[k,{status:v.status,durationMs:v.durationMs}])),utc:new Date().toISOString()};
-  write(path.join(run.dir,'release-result.json'),receipt);syncVerifiedPointer(root,run,receipt);
-  const timing=releaseTimingReport(run,readReleaseProgress(run.dir,run.id));
+  const progress=readReleaseProgress(run.dir,run.id,Date.parse(receipt.utc));
+  const {browserValidation,...timing}=releaseTimingReport(run,{...progress,status:run.rolledBack?'rolled-back':'released'});
+  receipt.timing=timing;
+  write(path.join(run.dir,'release-result.json'),receipt);
+  console.log(JSON.stringify({stage:'release-acceptance',...timing}));
+  syncVerifiedPointer(root,run,receipt);
   console.log(JSON.stringify({stage:'release-time',id:run.id,wallElapsedMs:timing.wallElapsedMs,
    targetMs:timing.targetMs,overByMs:timing.overByMs,withinTarget:timing.withinTarget}));
   const onlineUiCheck=run.manifest.uiQualityGate?.required?{
@@ -380,7 +402,7 @@ async function main(){
     }catch(error){uiEvidence=error.message;blockers.push(uiEvidence);}
    }
    console.log(JSON.stringify({mode,reason:automaticReason??reason,baselineReleaseId,candidateManifestSha256,uiEvidence,
-    changes:changedFiles.length,profiles,triggerFiles:Object.fromEntries(profiles.map(name=>[name,
+    scopeAcceptance:scopeAcceptance(browserValidation),changes:changedFiles.length,profiles,triggerFiles:Object.fromEntries(profiles.map(name=>[name,
      impact.filter(i=>i.areas.includes(name)).map(i=>i.file)])),specFiles:mode==='full'?'all':specs.length,units:unitFiles.length,postBuildScripts,
     sourceReviewPending,missingMigrations,missingChecks,unmappedFiles,unmappedMigrations,unscopedChanges,
     importReview:importReview?.map(({indirect,...rest})=>({...rest,indirectCount:indirect.length})),
@@ -415,7 +437,7 @@ async function main(){
    const recovered=remotePhase?.status==='passed'&&phase!=='verify';
    if(!recovered&&step.status!=='failed'&&!['upload','preflight','offsite','verify'].includes(phase))continue;
    retainAttempt(run,phase,step);
-   if(recovered)run.phases[phase]={status:'passed',result:remotePhase.result,recoveredFromRemoteReceipt:true};
+   if(recovered)run.phases[phase]={status:'passed',result:remotePhase.result,recoveredFromRemoteReceipt:true,remoteDurationMs:remotePhase.durationMs??null};
    else delete run.phases[phase];
   }
   write(path.join(run.dir,'run.json'),run);

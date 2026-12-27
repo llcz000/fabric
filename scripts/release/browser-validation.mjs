@@ -750,7 +750,7 @@ export function selectBrowserValidation({root,previous,current,baselineReleaseId
     result.profiles.every(name=>['pattern-library','product-image-upload'].includes(name))&&
     editorCases.every(item=>next.has(item.file))){
   const files=sortedUnique(editorCases.map(item=>item.file));
-  result={...result,caseFilter:true,requiredCases:editorCases,specs:sortedUnique([...smoke,...files]),
+  result={...result,caseFilter:true,originalSpecs:result.specs,requiredCases:editorCases,specs:sortedUnique([...smoke,...files]),
    priorities:priorities(releaseBasics,files)};
  }
  // Widening the browser run must not discard required unit/post-build checks or hide why it was requested.
@@ -822,6 +822,7 @@ export function executeBrowserValidation(plan,{root,dir,execPath=process.execPat
  const rootDir=path.resolve(root,'tests/ui');
  if(path.resolve(report.config?.rootDir??'')!==rootDir)throw Error('Browser validation: wrong test root');
  const passedFiles=new Set(),passedBasics=new Set(),passedAffectedFiles=new Set();
+ const passedCases=[];
  const pendingCases=new Set(plan.requiredCases??[]);
  const requiredFiles=plan.mode==='scoped'?plan.priorities.p1:(plan.requiredSpecs??[]);
  const affectedFiles=new Set(requiredFiles.map(file=>path.resolve(root,file)));
@@ -830,6 +831,9 @@ export function executeBrowserValidation(plan,{root,dir,execPath=process.execPat
    if(!spec.tests?.some(t=>t.status==='expected'&&t.results?.some(r=>r.status==='passed')))continue;
    const file=path.resolve(rootDir,spec.file);
    passedFiles.add(file);
+   const passed=spec.tests.filter(t=>t.status==='expected').flatMap(t=>t.results.filter(r=>r.status==='passed'));
+   for(const result of passed)passedCases.push({file:path.relative(root,file).replaceAll('\\','/'),title:spec.title,
+    priority:spec.tags?.includes('p0')?'p0':'p1',durationMs:result.duration??null});
    if(spec.tags?.includes('p0')){
     const basic=releaseBasics.find(test=>path.resolve(root,test.file)===file&&test.title===spec.title);
     if(!basic)throw Error('Browser validation: unregistered P0 test '+spec.title);
@@ -837,7 +841,9 @@ export function executeBrowserValidation(plan,{root,dir,execPath=process.execPat
    }else{
     if(plan.mode==='scoped'&&!affectedFiles.has(file))throw Error('Browser validation: out-of-scope test '+spec.title);
     passedAffectedFiles.add(file);
-    for(const item of pendingCases)if(file===path.resolve(root,item.file)&&spec.title===item.title)pendingCases.delete(item);
+    const match=[...pendingCases].find(item=>file===path.resolve(root,item.file)&&spec.title===item.title);
+    if(plan.caseFilter&&!match)throw Error('Browser validation: extra or duplicate case '+spec.title);
+    pendingCases.delete(match);
    }
    if(spec.tags?.includes('p2'))throw Error('Browser validation: specialist test ran during release '+spec.title);
   }
@@ -850,7 +856,10 @@ export function executeBrowserValidation(plan,{root,dir,execPath=process.execPat
   throw Error('Browser validation: affected P1 spec omitted or has no passing P1 test');
  if(!passedFiles.size||plan.specs.some(p=>!passedFiles.has(path.resolve(root,p))))
   throw Error('Browser validation: required spec omitted or has no passing test');
- return {mode:plan.mode,executed:true,passed:report.stats.expected,skipped:report.stats.skipped,...completed,
+ if(plan.caseFilter&&(report.stats.skipped!==0||report.stats.expected!==passedCases.length||
+    passedCases.length!==releaseBasics.length+plan.requiredCases.length))
+  throw Error('Browser validation: case count mismatch or skipped cases');
+ return {mode:plan.mode,executed:true,passedCases,passed:report.stats.expected,skipped:report.stats.skipped,...completed,
   passedByPriority:{p0:passedBasics.size,p1:report.stats.expected-passedBasics.size},
   command:{executable:execPath,args},passedFiles:[...passedFiles].map(p=>path.relative(root,p).replaceAll('\\','/')).sort()};
 }

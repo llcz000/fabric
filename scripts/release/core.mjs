@@ -140,22 +140,40 @@ export function assertPreparedSampleReferenceRetry(run,baseline,original,current
   throw Error('Prepared retry requires unchanged application and browser test inputs');
 }
 
+export function scopeAcceptance(plan){
+ if(!plan)return {status:'missing-plan'};
+ const result=plan.result;
+ const expected=plan.caseFilter?[...plan.priorities.p0,...plan.requiredCases]:[];
+ const actual=result?.passedCases??[];
+ const matches=expected.length>0&&expected.length===actual.length&&result?.passed===expected.length&&
+  result.skipped===0&&expected.every(e=>actual.some(a=>a.file===e.file&&a.title===e.title));
+ const status=!result?'planned':!result.executed?'not-executed':!plan.caseFilter?'case-filter-not-applied':
+  matches?'matched':'unverified';
+ return {status,mode:plan.mode,reason:plan.automaticReason??plan.reason,profiles:plan.profiles,
+  originalSpecCount:plan.originalSpecs?.length??null,selectedSpecCount:plan.specs?.length??null,
+  excludedSpecs:plan.originalSpecs?.filter(file=>!plan.specs.includes(file)),
+  expectedCases:expected.length||null,passed:result?.passed??null,skipped:result?.skipped??null,
+  byPriority:result?.passedByPriority,requiredCases:expected.length?expected:undefined};
+}
 export function releaseTimingReport(run,progress={}){
  const prior=run.previousAttempts??[];
  const {wallElapsedMs=null,status='unknown'}=progress;
  const targetMs=300000;
  const total=wallElapsedMs??null;
- const phases=Object.fromEntries(Object.entries(run.phases??{}).map(([name,s])=>[name,{status:s.status,durationMs:s.durationMs??0,...(s.error?{error:s.error}:{})}]));
+ const phases=Object.fromEntries(Object.entries(run.phases??{}).map(([name,s])=>[name,{status:s.status,durationMs:s.durationMs??null,...(s.recoveredFromRemoteReceipt?{recovered:true,remoteDurationMs:s.remoteDurationMs??null}:{}),...(s.error?{error:s.error}:{})}]));
  const duration=(s)=>Number.isFinite(s.durationMs)&&s.durationMs>=0?s.durationMs:0;
  const intervals=[...Object.values(phases),...prior];
  const measuredTotalMs=(run.preparedMs??0)+intervals.reduce((n,s)=>n+duration(s),0);
- return {id:run.id,status,wallElapsedMs,targetMs,
+ const preparationOtherMs=run.preparation&&run.preparedMs!=null?
+  Math.max(0,run.preparedMs-Object.values(run.preparation).reduce((sum,ms)=>sum+ms,0)):null;
+ return {id:run.id,status,wallElapsedMs,targetMs,preparationOtherMs,
+  scopeAcceptance:scopeAcceptance(run.manifest?.browserValidation),substeps:run.substeps??[],
   overTarget:total===null?null:total>targetMs,
   overByMs:total===null?null:Math.max(0,total-targetMs),
   withinTarget:status==='released'&&total!==null&&total<=targetMs,
   measuredTotalMs,unattributedMs:total===null?null:Math.max(0,total-measuredTotalMs),
   failedStageMs:intervals.filter(s=>s.status==='failed').reduce((n,s)=>n+duration(s),0),
-  previousAttempts:prior,preparationMs:run.preparedMs??0,preparation:run.preparation??null,phases,
+  previousAttempts:prior,preparationMs:run.preparedMs??null,preparation:run.preparation??null,phases,
   browserValidation:run.manifest?.browserValidation??null,rolledBack:run.rolledBack===true,
   automaticRollback:run.automaticRollback??null,
   note:'以实际起止时间判定五分钟。未归因时间包含等待、恢复查询和缺少记录的阶段，不计作备份耗时。'};
