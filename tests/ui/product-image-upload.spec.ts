@@ -81,7 +81,7 @@ test('AC-05: a TIFF named WebP displays the decoded server thumbnail in the colo
  await page.goto('/tools/ui-preview/entries/ui-ux-internal-patterns.html?dimensions');
  await page.getByRole('button',{name:'编辑花型及配色 G0076',exact:true}).click();
  const dialog=page.getByRole('dialog',{name:'编辑花型 G0076',exact:true});
- await dialog.getByRole('button',{name:'添加配色',exact:true}).click();
+ await dialog.getByRole('button',{name:'添加空白配色',exact:true}).click();
  await dialog.locator('input[type=file][aria-label="新配色花型图"]').setInputFiles({name:'sample.webp',mimeType:'image/webp',buffer:file});
  const img=dialog.getByRole('img',{name:'新配色花型图'});
  await expect(img).toHaveAttribute('src',/^https:\/\/fabric-related-fixture\.invalid\//);
