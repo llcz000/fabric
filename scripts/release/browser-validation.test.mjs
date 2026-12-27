@@ -298,6 +298,25 @@ test('pattern library scope registers upload and image-grid additions without ac
  assert(plan.specs.includes('tests/ui/pattern-visual-polish.spec.ts'));
  assert(plan.specs.includes('tests/ui/pattern-grid.spec.ts'));
  assert.deepEqual(plan.releaseChecks,['node']);
+ // The master edit writes tags, images and deletions in a single transaction.
+ const edit=structuredClone(candidate);
+ const units=['colorwayIdentity','colorwayEditorAtomic','patternMasters','patternDeletion','sharedTags']
+  .map(name=>'server/product-master/'+name+'.test.ts');
+ const sources=['colorwayIdentity','patternMasters','sharedTags'].map(name=>'server/product-master/'+name+'.ts');
+ for(const path of [...sources,...units,'src/components/product-master-v2/PatternDeleteDialog.tsx']){
+  edit.previous.files.push({path,sha256:'old'});
+  edit.current.files.push({path,sha256:units.includes(path)&&!path.endsWith('/patternMasters.test.ts')?'old':'new'});
+ }
+ const editPlan=selectBrowserValidation(edit);
+ assert.equal(editPlan.mode,'scoped');
+ assert(editPlan.specs.includes('tests/ui/deletion-guidance.spec.ts'));
+ assert(units.every(file=>editPlan.unitFiles.includes(file)));
+ const missing=structuredClone(edit);
+ missing.current.files=missing.current.files.filter(item=>item.path!==units[1]);
+ assert.notEqual(selectBrowserValidation(missing).mode,'scoped');
+ const unknown=structuredClone(edit);
+ unknown.current.files.push({path:'server/product-master/newEditor.ts',sha256:'new'});
+ assert.equal(selectBrowserValidation(unknown).mode,'full');
  candidate.current.files=candidate.current.files.filter(file=>file.path!=='tests/ui/pattern-grid.spec.ts');
  assert.equal(selectBrowserValidation(candidate).mode,'full');
 });

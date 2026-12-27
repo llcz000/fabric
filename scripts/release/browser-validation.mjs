@@ -257,7 +257,13 @@ const patternLibrarySpecs=[patternDimensionsSpec,'tests/ui/pattern-pagination.sp
 const patternLibraryUnits=['server/product-master/patternImageImport.test.ts','server/product-master/patternCatalog.test.ts',
  ...['PatternLibraryV2','PatternOriginalViewer','TopicFilterDropdown','patternBulkImportModel','nineUiGaps']
   .map(name=>'src/components/product-master-v2/'+name+'.test.ts')];
+// Master edit, import and per-colorway routes share these writes. Retain
+// ownership, deletion, tag and image-ledger tests even on a backend-only edit.
+const patternWritePaths=['colorwayIdentity','patternMasters','sharedTags'].map(name=>'server/product-master/'+name+'.ts');
+const patternWriteUnits=['colorwayIdentity','colorwayEditorAtomic','patternMasters','patternDeletion','sharedTags']
+ .map(name=>'server/product-master/'+name+'.test.ts');
 const patternLibraryPaths=[
+ ...patternWritePaths,'src/components/product-master-v2/PatternDeleteDialog.tsx',
  ...['patternImageImport','patternMastersRoutes'].map(name=>'server/product-master/'+name+'.ts'),
  ...['PatternBulkImportDialog.tsx','PatternColorwayEditor.tsx','PatternImageGrid.tsx','PatternLibraryV2.tsx','PatternMasterRows.tsx',
   'PatternOriginalViewer.tsx','PatternPagination.tsx','PatternThumbnail.tsx','PatternWorkspaceV2.tsx','TopicFilterDropdown.tsx',
@@ -439,7 +445,7 @@ profiles.push({
 const selectionContractUnitPaths=new Set([
  'src/components/customers/sampleCustomerIntegration.test.ts','src/lib/sampleCardScanLink.test.ts',
 ]);
-const standaloneUnits=new Set([...selectionContractUnitPaths,...dashboardUnits,...queryUnits,...queryApiUnits,
+const standaloneUnits=new Set([...patternWriteUnits,...selectionContractUnitPaths,...dashboardUnits,...queryUnits,...queryApiUnits,
  customerWorkspaceUnit,'server/product-master/v2CatalogAssembly.test.ts']);
 const sampleSelectionRoot='src/components/product-master-v2/';
 const sampleSelectionLeaves=[
@@ -703,7 +709,7 @@ export function selectBrowserValidation({root,previous,current,baselineReleaseId
   ...(code.includes(dashboardPreview)?documentProductPickerWorkspaceSpecs:[])]);
  if(dashboard||query)base.requiredCases=[...(dashboard?dashboardCases:[]),...(query?queryCases:[])];
  const specs=applied.length||affectedSpecs.length?sortedUnique([...smoke,...affectedSpecs]):[];
- const unitFiles=sortedUnique([...contractUnitFiles,...applied.flatMap(p=>p.unitFiles),...(imageAssets?imageAssetChecks:[]),
+ const unitFiles=sortedUnique([...contractUnitFiles,...(code.some(file=>patternWritePaths.includes(file))?patternWriteUnits:[]),...applied.flatMap(p=>p.unitFiles),...(imageAssets?imageAssetChecks:[]),
   ...(code.includes(customerWorkspace)?[customerWorkspaceUnit]:[]),...fabricChecks]);
  const postBuildScripts=sortedUnique(applied.flatMap(p=>p.postBuildScripts));
  const required=[...specs,...unitFiles,...postBuildScripts];
