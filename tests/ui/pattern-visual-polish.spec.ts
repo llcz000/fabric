@@ -137,6 +137,44 @@ for(const width of [1440,360])test('rendered control baseline across pattern vie
  }
 });
 
+for(const width of [1440,360])test('single colorway separates actions and shows every selected color '+width,async({page})=>{
+ await page.setViewportSize({width,height:900});
+ await page.goto(entry+'&grid-review=1');
+ await page.getByRole('button',{name:'列表',exact:true}).click();
+ await page.getByRole('button',{name:'编辑花型及配色 G0074',exact:true}).click();
+ const dialog=page.getByRole('dialog',{name:'编辑花型 G0074'});
+ await expect(dialog.locator('footer')).toHaveCount(0);
+ await dialog.getByRole('button',{name:'编辑',exact:true}).click();
+ const trigger=dialog.getByRole('button',{name:/^花型色系/});
+ const options=dialog.locator('.pattern-color-options button');
+ for(const count of [6,10]){
+  await trigger.click();
+  for(let i=count===6?0:6;i<count;i++)await options.nth(i).click();
+  const names=await dialog.locator('.pattern-color-options [aria-pressed=true]').allTextContents();
+  await page.keyboard.press('Escape');
+  const tags=trigger.locator('.pattern-color-names>span');
+  await expect(tags).toHaveCount(count);
+  await expect(tags).toHaveText(names);
+  await expect(trigger.locator('.pattern-swatch')).toHaveCount(count);
+  expect(await trigger.evaluate(e=>{
+   const box=e.getBoundingClientRect();
+   return Array.from(e.querySelectorAll('.pattern-color-names>span')).every(tag=>{
+    const r=tag.getBoundingClientRect();
+    return r.left>=box.left&&r.right<=box.right&&r.top>=box.top&&r.bottom<=box.bottom;
+   })&&e.scrollWidth<=e.clientWidth+1;
+  })).toBe(true);
+  await page.screenshot({path:proof+'palette-'+count+'-'+width+'.png'});
+ }
+ const tools=(await dialog.locator('.image-upload-tools').boundingBox())!;
+ const save=(await dialog.getByRole('button',{name:'保存配色',exact:true}).boundingBox())!;
+ if(width===1440)expect(save.x-tools.x-tools.width).toBeGreaterThan(80);
+ else expect(save.y-tools.y-tools.height).toBeGreaterThan(44);
+ await trigger.click();
+ await dialog.getByRole('button',{name:'保存色系'}).click();
+ await expect(trigger.locator('.pattern-swatch')).toHaveCount(10);
+ await expect(trigger).not.toContainText('未保存');
+});
+
 for(const width of [1440,360])test('drop multiple images, preview and keep sibling drafts '+width,async({page})=>{
  await page.setViewportSize({width,height:850});
  await page.goto(entry);

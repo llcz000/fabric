@@ -70,14 +70,14 @@ export function TagDropdown({label,selected,colors=false,disabled=false,pending=
    if(menu.matches(':popover-open'))menu.hidePopover();
   };
  },[open,colors]);
- const visible=selected.slice(0,2);
+ const visible=colors?selected:selected.slice(0,2);
  return <div className="pattern-tag-field">
   <button type="button" ref={trigger} disabled={disabled} aria-expanded={open} aria-controls={id}
-   className="pattern-tag-trigger" title={selected.map(t=>t.name).join('、')} onClick={()=>setOpen(!open)}>
-   <span>{label}</span>
+   className="pattern-tag-trigger" data-palette={colors||undefined} title={selected.map(t=>t.name).join('、')} onClick={()=>setOpen(!open)}>
+   <span>{label}{pending&&<small>未保存</small>}</span>
    <span className="pattern-tag-value">{!visible.length?'选填':colors?<ColorNames tags={visible}/>:visible.map(t=>t.name).join('、')}</span>
-   {selected.length>2&&<span>共{selected.length}项</span>}
-   {pending&&<small>未保存</small>}<ChevronDown size={16} aria-hidden="true"/>
+   {!colors&&selected.length>2&&<span>共{selected.length}项</span>}
+   <ChevronDown size={16} aria-hidden="true"/>
   </button>
   <div id={id} ref={panel} popover="manual" className="pattern-tag-panel" role="group" aria-label={label+'选项'}>
    {open&&<><div className="pattern-tag-scroll">{children}</div>

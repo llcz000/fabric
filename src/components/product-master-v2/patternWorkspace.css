@@ -20,7 +20,6 @@
  .pattern-master-more-items{display:none}
  .pattern-master-more-items[data-expanded=true]{position:absolute;top:100%;right:0;z-index:2;display:grid;min-width:7rem;padding:.25rem;background:var(--pattern-surface);border:1px solid var(--pattern-menu-line);border-radius:.5rem;box-shadow:0 4px 12px var(--pattern-menu-shadow)}
  .pattern-colorway-table td:last-child button,.v2-pattern .v2-topic-select button{min-height:44px}
- [data-pattern-editor] footer{display:none}
 }
 
 .v2-pattern .v2-topic-panel-note,.v2-pattern .v2-topic-panel-title{color:var(--pattern-topic-ink)}
@@ -411,14 +410,25 @@
 .pattern-draft-zoom img{width:auto;max-width:84vw;height:auto;max-height:76dvh}
 .pattern-colorway-table{display:block}
 .pattern-colorway-table tr{
- display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-areas:"index code" "photo photo" "remark remark" "actions actions";
+ display:grid;grid-template-columns:minmax(0,1fr);grid-template-areas:"code" "photo" "remark" "actions";
  align-items:center;gap:8px;padding:12px;border:1px solid var(--pattern-line);border-radius:10px
 }
-.pattern-colorway-table tr:only-child{grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);grid-template-areas:"photo index code" "photo remark remark" "photo actions actions";column-gap:12px}
-.pattern-colorway-table tr[data-active=true]{border-color:#0053da;background:#f7faff}
+.pattern-colorway-table tr:only-child{grid-template-columns:220px minmax(0,1fr);grid-template-areas:"photo code" "photo remark" "photo actions";column-gap:24px}
+.pattern-colorway-table tr[data-active=true]{border-color:#9bb9ed;background:white}
+.pattern-colorway-table tr[data-active=true] td:last-child{justify-content:flex-end;align-self:end;gap:8px}
+.pattern-colorway-table .image-upload-tools{justify-content:center;gap:14px}
+.pattern-colorway-table .image-upload-tools button{white-space:nowrap}
+.pattern-edit-remark{display:grid;gap:6px;color:var(--pattern-muted)}
+.pattern-edit-remark input{color:var(--pattern-ink);background:white}
+@media(min-width:641px){
+ .pattern-colorway-table tr:only-child{padding:16px;grid-template-rows:auto 1fr auto;align-items:start}
+ .pattern-colorway-table tr:only-child td:nth-child(3){font-size:16px}
+ .pattern-colorway-table tr:only-child td:nth-child(4){align-self:center}
+ .pattern-colorway-table tr:only-child td:first-child{grid-row:1/-1}
+ .pattern-colorway-table tr:only-child:not([data-active=true]) td:last-child{justify-content:flex-end}
+}
 .pattern-colorway-table td{min-width:0;padding:0}
 .pattern-colorway-table td:first-child{grid-area:photo}
-.pattern-colorway-table td:nth-child(2){grid-area:index}
 .pattern-colorway-table td:nth-child(3){grid-area:code;overflow-wrap:anywhere;font-size:14px}
 .pattern-colorway-table td:nth-child(4){grid-area:remark}
 .pattern-colorway-table td:last-child{grid-area:actions;display:flex;gap:12px;flex-wrap:wrap}
@@ -427,7 +437,7 @@
 @media(max-width:640px){
  .pattern-edit-body{padding:12px}
  .pattern-edit-base,.pattern-create-base,.pattern-tile-grid,.pattern-create-draft:only-child .pattern-create-draft-grid{grid-template-columns:minmax(0,1fr);gap:8px}
- .pattern-colorway-table tr:only-child{grid-template-columns:auto minmax(0,1fr);grid-template-areas:"index code" "photo photo" "remark remark" "actions actions"}
+ .pattern-colorway-table tr:only-child{grid-template-columns:minmax(0,1fr);grid-template-areas:"code" "photo" "remark" "actions"}
  .pattern-create-fields fieldset input{width:96px}
  [data-pattern-editor] .pattern-edit-base{display:flex;flex-direction:column;align-items:stretch}
  .pattern-edit-base>div{flex:none;width:100%}
@@ -445,7 +455,7 @@
 :is(.pattern-create-dialog,[data-pattern-editor]) :is(label,legend){font-size:13px;font-weight:500}
 :is(.pattern-create-dialog,[data-pattern-editor]) button:is(.pattern-action,.pattern-text-action,.image-upload-empty),
 [data-pattern-editor] :is(header,.pattern-edit-size,td:last-child) button:not([data-dialog-dismiss]){font-weight:500}
-[data-pattern-editor] :is(header,footer) :is(span,small),[data-pattern-editor] footer{font-size:12px}
+[data-pattern-editor] header :is(span,small){font-size:12px}
 .pattern-edit-size fieldset input{max-width:100px}
 .pattern-tag-field{min-width:0}
 .pattern-tag-field .pattern-tag-trigger{
@@ -457,7 +467,21 @@
 .pattern-tag-trigger>span:first-child{font-size:13px;font-weight:500}
 .pattern-tag-trigger>svg{flex:none;margin-left:auto}
 .pattern-tag-trigger[aria-expanded=true]>svg{transform:rotate(180deg)}
-.pattern-tag-trigger small{font-size:12px;color:#914800}
+.pattern-tag-trigger small{display:block;font-size:12px;color:#914800}
+:is(.pattern-create-dialog,[data-pattern-editor]) .pattern-tag-field button.pattern-tag-trigger{
+ height:auto;min-height:54px;padding-block:4px;line-height:17px
+}
+.pattern-tag-trigger[data-palette] .pattern-tag-value{overflow:visible;white-space:normal}
+.pattern-tag-trigger[data-palette] .pattern-color-names{flex-wrap:wrap;gap:3px 9px;line-height:20px}
+.pattern-tag-trigger[data-palette] .pattern-color-names:has(>span:nth-child(6):last-child){
+ display:inline-grid;grid-template-columns:repeat(3,auto);column-gap:12px
+}
+.pattern-tag-trigger[data-palette] .pattern-color-names>span{white-space:normal;overflow-wrap:anywhere;gap:4px}
+.pattern-tag-trigger[data-palette] .pattern-color-names .pattern-swatch{width:12px;height:12px}
+@media(max-width:640px){
+ :is(.pattern-create-dialog,[data-pattern-editor]) .pattern-tag-field button.pattern-tag-trigger:not([data-palette]){min-height:44px}
+ .pattern-colorway-table tr[data-active=true] td:last-child{padding-top:10px;border-top:1px solid var(--pattern-line)}
+}
 .pattern-tag-value{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:#51617a}
 .pattern-tag-value .pattern-color-names,.pattern-tag-value .pattern-color-names>span{flex-wrap:nowrap;vertical-align:middle}
 .pattern-tag-panel{

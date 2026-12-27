@@ -194,21 +194,20 @@ export function PatternColorwayEditor({
           onClick={()=>{setDraft({remark:version.remark,isActive:version.isActive,patternImageAssetId:version.patternImageAssetId});setImageAttempt(null);setEditing(version.id);}}
           className="image-upload-empty">{canManage?'上传花型图':'暂无花型图'}</button>)}
        </td>
-       <td className="px-3 py-3"><span aria-label={'配色 '+version.colorwayNo}
-        className="rounded bg-slate-100 px-2 py-1 font-semibold">{version.colorwayNo}</span></td>
+       <td className="sr-only">配色 {version.colorwayNo}</td>
        <td className="px-3 py-3 font-semibold">{version.patternNo}</td>
        <td className="px-3 py-3">
-        {editing===version.id?<input ref={version.id===initialVersion?.id?initialField:undefined} aria-label={'版本备注 '+version.patternNo}
+        {editing===version.id?<label className="pattern-edit-remark">配色备注<input ref={version.id===initialVersion?.id?initialField:undefined} aria-label={'版本备注 '+version.patternNo}
           value={draft.remark} onChange={e=>setDraft({...draft,remark:e.target.value})}
-          maxLength={500} placeholder="配色备注（选填）" className="min-h-10 w-full rounded border border-slate-500 px-2 py-1 focus-visible:outline-2 max-md:max-w-none"/>:
+          maxLength={500} placeholder="选填" className="min-h-10 w-full rounded border border-slate-500 px-2 py-1 focus-visible:outline-2 max-md:max-w-none"/></label>:
          <span className="block truncate" title={version.remark}>{version.remark||'—'}</span>}
        </td>
        
        <td className="px-3 py-3 whitespace-nowrap">
-        {editing===version.id?<><button type="button" disabled={working||!!imageAttempt}
+        {editing===version.id?<><button type="button" disabled={working} onClick={()=>{setImageAttempt(null);setEditing(null);}} className="pattern-action pattern-action-secondary">取消</button>
+         <button type="button" disabled={working||!!imageAttempt}
           onClick={()=>call(()=>onSaveVersion(version,draft),()=>setEditing(null))}
-          className="rounded bg-[#346ef6] px-2 py-1 text-white"><ActionIcon name="save"/>保存配色</button>
-         <button type="button" disabled={working} onClick={()=>{setImageAttempt(null);setEditing(null);}} className="ml-1"><ActionIcon name="close"/>取消</button></>:
+          className="pattern-action pattern-action-primary">保存配色</button></>:
          canManage?<><button type="button" disabled={working||adding||editing!==null} className="text-[#0053da] disabled:opacity-40" onClick={()=>{
           setDraft({remark:version.remark,isActive:version.isActive,patternImageAssetId:version.patternImageAssetId});
           setImageAttempt(null);setEditing(version.id);}}><ActionIcon name="edit"/>编辑</button>
@@ -220,16 +219,16 @@ export function PatternColorwayEditor({
         {imageControls(true,master.masterNo+'-'+nextColorwayNo,newDraft.patternImageAssetId,newDraft.patternImageAssetId&&<PatternThumbnail key={newDraft.patternImageAssetId} url={stagedThumbs.get(newDraft.patternImageAssetId)}
          hasImage alt="新配色花型图"/>)}
        </td>
-       <td className="px-3 py-2 text-xs" title="保存时由服务端分配最终配色序号">下一配色 {nextColorwayNo}</td>
+       <td className="sr-only" title="保存时由服务端分配最终配色序号">下一配色 {nextColorwayNo}</td>
        <td className="px-3 py-2 text-xs">{master.masterNo}-{nextColorwayNo} (预计)</td>
-       <td className="px-3 py-2"><input aria-label="新版本备注" maxLength={500}
+       <td className="px-3 py-2"><label className="pattern-edit-remark">配色备注<input aria-label="新版本备注" maxLength={500}
         value={newDraft.remark} onChange={e=>setNewDraft({...newDraft,remark:e.target.value})}
-        placeholder="配色备注（选填）" className="min-h-10 w-full rounded border border-slate-500 px-2 py-1 focus-visible:outline-2 max-md:max-w-none"/></td>
+        placeholder="选填" className="min-h-10 w-full rounded border border-slate-500 px-2 py-1 focus-visible:outline-2 max-md:max-w-none"/></label></td>
        
        <td className="px-3 py-2 whitespace-nowrap">
-        <button disabled={working||!!imageAttempt} type="button" className="rounded bg-[#346ef6] px-2 py-1 text-white"
-         onClick={()=>call(()=>onAdd(newDraft),()=>setAdding(false))}><ActionIcon name="save"/>保存新配色</button>
-        <button type="button" disabled={working} onClick={()=>{setImageAttempt(null);setAdding(false);}} className="ml-2"><ActionIcon name="close"/>取消</button>
+        <button type="button" disabled={working} onClick={()=>{setImageAttempt(null);setAdding(false);}} className="pattern-action pattern-action-secondary">取消</button>
+        <button disabled={working||!!imageAttempt} type="button" className="pattern-action pattern-action-primary"
+         onClick={()=>call(()=>onAdd(newDraft),()=>setAdding(false))}>保存新配色</button>
        </td>
       </tr>:null}
      </tbody>
@@ -238,7 +237,6 @@ export function PatternColorwayEditor({
    {confirmRemove&&<PatternDeleteDialog key={confirmRemove.id} apiFetch={apiFetch} kind="colorway"
     id={confirmRemove.id} label={confirmRemove.patternNo} onClose={()=>setConfirmRemove(null)}
     onDelete={()=>onDeleteVersion(confirmRemove)}/>}
-   <footer className="border-t px-4 py-2 text-[11px] text-slate-500">题材标签由花型统一维护。每个配色保留独立花型图；上传、删除图片与备注一起保存，取消不改变原关联。配色序号保存后永久只读。</footer>
   </div>
  </div>;
 }
