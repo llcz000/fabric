@@ -7,6 +7,16 @@ import path from 'node:path';
 import {validateProfile,assertWritable,collectBrowserFiles,verifyFiles,runPhases,parseArgs,hash,phasePlan,assertPublishedEvidence,releaseTimingReport,recordRollbackReceipt} from './core.mjs';
 import * as releaseCore from './core.mjs';
 
+test('unresolved changes have no confirmation key or executable fallback',()=>{
+ const plan={mode:'review',reason:'added-or-removed-code',unscopedChanges:['new.ts']};
+ const context={current:{files:[]}};
+ const review=releaseCore.fullUiReview(plan,context);
+ assert.equal(review.needsUserConfirmation,false);
+ assert.equal(review.confirmationKey,undefined);
+ assert.deepEqual(review.blockers,['added-or-removed-code','new.ts']);
+ assert.throws(()=>releaseCore.requireBrowserApproval(plan,context,{fullUi:true}),/new.ts/);
+});
+
 test('acceptance distinguishes exact evidence from file selection, reuse and missing timing',()=>{
  const item={file:'a',title:'one'},plan={caseFilter:true,priorities:{p0:[]},requiredCases:[item],
   originalSpecs:['a','b'],specs:['a'],result:{executed:true,passed:1,skipped:0,passedCases:[item]}};

@@ -18,6 +18,20 @@ const editorCases=[
  {file:'tests/ui/product-image-upload.spec.ts',title:'AC-05: a TIFF named WebP displays the decoded server thumbnail in the colorway editor'},
  {file:'tests/ui/pattern-visual-polish.spec.ts',title:'desktop gallery counts create'}
 ];
+// Only isolated component changes can use this union. Never infer coverage for an unknown caller.
+const patternCases=new Map([
+ ['PatternPagination',[
+  ['pattern-pagination','both pattern pagination bars jump directly and stay in sync'],
+  ['pattern-pagination','76 masters / 144 versions: all four pages complete and unique, last-page controls and filtering reset']]],
+ ['PatternDimensionFields',[
+  ...[1440,360].map(width=>['pattern-dimensions','master dimensions create edit clear cancel and error at '+width+'px']),
+  ['pattern-dimensions','late list response from colorway save cannot overwrite saved master dimensions']]],
+ ['PatternTagControls',[
+  ...[1440,360].map(width=>['pattern-visual-polish','stable tag popovers, checkmarks, keyboard and pending drafts '+width]),
+  ['pattern-dimensions','list edits color family independently and filters the saved master 1440'],
+  ['pattern-dimensions','master color selection and filtering at 360']]]
+].map(([name,cases])=>['src/components/product-master-v2/'+name+'.tsx',
+ cases.map(([spec,title])=>({file:'tests/ui/'+spec+'.spec.ts',title}))]));
 const editorPaths=new Set([
  ...['PatternColorwayEditor.tsx','PatternDeleteDialog.tsx','PatternDimensionFields.tsx','PatternTagControls.tsx',
   'TopicTagPicker.tsx','ImageUploadField.tsx','imageUploadField.css','PatternWorkspaceV2.tsx','PatternLibraryV2.tsx',
@@ -644,7 +658,7 @@ export function selectBrowserValidation({root,previous,current,baselineReleaseId
  const useToolChecks=productImages||productDeletion||selected.some(profile=>profile.id==='pattern-library')||imageAssets||toolingOnly;
  const releaseChecks=[...(tooling.length?['node']:[]),...(tooling.some(p=>migrationToolPaths.includes(p))?['python']:[]),
   ...selectedGovernance.map(check=>check.id)];
- const base={version:1,rulesVersion:'fabric-browser-scope-v9',baselineReleaseId,candidateManifestSha256:sourceSha256,
+ const base={version:1,rulesVersion:'fabric-browser-scope-v10',baselineReleaseId,candidateManifestSha256:sourceSha256,
   changedFiles,migrations,profiles:[],specs:[],unitFiles:fabricChecks,postBuildScripts:[],releaseChecks,
   priorities:priorities(),specialistChanges,...(packageImpact?{packageImpact}:{})};
  const sampleExcelScope=Object.entries(sampleExcelSortFiles);
@@ -731,11 +745,11 @@ export function selectBrowserValidation({root,previous,current,baselineReleaseId
  const required=[...specs,...unitFiles,...postBuildScripts];
  const missingChecks=sortedUnique([...required.filter(p=>!next.has(p)),...governanceMissing]);
  let result;
- if(unmappedMigrations.length)result={...base,mode:'full',reason:'unmapped-migrations',unmappedMigrations,unmappedFiles};
+ if(unmappedMigrations.length)result={...base,mode:'review',reason:'unmapped-migrations',unmappedMigrations,unmappedFiles};
  else if(!code.length)result={...base,mode:'none',reason:specialistChanges.length?'browser-specialist-only':'no-code-changes'};
- else if(unscopedChanges.length)result={...base,mode:'full',reason:'added-or-removed-code',unscopedChanges,unmappedFiles};
- else if(unmappedFiles.length||hasSharedImageSchema&&!imageMigration)result={...base,mode:'full',reason:'unmapped-or-shared-code',unmappedFiles};
- else if(missingChecks.length)result={...base,mode:'full',reason:'missing-required-check',missingChecks};
+ else if(unscopedChanges.length)result={...base,mode:'review',reason:'added-or-removed-code',unscopedChanges,unmappedFiles};
+ else if(unmappedFiles.length||hasSharedImageSchema&&!imageMigration)result={...base,mode:'review',reason:'unmapped-or-shared-code',unmappedFiles};
+ else if(missingChecks.length)result={...base,mode:'review',reason:'missing-required-check',missingChecks};
  else if(!specs.length)result={...base,mode:'none',
   reason:!runtimeCode.length&&contractUnitFiles.length?'registered-unit-tests-only':!runtimeCode.length?'development-governance-only':imageAssets?'server-image-assets-only-no-ui-impact':'release-tooling-only',
   profiles:sortedUnique([...(imageAssets?['image-asset-ingestion']:[]),
@@ -743,6 +757,15 @@ export function selectBrowserValidation({root,previous,current,baselineReleaseId
    ...contractUnitFiles.map(contractArea)]),unitFiles};
  else result={...base,mode:'scoped',reason:'exact-registered-page-scope',profiles:sortedUnique(applied.length?applied.map(p=>p.id):imageAssets?['image-asset-ingestion']:[]),
   specs,unitFiles,postBuildScripts,priorities:priorities(releaseBasics,affectedSpecs)};
+ const components=runtimeCode.filter(file=>!releaseToolPaths.includes(file));
+ if(!fullUi&&result.mode==='scoped'&&!migrations.length&&!specialistChanges.length&&components.length&&
+    components.every(file=>patternCases.has(file))&&result.profiles.every(name=>name==='pattern-library')){
+  const caseSources=components.map(file=>({file,cases:patternCases.get(file)}));
+  const requiredCases=caseSources.flatMap(source=>source.cases);
+  const files=sortedUnique(requiredCases.map(item=>item.file));
+  result={...result,caseFilter:true,caseSources,originalSpecs:result.specs,requiredCases,
+   specs:sortedUnique([...smoke,...files]),priorities:priorities(releaseBasics,files)};
+ }
  // Only specialize after all missing-check, mapping and migration decisions.
  if(!fullUi&&result.mode==='scoped'&&!migrations.length&&!specialistChanges.length&&!helperFiles.size&&
     runtimeCode.includes('src/components/product-master-v2/PatternColorwayEditor.tsx')&&
@@ -753,15 +776,16 @@ export function selectBrowserValidation({root,previous,current,baselineReleaseId
   result={...result,caseFilter:true,originalSpecs:result.specs,requiredCases:editorCases,specs:sortedUnique([...smoke,...files]),
    priorities:priorities(releaseBasics,files)};
  }
- // Widening the browser run must not discard required unit/post-build checks or hide why it was requested.
- if(fullUi||result.mode==='full'){
+ // Missing impact evidence has no executable fallback, even with an explicit full flag.
+ if(fullUi||result.mode==='review'){
+  const review=result.mode==='review';
   const automaticReason=styleReview?'stylesheet-only-visual-change':result.reason;
-  result={...result,mode:'full',reason:fullUi?'explicit-full-ui':automaticReason,automaticReason,
+  result={...result,mode:review?'review':'full',reason:review?automaticReason:'explicit-full-ui',automaticReason,
    unscopedChanges,unmappedFiles,unmappedMigrations,missingChecks,
    profiles:sortedUnique([...result.profiles,...applied.map(profile=>profile.id)]),unitFiles,postBuildScripts,
-   requiredSpecs:affectedSpecs,specs:[],priorities:priorities(releaseBasics,'all-affected-and-extended')};
+   requiredSpecs:affectedSpecs,specs:[],priorities:review?priorities():priorities(releaseBasics,'all-affected-and-extended')};
  }
- if(quickUi&&(result.mode==='full'||!code.length))throw Error('--quick-ui requires a registered impact scope: '+JSON.stringify(result));
+ if(quickUi&&(result.mode==='review'||result.mode==='full'||!code.length))throw Error('--quick-ui requires a registered impact scope: '+JSON.stringify(result));
 
  return result;
 }
@@ -775,8 +799,9 @@ export function runBrowserWithProgress(executable,args,{root,log,liveLog,env,tim
 }
 
 export function executeBrowserValidation(plan,{root,dir,execPath=process.execPath,run,buildCandidate=()=>{}}){
- if(!['full','scoped','none'].includes(plan.mode))throw Error('Browser validation: invalid mode');
  if(plan.missingChecks?.length)throw Error('Browser validation: missing required checks: '+plan.missingChecks.join(', '));
+ if(plan.mode==='review')throw Error('Browser validation: unresolved change impact: '+plan.reason);
+ if(!['full','scoped','none'].includes(plan.mode))throw Error('Browser validation: invalid mode');
  if(plan.releaseChecks?.includes('node'))run(execPath,['--test','scripts/release/release.test.mjs','scripts/release/browser-validation.test.mjs'],
   {log:path.join(dir,'release-scope-check.log'),label:'releaseScopeCheck'});
  if(plan.releaseChecks?.includes('python'))run('python',['scripts/release/remote_test.py'],

@@ -49,6 +49,7 @@ export function parseArgs(argv){
 // Bind a separate confirmation to the reviewed inputs, not to volatile Git metadata.
 export function fullUiReview(plan,context,missingMigrations=[],pending=[]){
  const blockers=[...pending,...missingMigrations,...(plan.missingChecks??[]),...(plan.unmappedMigrations??[])];
+ if(plan.mode==='review')blockers.push(plan.reason,...new Set([...(plan.unscopedChanges??[]),...(plan.unmappedFiles??[])]));
  const files=context.current.files.map(f=>[f.path,f.sha256]).sort(([a],[b])=>a.localeCompare(b));
  const key=hash(JSON.stringify([context.baselineReleaseId,files,plan.migrations,plan.rulesVersion,
   plan.automaticReason??plan.reason,plan.requiredSpecs,plan.unitFiles,plan.postBuildScripts])).slice(0,16);
@@ -149,7 +150,7 @@ export function scopeAcceptance(plan){
   result.skipped===0&&expected.every(e=>actual.some(a=>a.file===e.file&&a.title===e.title));
  const status=!result?'planned':!result.executed?'not-executed':!plan.caseFilter?'case-filter-not-applied':
   matches?'matched':'unverified';
- return {status,mode:plan.mode,reason:plan.automaticReason??plan.reason,profiles:plan.profiles,
+ return {status:plan.mode==='review'?'impact-review-required':status,caseSources:plan.caseSources,mode:plan.mode,reason:plan.automaticReason??plan.reason,profiles:plan.profiles,
   originalSpecCount:plan.originalSpecs?.length??null,selectedSpecCount:plan.specs?.length??null,
   excludedSpecs:plan.originalSpecs?.filter(file=>!plan.specs.includes(file)),
   expectedCases:expected.length||null,passed:result?.passed??null,skipped:result?.skipped??null,

@@ -95,17 +95,17 @@ test('dashboard shared directory and fixture retain adjacent coverage',()=>{
  assert(plan.specs.includes('tests/ui/document-product-picker.spec.ts'));
  assert(plan.specs.includes(statsSpec));
 });
-test('explicit full UI retains automatic reasons and does not drop focused tests',()=>{
+test('explicit full UI cannot override unresolved paths or drop focused tests',()=>{
  const unknown='src/components/document-product-selector/Unexpected.tsx';
  const ctx=dashboardContext([ranking,unknown,'package.json']);
  ctx.previous.files=ctx.previous.files.filter(f=>f.path!==unknown);
  const automatic=selectBrowserValidation(ctx);
  const full=selectBrowserValidation({...ctx,fullUi:true});
- assert.equal(full.reason,'explicit-full-ui');assert.equal(full.automaticReason,automatic.reason);
+ assert.equal(full.mode,'review');assert.equal(full.reason,automatic.reason);assert.equal(full.automaticReason,automatic.reason);
  assert.deepEqual(full.unscopedChanges,[unknown]);assert.deepEqual(full.unmappedFiles,[unknown,'package.json'].sort());
  assert.equal(full.packageImpact.kind,'conservative');
  assert.deepEqual(full.unitFiles,statsUnits);
- assert.deepEqual(full.specs,[]); // no path filter on a full run
+ assert.deepEqual(full.specs,[]); // unresolved paths cannot launch tests
  assert.equal(selectBrowserValidation(dashboardContext([ranking],{fullUi:true})).automaticReason,'exact-registered-page-scope');
  assert.throws(()=>selectBrowserValidation({...ctx,quickUi:true}),/registered impact/);
 });
@@ -122,15 +122,15 @@ test('missing ranking coverage, deletions and shared changes stay protected',()=
  for(const missing of [statsSpec,...statsUnits]){
   const ctx=dashboardContext([ranking]);
   for(const side of ['previous','current'])ctx[side].files=ctx[side].files.filter(f=>f.path!==missing);
-  assert.equal(selectBrowserValidation(ctx).mode,'full');
+  assert.equal(selectBrowserValidation(ctx).mode,'review');
   const full=selectBrowserValidation({...ctx,fullUi:true});
   assert(full.missingChecks.includes(missing));
   assert.throws(()=>executeBrowserValidation(full,{run(){throw Error('must stop before build');}}),/missing required/i);
  }
  const deleted=dashboardContext([ranking]);deleted.current.files=deleted.current.files.filter(f=>f.path!==ranking);
- assert.equal(selectBrowserValidation(deleted).mode,'full');
+ assert.equal(selectBrowserValidation(deleted).mode,'review');
  for(const path of ['src/App.tsx','scripts/release/cli.mjs','scripts/fabric-knowledge-registry.json','scripts/tsconfig-ci-backend.json'])
-  assert.equal(selectBrowserValidation(dashboardContext([ranking,path])).mode,'full');
+  assert.equal(selectBrowserValidation(dashboardContext([ranking,path])).mode,'review');
 });
 const governancePaths=['scripts/fabric-change-router.mjs','scripts/fabric-change-router.test.mjs',
  'scripts/fabric-dev-feedback.mjs','scripts/fabric-dev-feedback.test.mjs',
@@ -140,7 +140,7 @@ test('release governance scope is discoverable in the knowledge registry without
  const registry=JSON.parse(readFileSync(new URL('../fabric-knowledge-registry.json',import.meta.url),'utf8'));
  const domain=registry.domains.find(domain=>domain.id==='development-governance');
  assert.deepEqual([...domain.source].sort(),[...governancePaths,'scripts/fabric-knowledge-registry.json'].sort());
- assert.equal(selectBrowserValidation(context(['scripts/fabric-knowledge-registry.json'])).mode,'full');
+ assert.equal(selectBrowserValidation(context(['scripts/fabric-knowledge-registry.json'])).mode,'review');
 });
 function governanceContext(changes, options={}){
  const ctx=context(changes,options);
@@ -176,11 +176,11 @@ test('governance is scoped by literal paths and never suppresses mixed business,
  assert.deepEqual(mixed.specs,[...smoke,gallerySpec].sort());
  assert(mixed.releaseChecks.includes('change-router'));
  for(const risky of ['package.json','scripts/release/cli.mjs','scripts/ui-workflow-gate.mjs','scripts/fabric-change-router-extra.mjs']){
-  assert.equal(selectBrowserValidation(governanceContext([tool,gallery,risky])).mode,'full',risky);
+  assert.equal(selectBrowserValidation(governanceContext([tool,gallery,risky])).mode,'review',risky);
  }
  const removed=governanceContext([tool]);
  removed.current.files=removed.current.files.filter(file=>file.path!==tool);
- assert.equal(selectBrowserValidation(removed).mode,'full');
+ assert.equal(selectBrowserValidation(removed).mode,'review');
  const missingTest=governanceContext([tool]);
  for(const side of ['previous','current'])missingTest[side].files=missingTest[side].files.filter(file=>file.path!==governancePaths[1]);
  assert.equal(selectBrowserValidation(missingTest).reason,'missing-required-check');
@@ -220,8 +220,8 @@ test('package proof is tied to both manifests and cannot exempt runtime, lockfil
   packageContext(basePackage,{...nextPackage,scripts:{...nextPackage.scripts,'change:plan':'node scripts/other.mjs'}}),
   packageContext(nextPackage,basePackage),
   packageContext(basePackage,nextPackage,['package-lock.json']),
-  {...first,fullUi:true},
- ])assert.equal(selectBrowserValidation(bad).mode,'full');
+ ])assert.equal(selectBrowserValidation(bad).mode,'review');
+ assert.equal(selectBrowserValidation({...first,fullUi:true}).mode,'full');
  const missing=packageContext();
  missing.current.files=missing.current.files.filter(file=>file.path!=='scripts/fabric-change-router.test.mjs');
  assert.equal(selectBrowserValidation(missing).reason,'added-or-removed-code');
@@ -238,10 +238,10 @@ test('all five known development commands select deduplicated governance checks,
  assert.equal(p.mode,'none');
  assert.equal(p.packageImpact.changedScripts.length,5);
  assert.deepEqual(p.releaseChecks,['change-router','dev-feedback','knowledge-graph']);
- assert.equal(selectBrowserValidation(packageContext(after,before)).mode,'full');
+ assert.equal(selectBrowserValidation(packageContext(after,before)).mode,'review');
  const hooked={...before,scripts:{...before.scripts,build:'npm run change:plan && vite build'}};
  const hookedNext={...after,scripts:{...after.scripts,build:hooked.scripts.build}};
- assert.equal(selectBrowserValidation(packageContext(hooked,hookedNext)).mode,'full');
+ assert.equal(selectBrowserValidation(packageContext(hooked,hookedNext)).mode,'review');
 });
 
 test('package evidence requires a raw snapshot bound to the verified release baseline, not just a local file',()=>{
@@ -329,6 +329,21 @@ test('pattern library scope registers upload and image-grid additions without ac
  const report=JSON.parse(reportFor(cases.map(c=>c.file),fixtureRoot));
  report.suites[0].specs.forEach((spec,i)=>{spec.title=cases[i].title;spec.tests[0].results[0].duration=i+1;});
  const execute=()=>executeBrowserValidation(focused,{root:fixtureRoot,dir:fixtureRoot,run:()=>JSON.stringify(report)});
+ const isolated=structuredClone(editor);
+ for(const file of isolated.current.files)file.sha256=isolated.previous.files.find(old=>old.path===file.path).sha256;
+ const change=name=>{
+  const path='src/components/product-master-v2/'+name+'.tsx';
+  if(!isolated.current.files.some(f=>f.path===path)){
+   isolated.previous.files.push({path,sha256:'old'});isolated.current.files.push({path,sha256:'new'});
+  }else isolated.current.files.find(f=>f.path===path).sha256='edited';
+  return selectBrowserValidation(isolated);
+ };
+ const page=change('PatternPagination');
+ assert.equal(page.requiredCases.length,2);
+ assert.deepEqual(page.priorities.p1,['tests/ui/pattern-pagination.spec.ts']);
+ assert.equal(change('PatternDimensionFields').requiredCases.length,5);
+ assert.equal(change('PatternTagControls').requiredCases.length,9);
+ assert.equal(change('PatternLibraryV2').caseFilter,undefined);
  const recorded=execute();
  assert.equal(recorded.passedCases.length,7);
  assert.equal(recorded.passedCases[6].durationMs,7);
@@ -348,9 +363,13 @@ test('pattern library scope registers upload and image-grid additions without ac
  assert.notEqual(selectBrowserValidation(missing).mode,'scoped');
  const unknown=structuredClone(edit);
  unknown.current.files.push({path:'server/product-master/newEditor.ts',sha256:'new'});
- assert.equal(selectBrowserValidation(unknown).mode,'full');
+ for(const fullUi of [false,true]){
+  const blocked=selectBrowserValidation({...unknown,fullUi});
+  assert.equal(blocked.mode,'review');
+  assert.throws(()=>executeBrowserValidation(blocked,{run:()=>assert.fail('unexpected execution')}),/unresolved change impact/);
+ }
  candidate.current.files=candidate.current.files.filter(file=>file.path!=='tests/ui/pattern-grid.spec.ts');
- assert.equal(selectBrowserValidation(candidate).mode,'full');
+ assert.equal(selectBrowserValidation(candidate).mode,'review');
 });
 
 test('active sample reference migration runs its product checks and edited specs without activating their entire profiles',()=>{
@@ -418,35 +437,35 @@ test('a customer form and customer-selection change keeps the required checks of
 test('missing quick-create coverage or an unrelated unregistered file cannot use the customer form scope',()=>{
  const unknown='src/components/document-product-selector/UnregisteredDocumentView.tsx';
  const mixed=selectBrowserValidation(context([...customerFormPaths,unknown]));
- assert.equal(mixed.mode,'full');assert.deepEqual(mixed.unmappedFiles,[unknown]);
+ assert.equal(mixed.mode,'review');assert.deepEqual(mixed.unmappedFiles,[unknown]);
  const ctx=context(customerFormPaths);
  ctx.current.files=ctx.current.files.filter(f=>f.path!=='src/components/document-product-selector/V2DocumentWorkspace.test.ts');
  assert.equal(selectBrowserValidation(ctx).reason,'added-or-removed-code');
  for(const side of ['previous','current'])ctx[side].files=ctx[side].files.filter(f=>f.path!=='src/components/document-product-selector/V2DocumentWorkspace.test.ts');
  assert.equal(selectBrowserValidation(ctx).reason,'missing-required-check');
 });
-test('a customer change with an unregistered permission file or a missing order check still runs full regression',()=>{
- assert.equal(selectBrowserValidation(context([...customerRenamePaths,'server/customers/access.ts'])).mode,'full');
+test('a customer change with an unregistered permission file or a missing order check requires impact review',()=>{
+ assert.equal(selectBrowserValidation(context([...customerRenamePaths,'server/customers/access.ts'])).mode,'review');
  const ctx=context(customerRenamePaths);
  for(const side of ['previous','current'])ctx[side].files=ctx[side].files.filter(f=>f.path!=='server/order-v2/documents.test.ts');
  assert.equal(selectBrowserValidation(ctx).reason,'missing-required-check');
 });
-test('shared code, server, runner, config and unknown scope force full browser regression even beside a known page',()=>{
+test('shared code, server, runner, config and unknown scope require impact review even beside a known page',()=>{
  for(const p of ['src/components/ui/Toast.tsx','src/components/product-master-v2/modelGalleryClient.ts',
   'src/components/product-master-v2/ProductTryOnDialog.tsx','src/components/product-master-v2/v2Experience.css',
   'src/App.tsx','server/auth.ts','scripts/release/cli.mjs','package-lock.json','vite.config.ts',
   'playwright.ui.config.ts','tests/ui/acceptance-layout.spec.ts','tests/ui/unknown.spec.ts','tools/ui-preview/unknown.tsx']){
   const result=selectBrowserValidation(context([gallery,p]));
-  assert.equal(result.mode,'full',p);assert.deepEqual(result.specs,[]);assert.match(result.reason,/unmapped/);
+  assert.equal(result.mode,'review',p);assert.deepEqual(result.specs,[]);assert.match(result.reason,/unmapped/);
  }
 });
 test('added/deleted registered paths and missing selected tests cannot use scoped validation',()=>{
  for(const side of ['previous','current']){
   const ctx=context([gallery]);ctx[side].files=ctx[side].files.filter(f=>f.path!==gallery);
-  assert.equal(selectBrowserValidation(ctx).mode,'full');
+  assert.equal(selectBrowserValidation(ctx).mode,'review');
  }
  const ctx=context([gallery]);for(const side of ['previous','current'])ctx[side].files=ctx[side].files.filter(f=>f.path!==gallerySpec);
- assert.equal(selectBrowserValidation(ctx).mode,'full');
+ assert.equal(selectBrowserValidation(ctx).mode,'review');
 });
 
 test('sample review layout, acceptance updates and review-only rules use affected browser coverage',()=>{
@@ -472,25 +491,25 @@ test('sample review layout, acceptance updates and review-only rules use affecte
  assert.equal(scan.mode,'scoped');
  for(const unit of units)assert.ok(scan.unitFiles.includes(unit));
  assert.ok(scan.specs.includes('tests/ui/scan-selection.spec.ts'));
- assert.equal(selectBrowserValidation(scenario(['server/customer-samples/unmapped.ts'])).mode,'full');
+ assert.equal(selectBrowserValidation(scenario(['server/customer-samples/unmapped.ts'])).mode,'review');
  assert.deepEqual(plan.profiles,['sample-selection-ui']);
  assert.deepEqual(plan.specs,[...new Set([...checks,...smoke])].sort());
  assert.deepEqual(plan.releaseChecks,['node']);
- assert.equal(selectBrowserValidation(scenario(['scripts/release/cli.mjs'])).mode,'full');
+ assert.equal(selectBrowserValidation(scenario(['scripts/release/cli.mjs'])).mode,'review');
  const tile=folder+'SampleProductTile.tsx',spec='tests/ui/sample-product-tile.spec.ts';
  const toast='src/components/ui/Toast.tsx',registry='scripts/fabric-knowledge-registry.json';
  const batch=scenario([tile,spec,toast,registry]);
  batch.previous.files=batch.previous.files.filter(entry=>![tile,spec].includes(entry.path));
  batch.current.files.find(entry=>entry.path===toast).sha256='407a8a304c6132eb84b1b9e15e4734dc86cba54cb9e0910402029c3ab2dc97c5';
  batch.current.files.find(entry=>entry.path===registry).sha256='06fa689a0969ee903993ead505cdd26ea5619e96bbfd4d414354c152ae22e678';
- assert.equal(selectBrowserValidation(batch).mode,'full');
+ assert.equal(selectBrowserValidation(batch).mode,'review');
  batch.baselineReleaseId='20261212t123231588-b2f0e241';
  assert.equal(selectBrowserValidation(batch).mode,'scoped');
  assert.ok(selectBrowserValidation(batch).specs.includes(spec));
  for(const name of [toast,registry]){
   const drift=structuredClone(batch);
   drift.current.files.find(entry=>entry.path===name).sha256='unreviewed';
-  assert.equal(selectBrowserValidation(drift).mode,'full');
+  assert.equal(selectBrowserValidation(drift).mode,'review');
  }
 });
 const selectionFolder='src/components/product-master-v2/';
@@ -547,10 +566,10 @@ test('registered unit changes retain mixed business scopes and cannot bless new,
  for(const side of ['previous','current']){
   const ctx=selectionContext(selectionContractTests);
   ctx[side].files=ctx[side].files.filter(file=>file.path!==selectionContractTests[0]);
-  assert.equal(selectBrowserValidation(ctx).mode,'full');
+  assert.equal(selectBrowserValidation(ctx).mode,'review');
  }
  for(const file of ['src/lib/sampleCardScanLink.ts','src/lib/unknown.test.ts','package.json']){
-  assert.equal(selectBrowserValidation(selectionContext([...selectionContractTests,file])).mode,'full',file);
+  assert.equal(selectBrowserValidation(selectionContext([...selectionContractTests,file])).mode,'review',file);
  }
  assert.equal(selectBrowserValidation(selectionContext(selectionContractTests,{fullUi:true})).mode,'full');
 });
@@ -581,7 +600,7 @@ test('mixed selection paths take the union; shared styling and missing checks re
   assert(result.specs.includes(selectionDirectory)&&result.specs.includes(selectionScan));
   const incomplete=selectionContext(changed.map(p=>selectionFolder+p));
   incomplete.current.files=incomplete.current.files.filter(entry=>entry.path!==selectionDirectory);
-  assert.equal(selectBrowserValidation(incomplete).mode,'full');
+  assert.equal(selectBrowserValidation(incomplete).mode,'review');
  }
  const union=choose(['FocusedSampleSelection.tsx','ManualSelectionPane.tsx']);
  assert.deepEqual(union.specs,[...smoke,selectionScan,selectionDirectory,selectionTile,selectionCardFlow].sort());
@@ -590,10 +609,10 @@ test('mixed selection paths take the union; shared styling and missing checks re
  assert.equal(choose(['FocusedSampleSelection.tsx'],{fullUi:true}).mode,'full');
  const missing=selectionContext([selectionFolder+'FocusedSampleSelection.tsx']);
  missing.current.files=missing.current.files.filter(entry=>entry.path!==selectionScan);
- assert.equal(selectBrowserValidation(missing).mode,'full');
+ assert.equal(selectBrowserValidation(missing).mode,'review');
 });
 test('migration and explicit full UI overrides cannot be downgraded by quick UI; documents alone need no browser run',()=>{
- assert.equal(selectBrowserValidation(context([gallery],{migrations:['model-gallery']})).mode,'full');
+ assert.equal(selectBrowserValidation(context([gallery],{migrations:['model-gallery']})).mode,'review');
  assert.equal(selectBrowserValidation(context([gallery],{fullUi:true})).mode,'full');
  assert.throws(()=>selectBrowserValidation(context([gallery,'server/auth.ts'],{quickUi:true})),/quick-ui/);
  assert.throws(()=>selectBrowserValidation(context([],{quickUi:true})),/quick-ui/);
@@ -606,7 +625,7 @@ test('customer history date hotfix omits browser regression only for the existin
  const changes=[date,'server/customers/service.testFixture.ts','server/customers/v12.test.ts','scripts/release/cli.mjs'];
  const plan=selectBrowserValidation(context(changes,options));
  assert.equal(plan.mode,'none');assert.equal(plan.reason,'customer-history-date-hotfix');
- assert.equal(selectBrowserValidation(context(changes)).mode,'full');
+ assert.equal(selectBrowserValidation(context(changes)).mode,'review');
  for(const extra of [gallery,'server/customers/access.ts','scripts/release/remote.py'])assert.throws(()=>selectBrowserValidation(context([...changes,extra],options)),/date hotfix/);
  assert.throws(()=>selectBrowserValidation(context(changes.slice(1),options)),/date hotfix/);
  assert.throws(()=>selectBrowserValidation(context(changes,{...options,baselineReleaseId:'later-release'})),/date hotfix/);
@@ -623,14 +642,14 @@ test('document print layout changes select document browser, print-model and pos
  assert.deepEqual(result.postBuildScripts,[printQa]);
  const missing=context([printView]);
  missing.current.files=missing.current.files.filter(file=>file.path!==printSpec);
- assert.equal(selectBrowserValidation(missing).mode,'full');
+ assert.equal(selectBrowserValidation(missing).mode,'review');
 });
 test('the document print scope registration can ship with the exact reviewed fix on its verified baseline',()=>{
  const options={quickUi:true,baselineReleaseId:'20261116t014419464-d2a31ac2'};
  const result=selectBrowserValidation(context(printRegistration,options));
  assert.equal(result.mode,'scoped');
  assert.deepEqual(result.profiles,['document-print']);
- assert.equal(selectBrowserValidation(context(printRegistration)).mode,'full');
+ assert.equal(selectBrowserValidation(context(printRegistration)).mode,'review');
  for(const changes of [printRegistration.slice(1),[...printRegistration,'scripts/release/cli.mjs'],[...printRegistration,gallery]]){
   assert.throws(()=>selectBrowserValidation(context(changes,options)),/quick-ui/);
  }
@@ -671,7 +690,7 @@ test('deletion guidance registration is bound to the reviewed production baselin
  for(const extra of [{baselineReleaseId:'other-baseline'},{migrations:['product-auto-cards']},{fullUi:true}]){
   assert.throws(()=>selectBrowserValidation(candidate(extra)),/quick-ui/);
  }
- assert.equal(selectBrowserValidation(candidate({quickUi:false})).mode,'full');
+ assert.equal(selectBrowserValidation(candidate({quickUi:false})).mode,'review');
  const changed=candidate();changed.current.files.find(f=>f.path==='scripts/release/remote.py').sha256='another-executor';
  assert.throws(()=>selectBrowserValidation(changed),/quick-ui/);
  const missing=candidate();missing.current.files=missing.current.files.filter(f=>f.path!==smoke[1]);
@@ -704,7 +723,7 @@ test('administrator document lookup takes the reviewed scope only on the current
  assert(result.unitFiles.includes('src/components/product-master-v2/productCardAssociation.test.ts'));
  for(const override of [{baselineReleaseId:'different-release'},{migrations:['test-migration']},{fullUi:true}])
   assert.throws(()=>selectBrowserValidation(candidate(override)),/quick-ui/);
- assert.equal(selectBrowserValidation(candidate({quickUi:false})).mode,'full');
+ assert.equal(selectBrowserValidation(candidate({quickUi:false})).mode,'review');
  for(const mutate of [
   ctx=>{ctx.current.files.find(f=>f.path===shared).sha256='unreviewed';},
   ctx=>{ctx.previous.files=ctx.previous.files.filter(f=>f.path!==shared);},
@@ -825,7 +844,7 @@ test('document picker continuation selects its exact UI and selector contract ch
  assert.deepEqual(result.profiles,['document-product-picker']);
  assert.deepEqual(result.specs,[...smoke,...specs].sort());
  assert.deepEqual(result.unitFiles,units.sort());
- assert.equal(selectBrowserValidation(candidate([picker,workspace,selector,'server/unknown.ts'])).mode,'full');
+ assert.equal(selectBrowserValidation(candidate([picker,workspace,selector,'server/unknown.ts'])).mode,'review');
  const editor=['src/components/customers/CustomerChoice.tsx',...['DocumentItemsTable.tsx','SalesPieceInputs.tsx','SalesPieceInputs.test.ts'].map(file=>'src/components/document-product-selector/'+file)];
  for(const path of editor){
   const single=selectBrowserValidation(candidate([path]));
@@ -836,11 +855,11 @@ test('document picker continuation selects its exact UI and selector contract ch
  }
  const missingPieces=candidate(editor.slice(0,3));
  missingPieces.current.files=missingPieces.current.files.filter(entry=>entry.path!==editor[3]);
- assert.equal(selectBrowserValidation(missingPieces).mode,'full');
- assert.equal(selectBrowserValidation(candidate([...editor,'src/components/customers/Unknown.tsx'])).mode,'full');
+ assert.equal(selectBrowserValidation(missingPieces).mode,'review');
+ assert.equal(selectBrowserValidation(candidate([...editor,'src/components/customers/Unknown.tsx'])).mode,'review');
  const noContract=candidate();
  noContract.current.files=noContract.current.files.filter(entry=>entry.path!=='server/product-master/selectorRoutes.test.ts');
- assert.equal(selectBrowserValidation(noContract).mode,'full');
+ assert.equal(selectBrowserValidation(noContract).mode,'review');
  const tools=['scripts/release/browser-validation.mjs','scripts/release/browser-validation.test.mjs'];
  const registration=candidate([...Object.keys(documentPickerContinuationReviewedFiles),...tools],
   {baselineReleaseId:'20261202t030406082-6ddb1d4d',quickUi:true});
@@ -861,9 +880,9 @@ test('image asset backend-only fixes skip browser acceptance while unrelated cha
  assert.equal(result.mode,'none');assert.equal(result.reason,'server-image-assets-only-no-ui-impact');
  assert.deepEqual(result.specs,[]);assert.deepEqual(result.unitFiles,[...imageIngressUnits].sort());
  assert.deepEqual(result.releaseChecks,['node']);
- assert.equal(selectBrowserValidation(context([...files,'src/components/product-master-v2/PatternLibraryV2.tsx'])).mode,'full');
- assert.equal(selectBrowserValidation(context([...files,'server/auth.ts'])).mode,'full');
- assert.equal(selectBrowserValidation(context(files,{migrations:['image-assets']})).mode,'full');
+ assert.equal(selectBrowserValidation(context([...files,'src/components/product-master-v2/PatternLibraryV2.tsx'])).mode,'review');
+ assert.equal(selectBrowserValidation(context([...files,'server/auth.ts'])).mode,'review');
+ assert.equal(selectBrowserValidation(context(files,{migrations:['image-assets']})).mode,'review');
  assert.equal(selectBrowserValidation(context(files,{fullUi:true})).mode,'full');
  assert.equal(selectBrowserValidation(context(files,{quickUi:true})).mode,'none');
 });
@@ -951,7 +970,7 @@ test('registered image migration selects the actual image upload flow when new c
  assert.deepEqual(result.releaseChecks,['node','python']);
  for(const migrations of [['product-image-category-reuse','sample-contact'],['product-auto-cards']]){
   const plan=selectBrowserValidation({...ctx,migrations,quickUi:false});
-  assert.equal(plan.mode,'full');assert(plan.unmappedMigrations.length>0);
+  assert.equal(plan.mode,'review');assert(plan.unmappedMigrations.length>0);
  }
  const unknown=selectBrowserValidation({...ctx,quickUi:false,current:{files:[...ctx.current.files,{path:'server/other.ts',sha256:'new'}]}});
  assert.deepEqual(unknown.unmappedFiles,['server/other.ts']);
@@ -1085,7 +1104,7 @@ test('shared query filters also cover statistics and document numbers',()=>{
 test('query registration cannot hide shared paths, removals or missing cases',()=>{
  for(const shared of ['src/index.css','src/components/product-master-v2/V2App.tsx','server/order-v2/documentRoutes.ts']){
   const plan=selectBrowserValidation(queryContext([queryPanel,shared]));
-  assert.equal(plan.mode,'full');assert.deepEqual(plan.unmappedFiles,[shared]);
+  assert.equal(plan.mode,'review');assert.deepEqual(plan.unmappedFiles,[shared]);
   assert.deepEqual(plan.postBuildScripts,[queryScript]);
  }
  const ctx=queryContext([queryPanel]);
@@ -1118,7 +1137,7 @@ test('shared pattern tiles cover consumers and control helper runs through its i
  assert([owner,exhibition,...consumers].every(file=>plan.specs.includes(file)));
  assert(!plan.specs.includes(helper));
  ctx.current.files.find(f=>f.path===owner).sha256='old';
- assert.equal(selectBrowserValidation(ctx).mode,'full');
+ assert.equal(selectBrowserValidation(ctx).mode,'review');
 });
 
 test('new helper follows all verified test importers, not comments, shared runtime or missing sources',()=>{
@@ -1138,7 +1157,7 @@ test('new helper follows all verified test importers, not comments, shared runti
   assert.deepEqual(selectBrowserValidation(ctx).importReview.find(x=>x.file===helper).indirect,['shell.ts']);
   ctx.current.files.splice(-2);
   for(const entry of list.filter(x=>[spec,other].includes(x.path)))Object.assign(entry,file(entry.path,"// import './focus-utils';"));
-  assert.equal(selectBrowserValidation(ctx).mode,'full');
+  assert.equal(selectBrowserValidation(ctx).mode,'review');
   writeFileSync(path.join(root,helper),'modified');
   assert.throws(()=>selectBrowserValidation(ctx),/changed during import review/);
  }finally{rmSync(root,{recursive:true,force:true});}
