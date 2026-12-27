@@ -161,6 +161,31 @@ export function scopeAcceptance(plan){
   expectedCases:expected.length||null,passed:result?.passed??null,skipped:result?.skipped??null,
   byPriority:result?.passedByPriority,requiredCases:expected.length?expected:undefined};
 }
+// Collect evidence for the user-facing review. A successful deployment alone
+// establishes neither the necessity of a test nor the cause of a delay.
+function releaseReview(run,scope,phases,unattributedMs,overTarget,status){
+ const plan=run.manifest?.browserValidation;
+ const failures=[...(run.previousAttempts??[]),...Object.entries(phases).map(([phase,s])=>({phase,...s}))]
+  .filter(step=>step.status==='failed').map(step=>step.phase);
+ const triggers=plan?.impact?.map(({file,areas})=>({file,areas}))??[];
+ const result=plan?.result;
+ const reuse=result?.reused===true&&result.executed===false&&result.selfTest?.key;
+ const noBrowser=plan?.mode==='none'&&result?.executed===false;
+ const gaps=Object.keys(phases).filter(name=>phases[name].durationMs===null);
+ const needsReview=overTarget!==false||status!=='released'||failures.length||gaps.length||run.previousAttempts?.length;
+ return {
+  '必要性':{evidence:scope.reason&&plan?.changedFiles?.length?'按变更逐项核对':'待补充',
+   reason:scope.reason,changedFiles:plan?.changedFiles??[],triggers,
+   action:'说明每项检查对应的变更、风险及保留或删除依据'},
+  '重复性':{evidence:reuse?'已复用自测':noBrowser?'未安排浏览器检查':'待补充',
+   reused:scope.reusedCases,executed:scope.executedCases,reason:scope.reuseReason,
+   previousAttempts:run.previousAttempts?.length??0,
+   action:'对照自测与发布记录，列出重复项、重跑原因和耗时，未找到证据时不得断言没有重复'},
+  '根因':{evidence:needsReview?'待补充':'核对是否存在可避免的工作',
+   failures,missingTiming:gaps,unattributedMs,overTarget,
+   action:'结合日志说明异常原因、消除措施和下次验收标准，未知原因列明取证缺口'}
+ };
+}
 export function releaseTimingReport(run,progress={}){
  const prior=run.previousAttempts??[];
  const {wallElapsedMs=null,status='unknown'}=progress;
@@ -172,12 +197,16 @@ export function releaseTimingReport(run,progress={}){
  const measuredTotalMs=(run.preparedMs??0)+intervals.reduce((n,s)=>n+duration(s),0);
  const preparationOtherMs=run.preparation&&run.preparedMs!=null?
   Math.max(0,run.preparedMs-Object.values(run.preparation).reduce((sum,ms)=>sum+ms,0)):null;
+ const scope=scopeAcceptance(run.manifest?.browserValidation);
+ const unattributedMs=total===null?null:Math.max(0,total-measuredTotalMs);
+ const overTarget=total===null?null:total>targetMs;
  return {id:run.id,status,wallElapsedMs,targetMs,preparationOtherMs,
-  scopeAcceptance:scopeAcceptance(run.manifest?.browserValidation),substeps:run.substeps??[],
-  overTarget:total===null?null:total>targetMs,
+  review:releaseReview(run,scope,phases,unattributedMs,overTarget,status),
+  scopeAcceptance:scope,substeps:run.substeps??[],
+  overTarget,
   overByMs:total===null?null:Math.max(0,total-targetMs),
   withinTarget:status==='released'&&total!==null&&total<=targetMs,
-  measuredTotalMs,unattributedMs:total===null?null:Math.max(0,total-measuredTotalMs),
+  measuredTotalMs,unattributedMs,
   failedStageMs:intervals.filter(s=>s.status==='failed').reduce((n,s)=>n+duration(s),0),
   previousAttempts:prior,preparationMs:run.preparedMs??null,preparation:run.preparation??null,phases,
   browserValidation:run.manifest?.browserValidation??null,rolledBack:run.rolledBack===true,

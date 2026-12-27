@@ -47,6 +47,24 @@ test('acceptance distinguishes exact evidence from file selection, reuse and mis
  assert.equal(releaseCore.scopeAcceptance(plan).status,'not-executed');
 });
 
+test('release review always exposes necessity, duplication and root cause without guessing',()=>{
+ const empty=releaseTimingReport({}).review;
+ assert.deepEqual(Object.keys(empty),['必要性','重复性','根因']);
+ assert(Object.values(empty).every(item=>item.evidence==='待补充'));
+ const plan={mode:'scoped',changedFiles:['a.ts'],reason:'exact-registered-page-scope',
+  impact:[{file:'a.ts',areas:['editor']}],result:{executed:true,passed:2,reuseReason:'no-matching-self-test'}};
+ const run={manifest:{browserValidation:plan},preparedMs:10,previousAttempts:[{phase:'upload',status:'failed',durationMs:5}],
+  phases:{deploy:{status:'passed'}}};
+ const review=releaseTimingReport(run,{wallElapsedMs:350000,status:'released'}).review;
+ assert.deepEqual(review.必要性.triggers,plan.impact);
+ assert.equal(review.重复性.evidence,'待补充');
+ assert.equal(review.重复性.executed,2);
+ assert.deepEqual(review.根因.failures,['upload']);
+ assert.deepEqual(review.根因.missingTiming,['deploy']);
+ assert.equal(review.根因.unattributedMs,349985);
+ plan.result={executed:false,reused:true,selfTest:{key:'proof'},passed:2};
+ assert.equal(releaseTimingReport(run).review.重复性.evidence,'已复用自测');
+});
 test('wall time includes waits and earlier attempts without double counting them',()=>{
  const run={id:'fixture',preparedMs:10000,phases:{offsite:{status:'passed',durationMs:2000}}};
  releaseCore.retainAttempt(run,'offsite',{status:'failed',durationMs:5000,error:'reset'});
