@@ -6,7 +6,7 @@ import {useToast} from '../ui/Toast';
 import {PatternLibraryV2,type PatternLibraryV2Props} from './PatternLibraryV2';
 import {TopicTagPicker} from './TopicTagPicker';
 import {normalizePatternNumber,savePatternDraft,type PatternCreationProgress,type PatternColorDraft} from './patternCreateModel';
-import {ColorNames,TagSelector,masterColorChoices,masterColorPayload} from './PatternTagControls';
+import {TagDropdown,TagSelector,masterColorChoices,masterColorPayload} from './PatternTagControls';
 import {loadCatalogTags,resolveImageUrls,type CatalogTag} from './catalogModel';
 import {uploadImageAsset} from '../../lib/imageAssets';
 import {parsePatternDimensionDraft} from '../../lib/patternDimensions';
@@ -70,15 +70,10 @@ export function CreatePattern({apiFetch,onCancel,onSaved,onUpload,resolveImages}
  },[apiFetch,tagRevision]);
 
  useEffect(()=>{
-  const dismiss=(event:MouseEvent)=>{
-   const panel=dialog.current?.querySelector('details[open]');
-   if(panel&&!panel.contains(event.target as Node))panel.removeAttribute('open');
-  };
-  document.addEventListener('click',dismiss);
   const node=dialog.current,trigger=document.activeElement;
   node?.showModal();
   node?.querySelector<HTMLInputElement>('input[name=masterNo]')?.focus({preventScroll:true});
-  return()=>{document.removeEventListener('click',dismiss);node?.close();if(trigger instanceof HTMLElement&&trigger.isConnected)trigger.focus();};
+  return()=>{node?.close();if(trigger instanceof HTMLElement&&trigger.isConnected)trigger.focus();};
  },[]);
 
  const selectImages=(key:string,[file,...rest]:File[])=>{
@@ -139,7 +134,6 @@ export function CreatePattern({apiFetch,onCancel,onSaved,onUpload,resolveImages}
   }
  };
 
- const topicNames=topicIds.map(id=>topics.find(topic=>topic.id===id)?.name).filter(Boolean).join('、');
  const currentIndex=step?drafts.findIndex(draft=>draft.key===step.key)+1:0;
  const footerStatus=busy?(step?'配色 '+currentIndex+' / '+drafts.length+' · '+(step.stage==='upload'?'上传中':'核对缩略图中'):'正在保存花型…'):'';
  return <dialog ref={dialog} aria-label="新增花型" className="pattern-create-dialog" onCancel={event=>{
@@ -148,11 +142,7 @@ export function CreatePattern({apiFetch,onCancel,onSaved,onUpload,resolveImages}
   <form onSubmit={event=>void submit(event)}>
    <header className="pattern-create-header"><h2>新增花型</h2></header>
    <div className="pattern-create-body">
-    <section aria-label="花型资料" className="pattern-create-base" onKeyDown={event=>{
-     if(event.key!=='Escape')return;
-     const panel=event.currentTarget.querySelector('details[open]');
-     if(panel){event.preventDefault();panel.removeAttribute('open');panel.querySelector('summary')?.focus();}
-    }}>
+    <section aria-label="花型资料" className="pattern-create-base">
      <div className="pattern-create-fields">
       <label className="pattern-create-number">花型编号 <span aria-hidden="true">*</span>
        <input required name="masterNo" maxLength={64} placeholder="例如 G0909"
@@ -161,21 +151,17 @@ export function CreatePattern({apiFetch,onCancel,onSaved,onUpload,resolveImages}
       <PatternDimensionFields width={width} height={height} disabled={busy||!!progress.current.master}
        onChange={(w,h)=>{setWidth(w);setHeight(h);}}/>
      </div>
-     <details name="pattern-create-tags" className="pattern-create-topics">
-      <summary><span>题材标签</span><span className="pattern-create-topic-selection">{topicNames||'选填'}</span></summary>
-      <div className="pattern-create-topic-body">
+     <TagDropdown label="题材标签" selected={topics.filter(t=>topicIds.includes(t.id))}
+      disabled={busy||tagsLoading||!!tagsError||!!progress.current.topicSaved}>
        <TopicTagPicker apiFetch={apiFetch} ariaLabel="新增花型题材标签" options={topics} selected={topicIds} onChange={setTopicIds}
         onTagCreated={tag=>setTopics(items=>[...items.filter(item=>item.id!==tag.id),tag])}
         disabled={busy||tagsLoading||!!tagsError||!!progress.current.topicSaved}/>
-      </div>
-     </details>
-     <details name="pattern-create-tags" className="pattern-create-topics">
-      <summary><span>花型色系</span><span className="pattern-create-topic-selection"><ColorNames tags={colors.filter(t=>colorIds.includes(t.id))} empty="选填"/></span></summary>
-      <div className="pattern-create-topic-body">
+     </TagDropdown>
+     <TagDropdown label="花型色系" colors selected={colors.filter(t=>colorIds.includes(t.id))}
+      disabled={busy||tagsLoading||!!tagsError||!!progress.current.colorSaved}>
        <TagSelector ariaLabel="新增花型色系" options={colors} selected={colorIds} onChange={setColorIds}
         disabled={busy||tagsLoading||!!tagsError||!!progress.current.colorSaved}/>
-      </div>
-     </details>
+     </TagDropdown>
      {tagsLoading&&<p role="status" className="pattern-create-note">正在读取题材标签…</p>}
      {tagsError&&<p role="alert" className="pattern-create-error">{tagsError} <button type="button" className="pattern-text-action"
       onClick={()=>setTagRevision(n=>n+1)}>重试</button></p>}

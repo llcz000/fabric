@@ -21,6 +21,71 @@ export function ColorNames({tags,empty='—'}:{tags:CatalogTag[];empty?:string})
   <span key={tag.id}><Swatch name={tag.name}/>{tag.name}</span>)}</span>:<>{empty}</>;
 }
 
+/** A draft stays with its owner. Opening and dismissing the picker never commits it. */
+export function TagDropdown({label,selected,colors=false,disabled=false,pending=false,children,actions}:{
+ label:string;selected:CatalogTag[];colors?:boolean;disabled?:boolean;pending?:boolean;
+ children:React.ReactNode;actions?:(close:()=>void)=>React.ReactNode;
+}){
+ const id=useId(),trigger=useRef<HTMLButtonElement>(null),panel=useRef<HTMLDivElement>(null);
+ const [open,setOpen]=useState(false);
+ const close=()=>{setOpen(false);trigger.current?.focus({preventScroll:true});};
+ useLayoutEffect(()=>{
+  if(!open)return;
+  const button=trigger.current!,menu=panel.current!;
+  // The top layer avoids clipping by both the native dialog and the scrolling editor.
+  menu.showPopover();
+  const place=()=>{
+   const rect=button.getBoundingClientRect(),viewport=window.visualViewport;
+   const top=viewport?.offsetTop??0,left=viewport?.offsetLeft??0;
+   const right=left+(viewport?.width??innerWidth),bottom=top+(viewport?.height??innerHeight);
+   const above=rect.top-top-16,below=bottom-rect.bottom-16;
+   const width=Math.min(Math.max(rect.width,colors?380:460),right-left-20);
+   const up=below<Math.min(menu.scrollHeight+2,360)&&above>below;
+   Object.assign(menu.style,{width:width+'px',left:Math.max(left+10,Math.min(rect.left,right-width-10))+'px',
+    maxHeight:Math.max(0,Math.min(400,up?above:below))+'px'});
+   menu.style.top=(up?rect.top-6-menu.offsetHeight:rect.bottom+6)+'px';
+  };
+  const outside=(event:Event)=>{
+   if(!menu.contains(event.target as Node)&&!button.contains(event.target as Node))setOpen(false);
+  };
+  const escape=(event:KeyboardEvent)=>{
+   if(event.key==='Escape'&&!event.isComposing){event.preventDefault();event.stopPropagation();close();}
+  };
+  place();
+  const resize=new ResizeObserver(place);resize.observe(menu);
+  document.addEventListener('pointerdown',outside,true);
+  document.addEventListener('focusin',outside,true);
+  document.addEventListener('keydown',escape,true);
+  window.addEventListener('scroll',place,true);
+  window.addEventListener('resize',place);
+  window.visualViewport?.addEventListener('resize',place);
+  return()=>{
+   resize.disconnect();
+   document.removeEventListener('pointerdown',outside,true);
+   document.removeEventListener('focusin',outside,true);
+   document.removeEventListener('keydown',escape,true);
+   window.removeEventListener('scroll',place,true);
+   window.removeEventListener('resize',place);
+   window.visualViewport?.removeEventListener('resize',place);
+   if(menu.matches(':popover-open'))menu.hidePopover();
+  };
+ },[open,colors]);
+ const visible=selected.slice(0,2);
+ return <div className="pattern-tag-field">
+  <button type="button" ref={trigger} disabled={disabled} aria-expanded={open} aria-controls={id}
+   className="pattern-tag-trigger" title={selected.map(t=>t.name).join('、')} onClick={()=>setOpen(!open)}>
+   <span>{label}</span>
+   <span className="pattern-tag-value">{!visible.length?'选填':colors?<ColorNames tags={visible}/>:visible.map(t=>t.name).join('、')}</span>
+   {selected.length>2&&<span>共{selected.length}项</span>}
+   {pending&&<small>未保存</small>}<ChevronDown size={16} aria-hidden="true"/>
+  </button>
+  <div id={id} ref={panel} popover="manual" className="pattern-tag-panel" role="group" aria-label={label+'选项'}>
+   {open&&<><div className="pattern-tag-scroll">{children}</div>
+    {actions&&<div className="pattern-tag-actions">{actions(close)}</div>}</>}
+  </div>
+ </div>;
+}
+
 export function TagSelector({options,selected,onChange,disabled=false,ariaLabel,reserved=0}:{
  options:CatalogTag[];selected:string[];onChange(value:string[]):void;disabled?:boolean;ariaLabel:string;
  reserved?:number;

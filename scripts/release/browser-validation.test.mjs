@@ -282,6 +282,7 @@ test('pattern library scope registers upload and image-grid additions without ac
   ...['PatternLibraryV2','PatternOriginalViewer','TopicFilterDropdown','patternBulkImportModel','nineUiGaps']
    .map(name=>'src/components/product-master-v2/'+name+'.test.ts')];
  const candidate=context([...newFiles,...required,'src/components/product-master-v2/PatternDimensionFields.tsx',
+  'src/components/product-master-v2/TopicTagPicker.tsx',
   'server/product-master/patternImageImport.ts','scripts/release/browser-validation.mjs']);
  // The existing shared image test is available on the verified baseline.
  for(const p of ['tests/ui/product-image-upload.spec.ts','server/product-master/productsV2.test.ts',

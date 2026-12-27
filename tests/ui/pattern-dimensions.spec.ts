@@ -7,7 +7,7 @@ for(const width of [1440,360])test('master color selection and filtering at '+wi
  const open=page.getByRole('button',{name:'编辑花型及配色 G0076',exact:true});
  const dialog=page.getByRole('dialog',{name:'编辑花型 G0076',exact:true});
  await open.click();
- await dialog.getByText('编辑色系').click();
+ await dialog.getByRole('button',{name:/^花型色系/}).click();
  for(const name of ['蓝色','粉色']){
   const tag=dialog.getByRole('button',{name,exact:true});
   if(width===360)expect((await tag.boundingBox())!.height).toBeGreaterThanOrEqual(44);
@@ -15,20 +15,20 @@ for(const width of [1440,360])test('master color selection and filtering at '+wi
  }
  await page.screenshot({path:`artifacts/pattern-dimensions/colors-${width}.png`});
  await dialog.getByText('保存色系').click();
- await expect(dialog.getByText('编辑色系')).toBeVisible();
+ await expect(dialog.getByRole('button',{name:/^花型色系/})).toHaveAttribute('aria-expanded','false');
  await dialog.getByLabel('关闭配色编辑').click();
  await page.getByRole('button',{name:'色系',exact:true}).click();
  await page.getByLabel('筛选花型色系').getByText('粉色').click();
  await page.keyboard.press('Escape');await page.getByRole('button',{name:'应用筛选'}).click();
  await expect(page.getByRole('button',{name:'编辑花型及配色 G0075'})).toHaveCount(0);
  await open.click();
- await dialog.getByText('编辑色系').click();
+ await dialog.getByRole('button',{name:/^花型色系/}).click();
  for(const name of ['蓝色','粉色']){
   const button=dialog.getByRole('button',{name,exact:true});
   await expect(button).toHaveAttribute('aria-pressed','true');await button.click();
  }
  await dialog.getByText('保存色系').click();
- await expect(dialog.getByText('编辑色系')).toBeVisible();
+ await expect(dialog.getByRole('button',{name:/^花型色系/})).toHaveAttribute('aria-expanded','false');
  await dialog.getByLabel('关闭配色编辑').click();
  await expect(open).toHaveCount(0);
 });

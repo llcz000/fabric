@@ -26,6 +26,7 @@ for(const width of [1440,360,390]){
   const save=dialog.getByRole('button',{name:'保存花型'});
   await expect(dialog.getByRole('textbox',{name:'花型编号'})).toBeFocused();
   await expect(dialog.getByLabel('配色 1 花型图',{exact:true})).toHaveCount(1);
+  expect((await dialog.locator('.image-upload-empty').boundingBox())!.height).toBeGreaterThanOrEqual(150);
   await expect(dialog.getByRole('button',{name:'添加配色'})).toBeInViewport();
   await expect(save).toBeInViewport();
   await page.screenshot({path:proof+'create-empty-'+width+'.png'});
@@ -33,8 +34,8 @@ for(const width of [1440,360,390]){
   await expect(dialog.getByRole('button',{name:'油画花卉',exact:true})).toBeVisible();
   await dialog.getByRole('button',{name:'油画花卉',exact:true}).click();
   await dialog.getByText('题材标签',{exact:true}).click();
-  await expect(dialog.locator('summary').filter({hasText:'题材标签'})).toContainText('油画花卉');
-  await expect(dialog.locator('summary').filter({hasText:'花型色系'})).toContainText('选填');
+  await expect(dialog.locator('.pattern-tag-trigger').filter({hasText:'题材标签'})).toContainText('油画花卉');
+  await expect(dialog.locator('.pattern-tag-trigger').filter({hasText:'花型色系'})).toContainText('选填');
   await dialog.getByRole('button',{name:'添加配色'}).click();
   await dialog.getByRole('button',{name:'添加配色'}).click();
   await expect(save).toBeInViewport();
@@ -188,4 +189,48 @@ for(const width of [1440,360])test('edit controls and size fields remain readabl
  await editor.getByRole('button',{name:'编辑',exact:true}).click();
  await expect(editor.getByLabel('上传花型图 G0076-1')).toHaveCount(1);
  await page.screenshot({path:proof+'edit-'+width+'.png'});
+});
+
+for(const width of [1440,360])test('stable tag popovers, checkmarks, keyboard and pending drafts '+width,async({page})=>{
+ await page.setViewportSize({width,height:width===360?800:900});
+ await page.goto(entry);
+ for(const edit of [false,true]){
+  await page.getByRole('button',{name:edit?'编辑花型及配色 G0076':'新增花型',exact:true}).click();
+  const dialog=page.getByRole('dialog',{name:edit?'编辑花型 G0076':'新增花型',exact:true});
+  const positions=()=>dialog.locator('.pattern-tag-trigger,h3,.pattern-create-footer').evaluateAll(nodes=>
+   nodes.map(n=>{const r=n.getBoundingClientRect();return [r.x,r.y,r.width,r.height];}));
+  const before=await positions();
+  for(const [label,choice] of [['题材标签','油画花卉'],['花型色系','蓝色']]){
+   const trigger=dialog.getByRole('button',{name:new RegExp('^'+label)});
+   await trigger.click();
+   const panel=dialog.getByRole('group',{name:label+'选项',exact:true});
+   await expect(panel).toBeInViewport({ratio:1});
+   const option=panel.getByRole('button',{name:choice,exact:true});
+   await option.click();
+   await expect(option).toHaveAttribute('aria-pressed','true');
+   await expect(option.locator('svg')).toBeVisible();
+   await expect(option).toHaveCSS('background-color','rgb(234, 242, 255)');
+   await expect(option).toHaveCSS('color','rgb(0, 83, 218)');
+   await expect(option).toHaveCSS('font-size','14px');
+   await expect(option).toHaveCSS('font-weight','500');
+   await expect(trigger.locator('span').first()).toHaveCSS('font-size','13px');
+   expect((await option.boundingBox())!.height).toBeGreaterThanOrEqual(width===360?44:40);
+   expect(await positions()).toEqual(before);
+   await page.screenshot({path:proof+'tags-'+width+'-'+(edit?'edit':'create')+'-'+label+'.png'});
+   await page.keyboard.press('Escape');
+   await expect(trigger).toBeFocused();
+   await expect(trigger).toContainText(choice);
+   if(edit)await expect(trigger).toContainText('未保存');
+   await trigger.click();
+   await expect(option).toHaveAttribute('aria-pressed','true');
+   if(edit)await panel.getByRole('button',{name:'取消',exact:true}).click();
+   else await dialog.locator('h2').click();
+   await expect(trigger).toHaveAttribute('aria-expanded','false');
+   expect(await positions()).toEqual(before);
+  }
+  if(!edit){
+   await dialog.getByRole('button',{name:'取消',exact:true}).click();
+   await page.getByRole('alertdialog').getByRole('button',{name:'确认关闭'}).click();
+  }
+ }
 });

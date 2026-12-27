@@ -9,7 +9,7 @@ import { Plus } from 'lucide-react';
 import type { CatalogTag } from './catalogModel';
 import { TopicTagPicker } from './TopicTagPicker';
 import { type PatternMasterItem, type PatternVersionItem } from './patternModel';
-import {ColorNames,TagSelector,masterColorChoices} from './PatternTagControls';
+import {ColorNames,TagDropdown,TagSelector,masterColorChoices} from './PatternTagControls';
 import {parsePatternDimensionDraft,formatPatternDimensions,type PatternDimensions} from '../../lib/patternDimensions';
 import {PatternThumbnail,verifyPatternThumbnail} from './PatternThumbnail';
 import {PatternDimensionFields} from './PatternDimensionFields';
@@ -42,8 +42,9 @@ export function PatternColorwayEditor({
  const [imageAttempt,setImageAttempt]=useState<{file:File;assetId?:string;error?:string}|null>(null);
  const [colorDraft,setColorDraft]=useState<string[]|null>(null);
  const assigned=master.colorTags??[];
- const [topicDraft,setTopicDraft]=useState(master.topicTags.map(t=>t.id));
- const [topicEditing,setTopicEditing]=useState(false);
+ const [topicDraft,setTopicDraft]=useState<string[]|null>(null);
+ const topicOptions=[...topics,...master.topicTags.filter(t=>!topics.some(x=>x.id===t.id))];
+ const colorOptions=masterColorChoices([...(colors??[]),...assigned.filter(t=>!colors?.some(c=>c.id===t.id))]);
  const [sizeEditing,setSizeEditing]=useState(false);
  const [width,setWidth]=useState(String(master.widthCm??'')),[height,setHeight]=useState(String(master.heightCm??''));
  const [adding,setAdding]=useState(false);
@@ -55,7 +56,7 @@ export function PatternColorwayEditor({
  useEffect(()=>{if(adding)newRow.current?.scrollIntoView?.({block:'nearest'});},[adding]);
  const unchangedInitialVersion=initialVersion&&editing===initialVersion.id&&!imageAttempt&&
   draft.remark===initialVersion.remark&&draft.isActive===initialVersion.isActive&&draft.patternImageAssetId===initialVersion.patternImageAssetId;
- const unsaved=(editing!==null&&!unchangedInitialVersion)||adding||topicEditing||colorDraft!==null||sizeEditing;
+ const unsaved=(editing!==null&&!unchangedInitialVersion)||adding||topicDraft!==null||colorDraft!==null||sizeEditing;
  const close=async()=>{
   if(working)return;
   if(unsaved){
@@ -150,27 +151,26 @@ export function PatternColorwayEditor({
      <><span>花型尺寸 <strong>{formatPatternDimensions(master)}</strong></span><span className="text-slate-500">全部配色共用</span>
       {canManage&&onSaveDimensions?<button type="button" disabled={working} onClick={()=>{setWidth(String(master.widthCm??''));setHeight(String(master.heightCm??''));setSizeEditing(true);}} className="rounded px-2 py-1 text-blue-700">修改尺寸</button>:null}</>}
 </div>
-    <div className="flex min-w-40 flex-1 flex-wrap items-center gap-2">
-     <strong>题材标签</strong>
-     {topicEditing?<><TopicTagPicker apiFetch={apiFetch} ariaLabel="修改题材标签" options={[...topics,...master.topicTags.filter(t=>!topics.some(x=>x.id===t.id))]} selected={topicDraft} onChange={setTopicDraft} onTagCreated={onTopicCreated} disabled={working}/>
-      <button type="button" disabled={working} onClick={()=>call(()=>onSaveMasterTags(topicDraft),()=>setTopicEditing(false))}
-       className="rounded bg-[#346ef6] px-2 py-1 text-white"><ActionIcon name="save"/>保存题材</button>
-      <button type="button" onClick={()=>setTopicEditing(false)}><ActionIcon name="close"/>取消</button></>:
-      <><span>{asTags(master.topicTags)}</span>
-      {canManage?<button type="button" onClick={()=>{setTopicDraft(master.topicTags.map(x=>x.id));setTopicEditing(true);}}
-       className="text-[#0053da] underline"><ActionIcon name="edit"/>维护</button>:null}</>}
-    </div>
-    <div className="pattern-master-colors flex flex-wrap items-center gap-2">
-     <strong>花型色系</strong>
-     {colorDraft&&colors&&onSaveColors?<><TagSelector ariaLabel="修改花型色系" selected={colorDraft} onChange={setColorDraft}
-      options={masterColorChoices([...colors,...assigned.filter(t=>!colors.some(c=>c.id===t.id))])} disabled={working}/>
-      <button type="button" disabled={working} className="rounded bg-[#0053da] px-3 py-1 text-white"
-       onClick={()=>call(()=>onSaveColors(colorDraft),()=>setColorDraft(null))}>保存色系</button>
-      <button type="button" disabled={working} onClick={()=>setColorDraft(null)}>取消</button></>:
-      <><ColorNames tags={assigned}/>
-       {canManage&&onSaveColors&&<button type="button" disabled={working||!colors} className="text-[#0053da] underline"
-        onClick={()=>setColorDraft(assigned.map(t=>t.id))}>编辑色系</button>}</>}
-    </div>
+    {canManage?<TagDropdown label="题材标签" disabled={working} pending={!!topicDraft}
+     selected={topicDraft?topicOptions.filter(t=>topicDraft.includes(t.id)):master.topicTags}
+     actions={dismiss=><>
+      <button type="button" disabled={working} onClick={()=>{setTopicDraft(null);dismiss();}}>取消</button>
+      <button type="button" className="pattern-action pattern-action-primary" disabled={working||!topicDraft}
+       onClick={()=>topicDraft&&call(()=>onSaveMasterTags(topicDraft),()=>{setTopicDraft(null);dismiss();})}>保存题材</button>
+     </>}>
+     <TopicTagPicker apiFetch={apiFetch} ariaLabel="修改题材标签" options={topicOptions}
+      selected={topicDraft??master.topicTags.map(t=>t.id)} onChange={setTopicDraft} onTagCreated={onTopicCreated} disabled={working}/>
+    </TagDropdown>:<div>题材标签　{asTags(master.topicTags)}</div>}
+    {canManage&&onSaveColors?<TagDropdown label="花型色系" colors disabled={working||!colors} pending={!!colorDraft}
+     selected={colorDraft?colorOptions.filter(t=>colorDraft.includes(t.id)):assigned}
+     actions={dismiss=><>
+      <button type="button" disabled={working} onClick={()=>{setColorDraft(null);dismiss();}}>取消</button>
+      <button type="button" className="pattern-action pattern-action-primary" disabled={working||!colorDraft}
+       onClick={()=>colorDraft&&call(()=>onSaveColors(colorDraft),()=>{setColorDraft(null);dismiss();})}>保存色系</button>
+     </>}>
+     <TagSelector ariaLabel="修改花型色系" selected={colorDraft??assigned.map(t=>t.id)}
+      onChange={setColorDraft} options={colorOptions} disabled={working}/>
+    </TagDropdown>:<div>花型色系　<ColorNames tags={assigned}/></div>}
    </section>
    {error?<p role="alert" className="px-4 py-2 text-sm text-rose-700">{error}</p>:null}
    <h3 className="text-sm font-semibold mb-2">配色与图片 · {items.length+(adding?1:0)}</h3>

@@ -1,3 +1,4 @@
+import {Check} from 'lucide-react';
 import React,{useState} from 'react';
 import type {CatalogTag} from './catalogModel';
 import {ensureTopicTag,TOPIC_PRESETS,sortedTopicTags} from './topicCatalog';
@@ -12,9 +13,10 @@ export function TopicTagPicker({apiFetch,options,selected,onChange,onTagCreated,
  const merged=sortedTopicTags(options);
  const others=merged.filter(t=>!TOPIC_PRESETS.some(name=>name===t.name));
  const add=async(name:string)=>{
-  if(working||disabled||selected.length>=10)return;
+  if(working||disabled)return;
   const found=options.find(t=>t.name===name);
   if(found&&selected.includes(found.id)){onChange(selected.filter(id=>id!==found.id));return;}
+  if(selected.length>=10)return;
   setWorking(true);setError('');
   try{
    const tag=await ensureTopicTag(apiFetch,options,name);
@@ -24,17 +26,17 @@ export function TopicTagPicker({apiFetch,options,selected,onChange,onTagCreated,
   finally{setWorking(false);}
  };
  return <div role="group" aria-label={ariaLabel} className="space-y-2">
-  <div className="flex flex-wrap gap-1">
+  <div className="pattern-topic-choices">
    {TOPIC_PRESETS.map(name=>{
     const tag=options.find(t=>t.name===name),on=!!tag&&selected.includes(tag.id);
     return <button key={name} type="button" aria-pressed={on} disabled={disabled||working||!on&&selected.length>=10}
-     onClick={()=>void add(name)} className={'rounded-full px-2 py-1 text-[11px] '+(on?'bg-[#346ef6] text-white':'bg-[#eef1fd] text-[#31447b]')}>{name}</button>;
+     onClick={()=>void add(name)} className="pattern-topic-option"><span>{name}</span>{on&&<Check size={15} aria-hidden="true"/>}</button>;
    })}
   </div>
-  {others.length?<div className="flex flex-wrap gap-1"><span className="text-[11px] text-slate-500">其他／历史题材</span>
+  {others.length?<div className="pattern-topic-choices"><span className="text-[11px] text-slate-500">其他／历史题材</span>
    {others.map(t=><button key={t.id} type="button" aria-pressed={selected.includes(t.id)}
     disabled={disabled||working||(!selected.includes(t.id)&&(selected.length>=10||t.isArchived))}
-    onClick={()=>void add(t.name)} className={'rounded px-2 py-1 text-[11px] '+(selected.includes(t.id)?'bg-[#346ef6] text-white':'bg-slate-100 text-slate-600')}>{t.name}</button>)}
+    onClick={()=>void add(t.name)} className="pattern-topic-option"><span>{t.name}</span>{selected.includes(t.id)&&<Check size={15} aria-hidden="true"/>}</button>)}
   </div>:null}
   <div className="flex flex-wrap gap-2"><input aria-label="自定义题材" value={custom} maxLength={32}
    disabled={disabled||working} onChange={e=>setCustom(e.target.value)}
