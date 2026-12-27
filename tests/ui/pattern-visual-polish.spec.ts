@@ -122,6 +122,7 @@ for(const width of [1440,360])test('rendered control baseline across pattern vie
  await create.getByText('花型色系',{exact:true}).click();
  await expect(create.locator('.pattern-color-options .pattern-swatch')).toHaveCount(12);
  await create.getByRole('button',{name:'取消',exact:true}).click();
+ await expect(create).toHaveCount(0);
  for(const trigger of ['修改 G0076 色系','修改 G0076 题材标签','编辑花型及配色 G0076','导入花型库']){
   await library.getByRole('button',{name:trigger,exact:true}).click();
   const modal=page.getByRole('dialog').last();
@@ -133,4 +134,58 @@ for(const width of [1440,360])test('rendered control baseline across pattern vie
   if(trigger.includes('题材')||trigger.includes('配色'))await checkFieldBaseline(modal);
   await close.click();
  }
+});
+
+for(const width of [1440,360])test('drop multiple images, preview and keep sibling drafts '+width,async({page})=>{
+ await page.setViewportSize({width,height:850});
+ await page.goto(entry);
+ await page.getByRole('button',{name:'新增花型'}).click();
+ const dialog=page.getByRole('dialog',{name:'新增花型'});
+ await dialog.getByLabel('配色 1 备注').fill('保留备注');
+ const dataTransfer=await page.evaluateHandle(()=>{
+  const data=new DataTransfer();
+  const canvas=document.createElement('canvas');
+  canvas.width=240;canvas.height=160;
+  const ctx=canvas.getContext('2d')!;
+  for(const [name,color] of [['蓝.png','#294e84'],['红.png','#984156'],['绿.png','#306558']]){
+   ctx.fillStyle=color;ctx.fillRect(0,0,240,160);
+   ctx.fillStyle='#ffefcc';
+   for(let x=20;x<240;x+=40)for(let y=20;y<160;y+=40){
+    for(let i=0;i<5;i++){
+     const a=i*Math.PI*2/5;
+     ctx.beginPath();ctx.arc(x+8*Math.cos(a),y+8*Math.sin(a),5,0,Math.PI*2);ctx.fill();
+    }
+   }
+   const bytes=Uint8Array.from(atob(canvas.toDataURL().split(',')[1]),c=>c.charCodeAt(0));
+   data.items.add(new File([bytes],name,{type:'image/png'}));
+  }
+  return data;
+ });
+ await dialog.locator('.image-upload-field').dispatchEvent('drop',{dataTransfer});
+ await expect(dialog.getByRole('img',{name:'待保存花型图'})).toHaveCount(3);
+ await expect(dialog.getByLabel('配色 1 备注')).toHaveValue('保留备注');
+ await page.screenshot({path:proof+'three-'+width+'.png'});
+ await dialog.getByLabel('放大花型图').first().click();
+ await expect(page.getByRole('dialog',{name:'花型图预览'})).toBeVisible();
+ await page.keyboard.press('Escape');
+ await expect(dialog).toBeVisible();
+ await dialog.getByLabel('配色 2 花型图').setInputFiles({name:'bad.txt',mimeType:'text/plain',buffer:Buffer.from('bad')});
+ await expect(dialog.getByRole('alert')).toContainText('未选入');
+ await expect(dialog.getByText('红.png')).toBeVisible();
+ await dialog.getByLabel('移除配色 2').click();
+ await expect(dialog.getByText('绿.png')).toBeVisible();
+ expect(await dialog.locator('.pattern-create-body').evaluate(e=>e.scrollWidth-e.clientWidth)).toBeLessThanOrEqual(1);
+});
+
+for(const width of [1440,360])test('edit controls and size fields remain readable '+width,async({page})=>{
+ await page.setViewportSize({width,height:850});
+ await page.goto(entry);
+ await page.getByRole('button',{name:'编辑花型及配色 G0076'}).click();
+ const editor=page.getByRole('dialog',{name:'编辑花型 G0076'});
+ await editor.getByText('修改尺寸').click();
+ expect((await editor.getByLabel('花型宽度（cm）').boundingBox())!.width).toBeGreaterThan(80);
+ expect(await editor.locator('.pattern-edit-body').evaluate(e=>e.scrollWidth-e.clientWidth)).toBeLessThanOrEqual(1);
+ await editor.getByRole('button',{name:'编辑',exact:true}).click();
+ await expect(editor.getByLabel('上传花型图 G0076-1')).toHaveCount(1);
+ await page.screenshot({path:proof+'edit-'+width+'.png'});
 });

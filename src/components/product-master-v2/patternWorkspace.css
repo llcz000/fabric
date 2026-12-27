@@ -1,3 +1,4 @@
+@import "./imageUploadField.css";
 /* Hallmark · app screen · Fabric catalog · scoped polish */
 .pattern-master-head,.pattern-master-row{display:grid;grid-template-columns:7rem minmax(5rem,.8fr) minmax(5rem,.75fr) minmax(0,2fr) 5.5rem 10rem;gap:.65rem;align-items:center}
 .pattern-master-head>:nth-last-child(-n+2),.pattern-master-linked{text-align:center}
@@ -18,16 +19,6 @@
  .pattern-master-more-toggle{display:grid}
  .pattern-master-more-items{display:none}
  .pattern-master-more-items[data-expanded=true]{position:absolute;top:100%;right:0;z-index:2;display:grid;min-width:7rem;padding:.25rem;background:var(--pattern-surface);border:1px solid var(--pattern-menu-line);border-radius:.5rem;box-shadow:0 4px 12px var(--pattern-menu-shadow)}
- .pattern-colorway-table,.pattern-colorway-table tbody{display:block}
- .pattern-colorway-table thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
- .pattern-colorway-table tr{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"photo index" "photo code" "remark remark" "actions actions";gap:2px 6px;padding:8px 10px;align-items:start}
- .pattern-colorway-table td{min-width:0;padding:3px 0}
- .pattern-colorway-table td:nth-child(1){grid-area:photo}
- .pattern-colorway-table td:nth-child(2){grid-area:index;justify-self:end}
- .pattern-colorway-table td:nth-child(3){grid-area:code;justify-self:end;text-align:right;overflow-wrap:anywhere;max-width:35vw}
- .pattern-colorway-table td:nth-child(4){grid-area:remark}
- .pattern-colorway-table td:nth-child(4) span{max-width:none}
- .pattern-colorway-table td:nth-child(5){grid-area:actions;display:flex;justify-content:flex-end;gap:6px}
  .pattern-colorway-table td:last-child button,.v2-pattern .v2-topic-select button{min-height:44px}
  [data-pattern-editor] footer{display:none}
 }
@@ -63,7 +54,7 @@
 
 .v2-pattern.pattern-workspace{display:flex;flex-direction:column;gap:12px!important;min-width:0}
 .pattern-library-heading,.pattern-library-actions,.pattern-create-section-head,.pattern-create-draft-head,
-.pattern-create-footer-line,.pattern-create-footer-actions,.pattern-create-image-actions{display:flex;align-items:center;gap:8px}
+.pattern-create-footer-line,.pattern-create-footer-actions{display:flex;align-items:center;gap:8px}
 .pattern-library-heading,.pattern-create-section-head,.pattern-create-draft-head,.pattern-create-footer-line{justify-content:space-between}
 .pattern-library-heading{min-height:44px;flex-wrap:wrap}
 .v2-pattern.pattern-workspace .pattern-library-heading h1{margin:0;min-width:0;font-size:23px;font-weight:660;line-height:1.2;text-wrap:balance;overflow-wrap:break-word}
@@ -214,7 +205,7 @@
 }
 
 .pattern-create-dialog{
- box-sizing:border-box;margin:auto;padding:0;width:min(calc(100% - 36px),790px);max-width:none;max-height:92dvh;
+ box-sizing:border-box;margin:auto;padding:0;width:min(calc(100% - 36px),860px);max-width:none;max-height:92dvh;
  overflow:hidden;border:1px solid var(--pattern-line);border-radius:15px;background:var(--pattern-surface);
  box-shadow:0 14px 48px var(--pattern-shadow);
 }
@@ -260,17 +251,11 @@
 .pattern-create-section-head{align-items:center;min-width:0;margin-bottom:9px}
 .pattern-create-section-head h3{margin:0;font-size:15px;font-weight:675}
 .pattern-create-note{margin:0;color:var(--pattern-muted);font-size:12px;line-height:1.45}
-.pattern-create-drafts{display:grid;gap:10px}
 .pattern-create-draft{padding:11px 12px;min-width:0;border:1px solid var(--pattern-line);border-radius:11px;background:var(--pattern-subtle)}
 .pattern-create-draft-head{min-height:23px;margin-bottom:6px;font-size:13px}
 .pattern-create-draft-head .pattern-remove-draft{min-height:34px}
-.pattern-create-draft-grid{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);align-items:center;gap:13px}
-.pattern-create-image{display:grid;grid-template-columns:62px minmax(0,1fr);align-items:center;gap:9px}
-.pattern-create-preview{display:grid;place-items:center;width:62px;height:62px;overflow:hidden;border:1px solid var(--pattern-line);border-radius:8px;background:var(--pattern-surface);color:var(--pattern-muted)}
-.pattern-create-preview img{width:100%;height:100%;display:block;object-fit:contain}
-.pattern-create-image-details{display:grid;gap:3px;min-width:0}
+.pattern-create-draft-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
 .pattern-create-filename{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:13px;font-weight:590}
-.pattern-create-image-actions{gap:4px;flex-wrap:wrap}
 .pattern-upload-select{position:relative}
 .pattern-create-error{border:1px solid var(--pattern-danger-bg);border-radius:7px;background:var(--pattern-danger-bg);color:var(--pattern-danger);padding:7px 9px;font-size:12px;line-height:1.45;overflow-wrap:anywhere}
 .pattern-create-draft .pattern-create-error{margin-top:7px}
@@ -412,4 +397,51 @@
 @media(max-width:600px){
  .pattern-library-filterbar .pattern-exhibition-filters{flex:1 1 195px}
  .pattern-library-filterbar .pattern-apply{padding-inline:9px}
+}
+.pattern-create-base,.pattern-edit-base{grid-template-columns:repeat(2,minmax(0,1fr));column-gap:16px}
+.pattern-create-fields,.pattern-create-base>p{grid-column:1/-1}
+.pattern-create-topics{min-width:0}
+.pattern-create-topics[open]{grid-column:1/-1}
+.pattern-create-fields fieldset input{width:110px}
+.pattern-edit-body{min-height:0;overflow:auto;padding:14px 20px;overscroll-behavior:contain}
+.pattern-edit-base{display:grid;align-items:center;row-gap:8px;font-size:13px;margin-bottom:14px}
+.pattern-edit-base>*{min-width:0;overflow-wrap:anywhere}
+.pattern-edit-size{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.pattern-edit-base>div:has(fieldset,.pattern-color-options,.v2-topic-select){grid-column:1/-1}
+.pattern-tile-grid{--upload-height:158px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;align-items:start}
+.pattern-tile-grid:has(>:only-child){grid-template-columns:minmax(0,1fr)}
+.pattern-create-draft:only-child .pattern-create-draft-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center;gap:18px}
+.pattern-create-draft-grid{min-width:0}
+.pattern-create-preview>button,.pattern-colorway-table :is(button,span).size-16{
+ width:100%;height:var(--upload-height);display:block;background:var(--pattern-subtle);border-radius:8px;overflow:hidden
+}
+.pattern-create-preview img,.pattern-colorway-table img{display:block;width:100%;height:100%;object-fit:contain}
+.pattern-draft-zoom{margin:auto;background:white;border-radius:10px;padding:10px;text-align:right}
+.pattern-draft-zoom::backdrop{background:#0f172ad9}
+.pattern-draft-zoom button{min-height:44px;padding:0 12px;color:#0053da}
+.pattern-draft-zoom img{width:auto;max-width:84vw;height:auto;max-height:76dvh}
+.pattern-colorway-table{display:block}
+.pattern-colorway-table tr{
+ display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-areas:"index code" "photo photo" "remark remark" "actions actions";
+ align-items:center;gap:8px;padding:12px;border:1px solid var(--pattern-line);border-radius:10px
+}
+.pattern-colorway-table tr:only-child{grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);grid-template-areas:"photo index code" "photo remark remark" "photo actions actions";column-gap:12px}
+.pattern-colorway-table tr[data-active=true]{border-color:#0053da;background:#f7faff}
+.pattern-colorway-table td{min-width:0;padding:0}
+.pattern-colorway-table td:first-child{grid-area:photo}
+.pattern-colorway-table td:nth-child(2){grid-area:index}
+.pattern-colorway-table td:nth-child(3){grid-area:code;overflow-wrap:anywhere;font-size:14px}
+.pattern-colorway-table td:nth-child(4){grid-area:remark}
+.pattern-colorway-table td:last-child{grid-area:actions;display:flex;gap:12px;flex-wrap:wrap}
+.pattern-colorway-table td:last-child button{padding-inline:8px}
+@media(max-width:800px){.pattern-tile-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:640px){
+ .pattern-edit-body{padding:12px}
+ .pattern-edit-base,.pattern-create-base,.pattern-tile-grid,.pattern-create-draft:only-child .pattern-create-draft-grid{grid-template-columns:minmax(0,1fr);gap:8px}
+ .pattern-colorway-table tr:only-child{grid-template-columns:auto minmax(0,1fr);grid-template-areas:"index code" "photo photo" "remark remark" "actions actions"}
+ .pattern-create-fields fieldset input{width:96px}
+ [data-pattern-editor] .pattern-edit-base{display:flex;flex-direction:column;align-items:stretch}
+ .pattern-edit-base>div{flex:none;width:100%}
+ .pattern-edit-size fieldset{width:100%;flex:none}
+ .pattern-edit-base button{min-height:44px}
 }

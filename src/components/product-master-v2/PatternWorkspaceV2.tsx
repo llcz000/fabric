@@ -1,4 +1,5 @@
-import {ImagePlus,Plus,Upload,Trash2} from 'lucide-react';
+import {Plus,Trash2} from 'lucide-react';
+import {ImageUploadField} from './ImageUploadField';
 import React,{useEffect,useRef,useState} from 'react';
 import {useConfirm} from '../ui/ConfirmDialog';
 import {useToast} from '../ui/Toast';
@@ -14,19 +15,27 @@ import {verifyPatternThumbnail} from './PatternThumbnail';
 
 type Draft=PatternColorDraft&{file?:File;thumbnail?:string};
 type UploadStep={key:string;stage:'upload'|'check'};
-const imageTypes=['image/jpeg','image/png','image/webp','image/gif'];
+
 
 function DraftImage({file,thumbnail}:{file:File;thumbnail?:string}){
+ const zoom=useRef<HTMLDialogElement>(null);
  const [url,setUrl]=useState(''),[broken,setBroken]=useState(false);
  useEffect(()=>{
-  if(thumbnail)return;
   setBroken(false);
   const local=URL.createObjectURL(file);
   setUrl(local);
   return()=>URL.revokeObjectURL(local);
- },[file,thumbnail]);
+ },[file]);
  return <div className="pattern-create-preview">
-  {(!broken||thumbnail)&&(thumbnail||url)?<img src={thumbnail??url} alt="待保存花型图" onError={()=>setBroken(true)}/>:
+  {(!broken||thumbnail)&&(thumbnail||url)?<>
+   <button type="button" aria-label="放大花型图" onClick={()=>zoom.current?.showModal()}>
+    <img src={thumbnail??url} alt="待保存花型图" onError={()=>setBroken(true)}/>
+   </button>
+   <dialog ref={zoom} className="pattern-draft-zoom" aria-label="花型图预览">
+    <button type="button" onClick={()=>zoom.current?.close()}>关闭预览</button>
+    <img loading="lazy" src={url||undefined} alt="花型原图"/>
+   </dialog>
+  </>:
    <span className="pattern-preview-unavailable">本机未预览</span>}
  </div>;
 }
@@ -61,18 +70,21 @@ export function CreatePattern({apiFetch,onCancel,onSaved,onUpload,resolveImages}
  },[apiFetch,tagRevision]);
 
  useEffect(()=>{
+  const dismiss=(event:MouseEvent)=>{
+   const panel=dialog.current?.querySelector('details[open]');
+   if(panel&&!panel.contains(event.target as Node))panel.removeAttribute('open');
+  };
+  document.addEventListener('click',dismiss);
   const node=dialog.current,trigger=document.activeElement;
   node?.showModal();
-  return()=>{node?.close();if(trigger instanceof HTMLElement&&trigger.isConnected)trigger.focus();};
+  node?.querySelector<HTMLInputElement>('input[name=masterNo]')?.focus({preventScroll:true});
+  return()=>{document.removeEventListener('click',dismiss);node?.close();if(trigger instanceof HTMLElement&&trigger.isConnected)trigger.focus();};
  },[]);
 
- const selectImage=(key:string,file:File)=>{
-  if(!imageTypes.includes(file.type)||file.size===0||file.size>20*1024*1024){
-   setImageErrors(current=>({...current,[key]:'请选择 20 MB 以内的 JPG、PNG、WebP 或 GIF 图片。'}));
-   return;
-  }
+ const selectImages=(key:string,[file,...rest]:File[])=>{
+  const extra=rest.map(file=>({key:String(++sequence.current),file,remark:''}));
   setImageErrors(current=>({...current,[key]:''}));
-  setDrafts(current=>current.map(draft=>draft.key===key?{...draft,file,thumbnail:undefined,patternImageAssetId:undefined}:draft));
+  setDrafts(current=>[...current.map(draft=>draft.key===key?{...draft,file,thumbnail:undefined,patternImageAssetId:undefined}:draft),...extra]);
  };
  const removeImage=(key:string)=>{
   setImageErrors(current=>({...current,[key]:''}));
@@ -136,16 +148,20 @@ export function CreatePattern({apiFetch,onCancel,onSaved,onUpload,resolveImages}
   <form onSubmit={event=>void submit(event)}>
    <header className="pattern-create-header"><h2>新增花型</h2></header>
    <div className="pattern-create-body">
-    <section aria-label="花型资料" className="pattern-create-base">
+    <section aria-label="花型资料" className="pattern-create-base" onKeyDown={event=>{
+     if(event.key!=='Escape')return;
+     const panel=event.currentTarget.querySelector('details[open]');
+     if(panel){event.preventDefault();panel.removeAttribute('open');panel.querySelector('summary')?.focus();}
+    }}>
      <div className="pattern-create-fields">
       <label className="pattern-create-number">花型编号 <span aria-hidden="true">*</span>
-       <input autoFocus required name="masterNo" maxLength={64} placeholder="例如 G0909"
+       <input required name="masterNo" maxLength={64} placeholder="例如 G0909"
         value={number} disabled={busy||!!progress.current.master} onChange={event=>setNumber(event.target.value)}/>
       </label>
       <PatternDimensionFields width={width} height={height} disabled={busy||!!progress.current.master}
        onChange={(w,h)=>{setWidth(w);setHeight(h);}}/>
      </div>
-     <details className="pattern-create-topics">
+     <details name="pattern-create-tags" className="pattern-create-topics">
       <summary><span>题材标签</span><span className="pattern-create-topic-selection">{topicNames||'选填'}</span></summary>
       <div className="pattern-create-topic-body">
        <TopicTagPicker apiFetch={apiFetch} ariaLabel="新增花型题材标签" options={topics} selected={topicIds} onChange={setTopicIds}
@@ -153,7 +169,7 @@ export function CreatePattern({apiFetch,onCancel,onSaved,onUpload,resolveImages}
         disabled={busy||tagsLoading||!!tagsError||!!progress.current.topicSaved}/>
       </div>
      </details>
-     <details className="pattern-create-topics">
+     <details name="pattern-create-tags" className="pattern-create-topics">
       <summary><span>花型色系</span><span className="pattern-create-topic-selection"><ColorNames tags={colors.filter(t=>colorIds.includes(t.id))} empty="选填"/></span></summary>
       <div className="pattern-create-topic-body">
        <TagSelector ariaLabel="新增花型色系" options={colors} selected={colorIds} onChange={setColorIds}
@@ -166,11 +182,11 @@ export function CreatePattern({apiFetch,onCancel,onSaved,onUpload,resolveImages}
     </section>
     <section aria-labelledby="pattern-create-colorways-label" className="pattern-create-colors">
      <div className="pattern-create-section-head">
-      <div><h3 id="pattern-create-colorways-label">配色与图片</h3><p className="pattern-create-note">JPG、PNG、WebP 或 GIF，每张不超过 20 MB</p></div>
+      <div><h3 id="pattern-create-colorways-label">配色与图片</h3><p className="pattern-create-note">可多选，每张对应一个配色 · JPG、PNG、WebP、GIF ≤ 20 MB</p></div>
       <button type="button" disabled={busy||!!progress.current.master} className="pattern-action pattern-action-secondary"
        onClick={()=>setDrafts(items=>[...items,{key:String(++sequence.current),remark:''}])}><Plus size={16} aria-hidden="true"/>添加配色</button>
      </div>
-     <div className="pattern-create-drafts">
+     <div className="pattern-create-drafts pattern-tile-grid">
       {drafts.map((draft,index)=>{
        const applied=progress.current.saved?.includes(draft.key);
        const working=step?.key===draft.key;
@@ -183,24 +199,14 @@ export function CreatePattern({apiFetch,onCancel,onSaved,onUpload,resolveImages}
           <Trash2 size={15} aria-hidden="true"/>移除配色</button>}
         </div>
         <div className="pattern-create-draft-grid">
-         <div className={'pattern-create-image '+(draft.file?'has-file':'')}>
-          {draft.file?<DraftImage key={draft.key+':'+draft.file.name+':'+draft.file.lastModified} file={draft.file} thumbnail={draft.thumbnail}/>:
-           <div className="pattern-create-preview" aria-hidden="true"><ImagePlus size={22}/></div>}
-          <div className="pattern-create-image-details">
-           {draft.file&&<><span className="pattern-create-filename" title={draft.file.name}>{draft.file.name}</span>
-            <span className="pattern-create-note">{state}</span></>}
-           <div className="pattern-create-image-actions">
-            <label className="pattern-upload-select">
-             <Upload size={15} aria-hidden="true"/>{draft.file?'更换图片':'选择花型图'}
-             <input type="file" className="sr-only" aria-label={'配色 '+(index+1)+' 花型图'}
-              accept="image/jpeg,image/png,image/webp,image/gif" onChange={event=>{
-               const file=event.target.files?.[0];event.target.value='';if(file)selectImage(draft.key,file);
-              }}/>
-            </label>
-            {draft.file&&<button type="button" className="pattern-text-action" onClick={()=>removeImage(draft.key)}>移除图片</button>}
-           </div>
-          </div>
-         </div>
+         <ImageUploadField label={'配色 '+(index+1)+' 花型图'} prompt="选择花型图"
+          multiple={!draft.file&&!progress.current.master} disabled={busy||applied}
+          onSelect={files=>selectImages(draft.key,files)} onRemove={()=>removeImage(draft.key)}
+          preview={draft.file&&<DraftImage file={draft.file} thumbnail={draft.thumbnail}/>}
+          status={draft.file&&<>
+           <span className="pattern-create-filename" title={draft.file.name}>{draft.file.name}</span>
+           <span role="status" className="pattern-create-note">{state}</span>
+          </>}/>
          <label className="pattern-create-remark">配色备注
           <input aria-label={'配色 '+(index+1)+' 备注'} maxLength={500} placeholder="选填" value={draft.remark}
            onChange={event=>setDrafts(items=>items.map(item=>item.key===draft.key?{...item,remark:event.target.value}:item))}/>

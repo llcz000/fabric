@@ -1,7 +1,8 @@
+import {ImageUploadField} from './ImageUploadField';
 import {DialogDismissButton} from '../ui/DialogDismissButton';
 import {useConfirm} from '../ui/ConfirmDialog';
 import {PatternDeleteDialog} from './PatternDeleteDialog';
-import {patternBox as box,formatPatternTags as asTags} from './patternPresentation';
+import {formatPatternTags as asTags} from './patternPresentation';
 import { ActionIcon } from './ActionIcon';
 import { useState, useEffect, useRef } from 'react';
 import { Plus } from 'lucide-react';
@@ -71,7 +72,7 @@ export function PatternColorwayEditor({
   const key=(e:KeyboardEvent)=>{
    if(e.key==='Escape'){if(e.defaultPrevented||document.querySelector('dialog[open]'))return;e.preventDefault();void latestClose.current();}
    if(e.key==='Tab'){
-    const buttons=Array.from(document.querySelectorAll<HTMLElement>('[data-pattern-editor] button:not([disabled]),[data-pattern-editor] input:not([disabled])'));
+    const buttons=Array.from(document.querySelectorAll<HTMLElement>('[data-pattern-editor] button:not([disabled]),[data-pattern-editor] input:not([disabled],[hidden])'));
     if(!buttons.length)return;
     if(e.shiftKey&&document.activeElement===buttons[0]){e.preventDefault();buttons[buttons.length-1].focus();}
     else if(!e.shiftKey&&document.activeElement===buttons[buttons.length-1]){e.preventDefault();buttons[0].focus();}
@@ -92,9 +93,6 @@ export function PatternColorwayEditor({
    let assetId=uploadedId;
    setImageAttempt({file,assetId});
    try{
-    if(!['image/jpeg','image/png','image/webp','image/gif'].includes(file.type)||!file.size||file.size>20*1024*1024){
-     throw Error('请选择20MB以内的JPG、PNG、WebP或GIF图片。');
-    }
     if(!assetId){
      assetId=await onUploadPatternImage(file);
      if(!/^[0-9a-f-]{36}$/.test(assetId)){assetId=undefined;throw Error('上传未返回有效图片标识。');}
@@ -111,18 +109,14 @@ export function PatternColorwayEditor({
    }
   });
  };
- const imageControls=(forNew:boolean,patternNo:string,imageId:string|null)=>{
+ const imageControls=(forNew:boolean,patternNo:string,imageId:string|null,preview?:React.ReactNode)=>{
   const setImage=forNew?setNewDraft:setDraft;
   return <div className="pattern-edit-upload flex max-w-full flex-wrap items-center gap-x-2 text-xs">
-   {onUploadPatternImage?<label className="pattern-upload-select">
-    <ActionIcon name="upload"/>{imageId||imageAttempt?'更换花型图':'上传花型图'}
-    <input type="file" className="sr-only" disabled={working} accept="image/jpeg,image/png,image/webp,image/gif"
-     aria-label={forNew?'新配色花型图':'上传花型图 '+patternNo} onChange={event=>{
-      const file=event.target.files?.[0];event.target.value='';if(file)void stageImage(file,forNew);
-     }}/>
-   </label>:<span className="text-slate-600">上传服务未连接</span>}
-   {imageId&&<button type="button" disabled={working} aria-label={'删除花型图 '+patternNo} className="min-h-10 text-rose-700 max-md:min-h-11"
-    onClick={()=>{setImageAttempt(null);setImage(before=>({...before,patternImageAssetId:null}));}}><ActionIcon name="delete"/>移除图片</button>}
+   {onUploadPatternImage?<ImageUploadField label={forNew?'新配色花型图':'上传花型图 '+patternNo}
+    prompt="上传花型图" disabled={working} preview={preview}
+    onSelect={([file])=>void stageImage(file,forNew)} removeLabel={'删除花型图 '+patternNo}
+    onRemove={()=>{setImageAttempt(null);setImage(before=>({...before,patternImageAssetId:null}));}}/>:
+    <>{preview}<span className="text-slate-600">上传服务未连接</span></>}
    {imageAttempt&&(imageAttempt.error?<div className="basis-full">
     <p role="alert" className="pattern-create-error break-all">{imageAttempt.file.name} · {imageAttempt.error}</p>
     <button type="button" className="min-h-10 text-blue-800 max-md:min-h-11" disabled={working}
@@ -134,9 +128,9 @@ export function PatternColorwayEditor({
  };
  return <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-2 sm:p-4" role="presentation">
   <div data-pattern-editor role="dialog" aria-modal="true" aria-label={'编辑花型 '+master.masterNo}
-   className="flex max-h-[95dvh] w-full max-w-[1120px] flex-col overflow-hidden rounded-lg bg-white shadow-2xl">
+   className="flex max-h-[95dvh] w-full max-w-[860px] flex-col overflow-hidden rounded-lg bg-white shadow-2xl">
    <header className="flex shrink-0 items-center justify-between gap-2 border-b border-[#e2e8f0] px-4 py-3">
-    <h2 className="text-sm font-semibold">编辑花型</h2>
+    <h2 className="text-lg font-semibold">编辑花型</h2>
     <div className="flex items-center gap-2">
      <span className="text-[11px] text-slate-500">下一配色 {nextColorwayNo}</span>
      {canManage?<button type="button" disabled={working||adding||editing!==null||nextColorwayNo>4294967295}
@@ -146,9 +140,16 @@ export function PatternColorwayEditor({
      <DialogDismissButton ref={closeButton} label="关闭配色编辑" onClick={close}/>
     </div>
    </header>
-   <div className="flex max-h-[50dvh] shrink-0 flex-wrap items-center gap-4 overflow-y-auto border-b border-[#e2e8f0] bg-[#fafbfe] px-4 py-3 text-xs">
-    <label>花型编号 <input aria-label="花型编号" readOnly value={master.masterNo}
-      className="ml-2 w-28 rounded border border-[#e2e8f0] bg-slate-100 px-2 py-1"/></label>
+   <div className="pattern-edit-body">
+   <section className="pattern-edit-base">
+    <label>花型编号 <input aria-label="花型编号" readOnly value={master.masterNo} className="ml-2 w-28 px-2 py-1"/></label>
+    <div className="pattern-edit-size">
+    {sizeEditing?<><PatternDimensionFields width={width} height={height} disabled={working} onChange={(w,h)=>{setWidth(w);setHeight(h);}}/>
+     <button type="button" disabled={working} onClick={()=>call(async()=>{await onSaveDimensions!(parsePatternDimensionDraft(width,height));},()=>setSizeEditing(false))} className="rounded bg-[#346ef6] px-3 py-2 text-white">保存尺寸</button>
+     <button type="button" disabled={working} onClick={()=>{setSizeEditing(false);setError('');}} className="rounded px-2 py-2">取消</button></>:
+     <><span>花型尺寸 <strong>{formatPatternDimensions(master)}</strong></span><span className="text-slate-500">全部配色共用</span>
+      {canManage&&onSaveDimensions?<button type="button" disabled={working} onClick={()=>{setWidth(String(master.widthCm??''));setHeight(String(master.heightCm??''));setSizeEditing(true);}} className="rounded px-2 py-1 text-blue-700">修改尺寸</button>:null}</>}
+</div>
     <div className="flex min-w-40 flex-1 flex-wrap items-center gap-2">
      <strong>题材标签</strong>
      {topicEditing?<><TopicTagPicker apiFetch={apiFetch} ariaLabel="修改题材标签" options={[...topics,...master.topicTags.filter(t=>!topics.some(x=>x.id===t.id))]} selected={topicDraft} onChange={setTopicDraft} onTagCreated={onTopicCreated} disabled={working}/>
@@ -170,35 +171,28 @@ export function PatternColorwayEditor({
        {canManage&&onSaveColors&&<button type="button" disabled={working||!colors} className="text-[#0053da] underline"
         onClick={()=>setColorDraft(assigned.map(t=>t.id))}>编辑色系</button>}</>}
     </div>
-   </div>
-   <div className="flex shrink-0 flex-wrap items-end gap-3 border-b border-[#e2e8f0] px-4 py-3 text-xs">
-    {sizeEditing?<><PatternDimensionFields width={width} height={height} disabled={working} onChange={(w,h)=>{setWidth(w);setHeight(h);}}/>
-     <button type="button" disabled={working} onClick={()=>call(async()=>{await onSaveDimensions!(parsePatternDimensionDraft(width,height));},()=>setSizeEditing(false))} className="rounded bg-[#346ef6] px-3 py-2 text-white">保存尺寸</button>
-     <button type="button" disabled={working} onClick={()=>{setSizeEditing(false);setError('');}} className="rounded px-2 py-2">取消</button></>:
-     <><span>花型尺寸 <strong>{formatPatternDimensions(master)}</strong></span><span className="text-slate-500">全部配色共用</span>
-      {canManage&&onSaveDimensions?<button type="button" disabled={working} onClick={()=>{setWidth(String(master.widthCm??''));setHeight(String(master.heightCm??''));setSizeEditing(true);}} className="rounded px-2 py-1 text-blue-700">修改尺寸</button>:null}</>}
-   </div>
+   </section>
    {error?<p role="alert" className="px-4 py-2 text-sm text-rose-700">{error}</p>:null}
-   <div className="min-h-0 overflow-auto">
+   <h3 className="text-sm font-semibold mb-2">配色与图片 · {items.length+(adding?1:0)}</h3>
     <table className="pattern-colorway-table w-full border-collapse text-left text-xs">
-     <thead className="sticky top-0 bg-[#f8fafc] text-[#64748b]"><tr>
+     <thead className="sr-only"><tr>
       {['花型图','配色序号','花型编号','版本备注','操作'].map(t=>
        <th key={t} className="border-b border-[#e2e8f0] px-3 py-2 font-medium">{t}</th>)}
      </tr></thead>
-     <tbody>
+     <tbody className="pattern-tile-grid">
       {items.map(version=>{
        const imageId=editing===version.id?draft.patternImageAssetId:version.patternImageAssetId;
        const imageUrl=imageId?(stagedThumbs.get(imageId)??thumbnailUrls.get(imageId)):undefined;
-       return <tr key={version.id} className="border-b border-[#e2e8f0]">
-       <td className="px-3 py-3">
-        {imageId?<PatternThumbnail key={imageUrl??imageId} url={imageUrl} hasImage alt={version.patternNo}
+       const preview=imageId?<PatternThumbnail key={imageUrl??imageId} url={imageUrl} hasImage alt={version.patternNo}
          onOpen={onPreview?()=>onPreview({...version,patternImageAssetId:imageId}):undefined}
-         onRetry={onResolveThumbnail?()=>onResolveThumbnail(imageId):undefined}/>:
+         onRetry={onResolveThumbnail?()=>onResolveThumbnail(imageId):undefined}/>:null;
+       return <tr key={version.id} data-active={editing===version.id}>
+       <td>
+        {editing===version.id&&canManage?imageControls(false,version.patternNo,imageId,preview):preview??(
          editing!==version.id&&<button type="button" disabled={!canManage||working||adding||editing!==null}
           aria-label={'编辑花型图 '+version.patternNo}
-          onClick={()=>{setDraft({remark:version.remark,isActive:true,patternImageAssetId:version.patternImageAssetId});setImageAttempt(null);setEditing(version.id);}}
-          className="min-h-11 rounded border border-dashed border-slate-500 px-2 text-blue-800">上传花型图</button>}
-        {editing===version.id&&canManage&&imageControls(false,version.patternNo,imageId)}
+          onClick={()=>{setDraft({remark:version.remark,isActive:version.isActive,patternImageAssetId:version.patternImageAssetId});setImageAttempt(null);setEditing(version.id);}}
+          className="image-upload-empty">{canManage?'上传花型图':'暂无花型图'}</button>)}
        </td>
        <td className="px-3 py-3"><span aria-label={'配色 '+version.colorwayNo}
         className="rounded bg-slate-100 px-2 py-1 font-semibold">{version.colorwayNo}</span></td>
@@ -206,8 +200,8 @@ export function PatternColorwayEditor({
        <td className="px-3 py-3">
         {editing===version.id?<input ref={version.id===initialVersion?.id?initialField:undefined} aria-label={'版本备注 '+version.patternNo}
           value={draft.remark} onChange={e=>setDraft({...draft,remark:e.target.value})}
-          maxLength={500} className="min-h-10 w-full max-w-44 rounded border border-slate-500 px-2 py-1 focus-visible:outline-2 max-md:max-w-none"/>:
-         <span className="block max-w-44 truncate" title={version.remark}>{version.remark||'—'}</span>}
+          maxLength={500} placeholder="配色备注（选填）" className="min-h-10 w-full rounded border border-slate-500 px-2 py-1 focus-visible:outline-2 max-md:max-w-none"/>:
+         <span className="block truncate" title={version.remark}>{version.remark||'—'}</span>}
        </td>
        
        <td className="px-3 py-3 whitespace-nowrap">
@@ -216,22 +210,21 @@ export function PatternColorwayEditor({
           className="rounded bg-[#346ef6] px-2 py-1 text-white"><ActionIcon name="save"/>保存配色</button>
          <button type="button" disabled={working} onClick={()=>{setImageAttempt(null);setEditing(null);}} className="ml-1"><ActionIcon name="close"/>取消</button></>:
          canManage?<><button type="button" disabled={working||adding||editing!==null} className="text-[#0053da] disabled:opacity-40" onClick={()=>{
-          setDraft({remark:version.remark,isActive:true,patternImageAssetId:version.patternImageAssetId});
+          setDraft({remark:version.remark,isActive:version.isActive,patternImageAssetId:version.patternImageAssetId});
           setImageAttempt(null);setEditing(version.id);}}><ActionIcon name="edit"/>编辑</button>
           <button type="button" disabled={working||adding||editing!==null} className="ml-2 text-rose-600 disabled:opacity-40" onClick={()=>setConfirmRemove(version)}><ActionIcon name="delete"/>删除</button></>:<span className="text-slate-400">只读</span>}
        </td>
       </tr>;})}
-      {adding&&canManage?<tr ref={newRow} className="bg-[#f3f2ff]">
+      {adding&&canManage?<tr ref={newRow} data-active="true">
        <td className="px-3 py-2 text-xs">
-        {newDraft.patternImageAssetId&&<PatternThumbnail key={newDraft.patternImageAssetId} url={stagedThumbs.get(newDraft.patternImageAssetId)}
-         hasImage alt="新配色花型图"/>}
-        {imageControls(true,master.masterNo+'-'+nextColorwayNo,newDraft.patternImageAssetId)}
+        {imageControls(true,master.masterNo+'-'+nextColorwayNo,newDraft.patternImageAssetId,newDraft.patternImageAssetId&&<PatternThumbnail key={newDraft.patternImageAssetId} url={stagedThumbs.get(newDraft.patternImageAssetId)}
+         hasImage alt="新配色花型图"/>)}
        </td>
        <td className="px-3 py-2 text-xs" title="保存时由服务端分配最终配色序号">下一配色 {nextColorwayNo}</td>
        <td className="px-3 py-2 text-xs">{master.masterNo}-{nextColorwayNo} (预计)</td>
        <td className="px-3 py-2"><input aria-label="新版本备注" maxLength={500}
         value={newDraft.remark} onChange={e=>setNewDraft({...newDraft,remark:e.target.value})}
-        className="min-h-10 w-full max-w-44 rounded border border-slate-500 px-2 py-1 focus-visible:outline-2 max-md:max-w-none"/></td>
+        placeholder="配色备注（选填）" className="min-h-10 w-full rounded border border-slate-500 px-2 py-1 focus-visible:outline-2 max-md:max-w-none"/></td>
        
        <td className="px-3 py-2 whitespace-nowrap">
         <button disabled={working||!!imageAttempt} type="button" className="rounded bg-[#346ef6] px-2 py-1 text-white"

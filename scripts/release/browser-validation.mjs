@@ -261,12 +261,13 @@ const patternLibraryPaths=[
  ...['patternImageImport','patternMastersRoutes'].map(name=>'server/product-master/'+name+'.ts'),
  ...['PatternBulkImportDialog.tsx','PatternColorwayEditor.tsx','PatternImageGrid.tsx','PatternLibraryV2.tsx','PatternMasterRows.tsx',
   'PatternOriginalViewer.tsx','PatternPagination.tsx','PatternThumbnail.tsx','PatternWorkspaceV2.tsx','TopicFilterDropdown.tsx',
-  'PatternTagControls.tsx','PatternTopicQuickEdit.tsx',
+  'PatternTagControls.tsx','PatternTopicQuickEdit.tsx','PatternDimensionFields.tsx','ImageUploadField.tsx','imageUploadField.css',
   'RelatedProductsDialog.tsx','patternBulkImportModel.ts','patternCreateModel.ts','patternModel.ts','patternWorkspace.css']
   .map(name=>'src/components/product-master-v2/'+name),
  'tools/ui-preview/internalPatternReview.tsx',...patternLibrarySpecs,...patternLibraryUnits
 ];
 const registeredPatternAdditions=['src/components/product-master-v2/PatternThumbnail.tsx',
+ 'src/components/product-master-v2/ImageUploadField.tsx','src/components/product-master-v2/imageUploadField.css',
  'src/components/product-master-v2/PatternImageGrid.tsx','src/components/product-master-v2/patternWorkspace.css',
  'tests/ui/pattern-grid.spec.ts','tests/ui/pattern-visual-polish.spec.ts','tests/ui/pattern-workspace-review.spec.ts'];
 const productDeletionSchema='server/customer-samples/activeProductReferenceSchema.ts';

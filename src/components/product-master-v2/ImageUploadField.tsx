@@ -1,0 +1,56 @@
+import {ImagePlus,Replace,Trash2} from 'lucide-react';
+import {useRef,useState,type ReactNode} from 'react';
+
+const imageTypes=['image/jpeg','image/png','image/webp','image/gif'];
+
+interface ImageUploadFieldProps {
+ label:string;
+ prompt:string;
+ preview?:ReactNode;
+ multiple?:boolean;
+ disabled?:boolean;
+ maxMB?:number;
+ status?:ReactNode;
+ removeLabel?:string;
+ onSelect(files:File[]):void;
+ onRemove?():void;
+}
+
+// The owner controls preview, staging and persistence. A rejected batch never replaces existing files.
+export function ImageUploadField({label,prompt,preview,multiple=false,disabled=false,maxMB=20,
+ status,removeLabel,onSelect,onRemove}:ImageUploadFieldProps){
+ const input=useRef<HTMLInputElement>(null);
+ const [dragging,setDragging]=useState(false);
+ const [error,setError]=useState('');
+ const select=(list:FileList|null)=>{
+  if(disabled||!list?.length)return;
+  const files=Array.from(list);
+  if(!multiple&&files.length>1){setError('这里只能选择一张图片。');return;}
+  const bad=files.find(file=>!imageTypes.includes(file.type)||!file.size||file.size>maxMB*1024*1024);
+  if(bad){setError(bad.name+' 未选入。请选择 '+maxMB+' MB 以内的 JPG、PNG、WebP 或 GIF 图片。');return;}
+  setError('');
+  onSelect(files);
+ };
+ return <div className="image-upload-field" data-dragging={dragging&&!disabled}
+  onDragOver={event=>{
+   event.preventDefault();
+   event.dataTransfer.dropEffect=disabled?'none':'copy';
+   if(!disabled)setDragging(true);
+  }}
+  onDragLeave={event=>{if(!event.currentTarget.contains(event.relatedTarget as Node|null))setDragging(false);}}
+  onDrop={event=>{event.preventDefault();event.stopPropagation();setDragging(false);select(event.dataTransfer.files);}}>
+  <input ref={input} type="file" hidden disabled={disabled} multiple={multiple} aria-label={label}
+   accept={imageTypes.join(',')} onChange={event=>{select(event.target.files);event.target.value='';}}/>
+  {preview||<button className="image-upload-empty" type="button" disabled={disabled} onClick={()=>input.current?.click()}>
+   <ImagePlus size={26} aria-hidden="true"/>{prompt}
+   <small>{multiple?'可拖入多张图片':'或拖入一张图片'}</small>
+  </button>}
+  {preview&&<div className="image-upload-tools">
+   <button type="button" disabled={disabled} onClick={()=>input.current?.click()}><Replace size={14}/>更换图片</button>
+   {onRemove&&<button type="button" disabled={disabled} aria-label={removeLabel}
+    onClick={()=>{setError('');onRemove();}}><Trash2 size={14}/>移除图片</button>}
+  </div>}
+  {status}
+  {error&&<p role="alert">{error}</p>}
+ </div>;
+}

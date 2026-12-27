@@ -273,6 +273,7 @@ test('existing stylesheet-only visual changes skip Playwright suites but retain 
 
 test('pattern library scope registers upload and image-grid additions without accepting a removed spec',()=>{
  const newFiles=['src/components/product-master-v2/PatternThumbnail.tsx','src/components/product-master-v2/patternWorkspace.css',
+  'src/components/product-master-v2/ImageUploadField.tsx','src/components/product-master-v2/imageUploadField.css',
   'src/components/product-master-v2/PatternImageGrid.tsx','tests/ui/pattern-grid.spec.ts',
   'tests/ui/pattern-visual-polish.spec.ts','tests/ui/pattern-workspace-review.spec.ts'];
  const required=[
@@ -280,7 +281,8 @@ test('pattern library scope registers upload and image-grid additions without ac
   'server/product-master/patternImageImport.test.ts','server/product-master/patternCatalog.test.ts',
   ...['PatternLibraryV2','PatternOriginalViewer','TopicFilterDropdown','patternBulkImportModel','nineUiGaps']
    .map(name=>'src/components/product-master-v2/'+name+'.test.ts')];
- const candidate=context([...newFiles,...required,'server/product-master/patternImageImport.ts','scripts/release/browser-validation.mjs']);
+ const candidate=context([...newFiles,...required,'src/components/product-master-v2/PatternDimensionFields.tsx',
+  'server/product-master/patternImageImport.ts','scripts/release/browser-validation.mjs']);
  // The existing shared image test is available on the verified baseline.
  for(const p of ['tests/ui/product-image-upload.spec.ts','server/product-master/productsV2.test.ts',
   'server/product-master/schemaContract.test.ts','server/product-master/v2ProductionMigration.test.ts',
