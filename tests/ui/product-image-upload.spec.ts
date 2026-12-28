@@ -52,7 +52,7 @@ test('AC-06 and AC-07: same file survives upload, save and reopening in both pro
  const detail=page.getByRole('tab',{name:/面料细节图/});
  for(const tab of [large,detail]){
   await tab.click();
-  const [chooser]=await Promise.all([page.waitForEvent('filechooser'),page.getByRole('button',{name:'上传图片',exact:true}).click()]);
+  const [chooser]=await Promise.all([page.waitForEvent('filechooser'),page.getByRole('button',{name:/^上传图片/}).click()]);
   await chooser.setFiles(file);
   await expect(tab).toContainText('1 / 10');
  }
@@ -64,8 +64,8 @@ test('AC-06 and AC-07: same file survives upload, save and reopening in both pro
  await expect(large).toContainText('1 / 10');
  await expect(detail).toContainText('1 / 10');
  await detail.click();
- await page.getByRole('checkbox',{name:'选中第1张图片'}).check();
- await page.getByRole('button',{name:/删除选中/}).click();
+ await expect(page.getByRole('checkbox')).toHaveCount(0);
+ await page.getByRole('button',{name:'删除第1张图片'}).click();
  await expect(detail).toContainText('0 / 10');
  const saved=page.waitForResponse(response=>response.request().method()==='PATCH'&&response.url().endsWith('/api/v2/products/1'));
  await page.getByRole('button',{name:'保存产品',exact:true}).click();

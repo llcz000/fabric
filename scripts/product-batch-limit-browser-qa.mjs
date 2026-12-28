@@ -93,18 +93,28 @@ try{
  await editRow(2);
  const file={name:'sample.png',mimeType:'image/png',buffer:Buffer.from('mock')};
  await page.getByLabel('上传面料大图').setInputFiles([file,{...file,name:'second.png'}]);
- await page.getByLabel('选中第2张图片').waitFor();
+ const drawer=page.getByRole('dialog',{name:'图片与备注'});
+ const cards=drawer.locator('.prd-image-preview');
+ await cards.nth(1).waitFor();
+ await cards.nth(1).dragTo(cards.first());
+ await drawer.getByRole('button',{name:'删除第2张图片'}).click();
+ await page.getByLabel('上传面料大图').setInputFiles(file);
+ await cards.nth(1).waitFor();
+ await drawer.locator('input[type=file][aria-label="更换第2张图片"]').setInputFiles(file);
+ await drawer.getByRole('button',{name:'下一个'}).waitFor();
  for(const label of ['面料细节图','成衣效果图']){
   await page.getByRole('tab',{name:new RegExp(label)}).click();
   await page.getByLabel('上传'+label).setInputFiles(file);
-  await page.getByLabel('选中第1张图片').waitFor();
+  await cards.first().waitFor();
  }
  await page.getByLabel('产品备注').fill('配色二');
- await editRow(3);
+ await drawer.getByRole('button',{name:'下一个'}).click();
  assert.equal(await page.getByLabel('产品备注').inputValue(),'');
- assert.equal(await page.getByLabel('选中第1张图片').count(),0);
+ assert.equal(await cards.count(),0);
+ await drawer.getByRole('button',{name:'完成',exact:true}).click();
  await page.getByRole('button',{name:'保存产品',exact:true}).click();
  const payload=JSON.parse(await page.locator('html').getAttribute('data-payload'));
+ assert.deepEqual(payload.details[0].images.fabricDisplay.map(id=>id.slice(-2)),['02','04']);
  assert.deepEqual(payload.details.map(d=>[d.colorwayId,d.remark,d.images.fabricDisplay.length,d.images.detail.length,d.images.aiEffect.length]),[['2','配色二',2,1,1]]);
  pass('整批只显示一行表头，三类图片和备注仅绑定所选货号');
  await page.getByRole('button',{name:'新增产品',exact:true}).waitFor();

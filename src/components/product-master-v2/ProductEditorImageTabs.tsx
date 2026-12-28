@@ -1,27 +1,26 @@
-import {useEffect,useState} from 'react';
+import {useEffect,useState,useRef} from 'react';
 import {ImageUploadField} from './ImageUploadField';
 import './imageUploadField.css';
 import {resolveImageUrls} from './catalogModel';
-import {emptyProductDraft,addDraftAsset,replaceDraftAsset,moveDraftAsset,removeDraftAssets,updateSelectedImages} from './productEditorModel';
-import { ActionIcon } from './ActionIcon';
-import { ChevronDown, ChevronUp } from 'lucide-react';
+import {emptyProductDraft,addDraftAsset,replaceDraftAsset,removeDraftAssets} from './productEditorModel';
 import { type ImageRole, type EditorImages } from './productEditorModel';
 
 const roles:{key:ImageRole;name:string}[]=[
  {key:'fabricDisplay',name:'面料大图'},{key:'detail',name:'面料细节图'},{key:'aiEffect',name:'成衣效果图'}
 ];
 
-const tag='rounded-md border border-[#c3c6d7] bg-white px-3 py-2 text-xs text-[#191b24]';
-
 export interface ProductImageTabsProps{
- images:EditorImages;selected:string[];activeRole:ImageRole;
- onRole(role:ImageRole):void;onSelect(id:string,checked:boolean):void;
- onDeleteSelected():void;onMove(index:number,direction:-1|1):void;
+ images:EditorImages;activeRole:ImageRole;
+ onRole(role:ImageRole):void;onRemove(id:string):void;onMove(from:number,to:number):void;
  urls:Map<string,string>;canManage:boolean;onFiles?(files:File[],index?:number):void;disabled?:boolean;
 }
 
-export function ProductImageTabs({images,selected,activeRole,onRole,onSelect,onDeleteSelected,
- onMove,urls,canManage,onFiles,disabled=false}:ProductImageTabsProps){
+export function ProductImageTabs({images,activeRole,onRole,onRemove,onMove,urls,canManage,onFiles,disabled=false}:ProductImageTabsProps){
+ const source=useRef<string|null>(null);
+ const [target,setTarget]=useState<number|null>(null);
+ const list=images[activeRole],movable=canManage&&!disabled&&list.length>1;
+ const reset=()=>{source.current=null;setTarget(null);};
+ const name=roles.find(r=>r.key===activeRole)!.name;
  return <section className="prd-media rounded-lg border border-[#c3c6d7] bg-white">
   <div role="tablist" aria-label="产品三类图片" className="flex flex-wrap items-center border-b border-[#e2e1ee]">
    {roles.map(r=><button key={r.key} type="button" role="tab" disabled={disabled}
@@ -33,35 +32,45 @@ export function ProductImageTabs({images,selected,activeRole,onRole,onSelect,onD
   </div>
 
   <div className="flex flex-wrap items-center justify-end gap-2 px-4 py-2">
-   {canManage&&selected.length>0?<button type="button" disabled={disabled} onClick={onDeleteSelected}
-    className={tag+' disabled:opacity-40'}><ActionIcon name="delete"/>删除选中（{selected.length}）</button>:null}
    {canManage&&onFiles&&images[activeRole].length<10&&<ImageUploadField key={activeRole}
     label={'上传'+roles.find(r=>r.key===activeRole)?.name} prompt="上传图片" multiple disabled={disabled}
     onSelect={files=>onFiles(files)}/>}
   </div>
   <div role="tabpanel" aria-label={roles.find(x=>x.key===activeRole)?.name} className={images[activeRole].length?'flex flex-wrap gap-3 p-4':'hidden'}>
-   {images[activeRole].length?images[activeRole].map((id,index)=><div key={id}
-    className="w-28 space-y-1 rounded border border-[#e2e1ee] bg-white p-1">
-    <ImageUploadField label={'替换第'+(index+1)+'张图片'} prompt="替换图片" disabled={disabled||!canManage||!onFiles}
-     onSelect={files=>onFiles?.(files,index)} preview={<div className="relative h-24 w-full">
-      {urls.get(id)?<img src={urls.get(id)} alt={roles.find(x=>x.key===activeRole)?.name+' 第'+(index+1)+'张'}
-       loading="lazy" className="h-24 w-full rounded object-contain"/>:
-       <span className="flex h-24 items-center justify-center rounded bg-slate-100 text-xs text-slate-500">图片暂不可用</span>}
-      {canManage&&<input type="checkbox" disabled={disabled} aria-label={'选中第'+(index+1)+'张图片'}
-       checked={selected.includes(id)} onChange={e=>onSelect(id,e.target.checked)}
-       className="absolute left-1 top-1 h-4 w-4"/>}
-     </div>}/>
-    <div className="flex items-center justify-between gap-1 text-[10px]">
-     <span>{index===0?'主图':'第 '+(index+1)+' 张'}</span>
-     {canManage?<span className="flex gap-1">
-      <button type="button" aria-label={'图片'+(index+1)+'前移'} disabled={disabled||index===0}
-       onClick={()=>onMove(index,-1)} className="rounded border px-1 disabled:opacity-30"><ChevronUp size={12}/></button>
-      <button type="button" aria-label={'图片'+(index+1)+'后移'}
-       disabled={disabled||index===images[activeRole].length-1} onClick={()=>onMove(index,1)}
-       className="rounded border px-1 disabled:opacity-30"><ChevronDown size={12}/></button>
-     </span>:null}
-    </div>
-   </div>):<p className="text-xs text-slate-500">当前分类暂无图片</p>}
+   {list.map((id,index)=>{
+    const preview=<div className="prd-image-preview" draggable={movable}
+     tabIndex={movable?0:undefined} aria-label={name+' 第'+(index+1)+'张'}
+     title={movable?'拖动排序，或使用 Alt + 左右方向键':undefined}
+     onKeyDown={event=>{
+      if(!movable||!event.altKey||!['ArrowLeft','ArrowRight'].includes(event.key))return;
+      event.preventDefault();
+      const to=index+(event.key==='ArrowLeft'?-1:1);
+      if(to>=0&&to<list.length)onMove(index,to);
+     }}
+     onDragStart={event=>{
+      if(!movable)return;
+      source.current=id;event.dataTransfer.effectAllowed='move';
+      event.dataTransfer.setData('application/x-product-position',String(index));
+     }} onDragEnd={reset}>
+     {urls.get(id)?<img draggable={false} src={urls.get(id)} alt={name+' 第'+(index+1)+'张'}/>:
+      <span>图片暂不可用</span>}
+     <small>{index===0?'主图':index+1}</small>
+    </div>;
+    return <div className="prd-image-card" key={id} data-target={target===index}
+     onDragOver={event=>{
+      if(!movable||!source.current)return;
+      event.preventDefault();event.dataTransfer.dropEffect='move';setTarget(index);
+     }}
+     onDrop={event=>{
+      if(!movable||!source.current)return;
+      event.preventDefault();const from=list.indexOf(source.current);reset();
+      if(from>=0&&from!==index)onMove(from,index);
+     }}>
+     {canManage?<ImageUploadField label={'更换第'+(index+1)+'张图片'} prompt="更换图片" iconActions replaceDisabled={!onFiles}
+      disabled={disabled} removeLabel={'删除第'+(index+1)+'张图片'} onRemove={()=>onRemove(id)}
+      onSelect={files=>onFiles?.(files,index)} preview={preview}/>:preview}
+    </div>;
+   })}
   </div>
  </section>;
 }
@@ -73,7 +82,7 @@ export function ProductMediaEditor({images,onChange,apiFetch,upload,canManage,di
  canManage:boolean;disabled:boolean;onBusy(value:boolean):void;
 }){
  const [role,setRole]=useState<ImageRole>('fabricDisplay');
- const [selected,setSelected]=useState<EditorImages>(()=>emptyProductDraft().images);
+
  const [urls,setUrls]=useState(new Map<string,string>());
  const [status,setStatus]=useState(''),[error,setError]=useState('');
  useEffect(()=>{
@@ -85,7 +94,7 @@ export function ProductMediaEditor({images,onChange,apiFetch,upload,canManage,di
   return ()=>controller.abort();
  },[images,apiFetch]);
  const draft={...emptyProductDraft(),images};
- const clear=()=>setSelected(prev=>({...prev,[role]:[]}));
+
  const uploadFiles=async(files:File[],index?:number)=>{
   if(!upload||disabled||status)return;
   if(index===undefined&&files.length+images[role].length>10){setError('每类最多 10 张，还可添加 '+(10-images[role].length)+' 张。');return;}
@@ -100,16 +109,19 @@ export function ProductMediaEditor({images,onChange,apiFetch,upload,canManage,di
      next=index===undefined?addDraftAsset(next,role,id):replaceDraftAsset(next,role,index,id);
     }catch(e){errors.push(file.name+'：'+(e instanceof Error?e.message:'上传失败'));}
    }
-   if(next!==draft){onChange(next.images);clear();}
+   if(next!==draft){onChange(next.images);}
    setError(errors.join('；'));
   }finally{setStatus('');onBusy(false);}
  };
  return <>
-  <ProductImageTabs images={images} activeRole={role} selected={selected[role]} urls={urls}
+  <ProductImageTabs images={images} activeRole={role} urls={urls}
    canManage={canManage} disabled={disabled||!!status} onRole={r=>{setRole(r);setError('');}}
-   onSelect={(id,value)=>setSelected(prev=>({...prev,[role]:updateSelectedImages(prev[role],id,value)}))}
-   onMove={(i,dir)=>onChange(moveDraftAsset(draft,role,i,dir).images)}
-   onDeleteSelected={()=>{onChange(removeDraftAssets(draft,role,selected[role]).images);clear();setError('');}}
+   onMove={(from,to)=>{
+    const reordered=images[role].slice();
+    reordered.splice(to,0,...reordered.splice(from,1));
+    onChange({...images,[role]:reordered});
+   }}
+   onRemove={id=>{onChange(removeDraftAssets(draft,role,[id]).images);setError('');}}
    onFiles={upload?uploadFiles:undefined}/>
   {status&&<p role="status">{status}</p>}
   {error&&<p role="alert">{error}</p>}

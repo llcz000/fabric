@@ -12,18 +12,20 @@ interface ImageUploadFieldProps {
  maxMB?:number;
  status?:ReactNode;
  removeLabel?:string;
+ iconActions?:boolean;
+ replaceDisabled?:boolean;
  onSelect(files:File[]):void;
  onRemove?():void;
 }
 
 // The owner controls preview, staging and persistence. A rejected batch never replaces existing files.
 export function ImageUploadField({label,prompt,preview,multiple=false,disabled=false,maxMB=20,
- status,removeLabel,onSelect,onRemove}:ImageUploadFieldProps){
+ status,removeLabel,iconActions=false,replaceDisabled=false,onSelect,onRemove}:ImageUploadFieldProps){
  const input=useRef<HTMLInputElement>(null);
  const [dragging,setDragging]=useState(false);
  const [error,setError]=useState('');
  const select=(list:FileList|null)=>{
-  if(disabled||!list?.length)return;
+  if(disabled||replaceDisabled||!list?.length)return;
   const files=Array.from(list);
   if(!multiple&&files.length>1){setError('这里只能选择一张图片。');return;}
   const bad=files.find(file=>!imageTypes.includes(file.type)||!file.size||file.size>maxMB*1024*1024);
@@ -33,12 +35,13 @@ export function ImageUploadField({label,prompt,preview,multiple=false,disabled=f
  };
  return <div className="image-upload-field" data-dragging={dragging&&!disabled}
   onDragOver={event=>{
+   if(!event.dataTransfer.types.includes('Files'))return;
    event.preventDefault();
    event.dataTransfer.dropEffect=disabled?'none':'copy';
    if(!disabled)setDragging(true);
   }}
   onDragLeave={event=>{if(!event.currentTarget.contains(event.relatedTarget as Node|null))setDragging(false);}}
-  onDrop={event=>{event.preventDefault();event.stopPropagation();setDragging(false);select(event.dataTransfer.files);}}>
+  onDrop={event=>{if(!event.dataTransfer.types.includes('Files'))return;event.preventDefault();event.stopPropagation();setDragging(false);select(event.dataTransfer.files);}}>
   <input ref={input} type="file" hidden disabled={disabled} multiple={multiple} aria-label={label}
    accept={imageTypes.join(',')} onChange={event=>{select(event.target.files);event.target.value='';}}/>
   {preview||<button className="image-upload-empty" type="button" disabled={disabled} onClick={()=>input.current?.click()}>
@@ -46,9 +49,10 @@ export function ImageUploadField({label,prompt,preview,multiple=false,disabled=f
    <small>{multiple?'可拖入多张图片':'或拖入一张图片'}</small>
   </button>}
   {preview&&<div className="image-upload-tools">
-   <button type="button" disabled={disabled} onClick={()=>input.current?.click()}><Replace size={14}/>更换图片</button>
-   {onRemove&&<button type="button" disabled={disabled} aria-label={removeLabel}
-    onClick={()=>{setError('');onRemove();}}><Trash2 size={14}/>移除图片</button>}
+   <button type="button" disabled={disabled||replaceDisabled} aria-label={iconActions?label:undefined} title={iconActions?'更换图片':undefined}
+    onClick={()=>input.current?.click()}><Replace size={iconActions?16:14}/>{!iconActions&&'更换图片'}</button>
+   {onRemove&&<button type="button" disabled={disabled} aria-label={removeLabel} title={iconActions?'删除图片':undefined}
+    onClick={()=>{setError('');onRemove();}}><Trash2 size={iconActions?16:14}/>{!iconActions&&'移除图片'}</button>}
   </div>}
   {status}
   {error&&<p role="alert">{error}</p>}

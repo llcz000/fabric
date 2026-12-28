@@ -185,11 +185,11 @@ test('P4-5 identity choices use filtered server-side endpoints, include only act
  assert(calls[0].includes('number=G017'));
  assert(calls[1].includes('/api/v2/fabrics/catalog?'));
 });
-test('P4-5 tabs show three categories and each count /10; selected state does not conflate categories',()=>{
+test('P4-5 tabs show independent counts and per-image controls',()=>{
  const draft=initialProductDraft(parseProductDetails(existing));
  const html=renderToStaticMarkup(React.createElement(ProductImageTabs,{
-  images:draft.images,selected:[],activeRole:'fabricDisplay',onRole:()=>{},
-  onSelect:()=>{},onDeleteSelected:()=>{},onMove:()=>{},canManage:true,
+  images:draft.images,activeRole:'fabricDisplay',onRole:()=>{},
+  onRemove:()=>{},onMove:()=>{},canManage:true,
   urls:new Map([[imageB,'https://images.example/b']])
  }));
  assert(html.includes('面料大图')&&html.includes('面料细节图')&&html.includes('效果图'));
@@ -201,13 +201,15 @@ test('P4-5 tabs show three categories and each count /10; selected state does no
 test('P4-5 actual upload bridge exposes add/replace only when provided, not on unauthenticated default',()=>{
  const draft=initialProductDraft(parseProductDetails(existing));
  const html=renderToStaticMarkup(React.createElement(ProductImageTabs,{
-  images:draft.images,selected:[imageB],activeRole:'fabricDisplay',onRole:()=>{},
-  onSelect:()=>{},onDeleteSelected:()=>{},onMove:()=>{},canManage:true,
+  images:draft.images,activeRole:'fabricDisplay',onRole:()=>{},
+  onRemove:()=>{},onMove:()=>{},canManage:true,
   urls:new Map(),onFiles:()=>{}
  }));
- assert(html.includes('上传图片'));assert(html.includes('删除选中'));
- assert(html.includes('替换第1张'));
- assert(html.includes('替换第2张'));
+ assert(html.includes('上传图片'));assert(!html.includes('删除选中')&&!html.includes('checkbox'));
+ assert(html.includes('删除第1张图片')&&html.includes('删除第2张图片'));
+ assert(html.includes('draggable="true"'));
+ assert(html.includes('更换第1张'));
+ assert(html.includes('更换第2张'));
 });
 test('P4-5 both searchable selectors have readonly details and no editable fabric attributes',()=>{
  const html=renderToStaticMarkup(React.createElement(ProductIdentityChoices,{
