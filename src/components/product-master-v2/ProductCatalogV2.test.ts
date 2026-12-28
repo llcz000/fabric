@@ -32,16 +32,15 @@ test('AC-97 legacy sampling flags do not reintroduce sampling or activation badg
  assert(!html.includes('暂不供样'));assert(!html.includes('已启用'));
  assert.throws(()=>parseCatalogPage({items:[{...fake,isAvailableForSampling:'false'}],total:1,limit:50,offset:0}));
 });
-test('product composition column is wider, clips long text, preserves weight and short fixed remark',()=>{
+test('product table fits its container without column settings and clips long names and composition',()=>{
  const composition='75%聚酯纤维+20%人棉+5%氨纶（特殊复合面料，可查看完整成分）';
  const row={...fake,composition,remark:'备注字段会有很长很长的文字仍须允许查看'};
  const html=renderToStaticMarkup(React.createElement(CatalogV2Table,{
   page:{items:[row],total:1,limit:50,offset:0},patternUrls:new Map(),onPatternPreview:()=>{},onProductImages:()=>{},onPage:()=>{}
  }));
- assert(html.includes('min-w-[1220px]'));
- assert(html.includes('<col style="width:160px"')); // 成分
- assert(html.includes('<col style="width:88px"')); // 克重
- assert(html.includes('<col style="width:96px"')); // 备注
+ assert(!html.includes('min-w-[1220px]')&&!html.includes('列设置'));
+ assert(html.includes('prd-table-wrap')&&html.includes('clamp(80px,10%,156px)'));
+ assert(html.includes('data-prd-tip="查看产品图"'));
  assert(html.includes('title="'+composition+'"'));
  assert(html.includes('block min-w-0 truncate'));
  assert(html.includes('16.5 mm')&&html.includes('查看完整成分')&&html.includes('备注字段会有很长'));

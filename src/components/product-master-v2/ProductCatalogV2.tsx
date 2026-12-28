@@ -18,15 +18,15 @@ import {
  emptyCatalogFilters,reduceCatalogFilters,fetchCatalogPage,fetchCatalogDeletionImpact,buildCatalogUrl,
  resolveImageUrls,getCatalogProductImages,createLatestRequestGuard
 } from './catalogModel';
-import {buildColumnVisibility,nextSortState,readColumnVisibility,sortRows,toggleColumnVisibility,
- visibleColumns,writeColumnVisibility,type LibraryColumn,type SortState} from './libraryTableChromeModel';
-import {ColumnSettingsMenu,SortableHeader} from './LibraryTableChrome';
+import {nextSortState,sortRows,type LibraryColumn,type SortState} from './libraryTableChromeModel';
+import {SortableHeader} from './LibraryTableChrome';
 import {defaultPatternNumberSort} from '../../lib/patternNumberOrder';
 
-/** 逐列列宽（px）。仅品名自适应；成分与备注固定宽度，避免长成分遮挡克重。 */
-const columnWidths=[72,132,0,160,88,86,164,96,128,162] as const;
-
-/** P1-8 列定义：顺序与 columnWidths 下标一一对应。 */
+// Limit name and note widths. Composition receives the remaining space.
+const columnWidths:Record<string,string>={
+ image:'60px',productNo:'clamp(112px,12%,146px)',fabricName:'clamp(80px,10%,156px)',
+ weight:'72px',width:'86px',images:'clamp(74px,14%,178px)',remark:'8%',card:'clamp(86px,10%,128px)',
+};
 const productColumns:LibraryColumn<CatalogProduct>[]=[
  {key:'image',label:'花型图',locked:true},
  {key:'productNo',label:'货号',sortable:true,value:row=>row.productNo},
@@ -39,7 +39,6 @@ const productColumns:LibraryColumn<CatalogProduct>[]=[
  {key:'card',label:'关联色卡',sortable:true,value:row=>row.sampleCard?.cardNo??''},
  {key:'actions',label:'操作',locked:true},
 ];
-const PRODUCT_COLUMN_KEY='fabric.v2.library.columns.product';
 const neutral='rounded-lg border border-[#c3c6d7] bg-white text-[#434655]';
 const display=(s:string|null|undefined)=>s&&s.trim()?s:'—';
 export interface CatalogV2TableProps{
@@ -62,28 +61,13 @@ export function CatalogV2Table({
   page,patternUrls,onPatternPreview,onProductImages,onPage,canManage=false,onEdit,onDeleteRequest,onRemark,onShare,onCard,onTryOn,updating=false,numberSort,onNumberSort
 }:CatalogV2TableProps){
  const [sort,setSort]=useState<SortState|null>(null);
- const [visibility,setVisibility]=useState(()=>readColumnVisibility(productColumns,PRODUCT_COLUMN_KEY));
- const shown=visibleColumns(productColumns,visibility);
  const rows=sortRows(page.items,sort,productColumns);
  const headerSort=sort??(numberSort?{key:'productNo',direction:numberSort==='numberAsc'?'asc' as const:'desc' as const}:null);
- const widthOf=(key:string)=>{
-  const index=productColumns.findIndex(c=>c.key===key);
-  const width=index>=0?columnWidths[index]:0;
-  return width?{width:width+'px'}:undefined;
- };
+ const actionCount=1+Number(!!onShare)+Number(canManage&&!!onTryOn)+Number(canManage&&!!onEdit)+Number(canManage&&!!onDeleteRequest);
+ const actionsWidth=Math.max(64,actionCount*44+8);
  const toggleSort=(key:string)=>{
   if(key==='productNo'){setSort(null);onNumberSort?.(numberSort==='numberDesc'?'numberAsc':numberSort==='numberAsc'?undefined:defaultPatternNumberSort);}
   else setSort(current=>nextSortState(current,key));
- };
- const toggleVisibility=(key:string)=>setVisibility(current=>{
-  const next=toggleColumnVisibility(productColumns,current,key);
-  writeColumnVisibility(PRODUCT_COLUMN_KEY,next);
-  return next;
- });
- const resetVisibility=()=>{
-  const next=buildColumnVisibility(productColumns);
-  writeColumnVisibility(PRODUCT_COLUMN_KEY,next);
-  setVisibility(next);
  };
  const renderCell=(product:CatalogProduct,key:string)=>{
   const picture=product.patternImageAssetId?patternUrls.get(product.patternImageAssetId):undefined;
@@ -99,14 +83,14 @@ export function CatalogV2Table({
       aria-label={product.patternImageAssetId?'图片暂不可用':'待上传花型图'}>{product.patternImageAssetId?'图片不可用':'待上传'}</span>}
    </td>;
    case 'productNo':return <td className="px-3 py-2 font-semibold text-[#003ea7]">{product.productNo}</td>;
-   case 'fabricName':return <td className="px-3 py-2">{display(product.fabricName)}</td>;
+   case 'fabricName':return <td className="px-3 py-2"><span className="block truncate" title={product.fabricName??undefined}>{display(product.fabricName)}</span></td>;
    case 'composition':return <td className="min-w-0 px-3 py-2">
     <span className="block min-w-0 truncate" title={product.composition??undefined}>{display(product.composition)}</span>
    </td>;
    case 'weight':return <td className="whitespace-nowrap px-3 py-2">{product.weightValue===null?'—':product.weightValue+' '+(product.weightUnit??'')}</td>;
    case 'width':return <td className="px-3 py-2">{product.widthCm??'—'}</td>;
-   case 'images':return <td className="whitespace-nowrap px-3 py-2 text-center text-[11px] text-[#434655]">
-    <span className={!imageCount.fabricDisplay?'text-slate-400':''}>大图 {imageCount.fabricDisplay}</span> · <span className={!imageCount.detail?'text-slate-400':''}>细节 {imageCount.detail}</span> · <span className={!imageCount.aiEffect?'text-slate-400':''}>效果 {imageCount.aiEffect}</span></td>;
+   case 'images':return <td className="prd-counts px-3 py-2 text-center text-[11px] text-[#434655]">
+    <span className={!imageCount.fabricDisplay?'text-slate-400':''}>大图 {imageCount.fabricDisplay}</span><i> · </i><span className={!imageCount.detail?'text-slate-400':''}>细节 {imageCount.detail}</span><i> · </i><span className={!imageCount.aiEffect?'text-slate-400':''}>效果 {imageCount.aiEffect}</span></td>;
    case 'remark':return <td className="min-w-0 px-3 py-2">
     {product.remark.trim()&&onRemark?<button type="button" disabled={updating} onClick={()=>onRemark(product)}
      title={product.remark}
@@ -126,16 +110,16 @@ export function CatalogV2Table({
     </div>
    </td>;
    case 'actions':return <td className="col-actions px-3 py-2 text-center"><div className="inline-flex items-center gap-2 whitespace-nowrap">
-    <button type="button" disabled={updating} className="v2-icon-button" title="查看产品图"
+    <button type="button" disabled={updating} className="v2-icon-button" data-prd-tip="查看产品图"
      onClick={()=>onProductImages(product)} aria-label={'查看产品图 '+product.productNo}><Images size={17} aria-hidden="true"/></button>
-    {onShare&&<button type="button" disabled={updating} className="v2-icon-button" title="分享花型产品" aria-label={'分享花型产品 '+product.productNo} onClick={()=>onShare(product)}><ActionIcon name="share"/></button>}
-    {canManage&&onTryOn?<button type="button" disabled={updating} className="rounded border border-[#c3c6d7] px-2 py-1 text-[11px] text-[#0053da]" title="选择模特并准备换装素材" onClick={()=>onTryOn(product)}>换装</button>:null}
+    {onShare&&<button type="button" disabled={updating} className="v2-icon-button" data-prd-tip="分享花型产品" aria-label={'分享花型产品 '+product.productNo} onClick={()=>onShare(product)}><ActionIcon name="share"/></button>}
+    {canManage&&onTryOn?<button type="button" disabled={updating} className="rounded border border-[#c3c6d7] px-2 py-1 text-[11px] text-[#0053da]" data-prd-tip="选择模特并准备换装素材" onClick={()=>onTryOn(product)}>换装</button>:null}
     {canManage&&onEdit?<button type="button" disabled={updating} onClick={()=>onEdit(product)}
-     className="v2-icon-button" aria-label="编辑" title="编辑产品"><ActionIcon name="edit"/></button>:null}
+     className="v2-icon-button" aria-label="编辑" data-prd-tip="编辑产品"><ActionIcon name="edit"/></button>:null}
     {canManage&&onDeleteRequest?<button type="button" disabled={updating} onClick={()=>onDeleteRequest(product)}
      className={'v2-icon-button'+(product.hasOrderReference?' text-slate-500':' v2-icon-danger')}
      aria-label={product.hasOrderReference?'查看删除限制':'删除'}
-     title={product.hasOrderReference?'已开单，查看删除限制':'删除产品'}><ActionIcon name="delete"/></button>:null}
+     data-prd-tip={product.hasOrderReference?'已开单，查看删除限制':'删除产品'}><ActionIcon name="delete"/></button>:null}
    </div></td>;
    default:return null;
   }
@@ -143,22 +127,19 @@ export function CatalogV2Table({
  return <div className="flex flex-1 flex-col overflow-hidden rounded-lg border border-[#c3c6d7] bg-white">
   <div className="v2-library-toolbar">
    <span className="v2-library-toolbar-hint">编号全库排序；其他列仅排序当前页</span>
-   <ColumnSettingsMenu columns={productColumns} visibility={visibility}
-    onToggle={toggleVisibility} onReset={resetVisibility}/>
   </div>
   <LibraryPagination label="产品列表顶部分页" page={page} onPage={onPage} summary={<>共 {page.total} 条产品 · 每页 {page.limit} 条</>} disabled={updating} className="border-b border-slate-200 px-3 py-2"/>
-  <p className="v2-table-scroll-hint">左右滑动查看全部字段</p>
-  <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="产品列表，可左右滚动查看全部字段">
-   <table className="v2-library-table w-full min-w-[1220px] border-collapse text-left text-xs text-[#191b24]">
-    <colgroup>{shown.map(column=><col key={column.key} style={widthOf(column.key)}/>)}</colgroup>
+  <div className="prd-table-wrap overflow-x-auto" role="region" aria-label="产品列表">
+   <table className="v2-library-table prd-table w-full border-collapse text-left text-xs text-[#191b24]">
+    <colgroup>{productColumns.map(column=><col key={column.key} style={{width:column.key==='actions'?actionsWidth:columnWidths[column.key]}}/>)}</colgroup>
     <thead><tr className="border-b border-[#c3c6d7] bg-[#f3f4fa] text-[#434655]">
-     {shown.map(column=><SortableHeader key={column.key} column={column} sort={headerSort} onSort={toggleSort}
+     {productColumns.map(column=><SortableHeader key={column.key} column={column} sort={headerSort} onSort={toggleSort}
       className={'px-3 py-3 font-medium '+(['image','images'].includes(column.key)?'text-center ':'')+(column.key==='actions'?'col-actions':'')}/>)}
     </tr></thead>
      <tbody>
     {rows.map(product=>
      <tr key={product.id} className="v2-library-row border-b border-[#ededf9] hover:bg-[#f8f9ff]">
-      {shown.map(column=><React.Fragment key={column.key}>{renderCell(product,column.key)}</React.Fragment>)}
+      {productColumns.map(column=><React.Fragment key={column.key}>{renderCell(product,column.key)}</React.Fragment>)}
      </tr>)}
     </tbody>
    </table>
@@ -374,7 +355,7 @@ export function ProductCatalogV2({apiFetch,canManage=false,allowExport=true,init
       <option value="all">关联色卡 · 全部</option><option value="linked">已关联色卡</option><option value="unlinked">未关联色卡</option>
      </select>
     </label>
-    <button type="button" onClick={()=>dispatch({type:'reset'})} title="清空筛选" aria-label="清空筛选"
+    <button type="button" onClick={()=>dispatch({type:'reset'})} data-prd-tip="清空筛选" aria-label="清空筛选"
      className="inline-flex min-h-10 items-center gap-1 rounded px-2 py-1.5 text-[#0053da] hover:bg-[#eef1fd] max-md:min-h-11 max-sm:min-w-11 max-sm:justify-center">
      <RotateCcw size={15} aria-hidden="true"/><span className="max-sm:sr-only">清空筛选</span></button>
    </div>

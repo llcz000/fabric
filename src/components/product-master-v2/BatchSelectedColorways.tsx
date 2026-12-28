@@ -25,7 +25,7 @@ export function BatchSelectedColorways({items,urls,failedIds,onRemove,onImageErr
      </span>}
     <strong className="min-w-0 flex-1 break-all text-[13px] font-normal text-[#17263a]">{item.patternNo}</strong>
     <button type="button" disabled={disabled} aria-label={'移除 '+item.patternNo}
-     onClick={()=>onRemove(item)} title={'移除 '+item.patternNo}
+     onClick={()=>onRemove(item)} data-prd-tip="移除配色"
      className="flex size-11 shrink-0 items-center justify-center rounded-md text-slate-500 hover:bg-rose-50 hover:text-rose-700 focus-visible:outline-2 focus-visible:outline-[#346ef6] disabled:opacity-40">
      <Trash2 size={15} aria-hidden="true"/></button>
    </li>;

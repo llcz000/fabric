@@ -46,7 +46,7 @@ export function BatchGeneratedProductDetails({items,fabric,versions,editor}:Prev
    })}</tbody>
   </table>
   {existing&&editor&&<ExistingProduct item={existing} apiFetch={editor.apiFetch} onClose={()=>setExisting(undefined)}/>}
-  {open&&editor&&<MediaDrawer items={items.filter(v=>!v.existing)} fabric={fabric} versions={versions}
+  {open&&editor&&<MediaDialog items={items.filter(v=>!v.existing)} fabric={fabric} versions={versions}
    editor={editor} id={open} select={setOpen} close={()=>setOpen(undefined)}/>}
  </div>;
 }
@@ -76,7 +76,7 @@ function ExistingProduct({item,apiFetch,onClose}:{item:{id:string;productNo:stri
  </>;
 }
 
-function MediaDrawer({items,fabric,versions,editor,id,select,close}:PreviewProps&{
+function MediaDialog({items,fabric,versions,editor,id,select,close}:PreviewProps&{
  editor:NonNullable<PreviewProps['editor']>;id:string;select(value:string):void;close():void;
 }){
  const ref=useRef<HTMLDialogElement>(null);
@@ -92,16 +92,21 @@ function MediaDrawer({items,fabric,versions,editor,id,select,close}:PreviewProps
   };
  },[]);
  if(index<0)return null;
- return <dialog ref={ref} aria-label="图片与备注" className="prd-drawer" onKeyDown={trapDialogTab}
-  onCancel={event=>{event.preventDefault();if(!busy)close();}}
-  onClick={event=>{if(!busy&&event.target===event.currentTarget&&event.clientX<event.currentTarget.getBoundingClientRect().left)close();}}>
+ return <dialog ref={ref} aria-label="图片与备注" className="prd-media-dialog" onKeyDown={event=>{
+   trapDialogTab(event);
+   if(event.key==='Escape'){
+    event.preventDefault();
+    if(!busy)close();
+   }
+  }}
+  onCancel={event=>event.preventDefault()}>
   <header>
    <div aria-live="polite"><h2>{items[index].productNo}</h2>
     <p>{versions?.find(v=>v.id===id)?.patternNo} · {fabric.fabricName}</p>
    </div>
    <button type="button" aria-label="关闭图片与备注" disabled={busy} onClick={close}><X size={20}/></button>
   </header>
-  <div key={id} className="prd-drawer-body">
+  <div key={id} className="prd-media-dialog-body">
    <ProductMediaEditor apiFetch={editor.apiFetch} images={draft.images} canManage upload={editor.upload}
     disabled={busy} onBusy={editor.onBusy} onChange={images=>editor.update(id,{...draft,images})}/>
    <label>产品备注<textarea rows={3} maxLength={5000} className="mt-2 w-full p-2" value={draft.remark}

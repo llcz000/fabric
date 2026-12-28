@@ -49,9 +49,9 @@ export function ImageUploadField({label,prompt,preview,multiple=false,disabled=f
    <small>{multiple?'可拖入多张图片':'或拖入一张图片'}</small>
   </button>}
   {preview&&<div className="image-upload-tools">
-   <button type="button" disabled={disabled||replaceDisabled} aria-label={iconActions?label:undefined} title={iconActions?'更换图片':undefined}
+   <button type="button" disabled={disabled||replaceDisabled} aria-label={iconActions?label:undefined} data-prd-tip={iconActions?'更换图片':undefined}
     onClick={()=>input.current?.click()}><Replace size={iconActions?16:14}/>{!iconActions&&'更换图片'}</button>
-   {onRemove&&<button type="button" disabled={disabled} aria-label={removeLabel} title={iconActions?'删除图片':undefined}
+   {onRemove&&<button type="button" disabled={disabled} aria-label={removeLabel} data-prd-tip={iconActions?'删除图片':undefined}
     onClick={()=>{setError('');onRemove();}}><Trash2 size={iconActions?16:14}/>{!iconActions&&'移除图片'}</button>}
   </div>}
   {status}

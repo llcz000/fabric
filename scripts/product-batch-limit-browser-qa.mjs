@@ -15,10 +15,12 @@ import {ConfirmProvider} from '../../src/components/ui/ConfirmDialog';
 import '../../src/index.css';import '../../src/components/product-master-v2/v2Experience.css';
 const versions=Array.from({length:25},(_,i)=>({id:String(i+1),masterId:'1',colorwayNo:i+1,patternNo:'G0008-'+(i+1),patternImageAssetId:null,remark:'',isActive:true,colorTags:[]}));
 const fabric={id:'31',fabricNo:'F001',fabricName:'雪纺',composition:'100%聚酯纤维',weightValue:88,weightUnit:'gsm',widthValue:145,remark:null,isActive:true,productCount:0};
+const longName='超长面料品名用于验证桌面列表横向空间和完整内容展示';
+const product={id:'53',productNo:'G017-2-F018',patternColorwayId:'3',fabricId:'8',masterId:'7',masterNo:'G017',colorwayNo:2,fabricNo:'F018',fabricName:longName,composition:'75%聚酯纤维+20%人棉+5%氨纶（特殊复合面料）',weightValue:16.5,weightUnit:'mm',widthCm:145,remark:'长产品备注',isActive:true,isAvailableForSampling:true,masterActive:true,colorwayActive:true,fabricActive:true,isSelectable:true,rowVersion:'1',patternImageAssetId:null,topicTags:[],colorTags:[],imageCounts:{fabricDisplay:2,detail:1,aiEffect:3},totalImages:6,sampleCard:{id:'1',cardNo:'G017-F018',isActive:true,needsReprint:false}};
 let asset=0,posts=0;const api:typeof fetch=async(input,init)=>{
  const url=new URL(String(input),'https://preview.fabric.invalid');
  if(url.pathname==='/api/image-assets/access-urls')return Response.json({results:[]});
- if(url.pathname==='/api/v2/products')return Response.json({items:[],total:0,limit:50,offset:0});
+ if(url.pathname==='/api/v2/products')return Response.json({items:[product],total:1,limit:50,offset:0});
  if(url.pathname==='/api/v2/pattern-masters/1/colorway-details')return Response.json({items:versions.map(v=>({...v,masterNo:'G0008'}))});
  if(url.pathname==='/api/v2/pattern-catalog'){
   if(url.searchParams.get('number')==='error')return new Response('',{status:503});
@@ -29,7 +31,7 @@ let asset=0,posts=0;const api:typeof fetch=async(input,init)=>{
  if(url.pathname.endsWith('/preview')){const b=JSON.parse(String(init?.body));return Response.json({items:b.colorwayIds.map((id:string)=>({patternColorwayId:id,productNo:'G0008-'+id+'-F001',existing:false}))});}
  if(url.pathname==='/api/v2/products/batch'){document.documentElement.dataset.payload=String(init?.body);posts++;document.documentElement.dataset.posts=String(posts);const b=JSON.parse(String(init?.body));return Response.json({created:b.colorwayIds.map((id:string)=>({patternColorwayId:id,productNo:'G0008-'+id+'-F001',id:String(100+Number(id))})),skipped:[]});}
  throw Error('Unexpected mock endpoint '+url.pathname);
-};createRoot(document.getElementById('root')!).render(<React.StrictMode><ConfirmProvider><ProductCatalogWorkspaceV2 apiFetch={api} canManage onUploadImage={async()=>'a1111111-1111-4111-8111-'+String(++asset).padStart(12,'0')}/></ConfirmProvider></React.StrictMode>);
+};createRoot(document.getElementById('root')!).render(<React.StrictMode><ConfirmProvider><ProductCatalogWorkspaceV2 apiFetch={api} canManage onShare={()=>{}} onDeleteProduct={async()=>{}} onUploadImage={async()=>'a1111111-1111-4111-8111-'+String(++asset).padStart(12,'0')}/></ConfirmProvider></React.StrictMode>);
 `);
 await build({configFile:path.resolve('vite.config.ts'),publicDir:false,build:{outDir:path.join(out,'site'),emptyOutDir:false,rollupOptions:{input:entry,output:{entryFileNames:'assets/review.js',assetFileNames:'assets/review.[ext]'}}}});
 const site=path.join(out,'site');
@@ -48,6 +50,17 @@ try{
  // Load the built production component and CSS entirely offline; no network permission is needed.
  await page.setContent('<html lang="zh-CN"><meta charset="UTF-8"><div id="root"></div></html>');
  await page.addStyleTag({content:css});await page.addScriptTag({type:'module',content:js});
+ await page.getByRole('group',{name:'产品库视图'}).getByRole('button',{name:'列表',exact:true}).click();
+ const list=page.getByRole('region',{name:'产品列表',exact:true});
+ await list.getByText('G017-2-F018',{exact:true}).waitFor();
+ const longName=list.locator('td:nth-child(3) span');
+ assert.ok(await longName.evaluate(el=>el.scrollWidth>el.clientWidth&&el.title===el.textContent));
+ assert.equal(await page.getByRole('button',{name:'列设置'}).count(),0);
+ assert.ok(await list.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+ const tip=list.locator('[data-prd-tip="删除产品"]');await tip.hover();
+ assert.equal(await tip.evaluate(el=>getComputedStyle(el,'::after').borderTopWidth),'0px');
+ assert.ok(await tip.evaluate(el=>getComputedStyle(el,'::after').content.includes('删除产品')));
+ await shot('desktop-product-list-long-name');pass('桌面产品列表长品名可查看全文、无横向溢出、无列设置且删除提示无边框');
  await page.getByRole('button',{name:'新增产品',exact:true}).click();
  await open().click();await choose(1).waitFor();
  assert.equal(await open().evaluate(e=>e.offsetHeight),40);
@@ -92,26 +105,34 @@ try{
  const editRow=n=>page.locator('tbody tr').filter({hasText:'G0008-'+n+'-F001'}).getByRole('button').click();
  await editRow(2);
  const file={name:'sample.png',mimeType:'image/png',buffer:Buffer.from('mock')};
- await page.getByLabel('上传面料大图').setInputFiles([file,{...file,name:'second.png'}]);
- const drawer=page.getByRole('dialog',{name:'图片与备注'});
- const cards=drawer.locator('.prd-image-preview');
+ const mediaDialog=page.getByRole('dialog',{name:'图片与备注'});
+ const drop=await page.evaluateHandle(()=>{const data=new DataTransfer();data.items.add(new File(['mock'],'sample.png',{type:'image/png'}));data.items.add(new File(['mock'],'second.png',{type:'image/png'}));return data;});
+ await mediaDialog.locator('.image-upload-field').filter({has:page.getByLabel('上传面料大图')}).dispatchEvent('drop',{dataTransfer:drop});
+ await drop.dispose();
+ const bounds=await mediaDialog.boundingBox();
+ const viewport=page.viewportSize();assert.ok(bounds&&viewport&&Math.abs(bounds.x+bounds.width/2-viewport.width/2)<2&&Math.abs(bounds.y+bounds.height/2-viewport.height/2)<2);
+ // Returning from an external file chooser must not dismiss the editor.
+ await page.mouse.click(10,10);
+ await mediaDialog.dispatchEvent('cancel',{cancelable:true});
+ assert.ok(await mediaDialog.isVisible());
+ const cards=mediaDialog.locator('.prd-image-preview');
  await cards.nth(1).waitFor();
  await cards.nth(1).dragTo(cards.first());
- await drawer.getByRole('button',{name:'删除第2张图片'}).click();
+ await mediaDialog.getByRole('button',{name:'删除第2张图片'}).click();
  await page.getByLabel('上传面料大图').setInputFiles(file);
  await cards.nth(1).waitFor();
- await drawer.locator('input[type=file][aria-label="更换第2张图片"]').setInputFiles(file);
- await drawer.getByRole('button',{name:'下一个'}).waitFor();
+ await mediaDialog.locator('input[type=file][aria-label="更换第2张图片"]').setInputFiles(file);
+ await mediaDialog.getByRole('button',{name:'下一个'}).waitFor();
  for(const label of ['面料细节图','成衣效果图']){
   await page.getByRole('tab',{name:new RegExp(label)}).click();
   await page.getByLabel('上传'+label).setInputFiles(file);
   await cards.first().waitFor();
  }
  await page.getByLabel('产品备注').fill('配色二');
- await drawer.getByRole('button',{name:'下一个'}).click();
+ await mediaDialog.getByRole('button',{name:'下一个'}).click();
  assert.equal(await page.getByLabel('产品备注').inputValue(),'');
  assert.equal(await cards.count(),0);
- await drawer.getByRole('button',{name:'完成',exact:true}).click();
+ await mediaDialog.getByRole('button',{name:'完成',exact:true}).click();
  await page.getByRole('button',{name:'保存产品',exact:true}).click();
  const payload=JSON.parse(await page.locator('html').getAttribute('data-payload'));
  assert.deepEqual(payload.details[0].images.fabricDisplay.map(id=>id.slice(-2)),['02','04']);
