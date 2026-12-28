@@ -148,3 +148,45 @@ body:has(.prd-media-dialog[open]){overflow:hidden}
  .prd-counts i{display:none}
  .prd-library .prd-table .prd-counts span{display:block;font-size:12px;line-height:18px}
 }
+
+/* Mobile: preserve sortable catalogue columns in an inner scroller; batch details are readable without swiping. */
+@media(max-width:767px){
+ .prd-library .v2-catalog-toolbar{gap:8px;padding-top:12px}
+ .prd-library .v2-catalog-actions{width:100%;gap:8px}
+ .prd-library .v2-catalog-actions button{flex:1;justify-content:center;min-height:44px;white-space:normal;padding-inline:8px}
+ .prd-library .v2-catalog-filters{padding:8px!important;gap:8px!important}
+ .prd-library .v2-catalog-filters :is(input,select,button){min-height:44px}
+ .prd-library .v2-catalog-filters .pattern-view-switch button{min-width:44px}
+ .prd-library .prd-table{min-width:1100px}
+ .prd-library .prd-table col:nth-child(2){width:120px!important}
+ .prd-library .prd-table col:nth-child(3){width:140px!important}
+ .prd-library .prd-table col:last-child{width:248px!important}
+ .prd-library .prd-table td.col-actions button{min-width:44px;min-height:44px;width:44px}
+ .prd-form{min-width:0;gap:12px}
+ .prd-panel,.prd-pair>section{padding:12px}
+ .prd-form .prd-pair{gap:12px}
+ .prd-form [aria-label="已选花型配色"]{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ .prd-form .prd-preview{display:block;min-width:0;width:100%;table-layout:auto}
+ .prd-preview thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+ .prd-preview tbody{display:block;width:100%}
+ .prd-preview tbody tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 12px;padding:10px 4px;border-bottom:1px solid var(--prd-rule)}
+ .prd-preview tbody td{display:block;min-width:0;width:auto;border:0;padding:2px 0;white-space:normal;overflow-wrap:anywhere}
+ .prd-preview tbody td::before{content:attr(data-label);display:block;color:var(--prd-muted);font-size:12px;font-weight:400}
+ .prd-preview tbody td:is([data-label="产品货号"],[data-label="成分"],[data-label="面料备注"],[data-label="图片与备注"]){grid-column:1/-1}
+ .prd-preview tbody td:last-child button{display:block;width:100%;min-height:44px;border:1px solid var(--prd-line);border-radius:8px}
+ .prd-footer{padding:10px 12px max(10px,env(safe-area-inset-bottom));gap:8px}
+ .prd-footer>span{flex-basis:100%;margin:0}
+ .prd-footer>button{flex:1;min-height:44px}
+ .prd-choice{padding:12px;width:100%;height:min(680px,86dvh)}
+ .prd-choice button{min-height:44px}
+ .prd-media-dialog{width:94vw;max-height:90dvh}
+ .prd-media-dialog>header,.prd-media-dialog>footer{padding:12px}
+ .prd-media-dialog-body{padding:10px}
+ .prd-media [role=tablist]{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0}
+ .prd-media [role=tablist] button{padding:6px 3px;font-size:12px;min-width:0;min-height:44px}
+ .prd-media [role=tablist] button span{display:block;width:max-content;margin:3px auto 0}
+ .prd-media [role=tabpanel]{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:4px}
+ .prd-media .prd-image-card .image-upload-tools{padding:0 2px}
+ .prd-media .prd-image-card .image-upload-tools button{width:44px;min-height:44px}
+ .prd-media-dialog>header button,.prd-media-dialog>footer button{min-height:44px;min-width:44px}
+}

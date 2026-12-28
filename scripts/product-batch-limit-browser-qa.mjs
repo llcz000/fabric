@@ -7,7 +7,7 @@ import {chromium} from 'playwright';
 const out=path.resolve('artifacts/product-batch-limit');
 await fs.mkdir(out,{recursive:true});
 const entry=path.join(out,'review.html');
-await fs.writeFile(entry,'<html lang="zh-CN"><meta charset="UTF-8"><div id="root"></div><script type="module" src="./review.tsx"></script></html>');
+await fs.writeFile(entry,'<html lang="zh-CN"><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><div id="root"></div><script type="module" src="./review.tsx"></script></html>');
 await fs.writeFile(path.join(out,'review.tsx'),`
 import React from 'react';import {createRoot} from 'react-dom/client';
 import {ProductCatalogWorkspaceV2} from '../../src/components/product-master-v2/ProductCatalogWorkspaceV2';
@@ -48,7 +48,7 @@ try{
  const shot=n=>page.screenshot({path:path.join(out,n+'.png'),fullPage:true});
  const pass=s=>{checks.push(s);console.log('PASS '+s);};
  // Load the built production component and CSS entirely offline; no network permission is needed.
- await page.setContent('<html lang="zh-CN"><meta charset="UTF-8"><div id="root"></div></html>');
+ await page.setContent('<html lang="zh-CN"><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><div id="root"></div></html>');
  await page.addStyleTag({content:css});await page.addScriptTag({type:'module',content:js});
  await page.getByRole('group',{name:'产品库视图'}).getByRole('button',{name:'列表',exact:true}).click();
  const list=page.getByRole('region',{name:'产品列表',exact:true});
@@ -77,6 +77,14 @@ try{
  }
  for(const target of await list.locator('tbody tr').first().locator('td.col-actions [data-prd-tip]').all())await checkTip(target);
  await shot('desktop-product-list-long-name');pass('桌面按钮顶部留白、长品名及成分自动换行、筛选及色卡无提示，首行操作提示完整');
+ if(!process.argv.includes('--desktop')){
+  await page.setViewportSize({width:360,height:780});
+  assert.ok(await list.getByText('G017-2-F018',{exact:true}).evaluate(el=>el.getBoundingClientRect().width>=100),'mobile catalogue number column needs usable width');
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+  await list.locator('tbody tr').first().getByRole('button',{name:/查看产品图/}).scrollIntoViewIfNeeded();
+  await shot('mobile-product-list');pass('360px产品列表货号及操作可达、页面无横向溢出');
+  await page.setViewportSize({width:1440,height:900});await list.evaluate(el=>el.scrollLeft=0);
+ }
  await page.getByRole('button',{name:'新增产品',exact:true}).click();
  await open().click();await choose(1).waitFor();
  assert.equal(await open().evaluate(e=>e.offsetHeight),40);
@@ -118,12 +126,24 @@ try{
  await page.getByRole('table',{name:'自动生成产品信息明细'}).waitFor();
  assert.equal(await page.locator('thead tr').count(),1);
  assert.equal(await page.locator('tbody tr').count(),20);
+ if(!process.argv.includes('--desktop')){
+  const preview=page.getByRole('table',{name:'自动生成产品信息明细'});
+  assert.ok(await preview.evaluate(el=>{const box=el.getBoundingClientRect();return box.width<=innerWidth&&el.scrollWidth<=el.clientWidth+1;}),'mobile batch preview must fit without horizontal scrolling');
+  const action=preview.locator('tbody tr').first().getByRole('button');
+  assert.ok(await action.evaluate(el=>el.getBoundingClientRect().height>=44&&el.getBoundingClientRect().right<=innerWidth));
+  await shot('mobile-product-create');
+ }
  const editRow=n=>page.locator('tbody tr').filter({hasText:'G0008-'+n+'-F001'}).getByRole('button').click();
  await editRow(2);
  const file={name:'sample.png',mimeType:'image/png',buffer:Buffer.from('mock')};
  const mediaDialog=page.getByRole('dialog',{name:'图片与备注'});
  assert.equal(await mediaDialog.getByRole('button',{name:'上一个',exact:true}).count(),0);
  assert.equal(await mediaDialog.getByRole('button',{name:'下一个',exact:true}).count(),0);
+ if(!process.argv.includes('--desktop')){
+  const tabs=mediaDialog.getByRole('tablist');
+  assert.ok(await tabs.evaluate(el=>{const rects=[...el.querySelectorAll('button')].map(b=>b.getBoundingClientRect());return rects.every(r=>r.top===rects[0].top&&r.height>=44&&r.right<=innerWidth)}),'mobile image categories must fit one touch-friendly row');
+  await shot('mobile-media-dialog');
+ }
  const remark=mediaDialog.getByLabel('产品备注');assert.equal(await remark.getAttribute('rows'),'1');
  assert.equal(await remark.evaluate(el=>Math.round(el.getBoundingClientRect().height)),40);
  const upload=mediaDialog.locator('.image-upload-empty').first();await upload.hover();

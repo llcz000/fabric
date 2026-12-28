@@ -272,3 +272,25 @@ test('full browser approval follows the reviewed files, migrations and baseline,
  context.current.files[0].sha256='b';
  assert.throws(()=>requireBrowserApproval(plan,context,args));
 });
+
+test('reviewed product batch runtime delta does not repeat the two previously applied migrations; drift does',async()=>{
+ const {requireProductCardsMigration,requireProductImageCategoryReuseMigration}=await import('./core.mjs');
+ const file='server/product-master/productsV2.ts';
+ const unchanged={
+  'server/customer-samples/productCardBackfill.ts':'f312040e311ecc2d5aba8b398b2aa19ae8b962f24aef86bda310b549939ae749',
+  'server/product-master/productImageCategoryReuseSchema.ts':'3777c899dff1bb3c01107fda79ab470d980d89be434990499e982138350886ea',
+  'server/product-master/schema.ts':'56d62932d59214fb90d88957b296468a2e68c1cff8af65232019548618bce17a',
+  'server/product-master/schemaContract.ts':'8e1359c081c3d39b3288c9719bc859300809e062c346b1133265e0fd98c63af9'
+ };
+ const ctx={baselineReleaseId:'20261227t123133969-56b8f054',productMigrationEvidence:'7063bcac3f4fe8610b9956ba7bd1c28faa548f7890e59f18fba489e546b7a9d5',previous:{files:[...Object.entries(unchanged).map(([path,sha256])=>({path,sha256})),{path:file,sha256:'363fa47ac657e7c296c854dd01afd8b3a652d45bd93ced4c436002a921f1fc17'}]},
+ current:{files:[...Object.entries(unchanged).map(([path,sha256])=>({path,sha256})),{path:file,sha256:'e3c43b01bb9c22b8c49995efcaee1170aa7caa706706d4527b56169182b8c10e'}]}};
+ for(const check of [requireProductCardsMigration,requireProductImageCategoryReuseMigration]){
+  assert.doesNotThrow(()=>check([file],[],ctx));
+  const drift=structuredClone(ctx);drift.current.files.find(f=>f.path===file).sha256='other';
+  assert.throws(()=>check([file],[],drift),/requires/);
+  const schemaDrift=structuredClone(ctx);schemaDrift.current.files[0].sha256='other';
+  assert.throws(()=>check([file],[],schemaDrift),/requires/);
+  assert.throws(()=>check([file],[],{...ctx,baselineReleaseId:'other'}),/requires/);
+  assert.throws(()=>check([file],[],{...ctx,productMigrationEvidence:undefined}),/requires/);
+ }
+});

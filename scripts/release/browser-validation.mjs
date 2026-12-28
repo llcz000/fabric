@@ -319,6 +319,18 @@ const productDeletionUnits=['server/customer-samples/schemaContract.test.ts','se
 const productDeletionPaths=[productDeletionSchema,'server/customer-samples/schemaContract.ts','server/product-master/productsV2Routes.ts',
  productCatalogComponent,'src/components/product-master-v2/catalogModel.ts',
  'src/business-ui-review.tsx','tools/ui-preview/internalFabricReview.tsx','tools/ui-preview/fixtures/relatedProducts.ts',...productDeletionSpecs,...productDeletionUnits];
+// Unified product create/edit workspace; exact new files are the only approved additions.
+const productWorkspaceRoot='src/components/product-master-v2/';
+const productBatchQa='scripts/product-batch-limit-browser-qa.mjs';
+const productWorkspaceUnits=['BatchGeneratedProductDetails','BatchSelectedColorways','FabricSearchSelect','ProductBatchCreateV2',
+ 'ProductCatalogWorkspaceV2','ProductChoiceDialog','patternCreateProductFlow','productBatchModel'].map(name=>productWorkspaceRoot+name+'.test.ts');
+const productWorkspacePaths=['BatchGeneratedProductDetails.tsx','BatchSelectedColorways.tsx','FabricSearchSelect.tsx','ProductBatchCreateV2.tsx',
+ 'ProductCatalogWorkspaceV2.tsx','ProductChoiceDialog.tsx','ProductEditorImageTabs.tsx','ProductFormHeader.tsx','ProductIdentityChoices.tsx',
+ 'productBatchModel.ts','productWorkspace.css'].map(name=>productWorkspaceRoot+name);
+const registeredProductWorkspaceAdditions=['ProductFormHeader.tsx','productWorkspace.css'].map(name=>productWorkspaceRoot+name);
+const sharedProductPreview=productWorkspaceRoot+'ProductPatternPreview.tsx';
+const sharedProductPreviewSpecs=['product-image-grid','related-products','document-product-picker','scan-selection','sample-product-tile','card-colorway-flow']
+ .map(name=>'tests/ui/'+name+'.spec.ts');
 const ranking='src/components/document-product-selector/SelectionRanking.tsx';
 const dashboardSpec='tests/ui/acceptance-layout.spec.ts';
 const dashboardUnits=['server/customer-samples/sessionRanking.test.ts',
@@ -374,6 +386,11 @@ const profiles=[{
 },{
  id:'product-grid',paths:[productCatalogComponent,productGridComponent,productGridSpec],specs:[productGridSpec],
  unitFiles:[],postBuildScripts:[],
+},{
+ id:'product-workspace',paths:[...productWorkspacePaths,...productWorkspaceUnits,productBatchQa],
+ specs:[productGridSpec],unitFiles:productWorkspaceUnits,postBuildScripts:[productBatchQa],
+},{
+ id:'shared-product-preview',paths:[sharedProductPreview],specs:sharedProductPreviewSpecs,unitFiles:[],postBuildScripts:[],
 },{
  id:'public-card-browser',paths:['tests/ui/wechat-card-api.spec.ts','tests/ui/wechat-card-real.spec.ts','tests/ui/dual-qr.spec.ts'],
  specs:['tests/ui/wechat-card-api.spec.ts','tests/ui/wechat-card-real.spec.ts','tests/ui/dual-qr.spec.ts'],
@@ -720,7 +737,7 @@ export function selectBrowserValidation({root,previous,current,baselineReleaseId
  base.impact=impact;
  if(importReview.length)base.importReview=importReview;
  const knownAddition=p=>helperFiles.has(p)||(p===controlHelper&&code.includes(controlSpec)&&old.has(controlSpec))||
-  (p===queryStyle&&code.includes(queryView)&&old.has(queryView))||governancePaths.has(p)||dashboardAddition(p)||productImagePaths.includes(p)||registeredPatternAdditions.includes(p)||p===productGridComponent||p===productGridSpec||[sampleReviewStyles,sampleTile,sampleTileSpec].includes(p);
+  (p===queryStyle&&code.includes(queryView)&&old.has(queryView))||governancePaths.has(p)||dashboardAddition(p)||productImagePaths.includes(p)||registeredPatternAdditions.includes(p)||registeredProductWorkspaceAdditions.includes(p)||p===productGridComponent||p===productGridSpec||[sampleReviewStyles,sampleTile,sampleTileSpec].includes(p);
  const unscopedChanges=code.filter(p=>!next.has(p)||!old.has(p)&&!knownAddition(p)&&p!==productDeletionSchema);
  const stylesheetOnly=runtimeCode.length>0&&runtimeCode.every(p=>/^src\/.*\.(?:css|scss|sass|less)$/i.test(p)&&old.has(p)&&next.has(p));
  const governanceMissing=sortedUnique(selectedGovernance.flatMap(check=>[...check.paths,
@@ -764,6 +781,42 @@ export function selectBrowserValidation({root,previous,current,baselineReleaseId
   const requiredCases=caseSources.flatMap(source=>source.cases);
   const files=sortedUnique(requiredCases.map(item=>item.file));
   result={...result,caseFilter:true,caseSources,originalSpecs:result.specs,requiredCases,
+   specs:sortedUnique([...smoke,...files]),priorities:priorities(releaseBasics,files)};
+ }
+ // Actual Dec 28 product workspace release: shared upload and shared preview were reviewed
+ // at these exact bytes. Other pattern maintenance cases (pagination, tags, dimensions,
+ // deletion) are not affected by the upload-field event change. The changed upload spec
+ // runs both cases. The batch QA independently checks the new create/media flow.
+ const productReviewedInputs={
+  [productWorkspaceRoot+'ImageUploadField.tsx']:'cb73e7e7ca7c0a36a63415febd2d5f013667e4f684fffc2e535c442e468b7649',
+  [sharedProductPreview]:'272f72828447343ee515c95c2f5d1eeb06f94a3ec652977a211ab24b9bc2fc4a',
+  [productImageSpec]:'8280a0fb15cbfc4b22f1ac3960e94300b01161e86c4308f0ca8bc2293671ae95'
+ };
+ const productExactPaths=new Set([...productWorkspacePaths,...productWorkspaceUnits,productBatchQa,
+  productCatalogComponent,productWorkspaceRoot+'ProductCatalogV2.test.ts',
+  productWorkspaceRoot+'ProductEditorV2.tsx',productWorkspaceRoot+'ProductEditorV2.test.ts',productWorkspaceRoot+'productEditorModel.ts',
+  'server/product-master/productsV2.ts','server/product-master/productsV2.test.ts',...Object.keys(productReviewedInputs),...releaseToolPaths]);
+ if(!fullUi&&result.mode==='scoped'&&!migrations.length&&!specialistChanges.length&&baselineReleaseId==='20261227t123133969-56b8f054'&&
+    result.profiles.includes('product-workspace')&&Object.entries(productReviewedInputs).every(([file,digest])=>code.includes(file)&&next.get(file)===digest)&&
+    code.every(file=>productExactPaths.has(file))){
+  const bySpec={
+   'product-image-grid':[
+    ...[1440,360].map(w=>'产品库两种视图共用固定筛选栏，原图与产品资料对应 '+w+'px'),
+    '后续批次失败保留已载入图块，重试后跨批浏览并可查看缺图产品',
+    '产品图片点击遮罩关闭，编辑保存后短暂提示','关联货号直接进入指定产品详情','产品库色卡弹窗共用图块，原图逐层关闭并恢复焦点'],
+   'catalog-number-sort':['product deletion links active samples and preserves order protection','product number sorts globally by master and numeric colorway, skips fabrics, resets pagination and clears'],
+   'automatic-product-cards':['product and card lists omit manual creation and block deletion of a linked card'],
+   'product-image-upload':['AC-06 and AC-07: same file survives upload, save and reopening in both product categories','AC-05: a TIFF named WebP displays the decoded server thumbnail in the colorway editor'],
+   'pattern-visual-polish':['select image, show row progress, keep draft on failure, and retry the same file',...[1440,360].map(w=>'drop multiple images, preview and keep sibling drafts '+w)],
+   'related-products':[...[1440,360].map(w=>'fabric tiles open the correct original and return to the same tile at '+w+'px')],
+   'document-product-picker':[...[1440,360].map(w=>'单据选品看图、常驻筛选、右侧选用与取消 '+w+'px')],
+   'scan-selection':['mobile scan toggles a whole tile once and saves the subset before detail preview'],
+   'sample-product-tile':['sample tiles keep checks in the upper right, use regular product numbers and separate picking from detail preview'],
+   'card-colorway-flow':['details default to image tiles and retain selection when switching to the card list on both screens']
+  };
+  const requiredCases=Object.entries(bySpec).flatMap(([spec,titles])=>titles.map(title=>({file:'tests/ui/'+spec+'.spec.ts',title})));
+  const files=sortedUnique(requiredCases.map(item=>item.file));
+  if(files.every(file=>next.has(file)))result={...result,caseFilter:true,originalSpecs:result.specs,requiredCases,
    specs:sortedUnique([...smoke,...files]),priorities:priorities(releaseBasics,files)};
  }
  // Only specialize after all missing-check, mapping and migration decisions.

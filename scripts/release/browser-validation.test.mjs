@@ -1214,3 +1214,24 @@ test('new helper follows all verified test importers, not comments, shared runti
   assert.throws(()=>selectBrowserValidation(ctx),/changed during import review/);
  }finally{rmSync(root,{recursive:true,force:true});}
 });
+
+test('product workspace additions retain the actual batch QA, exact companion contracts and fail closed for unknowns',()=>{
+ const root='src/components/product-master-v2/';
+ const paths=['BatchGeneratedProductDetails.tsx','BatchSelectedColorways.tsx','FabricSearchSelect.tsx','ProductBatchCreateV2.tsx',
+  'ProductCatalogWorkspaceV2.tsx','ProductChoiceDialog.tsx','ProductEditorImageTabs.tsx','ProductFormHeader.tsx','ProductIdentityChoices.tsx',
+  'productBatchModel.ts','productWorkspace.css'].map(n=>root+n);
+ const units=['BatchGeneratedProductDetails','BatchSelectedColorways','FabricSearchSelect','ProductBatchCreateV2','ProductCatalogWorkspaceV2',
+  'ProductChoiceDialog','patternCreateProductFlow','productBatchModel'].map(n=>root+n+'.test.ts');
+ const qa='scripts/product-batch-limit-browser-qa.mjs',spec='tests/ui/product-image-grid.spec.ts';
+ const ctx=context([...paths,...units,qa,spec]);
+ ctx.previous.files=ctx.previous.files.filter(f=>![root+'ProductFormHeader.tsx',root+'productWorkspace.css'].includes(f.path));
+ const plan=selectBrowserValidation(ctx);
+ assert.equal(plan.mode,'scoped');assert(plan.profiles.includes('product-workspace'));
+ assert(plan.postBuildScripts.includes(qa));assert(units.every(f=>plan.unitFiles.includes(f)));
+ assert(plan.specs.includes(spec));
+ for(const side of ['previous','current'])ctx[side].files=ctx[side].files.filter(f=>f.path!==qa);
+ assert.equal(selectBrowserValidation(ctx).reason,'missing-required-check');
+ const unknown=root+'UnreviewedProductWorkspace.tsx';
+ ctx.current.files.push({path:unknown,sha256:'new'});
+ assert.equal(selectBrowserValidation(ctx).mode,'review');
+});

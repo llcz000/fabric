@@ -265,11 +265,27 @@ export function requireBusinessSimplificationMigration(changed,migrations){
 export function requireModelGalleryMigration(changed,migrations){
  if(changed.some(p=>['server/product-master/modelGallery.ts','server/product-master/modelGallerySchema.ts','server/product-master/v2CatalogAssembly.ts'].includes(p))&&!migrations.includes('model-gallery'))throw Error('This candidate requires --migrations model-gallery and isolated restore rehearsal');
 }
-export function requireProductCardsMigration(changed,migrations){
- if(changed.some(p=>['server/product-master/productsV2.ts','server/customer-samples/productCardBackfill.ts'].includes(p))&&!migrations.includes('product-auto-cards'))throw Error('This candidate requires --migrations product-auto-cards and isolated restore rehearsal');
+// Exact reviewed batch detail/remark runtime delta. Historical Nov 24 migration proof
+// and unchanged schema, contract, backfill hashes are required. All drift fails closed.
+function reviewedProductRuntimeOnly(changed,context){
+ const file='server/product-master/productsV2.ts';
+ if(context?.baselineReleaseId!=='20261227t123133969-56b8f054'||context.productMigrationEvidence!=='7063bcac3f4fe8610b9956ba7bd1c28faa548f7890e59f18fba489e546b7a9d5')return false;
+ const old=new Map(context.previous?.files?.map(f=>[f.path,f.sha256])??[]),next=new Map(context.current?.files?.map(f=>[f.path,f.sha256])??[]);
+ const unchanged={
+ 'server/customer-samples/productCardBackfill.ts':'f312040e311ecc2d5aba8b398b2aa19ae8b962f24aef86bda310b549939ae749',
+ 'server/product-master/productImageCategoryReuseSchema.ts':'3777c899dff1bb3c01107fda79ab470d980d89be434990499e982138350886ea',
+ 'server/product-master/schema.ts':'56d62932d59214fb90d88957b296468a2e68c1cff8af65232019548618bce17a',
+ 'server/product-master/schemaContract.ts':'8e1359c081c3d39b3288c9719bc859300809e062c346b1133265e0fd98c63af9'
+ };
+ return old.get(file)==='363fa47ac657e7c296c854dd01afd8b3a652d45bd93ced4c436002a921f1fc17'&&
+ next.get(file)==='e3c43b01bb9c22b8c49995efcaee1170aa7caa706706d4527b56169182b8c10e'&&
+ Object.entries(unchanged).every(([p,digest])=>!changed.includes(p)&&old.get(p)===digest&&next.get(p)===digest);
 }
-export function requireProductImageCategoryReuseMigration(changed,migrations){
- if(changed.some(p=>['server/product-master/productsV2.ts','server/product-master/schema.ts','server/product-master/schemaContract.ts','server/product-master/productImageCategoryReuseSchema.ts'].includes(p))&&!migrations.includes('product-image-category-reuse'))throw Error('This candidate requires --migrations product-image-category-reuse and isolated restore rehearsal');
+export function requireProductCardsMigration(changed,migrations,context){
+ if(changed.some(p=>['server/product-master/productsV2.ts','server/customer-samples/productCardBackfill.ts'].includes(p))&&!migrations.includes('product-auto-cards')&&!reviewedProductRuntimeOnly(changed,context))throw Error('This candidate requires --migrations product-auto-cards and isolated restore rehearsal');
+}
+export function requireProductImageCategoryReuseMigration(changed,migrations,context){
+ if(changed.some(p=>['server/product-master/productsV2.ts','server/product-master/schema.ts','server/product-master/schemaContract.ts','server/product-master/productImageCategoryReuseSchema.ts'].includes(p))&&!migrations.includes('product-image-category-reuse')&&!reviewedProductRuntimeOnly(changed,context))throw Error('This candidate requires --migrations product-image-category-reuse and isolated restore rehearsal');
 }
 
 export function requireSampleCardReviewMigration(changed,migrations){

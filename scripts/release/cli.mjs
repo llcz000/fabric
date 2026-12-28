@@ -67,8 +67,18 @@ function checkHttpContract(dir){
 const candidateMigrationGuards=[requireBusinessSimplificationMigration,requireProductCardsMigration,
  requireProductImageCategoryReuseMigration,requireModelGalleryMigration,requireSampleCardReviewMigration,
  requireSampleContactMigration,requireSampleContactIdentityMigration];
-function migrationRequirements(changed,migrations){
- const requirements=candidateMigrationGuards.flatMap(check=>{try{check(changed,migrations);return [];}catch(e){return [e.message];}});
+function migrationRequirements(changed,migrations,context){
+ let productMigrationEvidence;
+ if(context?.baselineReleaseId==='20261227t123133969-56b8f054'){
+  try{
+   const previous='artifacts/releases/20261124t104246406-6c76e9d8/';
+   const receipt=json(previous+'release-result.json'),sourceDigest=hash(fs.readFileSync(previous+'package/source-manifest.json'));
+   if(receipt.state==='released'&&receipt.gitCloseout==='verified'&&receipt.migrations?.includes('product-auto-cards')&&
+      receipt.migrations?.includes('product-image-category-reuse')&&receipt.sourceManifestSha256===sourceDigest)
+    productMigrationEvidence=sourceDigest;
+  }catch{/* Missing history remains fail closed. */}
+ }
+ const requirements=candidateMigrationGuards.flatMap(check=>{try{check(changed,migrations,{...context,productMigrationEvidence});return [];}catch(e){return [e.message];}});
  if(changed.includes('server/customer-samples/activeProductReferenceSchema.ts')&&!migrations.includes('active-sample-product-reference'))
   requirements.push('This candidate requires --migrations active-sample-product-reference and isolated restore rehearsal');
  if(changed.some(file=>['server/miniapp/schema.sql','server/miniapp/curationSchema.sql','server/miniapp/schemaMigration.ts'].includes(file))&&!migrations.includes('miniapp-schema'))
@@ -137,7 +147,7 @@ function prepare(){
  if(!fs.existsSync(baselinePath))throw Error('Initialize a verified baseline first: baseline --evidence <release-result.json>');
  const baseline=json(baselinePath),pointer=json('docs/project/fabric-v2-active-workspace.json');
  const candidate=args.fromRelease?null:reviewContext({pointer,baseline});
- const missingMigrations=candidate?migrationRequirements(candidate.changed,args.migrations):[];
+ const missingMigrations=candidate?migrationRequirements(candidate.changed,args.migrations,candidate):[];
  if(missingMigrations.length)throw Error(missingMigrations.join(' | '));
  const plannedBrowser=candidate&&!args.reusePrintReview&&!args.reuseGalleryReview&&!args.retryPrepared?
   (args.manualMiniappUi?miniappManualPlan(candidate):selectBrowserValidation({root,...candidate,...args,packageEvidence:readPackageEvidence({root,baseline,context:candidate})})):null;
@@ -404,12 +414,12 @@ async function main(){
    }
    const plan=args.reuseGalleryReview?reuseGalleryBrowserReview(context,verifyUiWorkflow({root,active:root,pointer:draft.pointer}),head):
     args.manualMiniappUi?miniappManualPlan(context):selectBrowserValidation({root,...context,...args,packageEvidence:readPackageEvidence({root,baseline,context})});
-   browserValidation={...plan,sourceReviewPending:draft.changed,missingMigrations:migrationRequirements(plan.changedFiles,args.migrations),
-    ...fullUiReview(plan,context,migrationRequirements(plan.changedFiles,args.migrations),draft.changed),
+   browserValidation={...plan,sourceReviewPending:draft.changed,missingMigrations:migrationRequirements(plan.changedFiles,args.migrations,context),
+    ...fullUiReview(plan,context,migrationRequirements(plan.changedFiles,args.migrations,context),draft.changed),
     explicitFullUiRequired:!args.fullUi&&plan.mode==='full',restoreRehearsalRequired:args.rehearse||args.migrations.length>0};
    if(args.selfTest){
     requireBrowserApproval(plan,context,args);
-    const missing=migrationRequirements(plan.changedFiles,[]);
+    const missing=migrationRequirements(plan.changedFiles,[],context);
     if(missing.length)throw Error(missing.join(' | '));
     const dir=path.join(root,'artifacts','release-tool-validation','self-'+randomBytes(8).toString('hex'));
     const result=candidateChecks(plan,{root,dir,run:(exe,argv,options)=>{

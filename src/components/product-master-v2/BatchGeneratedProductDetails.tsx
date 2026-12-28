@@ -28,15 +28,15 @@ export function BatchGeneratedProductDetails({items,fabric,versions,editor}:Prev
     const count=draft?Object.values(draft.images).flat().length:0;
     const expanded=open===id;
     return <tr key={id} data-current={expanded} aria-label={'产品 '+item.productNo+' 预览'}>
-      <td>{versions?.find(v=>v.id===id)?.patternNo}</td>
-      <td><strong>{item.productNo}</strong></td>
-      <td>{fabric.fabricNo}</td><td>{fabric.fabricName}</td>
-      <td className="break-words">{fabric.composition?.trim()||'未填写'}</td>
-      <td>{fabric.weightValue===null?'未填写':fabric.weightValue+' '+(fabric.weightUnit??'')}</td>
-      <td>{fabric.widthValue===null?'未填写':fabric.widthValue+' cm'}</td>
-      {remark&&<td className="whitespace-pre-wrap break-words">{remark}</td>}
-      <td className={item.existing?'text-amber-700':'text-emerald-700'}>{item.existing?'已存在，跳过':'待创建'}</td>
-      <td>{item.existing?item.id&&editor&&<button type="button" aria-haspopup="dialog"
+      <td data-label="花型配色">{versions?.find(v=>v.id===id)?.patternNo}</td>
+      <td data-label="产品货号"><strong>{item.productNo}</strong></td>
+      <td data-label="面料品号">{fabric.fabricNo}</td><td data-label="品名">{fabric.fabricName}</td>
+      <td data-label="成分" className="break-words">{fabric.composition?.trim()||'未填写'}</td>
+      <td data-label="克重">{fabric.weightValue===null?'未填写':fabric.weightValue+' '+(fabric.weightUnit??'')}</td>
+      <td data-label="门幅">{fabric.widthValue===null?'未填写':fabric.widthValue+' cm'}</td>
+      {remark&&<td data-label="面料备注" className="whitespace-pre-wrap break-words">{remark}</td>}
+      <td data-label="状态" className={item.existing?'text-amber-700':'text-emerald-700'}>{item.existing?'已存在，跳过':'待创建'}</td>
+      <td data-label="图片与备注">{item.existing?item.id&&editor&&<button type="button" aria-haspopup="dialog"
        onClick={()=>setExisting({id:item.id!,productNo:item.productNo})}>查看已有产品</button>:
        editor&&<button type="button" disabled={editor.locked} aria-expanded={expanded} aria-haspopup="dialog"
         onClick={()=>setOpen(id)}>

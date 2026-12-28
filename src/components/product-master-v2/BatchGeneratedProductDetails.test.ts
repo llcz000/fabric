@@ -22,7 +22,8 @@ test('batch generated product detail shows all fabric specs and preserves existi
   fabric.composition,'88 gsm','145 cm','面料备注','面料表面需保持透明感','待创建','已存在，跳过']){
   assert(markup.includes(text),text);
  }
- assert.equal((markup.match(/面料品号/g)||[]).length,1);
+ assert.equal((markup.match(/<th[^>]*>面料品号<\/th>/g)||[]).length,1);
+ assert.equal((markup.match(/data-label="面料品号"/g)||[]).length,2);
  assert.equal((markup.match(/75%聚酯纤维/g)||[]).length,2);
  assert.equal((markup.match(/<thead>/g)||[]).length,1);
  assert(!markup.includes('truncate'));
