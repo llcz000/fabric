@@ -30,7 +30,7 @@ test('batch preview uses exact 1-fabric multiple-colorways and marks existing ro
  assert.equal(result[1].existing,true);
  assert.deepEqual(seen,{url:'/api/v2/products/batch/preview',method:'POST',body:{colorwayIds:['12','13'],fabricId:'21'}});
 });
-test('batch submit never sends any image IDs and reports skipped combinations',async()=>{
+test('batch submit without explicit details sends no image IDs and reports skipped combinations',async()=>{
  const fake=async(_url:RequestInfo|URL,opts?:RequestInit)=>{
   assert.deepEqual(JSON.parse(String(opts?.body)),{colorwayIds:['12'],fabricId:'21'});
   return new Response(JSON.stringify({created:[],skipped:[{patternColorwayId:'12',productNo:'G0008-1-10151-8',id:'7'}]}),{status:201});

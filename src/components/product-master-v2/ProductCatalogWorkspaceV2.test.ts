@@ -26,5 +26,5 @@ test('Read-only deep links never expose the batch mutation form',()=>{
  const html=renderToStaticMarkup(React.createElement(ProductCatalogWorkspaceV2,{
   apiFetch:fetch,canManage:false,initialBatchMasterId:'7'
  }));
- assert(!html.includes('确认批量创建'));
+ assert(!html.includes('保存产品'));
 });

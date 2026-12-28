@@ -38,15 +38,12 @@
 :is(.prd-form,.prd-choice) [role=alert]{color:#ab283c;font-size:14px;overflow-wrap:anywhere}
 :is(.prd-form,.prd-choice) [role=alert] button,.prd-master button,.prd-form .prd-panel button{color:var(--prd-focus)}
 .prd-form{display:flex;flex-direction:column;gap:16px;color:var(--prd-ink);font-size:14px;min-height:calc(100dvh - 136px)}
-.prd-heading,.prd-footer,.prd-row,.prd-modes{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.prd-heading,.prd-footer,.prd-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .prd-heading{gap:24px}
 .prd-heading h1{font-size:24px;font-weight:600}
 .prd-form h2{font-size:15px;font-weight:600;color:var(--prd-ink)}
 .prd-row{justify-content:space-between}
-.prd-modes{background:white;border-radius:8px;box-shadow:inset 0 0 0 1px var(--prd-line);gap:0}
-.prd-modes button{padding:0 18px;border-radius:8px}
 :is(.prd-form,.prd-choice,.prd-library .pattern-view-switch) :is([aria-pressed=true],[role=option][aria-selected=true]){background:var(--prd-wash);color:var(--prd-focus)}
-.prd-modes button[aria-pressed=true]{box-shadow:inset 0 0 0 1px var(--prd-focus)}
 .prd-form :is(.prd-outline,.prd-primary),.prd-choice>div:last-child>button:not(.prd-master button){display:inline-flex;align-items:center;justify-content:center;gap:6px;border-radius:8px;padding:0 16px}
 .prd-form .prd-outline{border:1px solid var(--prd-line);color:var(--prd-focus);background:white}
 .prd-form .prd-outline:hover:not(:disabled){background:var(--prd-wash)}
@@ -62,9 +59,6 @@
 .prd-form [aria-label="已选花型配色"] li{display:grid;grid-template-columns:1fr 40px;background:white;padding:4px 6px;border-color:var(--prd-rule);gap:0}
 .prd-form [aria-label="已选花型配色"] :is(img,[role=img]){grid-column:1/-1;width:100%;height:auto;aspect-ratio:1;object-fit:contain;background:#f6f8fb;border:0}
 
-.prd-form article[aria-label]{margin:12px 0 0;background:white;border-radius:0;border-width:1px 0 0;padding:12px 0 0}
-.prd-form article dl{border:0;margin:0;padding-top:6px}
-.prd-form article dd{font-size:14px}
 .prd-footer{position:sticky;bottom:0;z-index:10;margin-top:auto;padding:12px 18px;box-shadow:0 -3px 12px #203e6208}
 .prd-footer>span{margin-right:auto;font-variant-numeric:tabular-nums}
 .prd-choice{width:min(720px,96vw);height:min(680px,86vh);max-width:none;padding:20px;color:var(--prd-ink)}
@@ -76,13 +70,22 @@
 .prd-choice [aria-pressed=true] strong{color:var(--prd-focus)}
 .prd-form .prd-media [role=tab]{font-size:14px}
 
-.prd-panel article header span,.prd-panel article dt{display:block;font-size:12px;color:var(--prd-muted);margin-bottom:4px}
-.prd-panel article header strong{display:block;font-weight:500}
-.prd-panel article>div{grid-column:1/-1;display:flex;gap:12px;align-items:baseline;margin:0;border:0;padding:0}
-.prd-panel article>div span{flex:none;font-size:12px}
-@media(min-width:1024px){
- .prd-panel article{display:grid;grid-template-columns:minmax(0,2.5fr) minmax(0,6fr) 100px;gap:6px 16px;align-items:start}
- .prd-panel article header{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);gap:12px}
- .prd-panel article>span{align-self:center;text-align:right}
- .prd-form article dl{padding:0}
-}
+.prd-table-wrap{overflow-x:auto;margin-top:14px}
+.prd-preview{width:100%;min-width:920px;text-align:left;border-collapse:collapse;font-size:14px}
+.prd-preview :is(th,td){padding:10px 9px;border-bottom:1px solid var(--prd-rule);overflow-wrap:anywhere}
+.prd-preview th{white-space:nowrap;font-size:13px;color:var(--prd-muted);font-weight:500;background:#f5f7fb}
+.prd-preview :is(td:nth-child(6),td:nth-child(7),td:nth-last-child(2),td:last-child){white-space:nowrap}
+.prd-preview td:nth-child(2){min-width:120px}
+.prd-preview td.prd-expanded{padding:12px 16px;white-space:normal;background:#f7faff}
+.prd-expanded label{display:block;margin-top:12px;font-size:13px}
+.prd-form .prd-media{grid-template-columns:1fr;gap:4px;padding:8px}
+.prd-media>div:nth-child(2){padding:0 8px 8px}
+.prd-media .image-upload-empty{min-height:84px;flex-direction:row;gap:10px}
+.prd-media .image-upload-tools button{width:100%;justify-content:center;color:var(--prd-focus)}
+.prd-media [role=tabpanel] button{min-width:32px}
+.prd-media [role=tabpanel]{align-items:flex-start}
+.prd-preview [aria-expanded=true]{font-weight:600}
+.prd-form .prd-media button:disabled{color:#697787}
+.prd-form .prd-combo:focus-within{outline:none}
+
+.prd-library dialog .prd-danger{color:#b42339;border-color:#ecc9d0}

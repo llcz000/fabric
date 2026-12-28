@@ -8,6 +8,7 @@ import {
  productEditorPayload,parseProductDetails,loadProductForEdit,saveProductDraft,
  fetchColorwayChoices,fetchFabricChoices,ProductEditorHttpError
 } from './productEditorModel';
+import {ProductBatchCreateV2} from './ProductBatchCreateV2';
 import {ProductEditorV2,ProductImageTabs,ProductIdentityChoices} from './ProductEditorV2';
 import type {CatalogProduct} from './catalogModel';
 import type {FabricCatalogItem} from './fabricModel';
@@ -56,7 +57,7 @@ test('product maintenance hides sampling control and omits legacy catalog flags 
  const edited=productEditorPayload(initialProductDraft(current),'edit');
  assert(!('isActive' in edited));assert(!('isAvailableForSampling' in edited));assert.equal(edited.expectedRowVersion,'4');
 
- const html=renderToStaticMarkup(React.createElement(ProductEditorV2,{mode:'create',apiFetch:fetch,canManage:true,onSaved:()=>{},onCancel:()=>{}}));
+ const html=renderToStaticMarkup(React.createElement(ProductBatchCreateV2,{apiFetch:fetch,onSaved:()=>{},onCancel:()=>{}}));
  assert(!html.includes('允许供样'));assert(!html.includes('启用状态'));
  assert(html.includes('输入面料品号或品名'));assert(html.includes('展开面料选项'));
  assert(!html.includes('颜色标签'));
@@ -202,7 +203,7 @@ test('P4-5 actual upload bridge exposes add/replace only when provided, not on u
  const html=renderToStaticMarkup(React.createElement(ProductImageTabs,{
   images:draft.images,selected:[imageB],activeRole:'fabricDisplay',onRole:()=>{},
   onSelect:()=>{},onDeleteSelected:()=>{},onMove:()=>{},canManage:true,
-  urls:new Map(),onUploadClick:()=>{},onReplaceClick:()=>{}
+  urls:new Map(),onFiles:()=>{}
  }));
  assert(html.includes('上传图片'));assert(html.includes('删除选中'));
  assert(html.includes('替换第1张'));
@@ -219,14 +220,14 @@ test('P4-5 both searchable selectors have readonly details and no editable fabri
  assert(html.includes('选择花型版本')&&html.includes('选择面料'));
  assert(!html.includes('配色名称')&&!html.includes('审核状态'));
 });
-test('P4-5 main panel contains generated code, compact remark/status and cancel/save, no fake upload',()=>{
- const html=renderToStaticMarkup(React.createElement(ProductEditorV2,{
-  apiFetch:fetch,mode:'create',onCancel:()=>{},onSaved:()=>{},canManage:true
- }));
+test('Unified creation has one action for any number of colorways; editing remains separate',()=>{
+ const props={apiFetch:fetch,onCancel:()=>{},onSaved:()=>{}};
+ const html=renderToStaticMarkup(React.createElement(ProductBatchCreateV2,props));
  assert(html.includes('保存产品')&&html.includes('取消'));
- assert(html.includes('自动货号')&&html.includes('备注')&&!html.includes('启用状态'));
- assert(html.includes('面料大图')&&html.includes('面料细节图')&&html.includes('效果图'));
+ assert(html.includes('产品预览')&&!html.includes('新增方式')&&!html.includes('启用状态'));
  assert(!html.includes('上传图片'));
+ const edit=renderToStaticMarkup(React.createElement(ProductEditorV2,{...props,mode:'edit',productId:'11',canManage:true}));
+ assert(edit.includes('编辑产品')&&edit.includes('保存产品'));
 });
 
 test('Product editor accepts multiline remarks only with valid line breaks',()=>{

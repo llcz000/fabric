@@ -9,7 +9,7 @@ type ChoiceState='pattern'|'fabric'|null;
 interface ProductChoiceDialogProps{
  type:Exclude<ChoiceState,null>;apiFetch:typeof fetch;onClose():void;
  onChooseVersion(value:ProductPatternChoice):void;onChooseFabric(value:FabricCatalogItem):void;
- multiSelectVersionIds?:string[];
+ multiSelectVersionIds?:string[];onConfirm?():void;
  selectionError?:string;
  selectedFabricId?:string;selectedVersionId?:string;
  onChooseMaster?(id:string):Promise<void>;
@@ -57,11 +57,12 @@ export function ProductFabricChoiceRow({item,onChoose,selected=false}:{selected?
   {selected&&<span className="float-right">✓</span>}<ProductFabricChoiceContent item={item}/>
  </button>;
 }
-export function ProductChoiceDialog({type,apiFetch,onClose,onChooseVersion,onChooseFabric,multiSelectVersionIds,selectionError,onChooseMaster,selectedVersionId,selectedFabricId}:ProductChoiceDialogProps){
+export function ProductChoiceDialog({type,apiFetch,onClose,onChooseVersion,onChooseFabric,multiSelectVersionIds,onConfirm,selectionError,onChooseMaster,selectedVersionId,selectedFabricId}:ProductChoiceDialogProps){
  const [adding,setAdding]=useState(false),[groupError,setGroupError]=useState('');
  const [retry,setRetry]=useState(0);
  const addMaster=async(id:string)=>{
   if(!onChooseMaster||adding)return;
+  ref.current?.focus({preventScroll:true});
   setGroupError('');setAdding(true);
   try{await onChooseMaster(id);}catch(e){setGroupError(e instanceof Error?e.message:'读取整款配色失败');}
   finally{setAdding(false);}
@@ -125,7 +126,7 @@ export function ProductChoiceDialog({type,apiFetch,onClose,onChooseVersion,onCho
    </div>
    <label className="relative mt-3 flex items-center">
     <Search size={16} className="absolute left-2 text-slate-500"/>
-    <input ref={ref} disabled={adding} aria-label={type==='pattern'?'搜索花型编号':'搜索面料'}
+    <input ref={ref} readOnly={adding} aria-label={type==='pattern'?'搜索花型编号':'搜索面料'}
      value={query} onChange={e=>setQuery(e.target.value)} autoComplete="off"
      placeholder={type==='pattern'?'按母版号或完整花型编号搜索':'按品号、品名、成分搜索'}
      className="w-full rounded-lg border border-[#c3c6d7] px-8 py-2 text-sm"/>
@@ -152,7 +153,9 @@ export function ProductChoiceDialog({type,apiFetch,onClose,onChooseVersion,onCho
      <p className="py-6 text-center text-xs text-slate-500">没有匹配项，请换关键词。</p>:null}
    </div>
    {hasMore?<p className="mt-2 text-[11px] text-slate-500">匹配项较多，请输入更完整的编号或关键词精确定位。</p>:null}
-   {type==='pattern'&&multiSelectVersionIds?<div className="mt-3 flex justify-end"><button type="button" disabled={adding} onClick={onClose} className="rounded bg-[#346ef6] px-4 py-2 text-sm text-white">完成选择</button></div>:null}
+   {type==='pattern'&&multiSelectVersionIds?<div className="mt-3 flex justify-end gap-3">
+     <button type="button" disabled={adding} onClick={onClose}>取消</button>
+     <button type="button" disabled={adding} onClick={onConfirm} className="rounded bg-[#346ef6] px-4 py-2 text-sm text-white">完成选择</button></div>:null}
   </div>
  </div>;
 }

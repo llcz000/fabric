@@ -19,25 +19,28 @@ export interface ProductCatalogWorkspaceV2Props{
  onPatternLibrary?():void;onFabricLibrary?():void;
  initialPatternId?:string;initialPatternNo?:string;initialBatchMasterId?:string;onExitPrefill?():void;
 }
-type View={type:'list'}|{type:'create'}|{type:'batch'}|{type:'edit';id:string};
+type View={type:'list'}|{type:'batch'}|{type:'edit';id:string};
 export function ProductCatalogWorkspaceV2({apiFetch,canManage=false,onUploadImage,
  onPatternLibrary,onFabricLibrary,onDeleteProduct,onEditorStateChange,onShare,resolveImages,initialPatternId,initialPatternNo,initialBatchMasterId,onExitPrefill}:ProductCatalogWorkspaceV2Props){
- const [view,setView]=useState<View>(()=>canManage&&initialBatchMasterId?{type:'batch'}:canManage&&initialPatternId&&initialPatternNo?{type:'create'}:{type:'list'});
+ const [view,setView]=useState<View>(()=>canManage&&(initialBatchMasterId||initialPatternId&&initialPatternNo)?{type:'batch'}:{type:'list'});
  const [catalogView,setCatalogView]=useState<'grid'|'list'>('grid');
  const [refresh,setRefresh]=useState(0);
  const toast=useToast();
- if(view.type==='batch')return <ProductBatchCreateV2 apiFetch={apiFetch} initialMasterId={initialBatchMasterId} onSingle={()=>setView({type:'create'})}
-  onCancel={()=>{if((initialBatchMasterId||initialPatternId)&&onExitPrefill){onExitPrefill();return;}setView({type:'list'});onEditorStateChange?.(false);}}
-  onSaved={result=>{toast.success('已批量新增 '+result.created.length+' 个产品，跳过 '+result.skipped.length+' 个已有组合');setRefresh(n=>n+1);if((initialBatchMasterId||initialPatternId)&&onExitPrefill){onExitPrefill();return;}setView({type:'list'});onEditorStateChange?.(false);}}/>;
- if(view.type!=='list'){
-  return <ProductEditorV2 key={view.type==='edit'?view.id:'new'} apiFetch={apiFetch}
-   mode={view.type} productId={view.type==='edit'?view.id:undefined} canManage={canManage}
-   prefillPatternId={view.type==='create'?initialPatternId:undefined} prefillPatternNo={view.type==='create'?initialPatternNo:undefined}
-   onUploadImage={onUploadImage} onPatternLibrary={onPatternLibrary} onFabricLibrary={onFabricLibrary}
-   onBatchCreate={view.type==='create'?()=>{setView({type:'batch'});onEditorStateChange?.(true);}:undefined}
-   onCancel={()=>{if((initialBatchMasterId||initialPatternId)&&onExitPrefill){onExitPrefill();return;}setView({type:'list'});onEditorStateChange?.(false);}}
-   onSaved={item=>{toast.success('产品已保存 '+item.productNo);setRefresh(n=>n+1);if((initialBatchMasterId||initialPatternId)&&onExitPrefill){onExitPrefill();return;}setView({type:'list'});onEditorStateChange?.(false);}}/>;
- }
+ const leave=()=>{
+  onEditorStateChange?.(false);
+  if((initialBatchMasterId||initialPatternId)&&onExitPrefill){onExitPrefill();return;}
+  setView({type:'list'});
+ };
+ if(view.type==='batch')return <ProductBatchCreateV2 apiFetch={apiFetch} initialMasterId={initialBatchMasterId}
+  initialPatternId={initialPatternId} initialPatternNo={initialPatternNo} onUploadImage={onUploadImage} onCancel={leave}
+  onSaved={result=>{
+   toast.success('已新增 '+result.created.length+' 个产品'+(result.skipped.length?'，跳过 '+result.skipped.length+' 个已有组合':''));
+   leave();
+  }}/>;
+ if(view.type==='edit')return <ProductEditorV2 key={view.id} apiFetch={apiFetch}
+  mode="edit" productId={view.id} canManage={canManage}
+  onUploadImage={onUploadImage} onPatternLibrary={onPatternLibrary} onFabricLibrary={onFabricLibrary}
+  onCancel={leave} onSaved={item=>{toast.success('产品已保存 '+item.productNo);leave();}}/>;
  return <ProductCatalogV2 initialView={catalogView} onViewChange={setCatalogView} key={refresh} apiFetch={apiFetch} canManage={canManage} resolveImages={resolveImages} onShare={onShare}
   onCreate={canManage?()=>{setView({type:'batch'});onEditorStateChange?.(true);}:undefined}
   onEdit={canManage?(item:CatalogProduct)=>{setView({type:'edit',id:item.id});onEditorStateChange?.(true);}:undefined}

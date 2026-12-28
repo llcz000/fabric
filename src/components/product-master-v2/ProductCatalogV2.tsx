@@ -369,9 +369,9 @@ export function ProductCatalogV2({apiFetch,canManage=false,allowExport=true,init
      placeholder="请输入品名" className="h-8 w-36 rounded-lg border border-[#c3c6d7] px-2 outline-[#346ef6] max-sm:!w-full" /></label>
    </div>
    <div className="flex min-w-0 flex-wrap items-center gap-2 max-sm:w-full">
-    <label className="inline-flex items-center gap-1.5 whitespace-nowrap"><span className="max-sm:sr-only">色卡关联</span>
+    <label className="inline-flex items-center gap-1.5 whitespace-nowrap">
      <select aria-label="色卡关联" value={filters.cardAssociation??'all'} onChange={e=>dispatch({type:'cardAssociation',value:e.target.value as 'all'|'linked'|'unlinked'})} className="h-8 rounded-lg border border-[#c3c6d7] bg-white px-2">
-      <option value="all">全部色卡</option><option value="linked">已关联</option><option value="unlinked">未关联</option>
+      <option value="all">关联色卡 · 全部</option><option value="linked">已关联色卡</option><option value="unlinked">未关联色卡</option>
      </select>
     </label>
     <button type="button" onClick={()=>dispatch({type:'reset'})} title="清空筛选" aria-label="清空筛选"
@@ -418,14 +418,11 @@ export function ProductCatalogV2({apiFetch,canManage=false,allowExport=true,init
    actions={<>
     <button type="button" className="v2-business-button v2-business-touch" onClick={()=>setProductImagesItem(activeProduct)}>查看产品图</button>
     {canManage&&onEdit&&<button type="button" className="v2-business-button v2-business-touch" onClick={()=>{closeOriginal();onEdit(activeProduct);}}>编辑</button>}
-    {canManage&&<details className="basis-full text-sm">
-     <summary className="inline-flex min-h-10 cursor-pointer items-center text-slate-700 max-md:min-h-11">更多</summary>
-     <div className="flex flex-wrap gap-2">
+    {canManage&&<>
       <button type="button" className="v2-business-button v2-business-touch" onClick={()=>viewTryOn(activeProduct)}>换装</button>
-      {beginDelete&&<button type="button" className="v2-business-button v2-business-touch text-rose-700"
+      {beginDelete&&<button type="button" className="v2-business-button v2-business-touch prd-danger"
        onClick={()=>beginDelete(activeProduct)}>{activeProduct.hasOrderReference?'查看删除限制':'删除产品'}</button>}
-     </div>
-    </details>}
+    </>}
    </>}/> }
   {tryOn&&<ProductTryOnDialog product={tryOn} apiFetch={apiFetch} onClose={()=>setTryOn(null)} onSaved={()=>{if(view==='list')setRetry(n=>n+1);}}/>}
   {pendingDelete&&onDeleteRequest?<CatalogDeleteConfirmation product={pendingDelete}

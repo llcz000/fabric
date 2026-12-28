@@ -1,4 +1,4 @@
-import type {ProductPatternChoice} from './productEditorModel';
+import type {ProductPatternChoice,EditorImages} from './productEditorModel';
 import type {FabricCatalogItem} from './fabricModel';
 
 const validId=(value:unknown):value is string=>typeof value==='string'&&/^[1-9][0-9]{0,19}$/.test(value)&&BigInt(value)<=18446744073709551615n;
@@ -40,8 +40,15 @@ function payload(selected:ProductPatternChoice[],fabric:FabricCatalogItem|null){
    new Set(selected.map(v=>v.id)).size!==selected.length)throw Error('请选择1至20个有效配色');
  return {colorwayIds:selected.map(v=>v.id),fabricId:fabric.id};
 }
+export class BatchRejectedError extends Error{
+ constructor(readonly status:number,message:string){super(message);}
+}
 const getJson=async(res:Response)=>{
- if(!res.ok)throw Error(res.status===409?'资料已发生变化或组合冲突，请重新预览':res.status===403?'没有创建产品权限':'产品批量操作失败（HTTP '+res.status+'）');
+ if(!res.ok){
+  const message=res.status===409?'资料已发生变化或组合冲突，请重新预览':res.status===403?'没有创建产品权限':'产品操作失败（HTTP '+res.status+'）';
+  if([400,401,403,409].includes(res.status))throw new BatchRejectedError(res.status,message);
+  throw Error(message);
+ }
  return res.json() as Promise<unknown>;
 };
 function parseLine(raw:unknown):raw is BatchPreviewItem&{id?:string}{
@@ -60,8 +67,10 @@ export async function previewProductBatch(fetcher:typeof fetch,selected:ProductP
   throw Error('批量预览与选择不一致，请重新预览');
  return items as BatchPreviewItem[];
 }
-export async function saveProductBatch(fetcher:typeof fetch,selected:ProductPatternChoice[],fabric:FabricCatalogItem|null):Promise<BatchSaveResult>{
- const body=payload(selected,fabric),raw=await getJson(await fetcher('/api/v2/products/batch',{
+export type ProductExtras={remark:string;images:EditorImages};
+export async function saveProductBatch(fetcher:typeof fetch,selected:ProductPatternChoice[],fabric:FabricCatalogItem|null,
+ details:({colorwayId:string}&ProductExtras)[]=[]):Promise<BatchSaveResult>{
+ const body={...payload(selected,fabric),...(details.length?{details}:{})},raw=await getJson(await fetcher('/api/v2/products/batch',{
   method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)
  }));
  if(!raw||typeof raw!=='object'||Array.isArray(raw))throw Error('批量保存结果不明确，请检查产品库');

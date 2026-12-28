@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test,{after} from 'node:test';
 import React from 'react';
 import {act,create,type ReactTestRenderer} from 'react-test-renderer';
-import {ProductEditorV2} from './ProductEditorV2';
+
 import {ProductCatalogWorkspaceV2} from './ProductCatalogWorkspaceV2';
 import {renderToStaticMarkup} from 'react-dom/server';
 
@@ -37,17 +37,16 @@ test('pattern-list navigation starts product-create directly; prefill is checked
    const filtered=fabrics.filter(x=>!name||x.fabricNo.includes(name)||x.fabricName.includes(name));
    return Response.json({items:filtered,total:filtered.length,limit:50,offset:0});
   }
+  if(href.endsWith('/batch/preview'))return Response.json({items:[{patternColorwayId:'112',productNo:'G017-2-F018',existing:false}]});
   throw Error('unexpected request '+href);
  }) as typeof fetch;
  let renderer:ReactTestRenderer|undefined;
  try{
-  await act(async()=>{renderer=create(React.createElement(ProductEditorV2,{
-   mode:'create',apiFetch:api,canManage:true,prefillPatternId:'112',prefillPatternNo:'G017-2',onCancel:()=>{},onSaved:()=>{}
+  await act(async()=>{renderer=create(React.createElement(ProductCatalogWorkspaceV2,{
+   apiFetch:api,canManage:true,initialPatternId:'112',initialPatternNo:'G017-2'
   }));});
   await act(async()=>{await new Promise(resolve=>setTimeout(resolve,30));});
-  const readAuto=()=>renderer!.root.findAllByType('input').find(x=>x.props['aria-label']==='自动货号')!.props.value;
-  assert.equal(readAuto(),'待选面料');
-  assert(renderer!.root.findAllByType('button').some(x=>x.props['aria-label']==='选择花型版本'&&x.props.children));
+  assert(renderer!.root.findAllByType('button').some(x=>x.props['aria-label']==='移除 G017-2'));
   const search=()=>renderer!.root.findAllByType('input').find(x=>x.props['aria-label']==='输入面料品号或品名')!;
   await act(async()=>search().props.onFocus());
   await act(async()=>search().props.onChange({target:{value:'雪纺'}}));
@@ -56,7 +55,8 @@ test('pattern-list navigation starts product-create directly; prefill is checked
   const choice=renderer!.root.findAllByType('button').find(x=>x.props.role==='option'&&x.props.children);
   assert(choice,'matching fabric appears in dropdown');
   await act(async()=>choice!.props.onClick());
-  assert.equal(readAuto(),'G017-2-F018');
+  await act(async()=>{await new Promise(resolve=>setTimeout(resolve,250));});
+  assert(renderer!.root.findAllByType('strong').some(x=>x.children.includes('G017-2-F018')));
   assert(search().props.value.includes('F018'));
   await act(async()=>renderer!.root.findAllByType('button').find(x=>x.props['aria-label']==='展开面料选项')!.props.onClick());
   await act(async()=>{await new Promise(resolve=>setTimeout(resolve,250));});

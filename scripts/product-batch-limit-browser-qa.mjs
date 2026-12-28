@@ -15,8 +15,9 @@ import {ConfirmProvider} from '../../src/components/ui/ConfirmDialog';
 import '../../src/index.css';import '../../src/components/product-master-v2/v2Experience.css';
 const versions=Array.from({length:25},(_,i)=>({id:String(i+1),masterId:'1',colorwayNo:i+1,patternNo:'G0008-'+(i+1),patternImageAssetId:null,remark:'',isActive:true,colorTags:[]}));
 const fabric={id:'31',fabricNo:'F001',fabricName:'雪纺',composition:'100%聚酯纤维',weightValue:88,weightUnit:'gsm',widthValue:145,remark:null,isActive:true,productCount:0};
-let posts=0;const api:typeof fetch=async(input,init)=>{
+let asset=0,posts=0;const api:typeof fetch=async(input,init)=>{
  const url=new URL(String(input),'https://preview.fabric.invalid');
+ if(url.pathname==='/api/image-assets/access-urls')return Response.json({results:[]});
  if(url.pathname==='/api/v2/products')return Response.json({items:[],total:0,limit:50,offset:0});
  if(url.pathname==='/api/v2/pattern-masters/1/colorway-details')return Response.json({items:versions.map(v=>({...v,masterNo:'G0008'}))});
  if(url.pathname==='/api/v2/pattern-catalog'){
@@ -26,9 +27,9 @@ let posts=0;const api:typeof fetch=async(input,init)=>{
  }
  if(url.pathname==='/api/v2/fabrics/catalog')return Response.json({items:[fabric],total:1,limit:50,offset:0});
  if(url.pathname.endsWith('/preview')){const b=JSON.parse(String(init?.body));return Response.json({items:b.colorwayIds.map((id:string)=>({patternColorwayId:id,productNo:'G0008-'+id+'-F001',existing:false}))});}
- if(url.pathname==='/api/v2/products/batch'){posts++;document.documentElement.dataset.posts=String(posts);const b=JSON.parse(String(init?.body));return Response.json({created:b.colorwayIds.map((id:string)=>({patternColorwayId:id,productNo:'G0008-'+id+'-F001',id:String(100+Number(id))})),skipped:[]});}
+ if(url.pathname==='/api/v2/products/batch'){document.documentElement.dataset.payload=String(init?.body);posts++;document.documentElement.dataset.posts=String(posts);const b=JSON.parse(String(init?.body));return Response.json({created:b.colorwayIds.map((id:string)=>({patternColorwayId:id,productNo:'G0008-'+id+'-F001',id:String(100+Number(id))})),skipped:[]});}
  throw Error('Unexpected mock endpoint '+url.pathname);
-};createRoot(document.getElementById('root')!).render(<React.StrictMode><ConfirmProvider><ProductCatalogWorkspaceV2 apiFetch={api} canManage/></ConfirmProvider></React.StrictMode>);
+};createRoot(document.getElementById('root')!).render(<React.StrictMode><ConfirmProvider><ProductCatalogWorkspaceV2 apiFetch={api} canManage onUploadImage={async()=>'a1111111-1111-4111-8111-'+String(++asset).padStart(12,'0')}/></ConfirmProvider></React.StrictMode>);
 `);
 await build({configFile:path.resolve('vite.config.ts'),publicDir:false,build:{outDir:path.join(out,'site'),emptyOutDir:false,rollupOptions:{input:entry,output:{entryFileNames:'assets/review.js',assetFileNames:'assets/review.[ext]'}}}});
 const site=path.join(out,'site');
@@ -50,9 +51,13 @@ try{
  await page.getByRole('button',{name:'新增产品',exact:true}).click();
  await open().click();await choose(1).waitFor();
  assert.equal(await open().evaluate(e=>e.offsetHeight),40);
- assert.equal(await page.getByRole('button',{name:'批量新增',exact:true}).getAttribute('aria-pressed'),'true');
+ assert.equal(await page.getByRole('group',{name:'新增方式'}).count(),0);
  assert.equal(await dialog().evaluate(e=>getComputedStyle(e.parentElement).position),'fixed');
  assert(await dialog().getByRole('textbox').evaluate(e=>e===document.activeElement));
+ await choose(1).click();
+ await page.keyboard.press('Escape');await dialog().waitFor({state:'detached'});
+ assert.equal(await page.getByRole('list',{name:'已选花型配色'}).count(),0);
+ await open().click();
  await dialog().getByRole('button',{name:'选中整款'}).click();
  await dialog().getByRole('alert').filter({hasText:'25 个配色'}).waitFor();
  assert.equal(await dialog().locator('[aria-pressed=true]').count(),0);
@@ -63,6 +68,8 @@ try{
  await shot('desktop-limit-dialog');pass('20项保留；第21～25次尝试仅在弹窗提示，不抛渲染异常');
  await choose(1).click();assert.equal(await dialog().getByRole('alert').count(),0);await choose(21).click();
  assert.equal(await choose(21).getAttribute('aria-pressed'),'true');
+ await dialog().getByRole('button',{name:'完成选择'}).click();
+ await open().click();await choose(21).click();
  await page.keyboard.press('Escape');await dialog().waitFor({state:'detached'});assert(await open().evaluate(e=>e===document.activeElement));
  await shot('desktop-selected');await open().click();await choose(21).waitFor();assert.equal(await choose(21).getAttribute('aria-pressed'),'true');
  pass('取消勾选后可补选；Esc关闭保留20项、恢复入口焦点、满额可重开');
@@ -77,9 +84,29 @@ try{
  await dialog().getByRole('button',{name:'关闭选择窗口'}).click();await shot('narrow-selected');
  pass('360px窗口提示、已选列表无页面横向溢出，关闭可操作');
  }
- await page.getByRole('button',{name:'选择面料',exact:true}).click();
- await page.getByRole('button',{name:'选择面料 F001',exact:true}).click();
- await page.getByRole('button',{name:'确认批量创建',exact:true}).click();
+ await page.getByRole('combobox',{name:'输入面料品号或品名'}).click();
+ await page.getByRole('option',{name:'选择面料 F001',exact:true}).click();
+ await page.getByRole('table',{name:'自动生成产品信息明细'}).waitFor();
+ assert.equal(await page.locator('thead tr').count(),1);
+ assert.equal(await page.locator('tbody tr').count(),20);
+ const editRow=n=>page.locator('tbody tr').filter({hasText:'G0008-'+n+'-F001'}).getByRole('button').click();
+ await editRow(2);
+ const file={name:'sample.png',mimeType:'image/png',buffer:Buffer.from('mock')};
+ await page.getByLabel('上传面料大图').setInputFiles([file,{...file,name:'second.png'}]);
+ await page.getByLabel('选中第2张图片').waitFor();
+ for(const label of ['面料细节图','成衣效果图']){
+  await page.getByRole('tab',{name:new RegExp(label)}).click();
+  await page.getByLabel('上传'+label).setInputFiles(file);
+  await page.getByLabel('选中第1张图片').waitFor();
+ }
+ await page.getByLabel('产品备注').fill('配色二');
+ await editRow(3);
+ assert.equal(await page.getByLabel('产品备注').inputValue(),'');
+ assert.equal(await page.getByLabel('选中第1张图片').count(),0);
+ await page.getByRole('button',{name:'保存产品',exact:true}).click();
+ const payload=JSON.parse(await page.locator('html').getAttribute('data-payload'));
+ assert.deepEqual(payload.details.map(d=>[d.colorwayId,d.remark,d.images.fabricDisplay.length,d.images.detail.length,d.images.aiEffect.length]),[['2','配色二',2,1,1]]);
+ pass('整批只显示一行表头，三类图片和备注仅绑定所选货号');
  await page.getByRole('button',{name:'新增产品',exact:true}).waitFor();
  assert.equal(await page.locator('html').getAttribute('data-posts'),'1');pass('上限错误恢复后20项仍可预览并一次提交成功（模拟API）');
  assert.deepEqual(errors,[]);

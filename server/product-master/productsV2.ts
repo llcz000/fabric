@@ -310,17 +310,26 @@ async function applyImages(db:Query,productId:string,next:ProductImages,hardDele
  if(hardDelete)await db.query('DELETE FROM v2_product_image_assets WHERE product_id=?',[productId]);
 }
 /** Each selected active colorway produces an independent product for one fabric. No media is inherited. */
-function batchInput(body:unknown):{colorwayIds:string[];fabricId:string}{
+function batchInput(body:unknown,creating=false){
  if(!body||typeof body!=='object'||Array.isArray(body))throw new V2ProductError('Invalid batch request');
  const item=body as Record<string,unknown>;
- if(Object.keys(item).some(k=>!['colorwayIds','fabricId'].includes(k))||
+ if(Object.keys(item).some(k=>!['colorwayIds','fabricId'].includes(k)&&!(creating&&k==='details'))||
   !Array.isArray(item.colorwayIds)||item.colorwayIds.length<1||item.colorwayIds.length>20)
   throw new V2ProductError('Select 1–20 colorways for one fabric');
  id(item.fabricId);
  const selected=item.colorwayIds as unknown[];
  for(const chosen of selected)id(chosen);
  if(new Set(selected).size!==selected.length)throw new V2ProductError('Duplicate colorway selected');
- return {colorwayIds:selected as string[],fabricId:item.fabricId};
+ const details=new Map<string,{remark:string;images:ProductImages}>();
+ if('details' in item){
+  if(!Array.isArray(item.details)||item.details.length>selected.length)throw new V2ProductError('Invalid product details');
+  for(const row of item.details){
+   if(!row||typeof row!=='object'||Array.isArray(row)||Object.keys(row).some(k=>!['colorwayId','remark','images'].includes(k))||
+    !selected.includes(row.colorwayId)||details.has(row.colorwayId))throw new V2ProductError('Invalid product details');
+   details.set(row.colorwayId,{remark:remark(row.remark),images:layout(row.images)});
+  }
+ }
+ return {colorwayIds:selected as string[],fabricId:item.fabricId,details};
 }
 export interface BatchProductItem{patternColorwayId:string;productNo:string;id?:string}
 export interface BatchProductResult{created:BatchProductItem[];skipped:BatchProductItem[]}
@@ -335,7 +344,7 @@ export async function previewV2ProductsBatch(db:Query,body:unknown):Promise<{ite
  return {items};
 }
 export async function createV2ProductsBatch(pool:Pool,actor:AppPrincipal,body:unknown):Promise<BatchProductResult>{
- const input=batchInput(body);
+ const input=batchInput(body,true);
  try{return await tx(pool,actor,async db=>{
   const masters=await lockProductIdentities(db,input.colorwayIds.map(colorwayId=>({colorwayId,fabricId:input.fabricId})));
   const result:BatchProductResult={created:[],skipped:[]};
@@ -345,7 +354,9 @@ export async function createV2ProductsBatch(pool:Pool,actor:AppPrincipal,body:un
    const existing=rows(raw)[0];
    if(existing){await ensureProductSampleCard(db,masters.get(colorway)!,input.fabricId);result.skipped.push({patternColorwayId:colorway,productNo,id:sqlId(existing.id)});continue;}
    const [saved]=await db.query('INSERT INTO v2_products(pattern_colorway_id,fabric_id,product_no,remark,is_active,is_available_for_sampling) VALUES (?,?,?,?,?,?)',
-    [colorway,input.fabricId,productNo,'',1,1]);
+    [colorway,input.fabricId,productNo,input.details.get(colorway)?.remark??'',1,1]);
+   const detail=input.details.get(colorway);
+   if(detail)await applyImages(db,sqlId((saved as {insertId:unknown}).insertId),detail.images);
    await ensureProductSampleCard(db,masters.get(colorway)!,input.fabricId);
    result.created.push({patternColorwayId:colorway,productNo,id:sqlId((saved as {insertId:unknown}).insertId)});
   }

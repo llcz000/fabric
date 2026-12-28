@@ -34,7 +34,7 @@ test('21st batch choice shows an in-dialog limit error, preserves 20 choices and
   assert.equal(dialog().props.selectionError,'');
   await act(async()=>dialog().props.onChooseVersion(choice(21)));
   assert.deepEqual(dialog().props.multiSelectVersionIds,Array.from({length:20},(_,i)=>String(i+2)));
-  await act(async()=>dialog().props.onClose());
+  await act(async()=>dialog().props.onConfirm());
   assert.equal(renderer.root.findAllByType(ProductChoiceDialog).length,0);
   const reopen=renderer.root.findAllByType('button').find(b=>b.children.includes('勾选花型配色'))!;
   assert.equal(reopen.props.disabled,false);
@@ -56,6 +56,7 @@ test('AC-153 whole master merges without duplicates, keeps other masters and rej
   await act(async()=>{renderer.root.findAllByType('button').find(b=>b.children.includes('勾选花型配色'))!.props.onClick();});
   const dialog=()=>renderer.root.findByType(ProductChoiceDialog).props;
   await act(async()=>dialog().onChooseVersion({...choice(31),masterId:'3',patternNo:'G0009-1'}));
+  await act(async()=>dialog().onChooseVersion(choice(2)));
   await act(async()=>dialog().onChooseMaster('1'));
   await act(async()=>dialog().onChooseMaster('1'));
   assert.deepEqual(dialog().multiSelectVersionIds,['31','1','2','3','4']);

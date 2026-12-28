@@ -1,38 +1,49 @@
-import React from 'react';
+import {Fragment,useState} from 'react';
 import type {FabricCatalogItem} from './fabricModel';
-import type {BatchPreviewItem} from './productBatchModel';
+import type {BatchPreviewItem,ProductExtras} from './productBatchModel';
+import {ProductDetailsLink} from './ProductPatternPreview';
+import {ProductMediaEditor,type ProductUpload} from './ProductEditorImageTabs';
+import {emptyProductDraft} from './productEditorModel';
 
-/** Full, untruncated fabric specs for every planned product. Batch identity and duplicate status stay server-derived. */
-export function BatchGeneratedProductDetails({items,fabric,versions}:{
- versions?:{id:string;patternNo:string}[];
- items:BatchPreviewItem[];fabric:FabricCatalogItem;
+export function BatchGeneratedProductDetails({items,fabric,versions,editor}:{
+ versions?:{id:string;patternNo:string}[];items:BatchPreviewItem[];fabric:FabricCatalogItem;
+ editor?:{drafts:Record<string,ProductExtras>;update(id:string,next:ProductExtras):void;
+  apiFetch:typeof fetch;upload?:ProductUpload;locked:boolean;onBusy(value:boolean):void};
 }){
- const present=(value:string|null)=>value?.trim()||'未填写';
- const details=[
-  ['面料品号',fabric.fabricNo],
-  ['品名',fabric.fabricName],
-  ['成分',present(fabric.composition)],
-  ['克重',fabric.weightValue===null?'未填写':fabric.weightValue+' '+(fabric.weightUnit??'')],
-  ['门幅',fabric.widthValue===null?'未填写':fabric.widthValue+' cm'],
- ];
- return <div className="space-y-2" aria-label="自动生成产品信息明细">
-  {items.map(item=><article key={item.patternColorwayId} aria-label={'产品 '+item.productNo+' 预览'}
-   className="rounded-lg border border-[#e2e8f0] bg-[#fafbfe] px-3 py-3">
-   <header>
-    {versions&&<div><span>花型配色</span><strong>{versions.find(v=>v.id===item.patternColorwayId)?.patternNo}</strong></div>}
-    <div><span>产品货号</span><strong>{item.productNo}</strong></div>
-   </header>
-   <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 border-t border-slate-200 pt-3 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1.2fr)_minmax(0,2.4fr)_minmax(0,1fr)_minmax(0,1fr)]">
-    {details.map(([label,value])=><div key={label} className="min-w-0">
-     <dt className="mb-1 text-[11px] text-slate-500">{label}</dt>
-     <dd className="whitespace-normal break-words text-xs leading-5 text-[#273449]">{value}</dd>
-    </div>)}
-   </dl>
-   <span className={item.existing?'text-amber-700':'text-emerald-700'}>{item.existing?'已存在，跳过':'待创建'}</span>
-   {fabric.remark?.trim()?<div className="mt-2 min-w-0 border-t border-slate-100 pt-2">
-    <span className="block text-[11px] text-slate-500">面料备注</span>
-    <p className="mt-1 whitespace-pre-wrap break-words text-xs leading-5 text-[#273449]">{fabric.remark}</p>
-   </div>:null}
-  </article>)}
+ const [open,setOpen]=useState<string>();
+ const remark=fabric.remark?.trim();
+ const columns=['花型配色','产品货号','面料品号','品名','成分','克重','门幅',...(remark?['面料备注']:[]),'状态','图片与备注'];
+ return <div className="prd-table-wrap">
+  <table className="prd-preview" aria-label="自动生成产品信息明细">
+   <thead><tr>{columns.map(title=><th key={title} scope="col">{title}</th>)}</tr></thead>
+   <tbody>{items.map(item=>{
+    const id=item.patternColorwayId;
+    const draft=editor?.drafts[id]??{remark:'',images:emptyProductDraft().images};
+    const count=Object.values(draft.images).flat().length;
+    const expanded=open===id;
+    return <Fragment key={id}>
+     <tr aria-label={'产品 '+item.productNo+' 预览'}>
+      <td>{versions?.find(v=>v.id===id)?.patternNo}</td>
+      <td><strong>{item.productNo}</strong></td>
+      <td>{fabric.fabricNo}</td><td>{fabric.fabricName}</td>
+      <td className="break-words">{fabric.composition?.trim()||'未填写'}</td>
+      <td>{fabric.weightValue===null?'未填写':fabric.weightValue+' '+(fabric.weightUnit??'')}</td>
+      <td>{fabric.widthValue===null?'未填写':fabric.widthValue+' cm'}</td>
+      {remark&&<td className="whitespace-pre-wrap break-words">{remark}</td>}
+      <td className={item.existing?'text-amber-700':'text-emerald-700'}>{item.existing?'已存在，跳过':'待创建'}</td>
+      <td>{item.existing?item.id&&<ProductDetailsLink item={{id:item.id,productNo:item.productNo}}>查看已有产品</ProductDetailsLink>:
+       editor&&<button type="button" disabled={editor.locked} aria-expanded={expanded} onClick={()=>setOpen(expanded?undefined:id)}>
+        {expanded?'收起':count?'产品图片 ('+count+')':'添加图片'}{draft.remark.trim()?' · 已备注':expanded?'':' / 备注'}
+       </button>}</td>
+     </tr>
+     {expanded&&editor&&!item.existing&&<tr><td colSpan={columns.length} className="prd-expanded">
+      <ProductMediaEditor apiFetch={editor.apiFetch} images={draft.images} canManage upload={editor.upload}
+       disabled={editor.locked} onBusy={editor.onBusy} onChange={images=>editor.update(id,{...draft,images})}/>
+      <label>产品备注<textarea rows={2} maxLength={5000} className="mt-1 w-full p-2" value={draft.remark}
+       disabled={editor.locked} onChange={e=>editor.update(id,{...draft,remark:e.target.value})}/></label>
+     </td></tr>}
+    </Fragment>;
+   })}</tbody>
+  </table>
  </div>;
 }

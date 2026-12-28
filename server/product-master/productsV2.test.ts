@@ -440,3 +440,19 @@ test('Product notes accept line breaks but reject other control characters',asyn
   await assert.rejects(updateV2Product(db,sales,created.id,{expectedRowVersion:'1',remark}),/Invalid product remark/);
  }
 });
+
+test('PRD-01 unified create binds images and multiline notes by colorway, preserves duplicates and rejects foreign rows',async()=>{
+ const db=new DB(),asset='a1111111-1111-4111-8111-111111111111';
+ db.assets.set(asset,{status:'ready',ref_count:0});
+ const old=await createV2Product(db,sales,newInput);
+ const images={fabricDisplay:[asset],detail:[],aiEffect:[]};
+ const detail={colorwayId:'13',remark:'配色二\n样布',images};
+ const input={fabricId:'21',colorwayIds:['12','13']};
+ await assert.rejects(createV2ProductsBatch(db,sales,{...input,details:[{...detail,colorwayId:'99'}]}),/Invalid product details/);
+ await assert.rejects(createV2ProductsBatch(db,sales,{...input,details:[detail,detail]}),/Invalid product details/);
+ const result=await createV2ProductsBatch(db,sales,{...input,details:[detail,{...detail,colorwayId:'12'}]});
+ assert.equal(result.skipped[0].id,old.id);
+ assert.equal(db.products.find(p=>p.id===old.id)?.remark,newInput.remark);
+ assert.equal(db.products.find(p=>p.id===result.created[0].id)?.remark,detail.remark);
+ assert.equal(db.assets.get(asset)?.ref_count,1);
+});
