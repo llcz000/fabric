@@ -3,7 +3,8 @@ import {ActionIcon} from './ActionIcon';
 import {CatalogExportButton} from './CatalogExportButton';
 import {useV2LeaveProtection} from './useV2LeaveProtection';
 import {readV2Route,v2Route} from './v2Navigation';
-import React,{useEffect,useRef,useState,useCallback,useContext} from 'react';
+import React,{useEffect,useLayoutEffect,useRef,useState,useCallback,useContext} from 'react';
+import {createPortal} from 'react-dom';
 import {V2DocumentLookupContext} from './useV2Identity';
 import {Grid2X2,List,Plus,Search,Images,RotateCcw} from 'lucide-react';
 import {LibraryPagination} from './LibraryPagination';
@@ -41,6 +42,24 @@ const productColumns:LibraryColumn<CatalogProduct>[]=[
 ];
 const neutral='rounded-lg border border-[#c3c6d7] bg-white text-[#434655]';
 const display=(s:string|null|undefined)=>s&&s.trim()?s:'—';
+// Render table tips outside scroll/sticky containers, so first-row and right-edge tips cannot be clipped.
+function CatalogTableTip({target,onDismiss}:{target:HTMLElement;onDismiss:()=>void}){
+ const tip=useRef<HTMLDivElement>(null);
+ useLayoutEffect(()=>{
+  const place=()=>{
+   const node=tip.current;
+   if(!node||!target.isConnected)return;
+   const rect=target.getBoundingClientRect(),size=node.getBoundingClientRect();
+   const left=Math.max(8,Math.min(rect.left+(rect.width-size.width)/2,window.innerWidth-size.width-8));
+   const top=rect.top-size.height-6>=8?rect.top-size.height-6:Math.min(rect.bottom+6,window.innerHeight-size.height-8);
+   node.style.left=left+'px';node.style.top=Math.max(8,top)+'px';
+  };
+  place();window.addEventListener('resize',onDismiss);window.addEventListener('scroll',onDismiss,true);
+  return ()=>{window.removeEventListener('resize',onDismiss);window.removeEventListener('scroll',onDismiss,true);};
+ },[target,onDismiss]);
+ return createPortal(<div ref={tip} role="tooltip" className="prd-floating-tip">{target.dataset.prdTip}</div>,document.body);
+}
+
 export interface CatalogV2TableProps{
  page:CatalogPage;
  patternUrls:Map<string,string>;
@@ -61,6 +80,12 @@ export function CatalogV2Table({
   page,patternUrls,onPatternPreview,onProductImages,onPage,canManage=false,onEdit,onDeleteRequest,onRemark,onShare,onCard,onTryOn,updating=false,numberSort,onNumberSort
 }:CatalogV2TableProps){
  const [sort,setSort]=useState<SortState|null>(null);
+ const [tipTarget,setTipTarget]=useState<HTMLElement|null>(null);
+ const dismissTip=useCallback(()=>setTipTarget(null),[]);
+ const showTip=(target:EventTarget|null)=>{
+  const item=target instanceof Element?target.closest<HTMLElement>('[data-prd-tip]'):null;
+  setTipTarget(item?.dataset.prdTip&&(!item.hasAttribute('data-prd-full')||item.scrollWidth>item.clientWidth)?item:null);
+ };
  const rows=sortRows(page.items,sort,productColumns);
  const headerSort=sort??(numberSort?{key:'productNo',direction:numberSort==='numberAsc'?'asc' as const:'desc' as const}:null);
  const actionCount=1+Number(!!onShare)+Number(canManage&&!!onTryOn)+Number(canManage&&!!onEdit)+Number(canManage&&!!onDeleteRequest);
@@ -83,9 +108,9 @@ export function CatalogV2Table({
       aria-label={product.patternImageAssetId?'图片暂不可用':'待上传花型图'}>{product.patternImageAssetId?'图片不可用':'待上传'}</span>}
    </td>;
    case 'productNo':return <td className="px-3 py-2 font-semibold text-[#003ea7]">{product.productNo}</td>;
-   case 'fabricName':return <td className="px-3 py-2"><span className="block truncate" title={product.fabricName??undefined}>{display(product.fabricName)}</span></td>;
+   case 'fabricName':return <td className="px-3 py-2"><span className="block truncate" tabIndex={0} data-prd-full data-prd-tip={product.fabricName??undefined}>{display(product.fabricName)}</span></td>;
    case 'composition':return <td className="min-w-0 px-3 py-2">
-    <span className="block min-w-0 truncate" title={product.composition??undefined}>{display(product.composition)}</span>
+    <span className="block min-w-0 truncate" tabIndex={0} data-prd-full data-prd-tip={product.composition??undefined}>{display(product.composition)}</span>
    </td>;
    case 'weight':return <td className="whitespace-nowrap px-3 py-2">{product.weightValue===null?'—':product.weightValue+' '+(product.weightUnit??'')}</td>;
    case 'width':return <td className="px-3 py-2">{product.widthCm??'—'}</td>;
@@ -125,11 +150,10 @@ export function CatalogV2Table({
   }
  };
  return <div className="flex flex-1 flex-col overflow-hidden rounded-lg border border-[#c3c6d7] bg-white">
-  <div className="v2-library-toolbar">
-   <span className="v2-library-toolbar-hint">编号全库排序；其他列仅排序当前页</span>
-  </div>
   <LibraryPagination label="产品列表顶部分页" page={page} onPage={onPage} summary={<>共 {page.total} 条产品 · 每页 {page.limit} 条</>} disabled={updating} className="border-b border-slate-200 px-3 py-2"/>
-  <div className="prd-table-wrap overflow-x-auto" role="region" aria-label="产品列表">
+  <div className="prd-table-wrap overflow-x-auto" role="region" aria-label="产品列表"
+   onMouseOver={e=>showTip(e.target)} onMouseLeave={dismissTip} onMouseOut={e=>showTip(e.relatedTarget)}
+   onFocus={e=>showTip(e.target)} onBlur={dismissTip} onKeyDown={e=>{if(e.key==='Escape')dismissTip();}}>
    <table className="v2-library-table prd-table w-full border-collapse text-left text-xs text-[#191b24]">
     <colgroup>{productColumns.map(column=><col key={column.key} style={{width:column.key==='actions'?actionsWidth:columnWidths[column.key]}}/>)}</colgroup>
     <thead><tr className="border-b border-[#c3c6d7] bg-[#f3f4fa] text-[#434655]">
@@ -145,6 +169,7 @@ export function CatalogV2Table({
    </table>
    {!rows.length?<div className="px-4 py-16 text-center text-sm text-slate-500">没有匹配的产品，请调整或清空筛选条件。</div>:null}
   </div>
+  {tipTarget&&<CatalogTableTip target={tipTarget} onDismiss={dismissTip}/>}
   <LibraryPagination label="产品分页" page={page} onPage={onPage} summary={<>共 {page.total} 条产品 · 每页 {page.limit} 条</>} disabled={updating} className="mt-auto border-t border-slate-200 px-3 py-2"/>
  </div>;
 }

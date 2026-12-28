@@ -5,7 +5,7 @@ import {ProductPatternDialog} from './ProductPatternPreview';
 import {PatternPreviewDialog,trapDialogTab} from './PatternPreviewDialog';
 import {ProductImageTabs,type CatalogImageResolver} from './ProductImageTabs';
 import {resolveImageUrls} from './catalogModel';
-import {X,ChevronLeft,ChevronRight} from 'lucide-react';
+import {X} from 'lucide-react';
 import {ProductMediaEditor,type ProductUpload} from './ProductEditorImageTabs';
 import {emptyProductDraft,loadProductForEdit,type ProductEditorDetails} from './productEditorModel';
 
@@ -47,7 +47,7 @@ export function BatchGeneratedProductDetails({items,fabric,versions,editor}:Prev
   </table>
   {existing&&editor&&<ExistingProduct item={existing} apiFetch={editor.apiFetch} onClose={()=>setExisting(undefined)}/>}
   {open&&editor&&<MediaDialog items={items.filter(v=>!v.existing)} fabric={fabric} versions={versions}
-   editor={editor} id={open} select={setOpen} close={()=>setOpen(undefined)}/>}
+   editor={editor} id={open} close={()=>setOpen(undefined)}/>}
  </div>;
 }
 
@@ -76,8 +76,8 @@ function ExistingProduct({item,apiFetch,onClose}:{item:{id:string;productNo:stri
  </>;
 }
 
-function MediaDialog({items,fabric,versions,editor,id,select,close}:PreviewProps&{
- editor:NonNullable<PreviewProps['editor']>;id:string;select(value:string):void;close():void;
+function MediaDialog({items,fabric,versions,editor,id,close}:PreviewProps&{
+ editor:NonNullable<PreviewProps['editor']>;id:string;close():void;
 }){
  const ref=useRef<HTMLDialogElement>(null);
  const index=items.findIndex(item=>item.patternColorwayId===id);
@@ -109,16 +109,11 @@ function MediaDialog({items,fabric,versions,editor,id,select,close}:PreviewProps
   <div key={id} className="prd-media-dialog-body">
    <ProductMediaEditor apiFetch={editor.apiFetch} images={draft.images} canManage upload={editor.upload}
     disabled={busy} onBusy={editor.onBusy} onChange={images=>editor.update(id,{...draft,images})}/>
-   <label>产品备注<textarea rows={3} maxLength={5000} className="mt-2 w-full p-2" value={draft.remark}
+   <label>产品备注<textarea rows={1} maxLength={5000} className="prd-media-remark mt-2 w-full p-2" value={draft.remark}
     disabled={busy} onChange={e=>editor.update(id,{...draft,remark:e.target.value})}/></label>
   </div>
   <footer>
    <small>{busy?'上传中…':'随新增产品一起保存'}</small>
-   {items.length>1&&<div>
-    <button type="button" disabled={busy||index===0} onClick={()=>select(items[index-1].patternColorwayId)}><ChevronLeft size={16}/>上一个</button>
-    <span>{index+1} / {items.length}</span>
-    <button type="button" disabled={busy||index===items.length-1} onClick={()=>select(items[index+1].patternColorwayId)}>下一个<ChevronRight size={16}/></button>
-   </div>}
    <button type="button" className="prd-primary" disabled={busy} onClick={close}>完成</button>
   </footer>
  </dialog>;

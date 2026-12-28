@@ -78,7 +78,10 @@
 .prd-preview td:nth-child(2){min-width:120px}
 .prd-form .prd-media{grid-template-columns:1fr;gap:4px;padding:8px}
 .prd-media>div:nth-child(2){padding:0 8px 8px}
-.prd-media .image-upload-empty{min-height:84px;flex-direction:row;gap:10px}
+.prd-media .image-upload-empty{min-height:84px;flex-direction:row;gap:10px;border:1px solid var(--prd-line);border-radius:8px}
+.prd-media .image-upload-empty:hover:not(:disabled),.prd-media .image-upload-field[data-dragging=true] .image-upload-empty{border:1px solid var(--prd-focus);border-radius:8px;outline:none;box-shadow:none;background:var(--prd-wash)}
+.prd-media .image-upload-empty:focus-visible{border:1px solid var(--prd-focus);border-radius:8px;outline:none;box-shadow:var(--prd-ring)}
+.prd-media .image-upload-field[data-dragging=true]{outline:none;background:transparent}
 .prd-media [role=tabpanel] button{min-width:32px}
 .prd-media [role=tabpanel]{align-items:flex-start}
 .prd-preview [aria-expanded=true]{font-weight:600}
@@ -92,7 +95,7 @@
 .prd-media-dialog[open]{display:grid;grid-template-rows:auto minmax(0,1fr) auto}
 .prd-media-dialog::backdrop{background:#11182780}
 body:has(.prd-media-dialog[open]){overflow:hidden}
-.prd-media-dialog>header,.prd-media-dialog>footer,.prd-media-dialog>footer div,.prd-media-dialog>footer button{display:flex;align-items:center;gap:8px}
+.prd-media-dialog>header,.prd-media-dialog>footer,.prd-media-dialog>footer button{display:flex;align-items:center;gap:8px}
 .prd-media-dialog>header,.prd-media-dialog>footer{justify-content:space-between;padding:16px 22px}
 .prd-media-dialog>header{border-bottom:1px solid var(--prd-rule)}
 .prd-media-dialog>header h2{font-size:18px;overflow-wrap:anywhere}
@@ -101,10 +104,9 @@ body:has(.prd-media-dialog[open]){overflow:hidden}
 .prd-media-dialog-body{overflow:auto;overscroll-behavior:contain;padding:18px;min-height:0}
 .prd-media-dialog-body label{display:block;margin-top:20px;font-size:13px;font-weight:500}
 .prd-media-dialog-body textarea{font-weight:400}
+.prd-media-dialog-body .prd-media-remark{height:40px;min-height:40px;line-height:22px;resize:vertical}
 .prd-media-dialog>footer{border-top:1px solid var(--prd-rule);font-size:13px;font-variant-numeric:tabular-nums}
-.prd-media-dialog>footer div button{border-radius:8px;padding:0 8px;color:var(--prd-focus)}
-.prd-media-dialog>footer div button:disabled{background:transparent;color:#8491a5}
-.prd-media-dialog>footer div button:not(:disabled):hover,.prd-media-dialog>header button:hover{background:var(--prd-wash)}
+.prd-media-dialog>header button:hover{background:var(--prd-wash)}
 .prd-media [role=tabpanel]{display:grid;grid-template-columns:repeat(auto-fill,minmax(134px,1fr));gap:12px;padding:8px}
 .prd-media [role=tabpanel].hidden{display:none}
 .prd-image-card{position:relative;border-radius:9px;background:#f4f6f9;min-width:0;border:1px solid var(--prd-rule)}
@@ -128,6 +130,8 @@ body:has(.prd-media-dialog[open]){overflow:hidden}
 }
 .prd-media .image-upload-tools button{border-radius:8px}
 .prd-form [aria-label="已选花型配色"] [data-prd-tip]::after{bottom:100%}
+.prd-table [data-prd-tip]::after{content:none!important}
+.prd-floating-tip{position:fixed;z-index:1000;pointer-events:none;max-width:min(420px,calc(100vw - 16px));overflow-wrap:anywhere;white-space:normal;padding:5px 9px;border:0;border-radius:6px;background:#182238;color:white;font:500 12px/1.5 system-ui;box-shadow:none}
 .prd-table-wrap{container-type:inline-size}
 .prd-library .prd-table :is(td,th){padding-inline:5px;font-size:13px}
 .prd-library .prd-table th{font-size:12px;text-align:left}

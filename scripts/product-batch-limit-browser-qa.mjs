@@ -16,7 +16,7 @@ import '../../src/index.css';import '../../src/components/product-master-v2/v2Ex
 const versions=Array.from({length:25},(_,i)=>({id:String(i+1),masterId:'1',colorwayNo:i+1,patternNo:'G0008-'+(i+1),patternImageAssetId:null,remark:'',isActive:true,colorTags:[]}));
 const fabric={id:'31',fabricNo:'F001',fabricName:'雪纺',composition:'100%聚酯纤维',weightValue:88,weightUnit:'gsm',widthValue:145,remark:null,isActive:true,productCount:0};
 const longName='超长面料品名用于验证桌面列表横向空间和完整内容展示';
-const product={id:'53',productNo:'G017-2-F018',patternColorwayId:'3',fabricId:'8',masterId:'7',masterNo:'G017',colorwayNo:2,fabricNo:'F018',fabricName:longName,composition:'75%聚酯纤维+20%人棉+5%氨纶（特殊复合面料）',weightValue:16.5,weightUnit:'mm',widthCm:145,remark:'长产品备注',isActive:true,isAvailableForSampling:true,masterActive:true,colorwayActive:true,fabricActive:true,isSelectable:true,rowVersion:'1',patternImageAssetId:null,topicTags:[],colorTags:[],imageCounts:{fabricDisplay:2,detail:1,aiEffect:3},totalImages:6,sampleCard:{id:'1',cardNo:'G017-F018',isActive:true,needsReprint:false}};
+const product={id:'53',productNo:'G017-2-F018',patternColorwayId:'3',fabricId:'8',masterId:'7',masterNo:'G017',colorwayNo:2,fabricNo:'F018',fabricName:longName,composition:'75%聚酯纤维+20%人棉+5%氨纶（特殊复合面料长成分示例，必须完整可读）',weightValue:16.5,weightUnit:'mm',widthCm:145,remark:'长产品备注',isActive:true,isAvailableForSampling:true,masterActive:true,colorwayActive:true,fabricActive:true,isSelectable:true,rowVersion:'1',patternImageAssetId:null,topicTags:[],colorTags:[],imageCounts:{fabricDisplay:2,detail:1,aiEffect:3},totalImages:6,sampleCard:{id:'1',cardNo:'G017-F018',isActive:true,needsReprint:false}};
 let asset=0,posts=0;const api:typeof fetch=async(input,init)=>{
  const url=new URL(String(input),'https://preview.fabric.invalid');
  if(url.pathname==='/api/image-assets/access-urls')return Response.json({results:[]});
@@ -54,13 +54,20 @@ try{
  const list=page.getByRole('region',{name:'产品列表',exact:true});
  await list.getByText('G017-2-F018',{exact:true}).waitFor();
  const longName=list.locator('td:nth-child(3) span');
- assert.ok(await longName.evaluate(el=>el.scrollWidth>el.clientWidth&&el.title===el.textContent));
+ assert.ok(await longName.evaluate(el=>el.scrollWidth>el.clientWidth&&el.dataset.prdTip===el.textContent&&!el.hasAttribute('title')));
  assert.equal(await page.getByRole('button',{name:'列设置'}).count(),0);
+ assert.equal(await page.getByText('编号全库排序；其他列仅排序当前页',{exact:true}).count(),0);
  assert.ok(await list.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
- const tip=list.locator('[data-prd-tip="删除产品"]');await tip.hover();
- assert.equal(await tip.evaluate(el=>getComputedStyle(el,'::after').borderTopWidth),'0px');
- assert.ok(await tip.evaluate(el=>getComputedStyle(el,'::after').content.includes('删除产品')));
- await shot('desktop-product-list-long-name');pass('桌面产品列表长品名可查看全文、无横向溢出、无列设置且删除提示无边框');
+ const tips=page.getByRole('tooltip');
+ async function checkTip(target){
+  await target.hover();const expected=await target.getAttribute('data-prd-tip');
+  await tips.waitFor();assert.equal(await tips.textContent(),expected);
+  assert.ok(await tips.evaluate(el=>{const r=el.getBoundingClientRect(),s=getComputedStyle(el);return el.parentElement===document.body&&s.position==='fixed'&&s.borderTopWidth==='0px'&&r.top>=0&&r.left>=0&&r.bottom<=innerHeight&&r.right<=innerWidth;}));
+ }
+ await checkTip(longName);
+ await checkTip(list.locator('td:nth-child(4) span'));
+ for(const target of await list.locator('tbody tr').first().locator('td.col-actions [data-prd-tip]').all())await checkTip(target);
+ await shot('desktop-product-list-long-name');pass('桌面列表长品名及成分全文、首行操作提示无边框且在滚动容器外，删除排序说明');
  await page.getByRole('button',{name:'新增产品',exact:true}).click();
  await open().click();await choose(1).waitFor();
  assert.equal(await open().evaluate(e=>e.offsetHeight),40);
@@ -106,6 +113,18 @@ try{
  await editRow(2);
  const file={name:'sample.png',mimeType:'image/png',buffer:Buffer.from('mock')};
  const mediaDialog=page.getByRole('dialog',{name:'图片与备注'});
+ assert.equal(await mediaDialog.getByRole('button',{name:'上一个',exact:true}).count(),0);
+ assert.equal(await mediaDialog.getByRole('button',{name:'下一个',exact:true}).count(),0);
+ const remark=mediaDialog.getByLabel('产品备注');assert.equal(await remark.getAttribute('rows'),'1');
+ assert.equal(await remark.evaluate(el=>Math.round(el.getBoundingClientRect().height)),40);
+ const upload=mediaDialog.locator('.image-upload-empty').first();await upload.hover();
+ // Native modal hover can report false to matches(':hover') in Edge while CSS responds; verify pointer hit and settled computed style.
+ const uploadBox=await upload.boundingBox();assert.ok(uploadBox);
+ await page.mouse.move(uploadBox.x+uploadBox.width/2,uploadBox.y+uploadBox.height/2,{steps:3});
+ await page.waitForFunction(el=>{const s=getComputedStyle(el),r=el.getBoundingClientRect();return el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))&&s.borderTopColor==='rgb(0, 83, 218)'&&s.borderRadius==='8px'},await upload.elementHandle(),{timeout:3000});
+ const hover=await upload.evaluate(el=>{const s=getComputedStyle(el);return [s.borderTopWidth,s.borderTopStyle,s.borderTopColor,s.borderRadius,s.outlineStyle,s.boxShadow]});
+ assert.deepEqual(hover,['1px','solid','rgb(0, 83, 218)','8px','none','none']);
+ pass('图片备注弹窗仅当前货号，备注一行，上传悬停单层规范边框');
  const drop=await page.evaluateHandle(()=>{const data=new DataTransfer();data.items.add(new File(['mock'],'sample.png',{type:'image/png'}));data.items.add(new File(['mock'],'second.png',{type:'image/png'}));return data;});
  await mediaDialog.locator('.image-upload-field').filter({has:page.getByLabel('上传面料大图')}).dispatchEvent('drop',{dataTransfer:drop});
  await drop.dispose();
@@ -122,16 +141,19 @@ try{
  await page.getByLabel('上传面料大图').setInputFiles(file);
  await cards.nth(1).waitFor();
  await mediaDialog.locator('input[type=file][aria-label="更换第2张图片"]').setInputFiles(file);
- await mediaDialog.getByRole('button',{name:'下一个'}).waitFor();
  for(const label of ['面料细节图','成衣效果图']){
   await page.getByRole('tab',{name:new RegExp(label)}).click();
   await page.getByLabel('上传'+label).setInputFiles(file);
   await cards.first().waitFor();
  }
  await page.getByLabel('产品备注').fill('配色二');
- await mediaDialog.getByRole('button',{name:'下一个'}).click();
+ await mediaDialog.getByRole('button',{name:'完成',exact:true}).click();
+ await mediaDialog.waitFor({state:'detached'});
+ await editRow(3);
  assert.equal(await page.getByLabel('产品备注').inputValue(),'');
  assert.equal(await cards.count(),0);
+ await mediaDialog.getByRole('button',{name:'完成',exact:true}).click();
+ await editRow(2);assert.equal(await page.getByLabel('产品备注').inputValue(),'配色二');
  await mediaDialog.getByRole('button',{name:'完成',exact:true}).click();
  await page.getByRole('button',{name:'保存产品',exact:true}).click();
  const payload=JSON.parse(await page.locator('html').getAttribute('data-payload'));

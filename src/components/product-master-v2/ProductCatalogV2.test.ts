@@ -41,7 +41,8 @@ test('product table fits its container without column settings and clips long na
  assert(!html.includes('min-w-[1220px]')&&!html.includes('列设置'));
  assert(html.includes('prd-table-wrap')&&html.includes('clamp(80px,10%,156px)'));
  assert(html.includes('data-prd-tip="查看产品图"'));
- assert(html.includes('title="'+composition+'"'));
+ assert(html.includes('data-prd-tip="'+composition+'"')&&!html.includes('title="'+composition+'"'));
+ assert(!html.includes('编号全库排序；其他列仅排序当前页'));
  assert(html.includes('block min-w-0 truncate'));
  assert(html.includes('16.5 mm')&&html.includes('查看完整成分')&&html.includes('备注字段会有很长'));
 });
@@ -202,7 +203,6 @@ test('product number sort resets the page and is sent to the server with existin
   page:{items:[fake],total:1,limit:50,offset:0},patternUrls:new Map(),onPatternPreview:()=>{},onProductImages:()=>{},onPage:()=>{},numberSort:'numberDesc',onNumberSort:()=>{}
  }));
  assert.match(html,/<th[^>]*aria-sort="descending"[^>]*>[\s\S]*?货号/);
- assert(html.includes('编号全库排序；其他列仅排序当前页'));
 });
 
 test('product sorting preview covers all pages, natural master and colorway order, tied fabrics stay separate',async()=>{
