@@ -54,7 +54,18 @@ try{
  const list=page.getByRole('region',{name:'产品列表',exact:true});
  await list.getByText('G017-2-F018',{exact:true}).waitFor();
  const longName=list.locator('td:nth-child(3) span');
- assert.ok(await longName.evaluate(el=>el.scrollWidth>el.clientWidth&&el.dataset.prdTip===el.textContent&&!el.hasAttribute('title')));
+ const composition=list.locator('td:nth-child(4) span');
+ for(const field of [longName,composition]){
+  assert.ok(await field.evaluate(el=>{const s=getComputedStyle(el);return el.scrollWidth<=el.clientWidth+1&&el.offsetHeight>parseFloat(s.lineHeight)&&!el.hasAttribute('data-prd-tip')&&!el.hasAttribute('title')&&s.whiteSpace!=='nowrap';}),'long field must wrap and display without tips');
+ }
+ const toolbar=page.locator('.v2-catalog-toolbar');
+ assert.ok(await toolbar.evaluate(el=>{const r=el.getBoundingClientRect(),parent=el.closest('.prd-library').getBoundingClientRect(),buttons=[...el.querySelectorAll('button')];return buttons.length===2&&buttons.every(b=>b.getBoundingClientRect().top-parent.top>=12)&&r.top>=parent.top;}),'top actions need at least 12px breathing room');
+ const card=list.locator('td:nth-child(9) :is(button,span)').first(),reset=page.getByRole('button',{name:'清空筛选'});
+ for(const field of [longName,composition,card,reset]){
+  await field.hover();
+  assert.ok(await field.evaluate(el=>!el.hasAttribute('title')&&!el.hasAttribute('data-prd-tip')&&['none','normal'].includes(getComputedStyle(el,'::after').content)));
+  assert.equal(await page.getByRole('tooltip').count(),0);
+ }
  assert.equal(await page.getByRole('button',{name:'列设置'}).count(),0);
  assert.equal(await page.getByText('编号全库排序；其他列仅排序当前页',{exact:true}).count(),0);
  assert.ok(await list.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
@@ -64,10 +75,8 @@ try{
   await tips.waitFor();assert.equal(await tips.textContent(),expected);
   assert.ok(await tips.evaluate(el=>{const r=el.getBoundingClientRect(),s=getComputedStyle(el);return el.parentElement===document.body&&s.position==='fixed'&&s.borderTopWidth==='0px'&&r.top>=0&&r.left>=0&&r.bottom<=innerHeight&&r.right<=innerWidth;}));
  }
- await checkTip(longName);
- await checkTip(list.locator('td:nth-child(4) span'));
  for(const target of await list.locator('tbody tr').first().locator('td.col-actions [data-prd-tip]').all())await checkTip(target);
- await shot('desktop-product-list-long-name');pass('桌面列表长品名及成分全文、首行操作提示无边框且在滚动容器外，删除排序说明');
+ await shot('desktop-product-list-long-name');pass('桌面按钮顶部留白、长品名及成分自动换行、筛选及色卡无提示，首行操作提示完整');
  await page.getByRole('button',{name:'新增产品',exact:true}).click();
  await open().click();await choose(1).waitFor();
  assert.equal(await open().evaluate(e=>e.offsetHeight),40);
@@ -136,6 +145,12 @@ try{
  assert.ok(await mediaDialog.isVisible());
  const cards=mediaDialog.locator('.prd-image-preview');
  await cards.nth(1).waitFor();
+ async function checkToolsBelow(){
+  for(const card of await mediaDialog.locator('.prd-image-card').all()){
+   assert.ok(await card.evaluate(el=>{const p=el.querySelector('.prd-image-preview').getBoundingClientRect(),t=el.querySelector('.image-upload-tools').getBoundingClientRect();return t.top>=p.bottom-1&&Math.abs(t.right-p.right)<=8&&t.width>0&&t.height>0;}),'image controls must be outside and below the preview, right aligned');
+  }
+ }
+ await checkToolsBelow();
  await cards.nth(1).dragTo(cards.first());
  await mediaDialog.getByRole('button',{name:'删除第2张图片'}).click();
  await page.getByLabel('上传面料大图').setInputFiles(file);
@@ -145,6 +160,7 @@ try{
   await page.getByRole('tab',{name:new RegExp(label)}).click();
   await page.getByLabel('上传'+label).setInputFiles(file);
   await cards.first().waitFor();
+  await checkToolsBelow();
  }
  await page.getByLabel('产品备注').fill('配色二');
  await mediaDialog.getByRole('button',{name:'完成',exact:true}).click();

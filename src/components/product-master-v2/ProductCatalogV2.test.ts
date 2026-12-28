@@ -32,7 +32,7 @@ test('AC-97 legacy sampling flags do not reintroduce sampling or activation badg
  assert(!html.includes('暂不供样'));assert(!html.includes('已启用'));
  assert.throws(()=>parseCatalogPage({items:[{...fake,isAvailableForSampling:'false'}],total:1,limit:50,offset:0}));
 });
-test('product table fits its container without column settings and clips long names and composition',()=>{
+test('product table fits its container without column settings and wraps long names and composition without redundant tips',()=>{
  const composition='75%聚酯纤维+20%人棉+5%氨纶（特殊复合面料，可查看完整成分）';
  const row={...fake,composition,remark:'备注字段会有很长很长的文字仍须允许查看'};
  const html=renderToStaticMarkup(React.createElement(CatalogV2Table,{
@@ -41,9 +41,11 @@ test('product table fits its container without column settings and clips long na
  assert(!html.includes('min-w-[1220px]')&&!html.includes('列设置'));
  assert(html.includes('prd-table-wrap')&&html.includes('clamp(80px,10%,156px)'));
  assert(html.includes('data-prd-tip="查看产品图"'));
- assert(html.includes('data-prd-tip="'+composition+'"')&&!html.includes('title="'+composition+'"'));
+ assert(!html.includes('data-prd-tip="'+composition+'"')&&!html.includes('title="'+composition+'"'));
+ assert(!html.includes('data-prd-tip="'+row.fabricName+'"')&&!html.includes('title="'+row.fabricName+'"'));
+ assert(!html.includes('data-prd-full'));
  assert(!html.includes('编号全库排序；其他列仅排序当前页'));
- assert(html.includes('block min-w-0 truncate'));
+ assert(html.includes('prd-table-text block min-w-0'));
  assert(html.includes('16.5 mm')&&html.includes('查看完整成分')&&html.includes('备注字段会有很长'));
 });
 test('P4-4 V2 filters keep two AND text inputs and reset only changed dimension/page',()=>{
@@ -186,7 +188,7 @@ test('P4-4 isolated React page: filters two inputs, status, no tag filters, load
   onCreate:()=>{},onEdit:()=>{},canManage:true}));
  assert(html.includes('aria-label="货号"')&&html.includes('aria-label="品名"'));
  assert(!html.includes('aria-label="题材标签"')&&!html.includes('aria-label="颜色标签"'));
- assert(!html.includes('包含停用')&&html.includes('清空筛选'));
+ assert(!html.includes('包含停用')&&html.includes('清空筛选')&&!html.includes('data-prd-tip="清空筛选"'));
  assert(html.includes('产品库')&&html.includes('新增产品'));assert(html.includes('导出筛选结果'));
  assert(!html.includes('审核状态')&&!html.includes('克重筛选'));
  assert(!html.includes('aria-label="开单状态"'));

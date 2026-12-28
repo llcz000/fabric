@@ -84,7 +84,7 @@ export function CatalogV2Table({
  const dismissTip=useCallback(()=>setTipTarget(null),[]);
  const showTip=(target:EventTarget|null)=>{
   const item=target instanceof Element?target.closest<HTMLElement>('[data-prd-tip]'):null;
-  setTipTarget(item?.dataset.prdTip&&(!item.hasAttribute('data-prd-full')||item.scrollWidth>item.clientWidth)?item:null);
+  setTipTarget(item?.dataset.prdTip?item:null);
  };
  const rows=sortRows(page.items,sort,productColumns);
  const headerSort=sort??(numberSort?{key:'productNo',direction:numberSort==='numberAsc'?'asc' as const:'desc' as const}:null);
@@ -108,9 +108,9 @@ export function CatalogV2Table({
       aria-label={product.patternImageAssetId?'图片暂不可用':'待上传花型图'}>{product.patternImageAssetId?'图片不可用':'待上传'}</span>}
    </td>;
    case 'productNo':return <td className="px-3 py-2 font-semibold text-[#003ea7]">{product.productNo}</td>;
-   case 'fabricName':return <td className="px-3 py-2"><span className="block truncate" tabIndex={0} data-prd-full data-prd-tip={product.fabricName??undefined}>{display(product.fabricName)}</span></td>;
+   case 'fabricName':return <td className="px-3 py-2"><span className="prd-table-text block">{display(product.fabricName)}</span></td>;
    case 'composition':return <td className="min-w-0 px-3 py-2">
-    <span className="block min-w-0 truncate" tabIndex={0} data-prd-full data-prd-tip={product.composition??undefined}>{display(product.composition)}</span>
+    <span className="prd-table-text block min-w-0">{display(product.composition)}</span>
    </td>;
    case 'weight':return <td className="whitespace-nowrap px-3 py-2">{product.weightValue===null?'—':product.weightValue+' '+(product.weightUnit??'')}</td>;
    case 'width':return <td className="px-3 py-2">{product.widthCm??'—'}</td>;
@@ -125,11 +125,10 @@ export function CatalogV2Table({
      <span className="text-slate-400">—</span>}
    </td>;
    case 'card':return <td className="px-3 py-2">
-    <div className="min-w-0 whitespace-nowrap">
+    <div className="min-w-0">
       {product.sampleCard?<>
-       {onCard?<button type="button" disabled={updating} className="block max-w-full truncate text-left text-[#0053da] underline"
-        title={product.sampleCard.cardNo} onClick={()=>onCard(product)} aria-label={'查看关联色卡 '+product.sampleCard.cardNo}>{product.sampleCard.cardNo}</button>:
-        <span className="block truncate" title={product.sampleCard.cardNo}>{product.sampleCard.cardNo}</span>}
+       {onCard?<button type="button" disabled={updating} className="prd-table-text block max-w-full text-left text-[#0053da] underline" onClick={()=>onCard(product)} aria-label={'查看关联色卡 '+product.sampleCard.cardNo}>{product.sampleCard.cardNo}</button>:
+        <span className="prd-table-text block">{product.sampleCard.cardNo}</span>}
        {product.sampleCard.needsReprint&&<span className="mt-1 block text-[11px] text-amber-700">需重新打印</span>}
       </>:<span className="text-slate-500">{product.sampleCard===null?'色卡待补齐':'关联待读取'}</span>}
     </div>
@@ -380,7 +379,7 @@ export function ProductCatalogV2({apiFetch,canManage=false,allowExport=true,init
       <option value="all">关联色卡 · 全部</option><option value="linked">已关联色卡</option><option value="unlinked">未关联色卡</option>
      </select>
     </label>
-    <button type="button" onClick={()=>dispatch({type:'reset'})} data-prd-tip="清空筛选" aria-label="清空筛选"
+    <button type="button" onClick={()=>dispatch({type:'reset'})} aria-label="清空筛选"
      className="inline-flex min-h-10 items-center gap-1 rounded px-2 py-1.5 text-[#0053da] hover:bg-[#eef1fd] max-md:min-h-11 max-sm:min-w-11 max-sm:justify-center">
      <RotateCcw size={15} aria-hidden="true"/><span className="max-sm:sr-only">清空筛选</span></button>
    </div>
