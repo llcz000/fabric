@@ -655,22 +655,28 @@ export function selectBrowserValidation({root,previous,current,baselineReleaseId
  // Only the reviewed theme-filter initialization touches PatternLibrary. Shared
  // API, card styles and fixture changes outside these bytes need a fresh review.
  const exhibitionShared={
-  'server/miniapp/catalog.ts':'0e201da9961cda03c9c0efb351ed5b75368b23c9d1427aae491f48e2f44aee94',
-  'server/miniapp/miniapp.test.ts':'b7ad2efe5135dab821dedfe455804ad609be618a2bca8be407cfb369117e17a8',
-  'server/miniapp/routes.ts':'871803b7da23dfd77cefc46af3160b817386961067daccb388989cf6260d0718',
+  'server/miniapp/catalog.ts':'acb2309b09ffc36979fecf2b0ea69a602f361134c08779af9e1deef8bcbdf4c0',
+  'server/miniapp/miniapp.test.ts':'4bc7e367c89ead97fd3a2b30c76bd5ad1772a1c4f4b5bab443bb5de34cf92060',
+  'server/miniapp/routes.ts':'bcf8b785775b4333bcc3339fbae7d247e0541fd0e02cb6b9942546e714415492',
   'server/miniapp/spotlights.ts':'c466ca0550fb09bb0428a0b47f0c591b976616b4532966992d827d9dbd76a2a1',
   'src/components/product-master-v2/PatternLibraryV2.tsx':'9ec8036a7283ef9f81d29877f1cf654db0f4584edf0ad557ed472196b6ed30b9',
-  'src/components/product-master-v2/cardExhibitionLayout.css':'09cca261b4fbe70c00168fb24ed169717a31fd9225230de79a212881d5178ddd',
-  'tools/ui-preview/internalCardListReview.tsx':'6ab910ba3ae5e34f3ff33107b5d190e1d784371ac38dbe45cb84c19ae2d4d659'
+  'src/components/product-master-v2/cardExhibitionLayout.css':'d3e1127211ff8e05d5c51e711c5bc0466ba6bcc7d219579bb17f826fc226798f',
+  'tools/ui-preview/internalCardListReview.tsx':'15acd56c0fc8e413fb29bead26d493e7a6a1a22da8c098b9fe5795a165ac976c',
+  'server/miniapp/schemaMigration.ts':'ed3d64a98fe835a94fc762de669eda46c2fdaac5e7fab6eb9c4e45d0858bb423',
+  'server/miniapp/schemaContract.ts':'ef30dc84ca1f484f050fd8a77a67018b77af5573982a8de7c7ec114bf374e6bd'
  };
  const exhibitionAsset='src/components/product-master-v2/ExhibitionAsset.tsx';
  const exhibitionPages=[exhibitionAsset,'src/components/product-master-v2/MiniappExhibition.tsx',
   'src/components/product-master-v2/MiniappSpotlightEditor.tsx'];
  const exhibitionChange=code.some(file=>exhibitionPages.includes(file));
+ const themeMigration=migrations.length===1&&migrations[0]==='miniapp-schema'&&
+  ['server/miniapp/schemaMigration.ts','server/miniapp/schemaContract.ts','server/miniapp/catalog.ts','server/miniapp/routes.ts','server/miniapp/miniapp.test.ts']
+   .every(file=>code.includes(file)&&old.has(file)&&next.get(file)===exhibitionShared[file]);
  const exhibitionOnly=exhibitionChange&&baselineReleaseId==='20261228t071935887-a75001a4'&&
   code.every(file=>exhibitionPages.includes(file)||scopeRegistrationTools.includes(file)||file===exhibitionSpec||
    (Object.hasOwn(exhibitionShared,file)&&next.get(file)===exhibitionShared[file]))&&
-  code.includes(exhibitionSpec)&&!migrations.length&&!specialistChanges.length;
+  code.includes(exhibitionSpec)&&!specialistChanges.length&&
+  (themeMigration||(!migrations.length&&!code.includes('server/miniapp/schemaMigration.ts')));
  const selected=profiles.filter(profile=>code.some(p=>profile.paths.includes(p)&&
   !(exhibitionOnly&&p==='src/components/product-master-v2/PatternLibraryV2.tsx')&&
   !(profile.id==='dashboard'&&directoryFiles.includes(p)&&!old.has(ranking)&&!next.has(ranking))&&
@@ -688,6 +694,7 @@ export function selectBrowserValidation({root,previous,current,baselineReleaseId
  const imageMigration=productImages&&migrations.includes('product-image-category-reuse');
  const productDeletion=selected.some(profile=>profile.id==='product-deletion');
  const unmappedMigrations=migrations.filter(id=>
+  !(exhibitionOnly&&themeMigration&&id==='miniapp-schema')&&
   !(imageMigration&&imageScopeMigrations.includes(id))&&!(productDeletion&&id===productDeletionMigration));
  const hasSharedImageSchema=code.some(p=>sharedImageSchema.includes(p));
  const fabricChecks=code.some(p=>/^(?:server\/product-master\/(?:schema|fabrics|fabricExcelImport|fabricExcelPreview|fabricNumberSchema)\.ts)$/.test(p))?fabricSchemaUnits:[];

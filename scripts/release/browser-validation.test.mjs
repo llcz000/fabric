@@ -1251,3 +1251,13 @@ test('exhibition management checks the admin gallery and requires both companion
  ctx.current.files.push({path:'src/components/product-master-v2/ExhibitionAsset.tsx',sha256:'unknown'});
  assert.equal(selectBrowserValidation(ctx).mode,'review');
 });
+
+test('unreviewed theme schema changes cannot be covered by an exhibition page edit',()=>{
+ const ctx=context(['src/components/product-master-v2/MiniappExhibition.tsx','tests/ui/miniapp-exhibition.spec.ts',
+  'server/miniapp/schemaMigration.ts','server/miniapp/schemaContract.ts','server/miniapp/catalog.ts',
+  'server/miniapp/routes.ts','server/miniapp/miniapp.test.ts'],
+  {baselineReleaseId:'20261228t071935887-a75001a4',migrations:['miniapp-schema']});
+ const plan=selectBrowserValidation(ctx);
+ assert.equal(plan.mode,'review');
+ assert.deepEqual(plan.unmappedMigrations,['miniapp-schema']);
+});

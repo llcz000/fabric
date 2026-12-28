@@ -301,7 +301,7 @@ test('主题使用本地图片上传并保存封面',async({page})=>{
  await page.getByRole('button',{name:'小程序展厅',exact:true}).click();
  await page.getByRole('button',{name:'新增主题',exact:true}).click();
  const form=page.getByRole('dialog',{name:'新增主题',exact:true});
- await expect(form.getByRole('button',{name:'上传本地封面'})).toBeVisible();
+ await expect(form.getByRole('button',{name:/上传封面/})).toBeVisible();
  await form.getByRole('textbox',{name:'主题名称',exact:true}).fill('本地封面验证');
  await form.locator('input[type=file]').setInputFiles('tools/ui-preview/assets/miniapp/fabric-a.webp');
  await expect(form.getByText('fabric-a.webp',{exact:true})).toBeVisible();
@@ -372,16 +372,37 @@ test('色卡库保留完整配色并移除旧展出入口',async({page})=>{
  await expect(table.getByRole('columnheader',{name:'展出主题'})).toHaveCount(0);
 });
 
-test('展厅封面拖动、撤销、保存、停用和窄屏放大',async({page})=>{
- await page.goto(preview);
- await page.getByRole('button',{name:'小程序展厅',exact:true}).click();
+test('展厅封面拖动不锁操作，编辑底色、停用与排序独立保存',async({page})=>{
+ await page.goto(preview+'&view=featured');
  const list=page.getByRole('list',{name:'主题顺序'});
  const tiles=list.getByRole('listitem');
  await tiles.first().dragTo(tiles.last());
  await expect(tiles.first()).toContainText('几何回声');
  await page.getByRole('button',{name:'取消修改'}).click();
  await expect(tiles.first()).toContainText('春日花园');
- await tiles.first().getByRole('button',{name:'下移 春日花园'}).click();
+ await tiles.first().dragTo(tiles.last());
+ await expect(tiles.last()).toContainText('春日花园');
+ await expect(tiles.last().getByRole('button',{name:'删除主题 春日花园'})).toBeEnabled();
+ await expect(page.getByRole('button',{name:'新增主题'})).toBeEnabled();
+ await expect(list.getByRole('button',{name:/更多|放大|启用|停用/})).toHaveCount(0);
+ await tiles.last().getByRole('img').click();
+ await expect(page.getByRole('dialog')).toHaveCount(0);
+ const edit=tiles.last().getByRole('button',{name:'编辑主题 春日花园'});
+ await edit.click();
+ const form=page.getByRole('dialog',{name:'编辑主题'});
+ const save=form.getByRole('button',{name:'保存主题'});
+ await form.getByLabel('底色色号').fill('#101');
+ await expect(save).toBeDisabled();
+ await form.getByLabel('主题底色').fill('#224466');
+ await expect(form.getByLabel('底色色号')).toHaveValue('#224466');
+ await expect(form.getByRole('button',{name:'更换主题封面'})).toBeVisible();
+ await page.screenshot({path:'artifacts/miniapp-exhibition-review/theme-editor.png'});
+ await form.getByLabel('启用主题').uncheck();
+ await save.click();
+ await expect(page.getByRole('alertdialog')).toContainText('1 款精选');
+ await page.getByRole('button',{name:'停用主题'}).click();
+ await expect(tiles.last()).toContainText('已停用');
+ await expect(tiles.last().locator('.expo-theme-cover')).toHaveCSS('background-color','rgb(34, 68, 102)');
  await page.getByRole('button',{name:'保存排序'}).click();
  await expect(page.getByText('主题排序已保存')).toBeVisible();
  await expect(tiles.last().getByRole('link')).toHaveAttribute('href','#/pattern?themeId=1');
@@ -391,14 +412,25 @@ test('展厅封面拖动、撤销、保存、停用和窄屏放大',async({page}
  await expect(patterns.getByRole('combobox',{name:'筛选展出主题'})).toHaveValue('1');
  await patterns.close();
  await page.screenshot({path:'artifacts/miniapp-exhibition-review/themes.png'});
- await tiles.last().getByRole('button',{name:'停用'}).click();
- await expect(page.getByRole('alertdialog')).toContainText('1 款精选');
- await page.getByRole('button',{name:'停用主题'}).click();
- await expect(tiles.last()).toContainText('已停用');
+ await edit.click();
+ await expect(form.getByLabel('底色色号')).toHaveValue('#224466');
+ await expect(form.getByLabel('启用主题')).not.toBeChecked();
+ expect(await form.locator('form').evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true);
+ await expect(form.getByRole('button',{name:'移除主题封面'})).toBeVisible();
+ await form.getByRole('button',{name:'恢复默认'}).click();
+ await form.getByLabel('启用主题').check();
+ await save.click();
+ await expect(tiles.last()).toContainText('展出中');
+ await edit.click();
+ await expect(form.getByLabel('底色色号')).toHaveValue('');
+ await form.getByRole('button',{name:'关闭'}).click();
+ await expect(edit).toBeFocused();
+});
+
+test('窄屏主题列表保留封面和操作入口',async({page})=>{
  await page.setViewportSize({width:360,height:800});
- await tiles.last().getByRole('button',{name:/放大/}).click();
- await expect(page.getByRole('dialog').getByRole('img')).toBeVisible();
- await page.keyboard.press('Escape');
+ await page.goto(preview+'&view=featured');
+ await expect(page.getByRole('button',{name:'编辑主题 春日花园'})).toBeVisible();
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
  await page.screenshot({path:'artifacts/miniapp-exhibition-review/themes-mobile.png'});
 });

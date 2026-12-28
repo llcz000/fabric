@@ -12,7 +12,14 @@ const digest=(sql:string)=>createHash('sha256').update(sql.replaceAll('\r\n','\n
 const originalSha256=digest(schema);
 const clearLegacyCuration=['DELETE FROM miniapp_featured_colors','DELETE FROM miniapp_exhibits'];
 const curationSha256=digest(curationSchema+'\n'+clearLegacyCuration.join('\n'));
-export const MINIAPP_SCHEMA_PLAN_SHA256=digest(originalSha256+'\n'+curationSha256);
+const colorMigrationId='20261228-miniapp-theme-color';
+const colorSchema=`CREATE TABLE IF NOT EXISTS miniapp_theme_colors (
+ theme_id BIGINT UNSIGNED PRIMARY KEY,
+ background_color CHAR(7) NOT NULL,
+ CONSTRAINT miniapp_color_theme FOREIGN KEY (theme_id) REFERENCES miniapp_themes(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`;
+const colorSha256=digest(colorSchema);
+export const MINIAPP_SCHEMA_PLAN_SHA256=digest(originalSha256+'\n'+curationSha256+'\n'+colorSha256);
 
 export async function migrateMiniappSchema(pool:SamplePool,target:V2ProductionTarget,backupSha256:string){
  if(!/^[a-f0-9]{64}$/.test(backupSha256))throw Error('Verified backup required');
@@ -53,7 +60,10 @@ async function applySchema(connection:SampleTx,backupSha256:string){
  if(installCuration){
   for(const statement of statements(curationSchema))await connection.query(statement);
  }
+ const installColors=await pending(colorMigrationId,colorSha256);
+ if(installColors)await connection.query(colorSchema);
  await verifyMiniappTables(connection);
+ if(installColors)await markApplied(colorMigrationId);
  if(installCuration){
   await connection.beginTransaction();
   try{
@@ -62,5 +72,5 @@ async function applySchema(connection:SampleTx,backupSha256:string){
    await connection.commit();
   }catch(error){await connection.rollback();throw error;}
  }
- return {alreadyApplied:!installOriginal&&!installCuration,planSha256:MINIAPP_SCHEMA_PLAN_SHA256};
+ return {alreadyApplied:!installOriginal&&!installCuration&&!installColors,planSha256:MINIAPP_SCHEMA_PLAN_SHA256};
 }

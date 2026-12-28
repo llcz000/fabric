@@ -65,6 +65,7 @@ function fixture(){
  CREATE TABLE shared_tags(id INTEGER PRIMARY KEY,name TEXT,dimension TEXT,is_archived INTEGER);
  CREATE TABLE pattern_master_tag_links(master_id INTEGER,tag_id INTEGER);
   CREATE TABLE miniapp_settings(id INTEGER PRIMARY KEY,featured_limit INTEGER);
+  CREATE TABLE miniapp_theme_colors(theme_id INTEGER PRIMARY KEY,background_color TEXT NOT NULL);
   CREATE TABLE miniapp_theme_text(theme_id INTEGER PRIMARY KEY,description TEXT,managed_cover_id TEXT);
   CREATE TABLE miniapp_spotlights(id INTEGER PRIMARY KEY,config TEXT);
   CREATE TABLE miniapp_spotlight_selection(id INTEGER PRIMARY KEY,spotlight_id INTEGER);
@@ -106,7 +107,7 @@ function fixture(){
   INSERT INTO v2_product_image_assets VALUES(10,101,'a1','fabric_display',NULL,2),(11,101,'a2','fabric_display',NULL,1),(12,101,'a3','detail',NULL,1);
  `);
  const query=async(sql:string,args:unknown[]=[]):Promise<[unknown,unknown]>=>{
-  const clean=sql.replace(/FOR (?:SHARE|UPDATE)/g,'')
+  const clean=sql.replace('ON DUPLICATE KEY UPDATE description=?,managed_cover_id=?','ON CONFLICT(theme_id) DO UPDATE SET description=?,managed_cover_id=?').replace(/FOR (?:SHARE|UPDATE)/g,'')
    .replace('ON DUPLICATE KEY UPDATE openid_hash=openid_hash','ON CONFLICT(openid_hash) DO NOTHING')
    .replace('ON DUPLICATE KEY UPDATE id=id',sql.includes('miniapp_settings')?'ON CONFLICT(id) DO NOTHING':'ON CONFLICT(session_id,card_id) DO NOTHING')
    .replace('ON DUPLICATE KEY UPDATE theme_id=?','ON CONFLICT(master_id) DO UPDATE SET theme_id=?')
@@ -145,6 +146,7 @@ test('curation upgrade rolls back interrupted cleanup and never clears new picks
  const target={database:'fixture',serverUuid:'test'};
  const originalHash=createHash('sha256').update(readFileSync('server/miniapp/schema.sql','utf8').replaceAll('\r\n','\n')).digest('hex');
  f.db.exec(`
+  DROP TABLE miniapp_theme_colors;
   CREATE TABLE fabric_v2_migration_ledger(migration_id TEXT PRIMARY KEY,plan_sha256 TEXT,backup_sha256 TEXT,applied_at TEXT);
   CREATE TABLE miniapp_exhibits(card_id INTEGER PRIMARY KEY,theme_id INTEGER);
   CREATE TABLE miniapp_featured_colors(card_id INTEGER PRIMARY KEY,product_id INTEGER);
@@ -218,10 +220,23 @@ test('staff manages pattern themes and product picks through independent routes'
   assert.deepEqual((await settings()).themes.map((t:{id:string})=>t.id),moved);
   assert.equal((await reorder(moved,original)).status,409);
   assert.equal((await reorder(original,moved)).status,200);
-  const toggle=(active:boolean)=>request('/staff/theme/active','PUT',{id:'1',active});
+  const coverId='38e8ac83-4abb-45f8-a9c7-a9bd2c38b7cd';
+  f.db.exec(`ALTER TABLE image_assets ADD COLUMN purpose TEXT;
+   ALTER TABLE image_assets ADD COLUMN created_by TEXT;
+   ALTER TABLE image_assets ADD COLUMN ref_count INTEGER DEFAULT 0;
+   INSERT INTO image_assets(id,status,purpose) VALUES('${coverId}','ready','product_image');
+   INSERT INTO image_asset_variants(asset_id,variant,byte_size,mime) VALUES('${coverId}','display',100,'image/webp');
+   UPDATE miniapp_themes SET cover_asset_id='${coverId}' WHERE id=1;`);
+  const toggle=(active:boolean,backgroundColor:string|null='#123abc')=>request('/staff/theme','PUT',
+   {id:'1',title:'蓝白',coverAssetId:coverId,sortOrder:9,active,backgroundColor});
+  assert.equal((await toggle(true,'red;display:none')).status,400);
   assert.equal((await toggle(false)).status,200);
   assert.equal((await (await request('/staff/featured')).json()).items[0].reason,'主题已停用');
   assert.equal((await toggle(true)).status,200);
+  assert.equal((await settings()).themes[0].backgroundColor,'#123ABC');
+  assert.equal((await home()).themes[0].backgroundColor,'#123ABC');
+  assert.equal((await toggle(true,null)).status,200);
+  assert.equal((await home()).themes[0].backgroundColor,null);
   const initial=await (await request('/staff/pattern/1')).json();
   assert.equal(initial.themeId,'1');
   assert.equal(initial.featuredProductId,'101');
@@ -2455,4 +2470,12 @@ test('native gallery WXML has matching tags and references registered event hand
  assert.match(wxml,/data-tab="works" bindtap="showTab">浏览作品集<\/button>/);
  assert.match(wxml,/src="\/assets\/nav-{{item.id}}.png"/);
  assert.doesNotMatch(wxml,/再点看细节/);
+});
+
+test('theme paper uses contrasting copy, rejects CSS and preserves the original palette on reset',()=>{
+ const {themePaletteStyle}=require('../../miniprogram/lib/theme-palette.js');
+ assert.match(themePaletteStyle('几何秩序','#101010'),/--theme-copy-ink:#ffffff/);
+ assert.match(themePaletteStyle('几何秩序','#FFFFFF'),/--theme-title-ink:#000000/);
+ assert.equal(themePaletteStyle('几何秩序',null),themePaletteStyle('几何秩序'));
+ assert.equal(themePaletteStyle('自定义','#000000;display:none'),'');
 });

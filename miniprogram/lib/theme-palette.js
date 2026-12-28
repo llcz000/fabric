@@ -18,7 +18,16 @@ const palettes=new Map([
  ['晕染肌理',['#ebdde5','#5f3d54']]
 ]);
 
-function themePaletteStyle(title){
+function themePaletteStyle(title,backgroundColor){
+ if(typeof backgroundColor==='string'&&/^#[0-9a-f]{6}$/i.test(backgroundColor)){
+  const channels=[1,3,5].map(start=>{
+   const v=parseInt(backgroundColor.slice(start,start+2),16)/255;
+   return v<=0.04045?v/12.92:Math.pow((v+0.055)/1.055,2.4);
+  });
+  const luminance=channels[0]*0.2126+channels[1]*0.7152+channels[2]*0.0722;
+  const ink=luminance>0.179?'#000000':'#ffffff';
+  return '--theme-paper:'+backgroundColor+';--theme-title-ink:'+ink+';--theme-copy-ink:'+ink;
+ }
  const colors=palettes.get(title);
  return colors ? '--theme-paper:'+colors[0]+';--theme-title-ink:'+colors[1] : '';
 }

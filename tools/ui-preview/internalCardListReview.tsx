@@ -88,12 +88,6 @@ const fakeFetch=(async(input:RequestInfo|URL,init?:RequestInit)=>{
    themes.forEach((t,i)=>t.sortOrder=i+1);
    return Response.json({saved:true});
   }
-  if(url.pathname==='/api/v2/miniapp/theme/active'){
-   const {id,active}=JSON.parse(String(init?.body));
-   const theme=themes.find(t=>t.id===id);
-   if(theme)theme.active=active;
-   return Response.json({saved:true});
-  }
   if(url.pathname==='/api/v2/miniapp/theme'&&init?.method==='PUT'){
    const draft=JSON.parse(String(init.body)),index=themes.findIndex(theme=>theme.id===draft.id);
    if(index<0)themes.push({...draft,id:String(Math.max(0,...themes.map(theme=>Number(theme.id)))+1)});

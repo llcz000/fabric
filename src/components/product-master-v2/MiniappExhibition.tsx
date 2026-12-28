@@ -1,18 +1,22 @@
 import React,{useEffect,useMemo,useRef,useState} from 'react';
-import {Image,Plus,Upload,ArrowLeft,ArrowRight} from 'lucide-react';
+import {X,ArrowLeft,ArrowRight} from 'lucide-react';
 import {uploadImageAsset} from '../../lib/imageAssets';
 import {useConfirm} from '../ui/ConfirmDialog';
-import {loadMiniapp,WorkspaceDialog} from './MiniappWorkspace';
+import {loadMiniapp} from './MiniappWorkspace';
 import {MiniappSpotlightEditor} from './MiniappSpotlightEditor';
+import {ImageUploadField} from './ImageUploadField';
+import {ActionIcon} from './ActionIcon';
+import './imageUploadField.css';
+import './productWorkspace.css';
 import './cardExhibitionLayout.css';
 import {useV2DiscardGuard,useV2LeaveProtection} from './useV2LeaveProtection';
 
-export type ExhibitionTheme={id:string;title:string;description:string;coverAssetId:string;sortOrder:number;active:boolean;patternCount?:number;featuredCount?:number;ready?:boolean};
+export type ExhibitionTheme={id:string;title:string;description:string;coverAssetId:string;sortOrder:number;active:boolean;backgroundColor?:string|null;patternCount?:number;featuredCount?:number;ready?:boolean};
 type ThemeDraft=Omit<ExhibitionTheme,'id'|'patternCount'|'featuredCount'|'ready'>&{id?:string};
 export type ExhibitionSettings={themes:ExhibitionTheme[];featuredLimit:number};
 const button='v2-business-button v2-business-touch';
 const primary='v2-business-button-primary v2-business-touch';
-const field='min-h-10 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm';
+const validColor=(value:string)=>/^#[0-9a-f]{6}$/i.test(value);
 
 const describe=(error:unknown)=>error instanceof Error?error.message:'操作未完成，请重试。';
 
@@ -56,14 +60,27 @@ export function MiniappExhibition({apiFetch}:{apiFetch:typeof fetch}){
  const [busy,setBusy]=useState(false),[spotlightBusy,setSpotlightBusy]=useState(false);
  const [themeOrder,setThemeOrder]=useState<ExhibitionTheme[]|null>(null);
  const [saved,setSaved]=useState<FeaturedItem[]|null>(null),[items,setItems]=useState<FeaturedItem[]>([]);
- const [more,setMore]=useState('');
- const themes=themeOrder??settings?.themes??[];
+ const originals=settings?.themes??[];
+ const byId=new Map(originals.map(t=>[t.id,t]));
+ const orderedIds=new Set(themeOrder?.map(t=>t.id));
+ const themes=themeOrder?[...themeOrder.flatMap(t=>byId.get(t.id)??[]),...originals.filter(t=>!orderedIds.has(t.id))]:originals;
+ const original=draft?.id?byId.get(draft.id):undefined;
+ const invalidColor=!!draft?.backgroundColor&&!validColor(draft.backgroundColor);
+ const dialog=useRef<HTMLDialogElement>(null);
+ const editing=!!draft;
+ useEffect(()=>{
+  if(!editing)return;
+  const previous=document.activeElement;
+  const element=dialog.current;
+  element?.showModal();
+  return ()=>{element?.close();if(previous instanceof HTMLElement&&previous.isConnected)previous.focus({preventScroll:true});};
+ },[editing]);
  const themeDirty=!!themeOrder&&!sameOrder(themes,settings?.themes??[]);
  const orderDirty=!!saved&&!sameOrder(saved,items);
  const [limitDraft,setLimitDraft]=useState<string|null>(null);
  const [revision,retry]=useState(0),[error,setError]=useState(''),[notice,setNotice]=useState('');
  const [coverName,setCoverName]=useState('');
- const coverInput=useRef<HTMLInputElement>(null);
+
  const confirm=useConfirm();
  const request=useMemo(()=><T,>(path:string,body?:unknown,signal?:AbortSignal)=>loadMiniapp<T>(apiFetch,path,body,signal),[apiFetch]);
  const dirty=Boolean(draft&&JSON.stringify(draft)!==themeBaseline);
@@ -86,13 +103,13 @@ export function MiniappExhibition({apiFetch}:{apiFetch:typeof fetch}){
   }).catch(err=>{if(!control.signal.aborted)setError(describe(err));});
   return ()=>control.abort();
  },[section,revision,request]);
- function editTheme({id,title,description,sortOrder,coverAssetId,active}:ThemeDraft){
-  const next={id,title,description,sortOrder,coverAssetId,active};
+ function editTheme({id,title,description,sortOrder,coverAssetId,active,backgroundColor=null}:ThemeDraft){
+  const next={id,title,description,sortOrder,coverAssetId,active,backgroundColor};
   setThemeBaseline(JSON.stringify(next));setCoverName('');setError('');setNotice('');setDraft(next);
  }
  async function switchSection(next:typeof section){
   if(next===section||!await preventDiscard())return;
-  setThemeOrder(null);setSaved(null);setItems([]);setMore('');setDraft(null);setLimitDraft(null);setError('');setNotice('');setSection(next);
+  setThemeOrder(null);setSaved(null);setItems([]);setDraft(null);setLimitDraft(null);setError('');setNotice('');setSection(next);
  }
  const limit=limitDraft??String(settings?.featuredLimit??20);
  const validLimit=/^\d{1,3}$/.test(limit)&&Number(limit)<=100;
@@ -116,12 +133,8 @@ export function MiniappExhibition({apiFetch}:{apiFetch:typeof fetch}){
    },'精选排序和轮播数量已保存');
   }
  }
- async function toggle(t:ExhibitionTheme){
-  if(!settings||(!t.active&&t.ready===false))return;
-  if(t.active&&!await confirm({title:'停用「'+t.title+'」？',message:'关联 '+(t.patternCount??0)+' 个花型、'+(t.featuredCount??0)+' 款精选将一并隐藏，重新启用后恢复有效作品。',confirmText:'停用主题',danger:true}))return;
-  void write('/theme/active',{id:t.id,active:!t.active},()=>{
-   setThemeOrder(null);setSettings({...settings,themes:themes.map(item=>item===t?{...item,active:!t.active}:item)});
-  },t.active?'主题已停用':'主题已启用');
+ async function closeTheme(){
+  if(await preventThemeDiscard()){setError('');setDraft(null);}
  }
  async function remove(item:FeaturedItem){
   if(!await confirm({title:'移出精选？',message:item.productNo+' 将从精选中移出，可在花型库重新加入。',confirmText:'移出精选',danger:true}))return;
@@ -130,15 +143,21 @@ export function MiniappExhibition({apiFetch}:{apiFetch:typeof fetch}){
   },'已移出精选');
  }
  async function saveTheme(){
-  if(!draft||busy)return;
+  if(!draft||busy||invalidColor||!draft.coverAssetId||!draft.title.trim())return;
+  if(original?.active&&!draft.active&&!await confirm({title:'停用「'+original.title+'」？',
+   message:'关联 '+(original.patternCount??0)+' 个花型、'+(original.featuredCount??0)+' 款精选将一并隐藏，重新启用后恢复有效作品。',confirmText:'停用主题',danger:true}))return;
   setBusy(true);setError('');setNotice('');
-  try{await request('/theme',draft);setDraft(null);setThemeOrder(null);setNotice('主题已保存');retry(value=>value+1);}
+  try{
+   await request('/theme',{...draft,backgroundColor:draft.backgroundColor||null});
+   setDraft(null);setNotice('主题已保存');
+   setSettings(await request<ExhibitionSettings>('/settings'));
+  }
   catch(error){setError(describe(error));}finally{setBusy(false);}
  }
  async function deleteTheme(theme:ExhibitionTheme){
   if(busy||!await confirm({title:'删除主题？',message:theme.title+'。仍有花型归属时可先停用。',confirmText:'删除主题',danger:true}))return;
   setBusy(true);setError('');setNotice('');
-  try{await loadMiniapp(apiFetch,'/theme/'+theme.id,{},undefined,'DELETE');setThemeOrder(null);setNotice('主题已删除');retry(value=>value+1);}
+  try{await loadMiniapp(apiFetch,'/theme/'+theme.id,{},undefined,'DELETE');setNotice('主题已删除');setSettings(await request<ExhibitionSettings>('/settings'));}
   catch(error){setError(describe(error));}finally{setBusy(false);}
  }
  async function attachCover(file:File){
@@ -155,13 +174,13 @@ export function MiniappExhibition({apiFetch}:{apiFetch:typeof fetch}){
   </nav>
   {error&&!draft&&<p role="alert" className="text-sm text-rose-700">{error}
    <button className={button} onClick={async()=>{if(!await preventDiscard())return;setThemeOrder(null);setLimitDraft(null);setSaved(null);setItems([]);setError('');retry(value=>value+1);}}>重新读取</button></p>}
-  {notice&&!changed&&<p role="status" className="text-sm text-emerald-700">{notice}</p>}
+  {notice&&(!changed||section==='themes')&&<p role="status" className="text-sm text-emerald-700">{notice}</p>}
   {section!=='spotlight'&&<div className="expo-bar">
    {section==='themes'?<>
     <span>主题 {themes.length}　展出 {displayThemes.length}</span>
-    <button className={primary} type="button" disabled={!settings||busy||changed} onClick={()=>editTheme({
+    <button className={primary} type="button" disabled={!settings||busy} onClick={()=>editTheme({
      title:'',description:'',coverAssetId:'',sortOrder:Math.min(10000,Math.max(0,...themes.map(theme=>theme.sortOrder))+1),active:true
-    })}><Plus size={16} aria-hidden="true"/>新增主题</button>
+    })}><ActionIcon name="add"/>新增主题</button>
    </>:<>
     <span>{changed?'调整后 · ':''}首页轮播 {playing.length}　候补 {eligible.length-playing.length}　暂不可展示 {items.length-eligible.length}</span>
     <label className="exhibition-limit-label">轮播数量<input required className="card-filter-select exhibition-limit-field" type="number" min="0" max="100"
@@ -177,18 +196,20 @@ export function MiniappExhibition({apiFetch}:{apiFetch:typeof fetch}){
   {section==='themes'&&settings&&<>
    {!themes.length&&<p>暂无展出主题。新增主题后可在花型库分配。</p>}
    <ol className="expo-grid" aria-label="主题顺序">
-    {themes.map((t,i)=><SortTile key={t.id} name={t.title} index={i} count={themes.length} disabled={busy} onMove={(from,to)=>{setMore('');setThemeOrder(move(themes,from,to));}}>
-     <ZoomAsset apiFetch={apiFetch} id={t.coverAssetId} label={t.title+'封面'}/>
+    {themes.map((t,i)=><SortTile key={t.id} name={t.title} index={i} count={themes.length} disabled={busy} onMove={(from,to)=>{setNotice('');setThemeOrder(move(themes,from,to));}}>
+     <div className="expo-theme-cover" style={{backgroundColor:t.backgroundColor??undefined}}>
+      <ExhibitionAsset apiFetch={apiFetch} id={t.coverAssetId} alt={t.title+'封面'}/>
+     </div>
      <strong>{t.title}</strong>
      <div className="expo-row">
       <span className={displayThemes.includes(t)?'expo-live':''}>{!t.active?'已停用':t.ready===false?'封面不可用':displayThemes.includes(t)?'展出中':'超出展示上限'}</span>
       <a href={'#/pattern?themeId='+t.id} target="_blank" rel="noopener">{t.patternCount??0} 个花型</a>
      </div>
      <div className="expo-actions">
-      <button disabled={busy||changed} onClick={()=>{setMore('');editTheme(t);}} aria-label={'编辑主题 '+t.title}>编辑</button>
-      <button disabled={busy||changed||(!t.active&&t.ready===false)} onClick={()=>void toggle(t)}>{t.active?'停用':'启用'}</button>
-      <button aria-expanded={more===t.id} disabled={busy||changed} onClick={()=>setMore(more===t.id?'':t.id)}>更多</button>
-      {more===t.id&&<button className="expo-delete" disabled={busy} onClick={()=>{setMore('');void deleteTheme(t);}}>删除主题</button>}
+      <button type="button" className="v2-icon-button" disabled={busy} onClick={()=>editTheme(t)}
+       aria-label={'编辑主题 '+t.title} data-prd-tip="编辑主题"><ActionIcon name="edit"/></button>
+      <button type="button" className="v2-icon-button v2-icon-danger" disabled={busy} onClick={()=>void deleteTheme(t)}
+       aria-label={'删除主题 '+t.title} data-prd-tip="删除主题"><ActionIcon name="delete"/></button>
      </div>
     </SortTile>)}
    </ol>
@@ -211,28 +232,54 @@ export function MiniappExhibition({apiFetch}:{apiFetch:typeof fetch}){
    </ol>
   </>}
   {section==='spotlight'&&<MiniappSpotlightEditor request={request} apiFetch={apiFetch} onBusyChange={setSpotlightBusy}/>}
-  {draft&&<WorkspaceDialog title={draft.id?'编辑主题':'新增主题'} onClose={()=>void preventThemeDiscard().then(ok=>{if(ok)setDraft(null);})} busy={busy}>
-   <form className="space-y-4" onSubmit={event=>{event.preventDefault();void saveTheme();}}>
-    <label className="block space-y-1 text-sm">主题名称<input required maxLength={80} className={field+' exhibition-theme-field'} value={draft.title} onChange={event=>setDraft({...draft,title:event.target.value})}/></label>
-    <label className="block space-y-1 text-sm">策展短文（可选）<textarea className={field+' exhibition-theme-field'} rows={3} maxLength={160} value={draft.description} onChange={event=>setDraft({...draft,description:event.target.value})}/></label>
-    <div className="exhibition-cover-upload">
-     <span className="exhibition-cover-upload-preview">{draft.coverAssetId?<ExhibitionAsset apiFetch={apiFetch} id={draft.coverAssetId} alt="主题封面"/>:<Image size={22} aria-hidden="true"/>}</span>
-     <div className="exhibition-cover-upload-controls">
-      <p className="text-sm font-medium">主题封面</p>
-      <button type="button" className={button} disabled={busy} onClick={()=>coverInput.current?.click()}>
-       <Upload size={15} aria-hidden="true"/>{draft.coverAssetId?'更换本地封面':'上传本地封面'}
-      </button>
-      <input ref={coverInput} className="hidden" aria-label="上传本地封面" type="file" accept="image/jpeg,image/png,image/webp" disabled={busy}
-       onChange={event=>{const file=event.currentTarget.files?.[0];event.currentTarget.value='';if(file)void attachCover(file);}}/>
-      <p className="exhibition-cover-help">{coverName||'竖版图片，支持 JPG、PNG、WebP'}</p>
+  {draft&&<dialog ref={dialog} aria-labelledby="expo-theme-title" className="prd-form prd-media-dialog expo-theme-dialog"
+   onCancel={event=>{event.preventDefault();if(!busy)void closeTheme();}}>
+   <header>
+    <h2 id="expo-theme-title">{draft.id?'编辑主题':'新增主题'}</h2>
+    <button type="button" aria-label="关闭" disabled={busy} onClick={()=>void closeTheme()}><X size={20}/></button>
+   </header>
+   <form id="expo-theme-editor" className="prd-media-dialog-body" onSubmit={event=>{event.preventDefault();void saveTheme();}}>
+    <fieldset disabled={busy} className="expo-theme-fields">
+     <div className="expo-details">
+      <label>主题名称<input required maxLength={80} value={draft.title} onChange={e=>setDraft({...draft,title:e.target.value})}/></label>
+      <label>策展短文（可选）<textarea rows={3} maxLength={160} value={draft.description} onChange={e=>setDraft({...draft,description:e.target.value})}/></label>
+      <div>
+       <label htmlFor="expo-paper">主题底色</label>
+       <div className="expo-color">
+        <input id="expo-paper" type="color" value={draft.backgroundColor&&!invalidColor?draft.backgroundColor:'#efebe0'}
+         onChange={e=>setDraft({...draft,backgroundColor:e.target.value.toUpperCase()})}/>
+        <input aria-label="底色色号" placeholder="自动配色" spellCheck={false} maxLength={7} aria-invalid={invalidColor}
+         value={draft.backgroundColor??''} onChange={e=>setDraft({...draft,backgroundColor:e.target.value.trim()||null})}/>
+        <button type="button" disabled={!draft.backgroundColor} onClick={()=>setDraft({...draft,backgroundColor:null})}>恢复默认</button>
+       </div>
+       {invalidColor&&<p role="alert">请输入 # 加六位十六进制色号，如 #E2EEE8。</p>}
+      </div>
+      <label className="expo-enable"><input type="checkbox" checked={draft.active} onChange={e=>setDraft({...draft,active:e.target.checked})}/>启用主题</label>
      </div>
-    </div>
-    <div className="flex flex-wrap items-end gap-3">
-     {!draft.id&&<label className="flex min-h-10 items-center gap-2 text-sm"><input type="checkbox" checked={draft.active} onChange={event=>setDraft({...draft,active:event.target.checked})}/>启用主题</label>}
-    </div>
-    {error&&<p role="alert" className="text-sm text-rose-700">{error}</p>}
-    <button className={primary} disabled={busy||!draft.title.trim()||!draft.coverAssetId}>保存主题</button>
+     <div className="prd-media expo-upload">
+      <h3>主题封面</h3>
+      <div className={draft.coverAssetId?'prd-image-card':''}>
+       <ImageUploadField label={draft.coverAssetId?'更换主题封面':'上传主题封面'} prompt="上传封面" iconActions disabled={busy}
+        preview={draft.coverAssetId?<div className="expo-theme-cover" style={{backgroundColor:!invalidColor&&draft.backgroundColor||undefined}}>
+         <ExhibitionAsset apiFetch={apiFetch} id={draft.coverAssetId} alt="主题封面"/>
+        </div>:undefined}
+        onSelect={files=>void attachCover(files[0])} removeLabel="移除主题封面"
+        onRemove={()=>{setCoverName('');setDraft({...draft,coverAssetId:''});setError('');}}/>
+      </div>
+      <small>{coverName||'请使用竖版图片'}</small>
+     </div>
+    </fieldset>
+    {error&&<p role="alert">{error}</p>}
    </form>
-  </WorkspaceDialog>}
+   <footer>
+    <small>{themeDirty?'排序需单独保存':''}</small>
+    <div className="flex gap-2">
+     <button className="prd-outline" type="button" disabled={busy} onClick={()=>void closeTheme()}>取消</button>
+     <button className="prd-primary" type="submit" form="expo-theme-editor" disabled={busy||invalidColor||!draft.title.trim()||!draft.coverAssetId}>
+      <ActionIcon name="save"/>保存主题
+     </button>
+    </div>
+   </footer>
+  </dialog>}
  </section>;
 }

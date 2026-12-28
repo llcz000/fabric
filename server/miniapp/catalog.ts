@@ -133,7 +133,8 @@ export function createMiniappCatalog(db:Db, key:Buffer|MiniappSigningKeys) {
   },
   async home(){
    const [themes,limit]=await Promise.all([
-    fetchRows(db,`SELECT CAST(t.id AS CHAR) AS id,t.title,tt.description FROM miniapp_themes t
+    fetchRows(db,`SELECT CAST(t.id AS CHAR) AS id,t.title,tt.description,tc.background_color FROM miniapp_themes t
+      LEFT JOIN miniapp_theme_colors tc ON tc.theme_id=t.id
       LEFT JOIN miniapp_theme_text tt ON tt.theme_id=t.id
       JOIN image_assets a ON a.id=t.cover_asset_id AND a.status='ready'
       JOIN image_asset_variants v ON v.asset_id=a.id AND v.variant='display'
@@ -142,7 +143,7 @@ export function createMiniappCatalog(db:Db, key:Buffer|MiniappSigningKeys) {
     featuredLimit(db)
    ]);
    const featured=await featuredRows(db,limit);
-   return {themes:themes.map(row=>({id:String(row.id),title:String(row.title),description:String(row.description??''),cover:mediaUrl('theme',String(row.id))})),
+   return {themes:themes.map(row=>({id:String(row.id),title:String(row.title),description:String(row.description??''),backgroundColor:row.background_color??null,cover:mediaUrl('theme',String(row.id))})),
     featured:summaries(featured).map((item,index)=>({...item,productNo:String(featured[index].product_no),coverProductId:String(featured[index].cover_product_id)}))};
   },
   tags,

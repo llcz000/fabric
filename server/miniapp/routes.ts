@@ -19,7 +19,7 @@ import {CONTACT_COMPANY_IMAGE_ROLES} from '../../src/lib/companyImageRoles';
 const pageInput=z.coerce.number().int().min(1).max(500).default(1);
 const historyInput=z.object({page:pageInput,view:z.literal('summary').optional()});
 const thumbnailInput=z.object({items:z.array(z.object({cardId:stableId,productId:stableId}).strict()).min(1).max(40)}).strict();
-const coverInput=z.object({id:stableId.optional(),title:z.string().trim().min(1).max(80),description:z.string().trim().max(160).default(''),coverAssetId:z.string().uuid(),sortOrder:z.number().int().min(0).max(10000),active:z.boolean()}).strict();
+const coverInput=z.object({backgroundColor:z.string().regex(/^#[0-9a-fA-F]{6}$/).nullable().optional(),id:stableId.optional(),title:z.string().trim().min(1).max(80),description:z.string().trim().max(160).default(''),coverAssetId:z.string().uuid(),sortOrder:z.number().int().min(0).max(10000),active:z.boolean()}).strict();
 const patternThemeInput=z.object({themeId:stableId.nullable()}).strict();
 const patternThemeChanges=z.array(patternThemeInput.extend({masterId:stableId,expectedThemeId:stableId.nullable()}))
  .min(1).max(200).refine(changes=>new Set(changes.map(change=>change.masterId)).size===changes.length);
@@ -247,7 +247,8 @@ export function createMiniappRouters(options:Options){
     (SELECT COUNT(*) FROM miniapp_pattern_themes pt WHERE pt.theme_id=t.id AND ${featuredProductForMaster('pt.master_id')} IS NOT NULL) AS featuredCount,
     EXISTS(SELECT 1 FROM image_assets a JOIN image_asset_variants v ON v.asset_id=a.id AND v.variant='display'
      WHERE a.id=t.cover_asset_id AND a.status='ready' AND v.byte_size BETWEEN 1 AND 5242880 AND v.mime IN ('image/webp','image/jpeg','image/png')) AS ready,
-    COALESCE(tt.description,'') AS description FROM miniapp_themes t LEFT JOIN miniapp_theme_text tt ON tt.theme_id=t.id ORDER BY t.sort_order,t.id`),
+    tc.background_color AS backgroundColor,COALESCE(tt.description,'') AS description FROM miniapp_themes t
+    LEFT JOIN miniapp_theme_colors tc ON tc.theme_id=t.id LEFT JOIN miniapp_theme_text tt ON tt.theme_id=t.id ORDER BY t.sort_order,t.id`),
    fetchRows(db,'SELECT featured_limit FROM miniapp_settings WHERE id=1')
   ]);
   res.json({themes:themes.map(theme=>({...theme,ready:Boolean(Number(theme.ready)),patternCount:Number(theme.patternCount),featuredCount:Number(theme.featuredCount),active:Number(theme.active)===1,sortOrder:Number(theme.sortOrder)})),featuredLimit:Number(settings[0]?.featured_limit??20)});
@@ -280,15 +281,6 @@ export function createMiniappRouters(options:Options){
      ids.length!==expected.length||ids.some(id=>!previous.has(id)))throw new MiniappError(409,'featured_order_conflict');
    if(ids.length)await tx.query('UPDATE miniapp_themes SET sort_order=CASE id '+ids.map(()=>'WHEN ? THEN ?').join(' ')+
     ' END WHERE id IN ('+ids.map(()=>'?').join(',')+')',[...ids.flatMap((id,i)=>[id,i+1]),...ids]);
-  });
-  res.json({saved:true});
- }));
- staffRoutes.put('/theme/active',endpoint(async(req,res)=>{
-  const {id,active}=parse(z.object({id:stableId,active:z.boolean()}).strict(),req.body);
-  await staffWrite(res,async tx=>{
-   await lockExhibition(tx);
-   if(!(await fetchRows(tx,'SELECT id FROM miniapp_themes WHERE id=? FOR UPDATE',[id])).length)throw new MiniappError(404,'not_found');
-   await tx.query('UPDATE miniapp_themes SET is_active=? WHERE id=?',[Number(active),id]);
   });
   res.json({saved:true});
  }));
@@ -381,11 +373,15 @@ export function createMiniappRouters(options:Options){
    if(id){
     const [theme]=await fetchRows(tx,'SELECT id FROM miniapp_themes WHERE id=? FOR UPDATE',[id]);
     if(!theme)throw new MiniappError(404,'not_found');
-    await tx.query('UPDATE miniapp_themes SET title=?,cover_asset_id=?,sort_order=?,is_active=? WHERE id=?',[...fields,id]);
+    await tx.query('UPDATE miniapp_themes SET title=?,cover_asset_id=?,is_active=? WHERE id=?',[input.title,input.coverAssetId,Number(input.active),id]);
    }else{
     await tx.query('INSERT INTO miniapp_themes(title,cover_asset_id,sort_order,is_active) VALUES (?,?,?,?)',fields);
     const [inserted]=await fetchRows(tx,'SELECT CAST(LAST_INSERT_ID() AS CHAR) AS id');
     id=String(inserted.id);
+   }
+   if(input.backgroundColor!==undefined){
+    await tx.query('DELETE FROM miniapp_theme_colors WHERE theme_id=?',[id]);
+    if(input.backgroundColor)await tx.query('INSERT INTO miniapp_theme_colors(theme_id,background_color) VALUES (?,?)',[id,input.backgroundColor.toUpperCase()]);
    }
    const [previous]=await fetchRows(tx,'SELECT managed_cover_id FROM miniapp_theme_text WHERE theme_id=? FOR UPDATE',[id]);
    if(previous?.managed_cover_id!==input.coverAssetId){

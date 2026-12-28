@@ -239,7 +239,7 @@ module.exports=function createGalleryPage(route){
    const selected=this.data.featured[this.data.current];
    const current=Math.max(0,featured.findIndex(work=>selected&&(work.coverProductId||work.id)===(selected.coverProductId||selected.id)));
    const chosenTheme=this.data.themes[this.data.themeSlide]?.id;
-   const themes=response.themes.map(theme=>({...theme,cover:media(theme.cover),paletteStyle:themePaletteStyle(theme.title)}));
+   const themes=response.themes.map(theme=>({...theme,cover:media(theme.cover),paletteStyle:themePaletteStyle(theme.title,theme.backgroundColor)}));
    const themeSlide=Math.max(0,themes.findIndex(theme=>theme.id===chosenTheme));
    this.stopCarousel();
    this.featuredCenter=current;
