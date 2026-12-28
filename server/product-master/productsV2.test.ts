@@ -431,3 +431,12 @@ test('P3-4 HTTP real Express authentication, conflict/rowVersion, safe parse err
   assert.equal(failed.status,503);assert(!((await failed.text()).includes('PRIVATE SQL DETAILS')));
  });
 });
+
+test('Product notes accept line breaks but reject other control characters',async()=>{
+ const db=new DB();
+ const created=await createV2Product(db,sales,{...newInput,remark:'一行\r\n二行'});
+ assert.equal(created.remark,'一行\n二行');
+ for(const remark of ['a\u0000b','a\rb','a\u200bb']){
+  await assert.rejects(updateV2Product(db,sales,created.id,{expectedRowVersion:'1',remark}),/Invalid product remark/);
+ }
+});

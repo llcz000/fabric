@@ -2,7 +2,9 @@ import { ActionIcon } from './ActionIcon';
 import { useV2LeaveProtection } from './useV2LeaveProtection';
 import {useConfirm} from '../ui/ConfirmDialog';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft } from 'lucide-react';
+import {ProductFormHeader} from './ProductFormHeader';
+import {ProductDetailsLink} from './ProductPatternPreview';
+import {previewProductBatch,type BatchPreviewItem} from './productBatchModel';
 import type { FabricCatalogItem } from './fabricModel';
 import { emptyProductDraft, initialProductDraft, buildProductNumberPreview, addDraftAsset, replaceDraftAsset, removeDraftAssets, moveDraftAsset, updateSelectedImages, loadProductForEdit, saveProductDraft, fetchColorwayChoices, type ImageRole, type ProductEditorDetails, type ProductEditorDraft, type ProductPatternChoice } from './productEditorModel';
 import { resolveImageUrls, createLatestRequestGuard } from './catalogModel';
@@ -13,7 +15,7 @@ type ChoiceState='pattern'|'fabric'|null;
 
 const emptySelected=():Record<ImageRole,string[]>=>({fabricDisplay:[],detail:[],aiEffect:[]});
 
-const tag='rounded-md border border-[#c3c6d7] bg-white px-3 py-2 text-xs text-[#191b24]';
+
 
 export interface ProductEditorV2Props{
  apiFetch:typeof fetch;mode:'create'|'edit';productId?:string;canManage?:boolean;
@@ -142,7 +144,26 @@ export function ProductEditorV2({apiFetch,mode,productId,canManage=false,onCance
   }catch(e){setError(e instanceof Error?e.message:'图片上传失败，未加入草稿');}
   finally{uploadTarget.current=null;setImageBusy(false);if(fileRef.current)fileRef.current.value='';}
  };
+ const [showRemark,setShowRemark]=useState(false);
+ const [retry,setRetry]=useState(0);
+ const [lookup,setLookup]=useState<{key:string;item?:BatchPreviewItem;failure?:string}>();
+ const key=version&&fabric?[version.id,fabric.id,retry].join(':'):'';
+ const check=key&&lookup?.key===key?lookup:undefined;
+ useEffect(()=>{
+  setLookup(undefined);
+  if(mode!=='create'||!version||!fabric)return;
+  let active=true;
+  const timer=setTimeout(()=>{
+   previewProductBatch(apiFetch,[version],fabric).then(([item])=>{
+    if(active)setLookup({key,item});
+   }).catch(()=>{if(active)setLookup({key,failure:'核对失败，请重试'});});
+  },180);
+  return ()=>{active=false;clearTimeout(timer);};
+ },[apiFetch,mode,version,fabric,key]);
+ const ready=mode==='edit'||!!(check?.item&&!check.item.existing);
+ const hint=!version?'请选择花型配色':!fabric?'请选择面料':mode==='edit'?'':check?.failure??(!check?.item?'正在核对组合…':check.item.existing?'该产品已存在':'可以保存');
  const save=async()=>{
+  if(!ready)return;
   if(saving||imageBusy||loadBusy||!canManage||fatal||activeSave.current)return;
   setError('');activeSave.current=true;setSaving(true);
   try{
@@ -158,22 +179,11 @@ export function ProductEditorV2({apiFetch,mode,productId,canManage=false,onCance
   }finally{activeSave.current=false;setSaving(false);}
  };
  const autoNo=useMemo(()=>buildProductNumberPreview(version,fabric),[version,fabric]);
- return <section aria-label="V2 产品编辑" className="flex min-h-[610px] flex-col gap-3 bg-[#faf8ff] p-3 text-[#191b24] sm:p-5">
-  <header className="flex flex-wrap items-center justify-between gap-2">
-   <button type="button" onClick={close} className="inline-flex items-center gap-1 text-sm text-[#0053da]">
-    <ArrowLeft size={16}/>返回产品库</button>
-   <h1 className="text-base font-semibold">{mode==='create'?'新增产品':'编辑产品'}</h1>
-   <div className="flex flex-wrap gap-2">
-    {mode==='create'&&onBatchCreate&&canManage?<button type="button" disabled={saving||imageBusy} onClick={async()=>{
-     if(dirty&&!await confirm({title:'切换到批量新增？',message:'当前单个产品的未保存内容将丢失。',confirmText:'切换',danger:true}))return;
-     onBatchCreate();
-    }} className={tag}>批量新增多配色</button>:null}
-    <button type="button" onClick={close} className={tag} disabled={saving||imageBusy}><ActionIcon name="close"/>取消</button>
-    {canManage?<button type="button" onClick={save} disabled={saving||imageBusy||loadBusy||fatal}
-     className="rounded-lg bg-[#346ef6] px-4 py-2 text-xs text-white disabled:opacity-40"><ActionIcon name="save"/>
-      {saving?'正在保存…':'保存产品'}</button>:null}
-   </div>
-  </header>
+ return <section aria-label="V2 产品编辑" className="prd-form">
+  <ProductFormHeader mode={mode} busy={saving||imageBusy} onSwitch={onBatchCreate&&canManage?async()=>{
+   if(dirty&&!await confirm({title:'切换到批量新增？',message:'当前单个产品的未保存内容将丢失。',confirmText:'切换',danger:true}))return;
+   onBatchCreate();
+  }:undefined}/>
   {error?<p role="alert" className="rounded border border-rose-200 bg-white p-3 text-xs text-rose-700">{error}
    {fatal?'提交结果不明确，请先返回产品库核实是否已创建；不要重复点击保存。':''}</p>:null}
   {loadBusy?<p role="status" className="rounded bg-white p-5 text-sm text-slate-500">正在加载产品详情…</p>:
@@ -182,22 +192,22 @@ export function ProductEditorV2({apiFetch,mode,productId,canManage=false,onCance
     onChooseVersion={()=>setChooser('pattern')} onChooseFabric={()=>setChooser('fabric')}
     onPatternLibrary={onPatternLibrary} onFabricLibrary={onFabricLibrary}
     patternUrl={version?.patternImageAssetId?urls.get(version.patternImageAssetId):undefined}/>
-    <section className="flex flex-wrap items-end gap-4 rounded-lg border border-[#c3c6d7] bg-white p-3">
-     <div className="min-w-[220px] flex-1">
-      <label className="mb-1 block text-xs font-semibold">自动货号</label>
-      <input aria-label="自动货号" readOnly value={autoNo??'组合编号暂不可用'}
-       className="w-full rounded border border-[#e2e1ee] bg-[#f8fafc] px-3 py-2 text-sm font-semibold"/>
+    <section className="prd-panel">
+     <div className="prd-row">
+      <div>自动货号　<strong aria-label="自动货号" className="select-text">{check?.item?.productNo??autoNo??'—'}</strong></div>
+      <span role="status">{hint} {check?.failure&&<button type="button" onClick={()=>setRetry(v=>v+1)}>重新核对</button>}
+       {check?.item?.existing&&check.item.id&&<ProductDetailsLink item={{id:check.item.id,productNo:check.item.productNo}}>查看已有产品</ProductDetailsLink>}
+      </span>
+     </div>
       {original&&autoNo!==original.productNo?
        <p className="mt-1 text-[11px] text-amber-700">身份变化：{original.productNo} → {autoNo}。已开单产品由服务器禁止更改。</p>:null}
-     </div>
-     <label className="min-w-[180px] flex-[2] text-xs font-semibold">备注
-      <input aria-label="产品备注" maxLength={5000} value={draft.remark} disabled={!canManage}
-       onChange={e=>setDraft(v=>({...v,remark:e.target.value}))}
-       className="mt-1 block w-full rounded border border-[#c3c6d7] px-3 py-2 font-normal"/></label>
-     
+     {showRemark||draft.remark?<label className="mt-3 block">产品备注
+      <textarea aria-label="产品备注" rows={2} maxLength={5000} value={draft.remark} disabled={!canManage||saving}
+       onChange={e=>{setShowRemark(true);setDraft(v=>({...v,remark:e.target.value}));}}
+       className="mt-1 block w-full p-2"/></label>:<button type="button" disabled={!canManage||saving} onClick={()=>setShowRemark(true)}>＋ 添加备注</button>}
     </section>
     <ProductImageTabs images={draft.images} selected={selected[active]} activeRole={active} onRole={setRole}
-     onSelect={toggle} onMove={move} onDeleteSelected={deleteSelected} urls={urls} canManage={canManage}
+     onSelect={toggle} onMove={move} onDeleteSelected={deleteSelected} urls={urls} canManage={canManage&&!saving&&!imageBusy}
      onUploadClick={canManage&&onUploadImage?()=>requestUpload(null):undefined}
      onReplaceClick={canManage&&onUploadImage?index=>requestUpload(index):undefined}/>
     {onUploadImage?<input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp,image/gif"
@@ -205,7 +215,13 @@ export function ProductEditorV2({apiFetch,mode,productId,canManage=false,onCance
     {imageBusy?<p role="status" className="text-xs">图片上传处理中，完成后才可保存产品…</p>:null}
     {!onUploadImage?<p className="text-[11px] text-slate-500">新增上传需先完成V2图片鉴权桥接；已有关联图片可排序、选择解除关联并统一保存，不会删除共享的其他图片资源。</p>:null}
    </>}
-  {chooser?<ProductChoiceDialog type={chooser} apiFetch={apiFetch} onClose={()=>setChooser(null)}
+  <footer className="prd-footer">
+   <span>{check?.item?.productNo??(key?autoNo:hint)}</span>
+   <button type="button" className="prd-outline" onClick={close} disabled={saving||imageBusy}>取消</button>
+   {canManage&&<button type="button" onClick={save} disabled={!ready||saving||imageBusy||loadBusy||fatal} className="prd-primary">
+    <ActionIcon name="save"/>{saving?'正在保存…':'保存产品'}</button>}
+  </footer>
+  {chooser?<ProductChoiceDialog selectedVersionId={version?.id} type={chooser} apiFetch={apiFetch} onClose={()=>setChooser(null)}
    onChooseVersion={v=>{setVersion(v);setDraft(d=>({...d,patternColorwayId:v.id}));setChooser(null);}}
    onChooseFabric={f=>{setFabric(f);setDraft(d=>({...d,fabricId:f.id}));setChooser(null);}}/>:null}
  </section>;

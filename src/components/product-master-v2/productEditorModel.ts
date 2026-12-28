@@ -104,10 +104,10 @@ export function moveDraftAsset(state:ProductEditorDraft,role:ImageRole,index:num
 export function productEditorPayload(state:ProductEditorDraft,mode:'create'|'edit'):Payload{
  if(!ID(state.patternColorwayId)||!ID(state.fabricId))throw Error('请选择有效的花型版本和面料');
  if(typeof state.remark!=='string'||[...state.remark].length>5000||
-  /[\p{Cc}\p{Cf}]/u.test(state.remark))throw Error('产品备注不符合要求');
+  /[\p{Cc}\p{Cf}]/u.test(state.remark.replace(/\r?\n/g,'')))throw Error('产品备注不符合要求');
  if(mode==='edit'&&!ID(state.rowVersion))throw Error('产品版本无效，请刷新后重试');
  return {patternColorwayId:state.patternColorwayId,fabricId:state.fabricId,
-  remark:state.remark.trim(),images:validateImages(state.images),
+  remark:state.remark.replace(/\r\n/g,'\n').trim(),images:validateImages(state.images),
   ...(mode==='edit'?{expectedRowVersion:state.rowVersion!}:{})};
 }
 export function parseProductDetails(raw:unknown):ProductEditorDetails{

@@ -42,3 +42,24 @@ test('21st batch choice shows an in-dialog limit error, preserves 20 choices and
   assert.equal(dialog().props.multiSelectVersionIds.length,20);
  }finally{await act(async()=>renderer.unmount());}
 });
+
+test('AC-153 whole master merges without duplicates, keeps other masters and rejects overflow atomically',async()=>{
+ const api:typeof fetch=async url=>{
+  const count=String(url).includes('/2/')?21:4;
+  return Response.json({items:Array.from({length:count},(_,i)=>({...choice(i+1),masterNo:'G0008',
+   masterId:count===21?'2':'1'})),total:count,limit:20,offset:0});
+ };
+ let renderer!:ReactTestRenderer;
+ await act(async()=>{renderer=create(React.createElement(ConfirmProvider,null,
+  React.createElement(ProductBatchCreateV2,{apiFetch:api,onCancel(){},onSaved(){}})));});
+ try{
+  await act(async()=>{renderer.root.findAllByType('button').find(b=>b.children.includes('勾选花型配色'))!.props.onClick();});
+  const dialog=()=>renderer.root.findByType(ProductChoiceDialog).props;
+  await act(async()=>dialog().onChooseVersion({...choice(31),masterId:'3',patternNo:'G0009-1'}));
+  await act(async()=>dialog().onChooseMaster('1'));
+  await act(async()=>dialog().onChooseMaster('1'));
+  assert.deepEqual(dialog().multiSelectVersionIds,['31','1','2','3','4']);
+  await act(async()=>{await assert.rejects(dialog().onChooseMaster('2'),/最多20个/);});
+  assert.deepEqual(dialog().multiSelectVersionIds,['31','1','2','3','4']);
+ }finally{await act(async()=>renderer.unmount());}
+});

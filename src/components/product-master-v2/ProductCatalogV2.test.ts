@@ -38,10 +38,10 @@ test('product composition column is wider, clips long text, preserves weight and
  const html=renderToStaticMarkup(React.createElement(CatalogV2Table,{
   page:{items:[row],total:1,limit:50,offset:0},patternUrls:new Map(),onPatternPreview:()=>{},onProductImages:()=>{},onPage:()=>{}
  }));
- assert(html.includes('min-w-[1400px]'));
- assert(html.includes('<col style="width:210px"')); // 成分
- assert(html.includes('<col style="width:110px"')); // 克重
- assert(html.includes('<col style="width:112px"')); // 备注
+ assert(html.includes('min-w-[1220px]'));
+ assert(html.includes('<col style="width:160px"')); // 成分
+ assert(html.includes('<col style="width:88px"')); // 克重
+ assert(html.includes('<col style="width:96px"')); // 备注
  assert(html.includes('title="'+composition+'"'));
  assert(html.includes('block min-w-0 truncate'));
  assert(html.includes('16.5 mm')&&html.includes('查看完整成分')&&html.includes('备注字段会有很长'));
@@ -168,7 +168,7 @@ test('P4-4 product table keeps product-owned remark, name and specs without an o
  assert(html.includes('待上传')&&!html.includes('缺少花型原图'));
  assert(html.includes('aria-label="查看花型原图 G017-2-F018"'));
  assert.equal((html.match(/aria-label="查看花型原图/g)||[]).length,1);
- assert(html.includes('大图 2 · 细节 1 · 效果 3'));
+ assert(html.replace(/<[^>]+>/g,'').includes('大图 2 · 细节 1 · 效果 3'));
  assert(!html.includes('审核')&&!html.includes('待完善'));
  assert(html.includes('title="这是一条很长的产品专属备注'));
 });

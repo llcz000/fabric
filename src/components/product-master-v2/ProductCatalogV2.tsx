@@ -24,7 +24,7 @@ import {ColumnSettingsMenu,SortableHeader} from './LibraryTableChrome';
 import {defaultPatternNumberSort} from '../../lib/patternNumberOrder';
 
 /** 逐列列宽（px）。仅品名自适应；成分与备注固定宽度，避免长成分遮挡克重。 */
-const columnWidths=[72,120,0,210,110,88,140,112,110,176] as const;
+const columnWidths=[72,132,0,160,88,86,164,96,128,162] as const;
 
 /** P1-8 列定义：顺序与 columnWidths 下标一一对应。 */
 const productColumns:LibraryColumn<CatalogProduct>[]=[
@@ -94,7 +94,7 @@ export function CatalogV2Table({
      aria-label={'查看花型原图 '+product.productNo}
      className="inline-flex rounded border border-[#e2e1ee] focus-visible:outline-2 focus-visible:outline-[#346ef6]">
      <img src={picture} alt={'花型 '+product.masterNo+' 配色'+product.colorwayNo}
-      loading="lazy" className="h-12 w-12 rounded object-cover"/></button>:
+      loading="lazy" className="h-12 w-12 rounded object-contain"/></button>:
      <span className="inline-flex h-12 w-12 items-center justify-center rounded bg-[#f3f2ff] text-[10px] text-[#737686]"
       aria-label={product.patternImageAssetId?'图片暂不可用':'待上传花型图'}>{product.patternImageAssetId?'图片不可用':'待上传'}</span>}
    </td>;
@@ -106,7 +106,7 @@ export function CatalogV2Table({
    case 'weight':return <td className="whitespace-nowrap px-3 py-2">{product.weightValue===null?'—':product.weightValue+' '+(product.weightUnit??'')}</td>;
    case 'width':return <td className="px-3 py-2">{product.widthCm??'—'}</td>;
    case 'images':return <td className="whitespace-nowrap px-3 py-2 text-center text-[11px] text-[#434655]">
-    大图 {imageCount.fabricDisplay} · 细节 {imageCount.detail} · 效果 {imageCount.aiEffect}</td>;
+    <span className={!imageCount.fabricDisplay?'text-slate-400':''}>大图 {imageCount.fabricDisplay}</span> · <span className={!imageCount.detail?'text-slate-400':''}>细节 {imageCount.detail}</span> · <span className={!imageCount.aiEffect?'text-slate-400':''}>效果 {imageCount.aiEffect}</span></td>;
    case 'remark':return <td className="min-w-0 px-3 py-2">
     {product.remark.trim()&&onRemark?<button type="button" disabled={updating} onClick={()=>onRemark(product)}
      title={product.remark}
@@ -149,7 +149,7 @@ export function CatalogV2Table({
   <LibraryPagination label="产品列表顶部分页" page={page} onPage={onPage} summary={<>共 {page.total} 条产品 · 每页 {page.limit} 条</>} disabled={updating} className="border-b border-slate-200 px-3 py-2"/>
   <p className="v2-table-scroll-hint">左右滑动查看全部字段</p>
   <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="产品列表，可左右滚动查看全部字段">
-   <table className="v2-library-table w-full min-w-[1400px] border-collapse text-left text-xs text-[#191b24]">
+   <table className="v2-library-table w-full min-w-[1220px] border-collapse text-left text-xs text-[#191b24]">
     <colgroup>{shown.map(column=><col key={column.key} style={widthOf(column.key)}/>)}</colgroup>
     <thead><tr className="border-b border-[#c3c6d7] bg-[#f3f4fa] text-[#434655]">
      {shown.map(column=><SortableHeader key={column.key} column={column} sort={headerSort} onSort={toggleSort}
@@ -223,7 +223,7 @@ export function CatalogDeleteConfirmation({product,onCancel,onConfirm,busy=false
  </dialog>;
 }
 export interface ProductCatalogV2Props{
- apiFetch:typeof fetch;canManage?:boolean;allowExport?:boolean;initialView?:'list'|'grid';
+ apiFetch:typeof fetch;canManage?:boolean;allowExport?:boolean;initialView?:'list'|'grid';onViewChange?(view:'list'|'grid'):void;
  resolveImages?:CatalogImageResolver;
  onCreate?():void;
  onEdit?(product:CatalogProduct):void;
@@ -232,7 +232,7 @@ export interface ProductCatalogV2Props{
  onTryOn?(product:CatalogProduct):void;
 }
 /** P4 isolated component: deliberately not mounted over legacy ProductLibrary. */
-export function ProductCatalogV2({apiFetch,canManage=false,allowExport=true,initialView='grid',onCreate,onEdit,onDeleteRequest,onShare,onTryOn,resolveImages}:ProductCatalogV2Props){
+export function ProductCatalogV2({apiFetch,canManage=false,allowExport=true,initialView='grid',onViewChange,onCreate,onEdit,onDeleteRequest,onShare,onTryOn,resolveImages}:ProductCatalogV2Props){
  const imageResolver=useCallback<CatalogImageResolver>((ids,variant,signal)=>resolveImages?resolveImages(ids,variant,signal):resolveImageUrls(apiFetch,ids,variant,signal),[apiFetch,resolveImages]);
  const [linkedPreview]=useState(()=>typeof window!=='undefined'&&readV2Route(window.location.hash).params.get('preview')==='1');
  const [referenceNo]=useState(()=>typeof window==='undefined'?'':readV2Route(window.location.hash).params.get('refNo')?.slice(0,160)??'');
@@ -252,6 +252,8 @@ export function ProductCatalogV2({apiFetch,canManage=false,allowExport=true,init
  }},[filters,referenceNo,linkedPreview]);
  const loadGridPage=useCallback((offset:number,signal:AbortSignal)=>fetchCatalogPage(apiFetch,{...filters,offset},signal),[apiFetch,filters]);
  const [page,setPage]=useState<CatalogPage|null>(null),[busy,setBusy]=useState(false);
+ const [gridTotal,setGridTotal]=useState<number>();
+ useEffect(()=>setGridTotal(undefined),[filters]);
  const [view,setView]=useState<'list'|'grid'>(linkedPreview&&filters.productId?'grid':initialView);
  const [openProductId,setOpenProductId]=useState(linkedPreview?filters.productId:undefined);
  const [failure,setFailure]=useState(''),[retry,setRetry]=useState(0);
@@ -344,10 +346,10 @@ export function ProductCatalogV2({apiFetch,canManage=false,allowExport=true,init
  }):undefined;
  const viewTryOn=onTryOn??setTryOn;
  const activeProduct=originalPreview?.item;
- return <section className="v2-catalog flex min-h-[520px] flex-col gap-3 bg-[#faf8ff] p-3 text-[#191b24] sm:p-5" aria-label="V2 产品库">
+ const total=view==='grid'?gridTotal:busy||failure?undefined:page?.total;
+ return <section className="prd-library v2-catalog flex min-h-[520px] flex-col gap-3 bg-[#faf8ff] p-3 text-[#191b24] sm:p-5" aria-label="V2 产品库">
   <div className="v2-catalog-toolbar">
-   <div><h1 className="text-xl font-semibold tracking-tight">产品库</h1>
-    <p className="mt-1 text-sm text-slate-500">管理花型配色与面料组合</p></div>
+   <h1 className="text-xl font-semibold tracking-tight">产品库 {total!==undefined&&<small>{total} 款</small>}</h1>
    <div className="v2-catalog-actions">
    {allowExport?<CatalogExportButton apiFetch={apiFetch} listUrl={buildCatalogUrl("/api/v2/products",filters)} filename="产品资料.xlsx"/>:null}
    {canManage&&onCreate?<button type="button" onClick={onCreate}
@@ -375,22 +377,24 @@ export function ProductCatalogV2({apiFetch,canManage=false,allowExport=true,init
     <button type="button" onClick={()=>dispatch({type:'reset'})} title="清空筛选" aria-label="清空筛选"
      className="inline-flex min-h-10 items-center gap-1 rounded px-2 py-1.5 text-[#0053da] hover:bg-[#eef1fd] max-md:min-h-11 max-sm:min-w-11 max-sm:justify-center">
      <RotateCcw size={15} aria-hidden="true"/><span className="max-sm:sr-only">清空筛选</span></button>
-    {view==='grid'&&<label className="inline-flex items-center gap-1">
+   </div>
+   <div className="ml-auto flex items-center gap-3">
+    <label className="inline-flex items-center gap-1">
      <span className="sr-only">货号排序</span>
      <select aria-label="货号排序" value={filters.sort??''} onChange={event=>dispatch({type:'sort',value:(event.target.value||undefined) as CatalogFilters['sort']})}
       className="h-8 rounded-lg border border-[#c3c6d7] bg-white px-2">
       <option value="">原顺序</option><option value="numberAsc">花型号升序</option><option value="numberDesc">花型号降序</option>
      </select>
-    </label>}
+    </label>
     <div className="pattern-view-switch max-sm:ml-auto" role="group" aria-label="产品库视图">
-     <button type="button" aria-pressed={view==='list'} onClick={()=>setView('list')}><List size={16} aria-hidden="true"/>列表</button>
-     <button type="button" aria-pressed={view==='grid'} onClick={()=>setView('grid')}><Grid2X2 size={16} aria-hidden="true"/>看图</button>
+     <button type="button" aria-pressed={view==='list'} onClick={()=>{setView('list');onViewChange?.('list');}}><List size={16} aria-hidden="true"/>列表</button>
+     <button type="button" aria-pressed={view==='grid'} onClick={()=>{setView('grid');onViewChange?.('grid');}}><Grid2X2 size={16} aria-hidden="true"/>看图</button>
     </div>
    </div>
   </div>
 
   {view==='grid'?<ProductCatalogGrid key={JSON.stringify([filters,retry])}
-   loadPage={loadGridPage} batchSize={filters.limit} searchDelay={filters.productNo||filters.fabricName?220:0}
+   loadPage={loadGridPage} onTotal={setGridTotal} batchSize={filters.limit} searchDelay={filters.productNo||filters.fabricName?220:0}
    imageResolver={imageResolver} onPreview={openOriginal} openProductId={openProductId} paused={!!activeProduct}/>:<>
    {busy&&<div className="v2-catalog-status" role="status">{page?'正在更新产品…':'正在查找产品…'}</div>}
    {failure?<div role="alert" className="rounded-lg border border-rose-200 bg-white p-4 text-sm text-rose-700">

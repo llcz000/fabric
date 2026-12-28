@@ -35,7 +35,7 @@ export function FabricSearchSelect(props:FabricSearchSelectProps){
   document.addEventListener('mousedown',outside);return()=>document.removeEventListener('mousedown',outside);
  },[open]);
  return <div ref={root} className="relative mt-2" onKeyDown={e=>{if(e.key==='Escape'&&open){e.preventDefault();e.stopPropagation();root.current?.querySelector('input')?.focus();setOpen(false);}}}>
-  <div className="flex items-center rounded-md border border-[#c3c6d7] bg-white focus-within:ring-2 focus-within:ring-blue-200">
+  <div className="prd-combo flex items-center rounded-md border border-[#c3c6d7] bg-white focus-within:ring-2 focus-within:ring-blue-200">
    <Search size={15} className="ml-2 shrink-0 text-slate-500" aria-hidden="true"/>
    <input role="combobox" aria-label={inputLabel} aria-expanded={open&&!disabled} aria-controls={optionsId} aria-autocomplete="list"
     value={open?query:props.multiple===true?props.selectedIds.length?'已选 '+props.selectedIds.length+' 种面料':'':props.fabric?props.fabric.fabricNo+' · '+props.fabric.fabricName:query}
@@ -57,7 +57,7 @@ export function FabricSearchSelect(props:FabricSearchSelectProps){
     aria-label={'选择面料 '+item.fabricNo}
     className="block w-full min-w-0 border-b px-3 py-3 text-left hover:bg-[#eef1fd] focus:bg-[#eef1fd]"
     onClick={()=>{if(props.multiple===true){props.onToggle(item,!selected(item.id));root.current?.querySelector('input')?.focus();}else{props.onSelect(item);setOpen(false);}setQuery('');}}>
-    <span className="flex items-start gap-2">{props.multiple&&<span aria-hidden="true" className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded border border-slate-300">{selected(item.id)&&<Check size={13}/>}</span>}<span className="min-w-0 flex-1"><ProductFabricChoiceContent item={item}/></span></span>
+    <span className="flex items-start gap-2">{(props.multiple||selected(item.id))&&<span aria-hidden="true" className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded border border-slate-300">{selected(item.id)&&<Check size={13}/>}</span>}<span className="min-w-0 flex-1"><ProductFabricChoiceContent item={item}/></span></span>
    </button>)}
   </div>:null}
  </div>;

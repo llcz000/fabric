@@ -27,7 +27,7 @@ export function ProductPatternTile({productNo,fabricName,assetId,thumbnail,onOpe
 
 export type ProductPatternInfo=Pick<CatalogProduct,
  'productNo'|'patternImageAssetId'|'fabricName'|'composition'|'weightUnit'> & {
- weightValue:number|string|null;widthCm:number|string|null;remark?:string;
+ weightValue:number|string|null;widthCm:number|string|null;remark?:string;masterNo?:string;colorwayNo?:number;fabricNo?:string;
  };
 
 export function ProductPatternDialog({item,resolveImages,onClose,thumbnail,details,actions,title,closeLabel}:{
@@ -38,11 +38,13 @@ export function ProductPatternDialog({item,resolveImages,onClose,thumbnail,detai
   <PatternPreviewLayout details={<>
    <h3 className="text-base font-semibold">{display(item.fabricName)}</h3>
    <dl className="mt-2 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-2 text-sm">
+    {item.masterNo&&item.colorwayNo&&<><dt className="text-slate-500">花型配色</dt><dd>{item.masterNo}-{item.colorwayNo}</dd></>}
+    {item.fabricNo&&<><dt className="text-slate-500">面料品号</dt><dd>{item.fabricNo}</dd></>}
     <dt className="text-slate-500">成分</dt><dd>{display(item.composition)}</dd>
     <dt className="text-slate-500">克重</dt><dd>{item.weightValue===null?'—':item.weightValue+' '+(item.weightUnit??'')}</dd>
     <dt className="text-slate-500">门幅</dt><dd>{item.widthCm===null?'—':item.widthCm+' cm'}</dd>
-    {item.remark?.trim()&&<><dt className="text-slate-500">备注</dt><dd className="whitespace-pre-wrap">{item.remark}</dd></>}
     {details}
+    {item.remark?.trim()&&<><dt className="text-slate-500">备注</dt><dd className="whitespace-pre-wrap">{item.remark}</dd></>}
    </dl>
    {actions&&<div className="mt-4 flex flex-wrap items-start gap-2">{actions}</div>}
   </>}>

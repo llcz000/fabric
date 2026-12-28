@@ -3,7 +3,7 @@ import { ChevronDown, ChevronUp } from 'lucide-react';
 import { type ImageRole, type EditorImages } from './productEditorModel';
 
 const roles:{key:ImageRole;name:string}[]=[
- {key:'fabricDisplay',name:'面料大图'},{key:'detail',name:'面料细节图'},{key:'aiEffect',name:'效果图'}
+ {key:'fabricDisplay',name:'面料大图'},{key:'detail',name:'面料细节图'},{key:'aiEffect',name:'成衣效果图'}
 ];
 
 const tag='rounded-md border border-[#c3c6d7] bg-white px-3 py-2 text-xs text-[#191b24]';
@@ -18,7 +18,7 @@ export interface ProductImageTabsProps{
 
 export function ProductImageTabs({images,selected,activeRole,onRole,onSelect,onDeleteSelected,
  onMove,urls,canManage,onUploadClick,onReplaceClick}:ProductImageTabsProps){
- return <section className="rounded-lg border border-[#c3c6d7] bg-white">
+ return <section className="prd-media rounded-lg border border-[#c3c6d7] bg-white">
   <div role="tablist" aria-label="产品三类图片" className="flex flex-wrap items-center border-b border-[#e2e1ee]">
    {roles.map(r=><button key={r.key} type="button" role="tab"
     aria-selected={activeRole===r.key} onClick={()=>onRole(r.key)}
@@ -27,15 +27,15 @@ export function ProductImageTabs({images,selected,activeRole,onRole,onSelect,onD
     {r.name} <span className="ml-1 rounded bg-slate-100 px-1.5 py-0.5 text-[11px]">{images[r.key].length} / 10</span>
    </button>)}
   </div>
-  <p className="px-4 pt-2 text-[11px] text-slate-500">切换类别保留已选图片与排序；保存时一次提交全部类别。每类首张为该类主图。</p>
+
   <div className="flex flex-wrap items-center justify-end gap-2 px-4 py-2">
-   {canManage?<button type="button" disabled={selected.length===0} onClick={onDeleteSelected}
+   {canManage&&selected.length>0?<button type="button" onClick={onDeleteSelected}
     className={tag+' disabled:opacity-40'}><ActionIcon name="delete"/>删除选中（{selected.length}）</button>:null}
    {canManage&&onUploadClick&&images[activeRole].length<10?
     <button type="button" onClick={onUploadClick}
-     className="rounded bg-[#346ef6] px-3 py-2 text-xs text-white"><ActionIcon name="upload"/>上传图片</button>:null}
+     className="prd-outline"><ActionIcon name="upload"/>上传图片</button>:null}
   </div>
-  <div role="tabpanel" aria-label={roles.find(x=>x.key===activeRole)?.name} className="flex min-h-40 flex-wrap gap-3 bg-[#f8fafc] p-4">
+  <div role="tabpanel" aria-label={roles.find(x=>x.key===activeRole)?.name} className={images[activeRole].length?'flex flex-wrap gap-3 p-4':'hidden'}>
    {images[activeRole].length?images[activeRole].map((id,index)=><div key={id}
     className="w-28 space-y-1 rounded border border-[#e2e1ee] bg-white p-1">
     <div className="relative h-24 w-full">

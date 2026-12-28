@@ -40,9 +40,9 @@ function rows(raw:unknown):Row[]{
  return raw as Row[];
 }
 function remark(raw:unknown):string{
- if(typeof raw!=='string'||[...raw].length>5000||/[\p{Cc}\p{Cf}]/u.test(raw))
+ if(typeof raw!=='string'||[...raw].length>5000||/[\p{Cc}\p{Cf}]/u.test(raw.replace(/\r?\n/g,'')))
   throw new V2ProductError('Invalid product remark');
- return raw.trim();
+ return raw.replace(/\r\n/g,'\n').trim();
 }
 const roleKeys:{key:keyof ProductImages;role:V2ImageRole}[]=[
  {key:'fabricDisplay',role:'fabric_display'}, {key:'detail',role:'detail'},

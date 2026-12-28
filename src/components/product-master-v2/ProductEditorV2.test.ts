@@ -194,17 +194,17 @@ test('P4-5 tabs show three categories and each count /10; selected state does no
  assert(html.includes('面料大图')&&html.includes('面料细节图')&&html.includes('效果图'));
  assert(html.includes('2 / 10')&&html.includes('1 / 10')&&html.includes('0 / 10'));
  assert(html.includes('https://images.example/b'));
- assert(html.includes('删除选中'));
+ assert(!html.includes('删除选中'));
  assert(!html.includes('上传图片'));
 });
 test('P4-5 actual upload bridge exposes add/replace only when provided, not on unauthenticated default',()=>{
  const draft=initialProductDraft(parseProductDetails(existing));
  const html=renderToStaticMarkup(React.createElement(ProductImageTabs,{
-  images:draft.images,selected:[],activeRole:'fabricDisplay',onRole:()=>{},
+  images:draft.images,selected:[imageB],activeRole:'fabricDisplay',onRole:()=>{},
   onSelect:()=>{},onDeleteSelected:()=>{},onMove:()=>{},canManage:true,
   urls:new Map(),onUploadClick:()=>{},onReplaceClick:()=>{}
  }));
- assert(html.includes('上传图片'));
+ assert(html.includes('上传图片'));assert(html.includes('删除选中'));
  assert(html.includes('替换第1张'));
  assert(html.includes('替换第2张'));
 });
@@ -227,4 +227,10 @@ test('P4-5 main panel contains generated code, compact remark/status and cancel/
  assert(html.includes('自动货号')&&html.includes('备注')&&!html.includes('启用状态'));
  assert(html.includes('面料大图')&&html.includes('面料细节图')&&html.includes('效果图'));
  assert(!html.includes('上传图片'));
+});
+
+test('Product editor accepts multiline remarks only with valid line breaks',()=>{
+ const draft={...emptyProductDraft(),patternColorwayId:'3',fabricId:'8'};
+ assert.equal(productEditorPayload({...draft,remark:'一行\r\n二行'},'create').remark,'一行\n二行');
+ assert.throws(()=>productEditorPayload({...draft,remark:'A\u0000B'},'create'));
 });

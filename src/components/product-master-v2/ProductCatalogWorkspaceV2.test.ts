@@ -21,3 +21,10 @@ test('P4-5 independent shell cannot reveal mutators to readonly users',()=>{
  assert(!html.includes('新增产品'));
  assert(!html.includes('删除产品'));
 });
+
+test('Read-only deep links never expose the batch mutation form',()=>{
+ const html=renderToStaticMarkup(React.createElement(ProductCatalogWorkspaceV2,{
+  apiFetch:fetch,canManage:false,initialBatchMasterId:'7'
+ }));
+ assert(!html.includes('确认批量创建'));
+});
