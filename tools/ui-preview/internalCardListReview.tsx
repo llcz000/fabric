@@ -43,7 +43,10 @@ products.push({...products[0],id:'120',productNo:'G0886-1-F025',fabricName:'棉�
 const otherMaster=patternRows[2];
 products.push({id:'201',productNo:'G0626-1-F018',fabricName:'丝绒印花',masterId:otherMaster.id,colorwayId:otherMaster.versions[0].id,coverAssetId:null});
 let featuredLimit=1,order=['100'];
-if(params.has('otherFeatured'))order.push('201');
+if(params.has('otherFeatured')||params.has('curateDemo'))order.push('201');
+if(params.has('curateDemo')){
+ products.find(item=>item.id==='201')!.coverAssetId=themes[1].coverAssetId;
+}
 const featuredFor=(id:string)=>products.find(product=>product.masterId===id&&order.includes(product.id));
 let failFeatured=params.has('failFeatured');
 let failThemeBatch=params.has('failThemeBatch');
@@ -77,7 +80,19 @@ const fakeFetch=(async(input:RequestInfo|URL,init?:RequestInit)=>{
   if(url.pathname.includes('/api/image-assets/')&&url.pathname.endsWith('/content'))return fetch(demoImages[Number(url.pathname.split('/').at(-2)?.slice(-2)??0)%demoImages.length]??demoImages[0],{signal:init?.signal});
   if(url.pathname==='/api/v2/miniapp/settings'){
    if(init?.body)featuredLimit=JSON.parse(String(init.body)).featuredLimit;
-   return Response.json({themes,featuredLimit});
+   return Response.json({themes:themes.map(t=>({...t,patternCount:1,featuredCount:1})),featuredLimit});
+  }
+  if(url.pathname==='/api/v2/miniapp/theme/order'){
+   const {ids}=JSON.parse(String(init?.body));
+   themes.sort((a,b)=>ids.indexOf(a.id)-ids.indexOf(b.id));
+   themes.forEach((t,i)=>t.sortOrder=i+1);
+   return Response.json({saved:true});
+  }
+  if(url.pathname==='/api/v2/miniapp/theme/active'){
+   const {id,active}=JSON.parse(String(init?.body));
+   const theme=themes.find(t=>t.id===id);
+   if(theme)theme.active=active;
+   return Response.json({saved:true});
   }
   if(url.pathname==='/api/v2/miniapp/theme'&&init?.method==='PUT'){
    const draft=JSON.parse(String(init.body)),index=themes.findIndex(theme=>theme.id===draft.id);
@@ -100,9 +115,9 @@ const fakeFetch=(async(input:RequestInfo|URL,init?:RequestInit)=>{
     const entry=spotlightGroups.findIndex(group=>group.id===id);
     if(entry<0)spotlightGroups.push({...config,id:String(spotlightGroups.length+1)});
     else spotlightGroups[entry]={...config,id};
-    return Response.json({saved:true});
+    return Response.json({saved:true,id:id??String(spotlightGroups.length)});
    }
-   return Response.json({activeId:activeSpotlightId,groups:spotlightGroups});
+   return Response.json({activeId:activeSpotlightId,groups:spotlightGroups.map(group=>({...group,products:[{...spotlightProducts[0],assets:[spotlightPhotos[0].assetId]}]}))});
   }
   if(url.pathname==='/api/v2/miniapp/spotlights/selection'&&init?.method==='PUT'){
    const {id}=JSON.parse(String(init.body));
@@ -110,7 +125,7 @@ const fakeFetch=(async(input:RequestInfo|URL,init?:RequestInit)=>{
    activeSpotlightId=id;
    return Response.json({saved:true});
   }
-  if(url.pathname==='/api/v2/miniapp/spotlights/products')return Response.json(spotlightProducts);
+  if(url.pathname==='/api/v2/miniapp/spotlights/products')return Response.json(spotlightProducts.map(p=>({...p,assetId:spotlightPhotos[0].assetId})));
   if(url.pathname==='/api/v2/miniapp/spotlights/products/100')return Response.json(spotlightPhotos);
   if(url.pathname==='/api/v2/miniapp/pattern/2')return Response.json({themeId:themeByPattern.get('2')??null,
    featuredProductId:featuredFor('2')?.id??null,products:products.filter(product=>product.masterId==='2')});
@@ -129,9 +144,10 @@ const fakeFetch=(async(input:RequestInfo|URL,init?:RequestInit)=>{
   }
   if(url.pathname==='/api/v2/miniapp/featured/order'){
    order=JSON.parse(String(init?.body)).productIds;
+   featuredLimit=JSON.parse(String(init?.body)).featuredLimit??featuredLimit;
    return Response.json({saved:true});
   }
-  if(url.pathname==='/api/v2/miniapp/featured')return Response.json({items:order.map(id=>products.find(product=>product.id===id))});
+  if(url.pathname==='/api/v2/miniapp/featured')return Response.json({items:order.map(id=>({...products.find(product=>product.id===id),theme:themes[0].title}))});
   const featuredId=url.pathname.match(/\/miniapp\/featured\/(\d+)$/)?.[1];
   if(featuredId){
    if(failFeatured){failFeatured=false;return Response.json({}, {status:503});}
@@ -192,7 +208,7 @@ const resolvePatternImages:CatalogImageResolver=async(ids,variant)=>new Map(ids.
 ]));
 const thumbnails=async(ids:string[])=>exhibitionMode?resolvePatternImages(ids,'thumbnail'):new Map(ids.map((id,index)=>[id,'data:image/svg+xml,'+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120"><rect width="120" height="120" fill="${['#ede5df','#d9e7ec','#e9dce8','#e3e8d8'][index%4]}"/><path d="M0 100Q70 30 120 40" fill="none" stroke="#607369" stroke-width="2"/><circle cx="55" cy="45" r="20" fill="#ae7286"/></svg>`)]));
 function ExhibitionReview(){
- const [view,setView]=React.useState<'cards'|'pattern'|'miniapp-exhibition'>(previewView==='featured'?'miniapp-exhibition':previewView==='pattern'?'pattern':'cards');
+ const [view,setView]=React.useState<'cards'|'pattern'|'miniapp-exhibition'>(location.hash.startsWith('#/pattern?')?'pattern':previewView==='featured'?'miniapp-exhibition':previewView==='pattern'?'pattern':'cards');
  return <V2Shell actor={{id:'1',displayName:'展厅预览',username:'review',role:'admin'}} view={view} miniappEnabled
   onLogout={()=>{}} onNavigate={next=>{if(next==='cards'||next==='pattern'||next==='miniapp-exhibition')setView(next);}}>
   {view==='cards'?<SampleCardLibraryV2 apiFetch={fakeFetch} resolveThumbnails={thumbnails} resolvePatternImages={resolvePatternImages} shareEnabled initialView={previewView==='list'?'list':undefined}/>:

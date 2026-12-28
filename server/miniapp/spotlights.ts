@@ -94,7 +94,17 @@ export function createMiniappSpotlights(photoUrl:(cardId:string,imageId:string,k
     fetchRows(db,'SELECT CAST(id AS CHAR) AS id,config FROM miniapp_spotlights ORDER BY id DESC'),
     fetchRows(db,'SELECT CAST(spotlight_id AS CHAR) AS active_id FROM miniapp_spotlight_selection WHERE id=1')
    ]);
-   return {groups:groups.flatMap(row=>{const config=readConfig(row.config);return config?[{id:String(row.id),...config}]:[];}),
+   const entries=groups.flatMap(row=>{const config=readConfig(row.config);return config?[{id:String(row.id),...config}]:[];});
+   const ids=[...new Set(entries.flatMap(group=>group.members.map(member=>member.productId)))];
+   const photos=ids.length?await fetchRows(db,`SELECT CAST(p.id AS CHAR) AS productId,p.product_no AS number,f.fabric_name AS fabricName,
+    CAST(i.id AS CHAR) AS id,i.asset_id AS assetId FROM v2_products p JOIN v2_fabrics f ON f.id=p.fabric_id
+    LEFT JOIN v2_product_image_assets i ON i.product_id=p.id AND i.deleted_at IS NULL
+    WHERE p.id IN (${ids.map(()=>'?').join(',')}) ORDER BY i.sort_order,i.id`,ids):[];
+   return {groups:entries.map(group=>({...group,products:group.members.map(member=>{
+    const rows=photos.filter(row=>String(row.productId)===member.productId);
+    const chosen=new Set(selectedSlides(member).map(slide=>slide.id));
+    return {number:rows[0]?.number,fabricName:rows[0]?.fabricName,assets:rows.filter(row=>chosen.has(String(row.id))).map(row=>row.assetId)};
+   })})),
     activeId:selection[0]?.active_id?String(selection[0].active_id):null};
   },
   async search(db:Db,q:string,anchor?:string){
@@ -105,14 +115,16 @@ export function createMiniappSpotlights(photoUrl:(cardId:string,imageId:string,k
     color=source.color_id;
    }
    const needle='%'+q.replace(/[!%_]/g,value=>'!'+value)+'%';
-   const rows=await fetchRows(db,`SELECT DISTINCT CAST(p.id AS CHAR) AS id,p.product_no,f.fabric_name
+   const rows=await fetchRows(db,`SELECT DISTINCT CAST(p.id AS CHAR) AS id,p.product_no,f.fabric_name,
+    (SELECT i.asset_id FROM v2_product_image_assets i ${validVariant} WHERE i.product_id=p.id AND i.deleted_at IS NULL
+      AND i.role IN ('fabric_display','detail') ORDER BY i.sort_order,i.id LIMIT 1) AS asset_id
     ${joinedProducts}
     WHERE (p.product_no LIKE ? ESCAPE '!' OR f.fabric_no LIKE ? ESCAPE '!' OR f.fabric_name LIKE ? ESCAPE '!')
     ${anchor?'AND cw.id=? AND p.id<>?':''}
     AND EXISTS (SELECT 1 FROM v2_product_image_assets i ${validVariant}
       WHERE i.product_id=p.id AND i.deleted_at IS NULL AND i.role IN ('fabric_display','detail'))
     ORDER BY p.product_no,id LIMIT 30`,[needle,needle,needle,...(anchor?[color,anchor]:[])]);
-   return rows.map(row=>({id:String(row.id),number:String(row.product_no),fabricName:String(row.fabric_name)}));
+   return rows.map(row=>({id:String(row.id),number:String(row.product_no),fabricName:String(row.fabric_name),assetId:row.asset_id}));
   },
   async images(db:Db,id:string){
    const rows=await fetchRows(db,`SELECT DISTINCT CAST(i.id AS CHAR) AS id,i.asset_id,i.role,i.sort_order,p.product_no,f.fabric_name
@@ -125,7 +137,11 @@ export function createMiniappSpotlights(photoUrl:(cardId:string,imageId:string,k
    if(id&&!(await fetchRows(tx,'SELECT id FROM miniapp_spotlights WHERE id=? FOR UPDATE',[id])).length)throw new MiniappError(404,'not_found');
    if(!await resolve(tx,config,true))throw new MiniappError(409,'spotlight_unavailable');
    if(id)await tx.query('UPDATE miniapp_spotlights SET config=? WHERE id=?',[JSON.stringify(config),id]);
-   else await tx.query('INSERT INTO miniapp_spotlights(config) VALUES (?)',[JSON.stringify(config)]);
+   else {
+    const [result]=await tx.query('INSERT INTO miniapp_spotlights(config) VALUES (?)',[JSON.stringify(config)]);
+    return String((result as {insertId:number|string}).insertId);
+   }
+   return id;
   },
   async activate(tx:SampleTx,id:string|null){
    if(id){

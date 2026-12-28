@@ -210,6 +210,18 @@ test('staff manages pattern themes and product picks through independent routes'
  try{
   const list=async()=>(await (await request('/staff/featured')).json()).items.map((item:{id:string})=>item.id);
   const home=async()=>await (await request('/public/home')).json();
+  const settings=async()=>await (await request('/staff/settings')).json();
+  assert.ok((await settings()).themes[0].patternCount>0);
+  const reorder=(ids:string[],expected:string[])=>request('/staff/theme/order','PUT',{ids,expected});
+  const original=['1','2','3'],moved=['3','2','1'];
+  assert.equal((await reorder(moved,original)).status,200);
+  assert.deepEqual((await settings()).themes.map((t:{id:string})=>t.id),moved);
+  assert.equal((await reorder(moved,original)).status,409);
+  assert.equal((await reorder(original,moved)).status,200);
+  const toggle=(active:boolean)=>request('/staff/theme/active','PUT',{id:'1',active});
+  assert.equal((await toggle(false)).status,200);
+  assert.equal((await (await request('/staff/featured')).json()).items[0].reason,'主题已停用');
+  assert.equal((await toggle(true)).status,200);
   const initial=await (await request('/staff/pattern/1')).json();
   assert.equal(initial.themeId,'1');
   assert.equal(initial.featuredProductId,'101');

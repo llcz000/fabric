@@ -50,7 +50,10 @@ export function PatternLibraryV2({apiFetch,canManage=false,initialView='grid',on
  const confirm=useConfirm();
  const toast=useToast();
  const imageResolver=useCallback((ids:string[],variant:'thumbnail'|'display'|'original',signal?:AbortSignal)=>resolvePatternImages?resolvePatternImages(ids,variant,signal):resolveImageUrls(apiFetch,ids,variant,signal),[apiFetch,resolvePatternImages]);
- const [filters,setFilters]=useState<PatternFilters>({...initialPatternFilters,sort:defaultPatternNumberSort});
+ const [filters,setFilters]=useState<PatternFilters>(()=>{
+  const themeId=miniappEnabled&&typeof window!=='undefined'?new URLSearchParams(window.location.hash.split('?')[1]).get('themeId'):null;
+  return {...initialPatternFilters,sort:defaultPatternNumberSort,...(themeId&&/^[1-9]\d{0,19}$/.test(themeId)?{themeId}:{})};
+ });
  const [view,setView]=useState(initialView);
  const [page,setPage]=useState<PatternPage|null>(null),[loading,setLoading]=useState(false);
  const [error,setError]=useState(''),[retry,setRetry]=useState(0);

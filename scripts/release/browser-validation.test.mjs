@@ -1235,3 +1235,19 @@ test('product workspace additions retain the actual batch QA, exact companion co
  ctx.current.files.push({path:unknown,sha256:'new'});
  assert.equal(selectBrowserValidation(ctx).mode,'review');
 });
+
+test('exhibition management checks the admin gallery and requires both companion units',()=>{
+ const view='src/components/product-master-v2/MiniappExhibition.tsx';
+ const spec='tests/ui/miniapp-exhibition.spec.ts';
+ const units=['server/miniapp/miniapp.test.ts','src/components/product-master-v2/PatternLibraryV2.test.ts'];
+ const ctx=context([view]);
+ for(const file of [spec,...units])for(const side of [ctx.previous,ctx.current]){
+  if(!side.files.some(f=>f.path===file))side.files.push({path:file,sha256:'old'});
+ }
+ const plan=selectBrowserValidation(ctx);
+ assert.equal(plan.mode,'scoped');
+ assert.deepEqual(plan.specs,[...new Set([...smoke,spec])].sort());
+ assert(units.every(file=>plan.unitFiles.includes(file)));
+ ctx.current.files.push({path:'src/components/product-master-v2/ExhibitionAsset.tsx',sha256:'unknown'});
+ assert.equal(selectBrowserValidation(ctx).mode,'review');
+});

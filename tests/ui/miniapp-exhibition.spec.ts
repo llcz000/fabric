@@ -7,8 +7,8 @@ test('旧展示组只需选图，失败可重试并恢复已选图片',async({pa
  await page.goto(preview+'&view=featured&spotlightDeck=1&failSpotlightSave=1');
  await page.getByRole('button',{name:'面料近观',exact:true}).click();
  const section=page.getByRole('region',{name:'面料近观'});
- const group=section.getByRole('combobox',{name:'编辑展示组'});
- await group.selectOption('1');
+ const group=section.getByRole('button',{name:'编辑 面料故事'});
+ await group.click();
  const first=section.getByRole('button',{name:'产品 A 细节图 1',exact:true});
  await expect(first).toHaveAttribute('aria-pressed','true');
  const effect=section.getByRole('button',{name:'产品 A 成衣效果图 1',exact:true});
@@ -35,8 +35,8 @@ test('旧展示组只需选图，失败可重试并恢复已选图片',async({pa
  await expect(selected).toHaveCount(4);
  await save.click();
  await expect(section.getByRole('status')).toContainText('展示组已保存');
- await group.selectOption('');
- await group.selectOption('1');
+
+ await group.click();
  await expect(selected).toHaveCount(4);
  for(const [index,name] of names.entries())await expect(selected.nth(index)).toHaveAccessibleName(name);
 });
@@ -46,9 +46,9 @@ test('miniapp live spotlight explains the effect of saving',async({page})=>{
  await page.goto(preview+'&view=featured&spotlightDeck=1');
  await page.getByRole('button',{name:'面料近观',exact:true}).click();
  const section=page.getByRole('region',{name:'面料近观'});
- await section.getByRole('combobox',{name:'首页展示组'}).selectOption('1');
+ await section.getByRole('button',{name:'设为首页展示'}).click();
  await expect(section.getByRole('status')).toContainText('首页展示已更新');
- await section.getByRole('combobox',{name:'编辑展示组'}).selectOption('1');
+ await section.getByRole('button',{name:'编辑 面料故事'}).click();
  const save=section.getByRole('button',{name:'保存展示组'});
  await expect(save).toHaveAccessibleDescription('此展示组正在首页展示，保存后客户即可看到更新。');
  for(const width of [1440,360]){
@@ -223,13 +223,16 @@ test('花型库保存主题和具体货号，展厅调整精选顺序与数量',
  await page.getByRole('button',{name:'首页精选',exact:true}).click();
  const list=page.getByRole('list',{name:'首页精选顺序'});
  await expect(list.getByRole('listitem').first()).toContainText('G0886-2-F018');
+ await expect(page.getByText(/候补 1　暂不可展示/)).toBeVisible();
  await list.getByRole('button',{name:'上移 G0626-1-F018'}).click();
  await expect(list.getByRole('listitem').first()).toContainText('G0626-1-F018');
  const limit=page.getByRole('spinbutton',{name:'轮播数量'});
  await limit.fill('3');
- await page.getByRole('button',{name:'保存数量'}).click();
- await expect(page.getByText('首页轮播数量已保存')).toBeVisible();
+ await expect(page.getByText(/调整后 · 首页轮播 2/)).toBeVisible();
+ await page.getByRole('button',{name:'保存排序'}).click();
+ await expect(page.getByText('精选排序和轮播数量已保存')).toBeVisible();
  await list.getByRole('button',{name:'移出精选 G0886-2-F018'}).click();
+ await page.getByRole('alertdialog').getByRole('button',{name:'移出精选'}).click();
  await expect(list.getByRole('listitem')).toHaveCount(1);
  await page.screenshot({path:'artifacts/miniapp-exhibition-review/featured-settings-desktop.png'});
 });
@@ -367,4 +370,56 @@ test('色卡库保留完整配色并移除旧展出入口',async({page})=>{
  await expect(table.locator('tbody tr')).toHaveCount(3);
  await expect(table.locator('tbody tr').first().locator('figure')).toHaveCount(6);
  await expect(table.getByRole('columnheader',{name:'展出主题'})).toHaveCount(0);
+});
+
+test('展厅封面拖动、撤销、保存、停用和窄屏放大',async({page})=>{
+ await page.goto(preview);
+ await page.getByRole('button',{name:'小程序展厅',exact:true}).click();
+ const list=page.getByRole('list',{name:'主题顺序'});
+ const tiles=list.getByRole('listitem');
+ await tiles.first().dragTo(tiles.last());
+ await expect(tiles.first()).toContainText('几何回声');
+ await page.getByRole('button',{name:'取消修改'}).click();
+ await expect(tiles.first()).toContainText('春日花园');
+ await tiles.first().getByRole('button',{name:'下移 春日花园'}).click();
+ await page.getByRole('button',{name:'保存排序'}).click();
+ await expect(page.getByText('主题排序已保存')).toBeVisible();
+ await expect(tiles.last().getByRole('link')).toHaveAttribute('href','#/pattern?themeId=1');
+ const popup=page.waitForEvent('popup');
+ await tiles.last().getByRole('link').click();
+ const patterns=await popup;
+ await expect(patterns.getByRole('combobox',{name:'筛选展出主题'})).toHaveValue('1');
+ await patterns.close();
+ await page.screenshot({path:'artifacts/miniapp-exhibition-review/themes.png'});
+ await tiles.last().getByRole('button',{name:'停用'}).click();
+ await expect(page.getByRole('alertdialog')).toContainText('1 款精选');
+ await page.getByRole('button',{name:'停用主题'}).click();
+ await expect(tiles.last()).toContainText('已停用');
+ await page.setViewportSize({width:360,height:800});
+ await tiles.last().getByRole('button',{name:/放大/}).click();
+ await expect(page.getByRole('dialog').getByRole('img')).toBeVisible();
+ await page.keyboard.press('Escape');
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+ await page.screenshot({path:'artifacts/miniapp-exhibition-review/themes-mobile.png'});
+});
+
+test('展厅新增近观保留草稿并只新增一次',async({page})=>{
+ await page.goto(preview+'&view=featured&spotlightDeck=1');
+ await page.getByRole('button',{name:'面料近观',exact:true}).click();
+ await page.getByRole('button',{name:'新增展示组'}).click();
+ const dialog=page.getByRole('dialog');
+ await dialog.getByLabel('标题（可选）').fill('薄纱');
+ await dialog.getByRole('button',{name:'关闭'}).click();
+ await page.getByRole('alertdialog').getByRole('button',{name:'取消'}).click();
+ await expect(dialog.getByLabel('标题（可选）')).toHaveValue('薄纱');
+ await dialog.getByRole('button',{name:'搜索',exact:true}).click();
+ await dialog.getByRole('button',{name:/G0886-1-F018/}).click();
+ await dialog.getByRole('button',{name:'产品 A 细节图 1',exact:true}).click();
+ await dialog.getByRole('button',{name:'保存展示组'}).click();
+ const edit=page.getByRole('button',{name:'编辑 薄纱'});
+ await edit.click();
+ await dialog.getByRole('button',{name:'保存展示组'}).click();
+ await expect(dialog).toHaveCount(0);
+ await expect(edit).toHaveCount(1);
+ await page.screenshot({path:'artifacts/miniapp-exhibition-review/groups.png'});
 });

@@ -9,7 +9,7 @@ import type {SamplePool,SampleTx} from '../customer-samples/scanRepository';
 import type {ImageAssetService} from '../image-assets/service';
 import {lockSelectionIdentity} from '../customer-samples/sessionManual';
 import {customerScope} from '../customers/access';
-import {createMiniappCatalog,featuredCandidates,featuredCandidateJoins,featuredLimit,featuredProductForMaster,fetchRows,listInput,stableId,type MiniappMediaKind} from './catalog';
+import {firstEffect,createMiniappCatalog,featuredCandidates,featuredCandidateJoins,featuredLimit,featuredProductForMaster,fetchRows,listInput,stableId,type MiniappMediaKind} from './catalog';
 import {createMiniappOrders,editInput,matchInput,miniappError,MiniappError,profileInput,startInput,submitInput} from './orders';
 import {createMiniappSpotlights,spotlightInput} from './spotlights';
 import {createWorkImages} from './workImages';
@@ -243,10 +243,14 @@ export function createMiniappRouters(options:Options){
  staffRoutes.get('/settings',endpoint(async(_req,res)=>{
   const [themes,settings]=await Promise.all([
    fetchRows(db,`SELECT CAST(t.id AS CHAR) AS id,t.title,t.cover_asset_id AS coverAssetId,t.sort_order AS sortOrder,t.is_active AS active,
+    (SELECT COUNT(*) FROM miniapp_pattern_themes pt WHERE pt.theme_id=t.id) AS patternCount,
+    (SELECT COUNT(*) FROM miniapp_pattern_themes pt WHERE pt.theme_id=t.id AND ${featuredProductForMaster('pt.master_id')} IS NOT NULL) AS featuredCount,
+    EXISTS(SELECT 1 FROM image_assets a JOIN image_asset_variants v ON v.asset_id=a.id AND v.variant='display'
+     WHERE a.id=t.cover_asset_id AND a.status='ready' AND v.byte_size BETWEEN 1 AND 5242880 AND v.mime IN ('image/webp','image/jpeg','image/png')) AS ready,
     COALESCE(tt.description,'') AS description FROM miniapp_themes t LEFT JOIN miniapp_theme_text tt ON tt.theme_id=t.id ORDER BY t.sort_order,t.id`),
    fetchRows(db,'SELECT featured_limit FROM miniapp_settings WHERE id=1')
   ]);
-  res.json({themes:themes.map(theme=>({...theme,active:Number(theme.active)===1,sortOrder:Number(theme.sortOrder)})),featuredLimit:Number(settings[0]?.featured_limit??20)});
+  res.json({themes:themes.map(theme=>({...theme,ready:Boolean(Number(theme.ready)),patternCount:Number(theme.patternCount),featuredCount:Number(theme.featuredCount),active:Number(theme.active)===1,sortOrder:Number(theme.sortOrder)})),featuredLimit:Number(settings[0]?.featured_limit??20)});
  }));
  staffRoutes.get('/pattern-catalog',requireV2Action('products.read'),endpoint(async(req,res)=>{
   try{res.json(await searchPatternCatalog(db,parsePatternCatalogQuery(req.query,true)));}
@@ -266,13 +270,42 @@ export function createMiniappRouters(options:Options){
  async function lockExhibition(tx:SampleTx){
   await tx.query('INSERT INTO miniapp_settings(id,featured_limit) VALUES (1,20) ON DUPLICATE KEY UPDATE id=id');
  }
+ staffRoutes.put('/theme/order',endpoint(async(req,res)=>{
+  const {ids,expected}=parse(z.object({ids:orderIds,expected:orderIds}).strict(),req.body);
+  await staffWrite(res,async tx=>{
+   await lockExhibition(tx);
+   const rows=await fetchRows(tx,'SELECT CAST(id AS CHAR) AS theme_id FROM miniapp_themes ORDER BY sort_order,id FOR UPDATE');
+   const previous=new Set(expected);
+   if(rows.length!==expected.length||rows.some((row,i)=>String(row.theme_id)!==expected[i])||
+     ids.length!==expected.length||ids.some(id=>!previous.has(id)))throw new MiniappError(409,'featured_order_conflict');
+   if(ids.length)await tx.query('UPDATE miniapp_themes SET sort_order=CASE id '+ids.map(()=>'WHEN ? THEN ?').join(' ')+
+    ' END WHERE id IN ('+ids.map(()=>'?').join(',')+')',[...ids.flatMap((id,i)=>[id,i+1]),...ids]);
+  });
+  res.json({saved:true});
+ }));
+ staffRoutes.put('/theme/active',endpoint(async(req,res)=>{
+  const {id,active}=parse(z.object({id:stableId,active:z.boolean()}).strict(),req.body);
+  await staffWrite(res,async tx=>{
+   await lockExhibition(tx);
+   if(!(await fetchRows(tx,'SELECT id FROM miniapp_themes WHERE id=? FOR UPDATE',[id])).length)throw new MiniappError(404,'not_found');
+   await tx.query('UPDATE miniapp_themes SET is_active=? WHERE id=?',[Number(active),id]);
+  });
+  res.json({saved:true});
+ }));
  staffRoutes.get('/featured',endpoint(async(_req,res)=>{
-  const rows=await fetchRows(db,`SELECT CAST(fp.product_id AS CHAR) AS id,p.product_no,f.fabric_name
+  const rows=await fetchRows(db,`SELECT CAST(fp.product_id AS CHAR) AS id,p.product_no,f.fabric_name,t.title,
+   ${firstEffect('asset_id')} AS cover_asset_id,
+   CASE WHEN t.id IS NULL THEN '未分配主题' WHEN t.is_active=0 THEN '主题已停用'
+    WHEN m.is_active=0 OR cw.is_active=0 OR p.is_active=0 OR f.is_active=0 THEN '产品或关联资料已停用'
+    WHEN NOT EXISTS(SELECT 1 FROM sample_cards sc WHERE sc.master_id=m.id AND sc.fabric_id=f.id AND sc.is_active=1 AND sc.deleted_at IS NULL)
+    THEN '无有效色卡' ELSE '' END AS reason
    FROM miniapp_featured_products fp JOIN v2_products p ON p.id=fp.product_id JOIN v2_fabrics f ON f.id=p.fabric_id
-   JOIN pattern_colorways cw ON cw.id=p.pattern_colorway_id
+   JOIN pattern_colorways cw ON cw.id=p.pattern_colorway_id JOIN pattern_masters m ON m.id=cw.master_id
+   LEFT JOIN miniapp_pattern_themes pt ON pt.master_id=m.id LEFT JOIN miniapp_themes t ON t.id=pt.theme_id
    WHERE fp.product_id=${featuredProductForMaster('cw.master_id')}
    ORDER BY fp.featured_order,fp.product_id`);
-  res.json({items:rows.map(row=>({id:String(row.id),productNo:String(row.product_no),fabricName:String(row.fabric_name)}))});
+  res.json({items:rows.map(row=>({id:String(row.id),productNo:String(row.product_no),fabricName:String(row.fabric_name),
+    theme:row.title,reason:row.reason,coverAssetId:row.cover_asset_id}))});
  }));
  staffRoutes.put('/featured/:id',endpoint(async(req,res)=>{
   const id=validId(req.params.id),{featured}=parse(featuredProductInput,req.body);
@@ -315,8 +348,9 @@ export function createMiniappRouters(options:Options){
  }));
  staffRoutes.put('/spotlights',endpoint(async(req,res)=>{
   const {id,config}=parse(z.object({id:stableId.optional(),config:spotlightInput}).strict(),req.body);
-  await staffWrite(res,tx=>spotlights.save(tx,config,id));
-  res.json({saved:true});
+  let savedId=id;
+  await staffWrite(res,async tx=>{savedId=await spotlights.save(tx,config,id);});
+  res.json({saved:true,id:savedId});
  }));
  staffRoutes.put('/spotlights/selection',endpoint(async(req,res)=>{
   const {id}=parse(z.object({id:stableId.nullable()}).strict(),req.body);

@@ -1,15 +1,17 @@
 import React,{useEffect,useState} from 'react';
-import {fetchAssetBlob} from '../../lib/imageAssets';
+import {WorkspaceDialog} from './MiniappWorkspace';
+import {ExhibitionAsset,ZoomAsset} from './ExhibitionAsset';
+import {useV2DiscardGuard,useV2LeaveProtection} from './useV2LeaveProtection';
 
 type Request=<T>(path:string,body?:unknown,signal?:AbortSignal)=>Promise<T>;
 type Kind='display'|'detail'|'effect';
-type Product={id:string;number:string;fabricName:string};
+type Product={assetId?:string;id:string;number:string;fabricName:string};
 type Photo={id:string;assetId:string;kind:Kind;number:string;fabricName:string};
 type Slide={kind:Kind;id:string};
 type Member={productId:string;slides:Slide[]};
 type StoredMember=Member|{productId:string;photos:Record<Exclude<Kind,'effect'>,string|null>};
 type Draft={mode:'recommend'|'compare';title:string;note:string;members:Member[]};
-type Group=Omit<Draft,'members'>&{id:string;members:StoredMember[]};
+type Group=Omit<Draft,'members'>&{id:string;members:StoredMember[];products?:{number:string;fabricName:string;assets:string[]}[]};
 type Settings={activeId:string|null;groups:Group[]};
 const button='v2-business-button v2-business-touch';
 const primary='v2-business-button-primary v2-business-touch';
@@ -29,28 +31,21 @@ function SpotlightMember({member,index,anchor,request,apiFetch,onChange,disabled
  member:Member;index:number;anchor?:string;request:Request;apiFetch:typeof fetch;onChange:(member:Member)=>void;disabled:boolean;compare:boolean
 }){
  const [query,setQuery]=useState(''),[results,setResults]=useState<Product[]|null>(null);
- const [images,setImages]=useState<Photo[]>([]),[urls,setUrls]=useState<Map<string,string>>(new Map());
+ const [images,setImages]=useState<Photo[]>([]);
  const [error,setError]=useState(''),[loading,setLoading]=useState(false);
  useEffect(()=>{
   setResults(null);
  },[anchor]);
  useEffect(()=>{
-  setImages([]);setUrls(new Map());setError('');
+  setImages([]);setError('');
   if(!member.productId)return;
   const control=new AbortController();
-  const previews=new Map<string,string>();
+
   void request<Photo[]>('/spotlights/products/'+member.productId,undefined,control.signal)
-   .then(async photos=>{
-    if(control.signal.aborted)return;
-    setImages(photos);
-    await Promise.allSettled([...new Set(photos.map(photo=>photo.assetId))].map(async id=>{
-     const blob=await fetchAssetBlob('/api/image-assets/'+id+'/content?variant=thumbnail',{apiFetch,signal:control.signal});
-     if(!control.signal.aborted)previews.set(id,URL.createObjectURL(blob));
-    }));
-    if(!control.signal.aborted)setUrls(new Map(previews));
-   }).catch(error=>{if(!control.signal.aborted)setError(message(error));});
-  return ()=>{control.abort();previews.forEach(url=>URL.revokeObjectURL(url));};
- },[member.productId,request,apiFetch]);
+   .then(photos=>{if(!control.signal.aborted)setImages(photos);})
+   .catch(error=>{if(!control.signal.aborted)setError(message(error));});
+  return ()=>control.abort();
+ },[member.productId,request]);
  async function search(){
   setLoading(true);setError('');
   try{setResults(await request<Product[]>('/spotlights/products?q='+encodeURIComponent(query)+(anchor?'&anchor='+anchor:'')));}
@@ -77,11 +72,15 @@ function SpotlightMember({member,index,anchor,request,apiFetch,onChange,disabled
     onChange={event=>setQuery(event.target.value)} onKeyDown={event=>{if(event.key==='Enter'){event.preventDefault();if(!loading&&!disabled)void search();}}}/>
    <button type="button" className={button+' shrink-0'} onClick={()=>void search()} disabled={loading||disabled}>{loading?'搜索中…':'搜索'}</button>
   </div>:<p className="text-xs text-slate-600">先选择产品 A，再查找同配色的其他底布。</p>}
-  {results&&canSearch&&(results.length?<select className={field} aria-label={'选择产品 '+(index===0?'A':'B')}
-   value={results.some(item=>item.id===member.productId)?member.productId:''}
-   onChange={event=>{if(event.target.value)onChange({...emptyMember(),productId:event.target.value});}}>
-   <option value="">选择已上架产品</option>{results.map(product=><option key={product.id} value={product.id}>{product.number} · {product.fabricName}</option>)}
-  </select>:<p className="text-xs text-slate-600">没有匹配的已上架产品。</p>)}
+  {results&&canSearch&&(results.length?<div className="expo-results">
+   {results.map(product=><button type="button" key={product.id} disabled={disabled} onClick={()=>{
+    if(product.id!==member.productId)onChange({...emptyMember(),productId:product.id});
+    setResults(null);setQuery('');
+   }}>
+    {product.assetId&&<span className="size-12 shrink-0"><ExhibitionAsset apiFetch={apiFetch} id={product.assetId} alt=""/></span>}
+    {product.number} · {product.fabricName}
+   </button>)}
+  </div>:<p className="text-xs text-slate-600">没有匹配的已上架产品。</p>)}
   {member.productId&&!compare&&<p className="text-sm text-slate-600">最多选 {maxSlides} 张，至少包含一张面料图。已选 {member.slides.length} 张。</p>}
   {member.productId&&memberKinds.map(({key,label})=>{
    const candidates=images.filter(image=>image.kind===key);
@@ -89,11 +88,14 @@ function SpotlightMember({member,index,anchor,request,apiFetch,onChange,disabled
     <div className="flex flex-wrap gap-2">
      {candidates.map((image,i)=>{
       const selected=member.slides.some(slide=>slide.id===image.id);
-      return <button key={image.id} className={'min-h-12 min-w-12 rounded border-2 p-1 '+(selected?'border-blue-700':'border-slate-200')}
+      return <div key={image.id} className="expo-photo"><button className="expo-select"
        type="button" aria-label={'产品 '+(index===0?'A':'B')+' '+label+' '+(i+1)} aria-pressed={selected}
        disabled={disabled||(!compare&&!selected&&member.slides.length>=maxSlides)} onClick={()=>togglePhoto(image)}>
-       {urls.get(image.assetId)?<img className="h-14 w-14 object-contain" src={urls.get(image.assetId)} alt=""/>:<span className="px-2 text-xs">{i+1}</span>}
-      </button>;
+       <ExhibitionAsset apiFetch={apiFetch} id={image.assetId} alt=""/>
+       {selected&&<span>✓</span>}
+      </button>
+      <ZoomAsset textOnly apiFetch={apiFetch} id={image.assetId} label={label+' '+(i+1)}/>
+      </div>;
      })}
     </div>
    </fieldset>;
@@ -112,17 +114,25 @@ export function MiniappSpotlightEditor({request,apiFetch,onBusyChange}:{request:
    .catch(error=>{if(!control.signal.aborted)setError(message(error));});
   return ()=>control.abort();
  },[request]);
- function select(id:string){
-  setId(id);setError('');setNotice('');
-  const group=settings?.groups.find(item=>item.id===id);
-  setDraft(group?{mode:group.mode,title:group.title,note:group.note,members:group.members.map(normalizeMember)}:blank());
+ const [editing,setEditing]=useState(false),[baseline,setBaseline]=useState('');
+ const dirty=editing&&JSON.stringify(draft)!==baseline;
+ const discard=useV2DiscardGuard(dirty,busy);
+ useV2LeaveProtection(dirty,busy);
+ function edit(group?:Group){
+  const next=group?{mode:group.mode,title:group.title,note:group.note,members:group.members.map(normalizeMember)}:blank();
+  setId(group?.id??'');setDraft(next);setBaseline(JSON.stringify(next));setEditing(true);setError('');setNotice('');
  }
  async function write(path:string,payload:object,success:string){
+  if(busy)return;
   setBusy(true);onBusyChange(true);setError('');setNotice('');
   try{
-   await request(path,payload);
-   setSettings(await request<Settings>('/spotlights'));
+   const result=await request<{id?:string}>(path,payload);
+   if(editing){
+    setId(result.id??id);setEditing(false);
+   }
    setNotice(success);
+   try{setSettings(await request<Settings>('/spotlights'));}
+   catch{setSettings(null);setError('已保存，展示组刷新失败，请重新读取。');}
   }catch(error){setError(message(error));}
   finally{setBusy(false);onBusyChange(false);}
  }
@@ -131,19 +141,34 @@ export function MiniappSpotlightEditor({request,apiFetch,onBusyChange}:{request:
  const matched=!second||fabricKinds.every(({key})=>first.slides.some(slide=>slide.kind===key)===second.slides.some(slide=>slide.kind===key));
  const editingPublished=Boolean(id&&id===settings?.activeId);
  const label=(group:Group)=>group.title||(group.mode==='compare'?'同一花型，两种底布':'面料推荐')+' #'+group.id;
- return <section aria-label="面料近观" className="space-y-4">
-  <div className="space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-3">
-   <div className="flex items-center justify-between gap-2"><h3 className="text-sm font-semibold">首页展示</h3>
-    <span className="text-xs text-slate-600">{settings?(settings.activeId?'当前已开启':'当前已关闭'):'载入中…'}</span></div>
-   <select className={field} aria-label="首页展示组" value={settings?.activeId??''} disabled={busy||!settings}
-    onChange={event=>void write('/spotlights/selection',{id:event.target.value||null},event.target.value?'首页展示已更新':'已关闭面料近观')}>
-    <option value="">关闭面料近观</option>{settings?.groups.map(group=><option key={group.id} value={group.id}>{label(group)}</option>)}
-   </select>
+ return <section aria-label="面料近观">
+  <div className="expo-bar">
+   <span>{settings?(settings.activeId?'首页展示中':'首页已关闭'):'读取展示组'}</span>
+   <button className={primary} disabled={!settings||busy} onClick={()=>edit()}>新增展示组</button>
   </div>
-  <div className="space-y-2">
-   <label className="block text-sm">编辑展示组<select className={field} value={id} disabled={busy} onChange={event=>select(event.target.value)}>
-    <option value="">新建展示组</option>{settings?.groups.map(group=><option key={group.id} value={group.id}>{label(group)}</option>)}
-   </select></label>
+  {!editing&&error&&<p role="alert">{error} {!settings&&<button className={button} onClick={()=>void request<Settings>('/spotlights').then(value=>{setSettings(value);setError('');}).catch(err=>setError(message(err)))}>重新读取</button>}</p>}
+  {notice&&<p role="status" className="text-sm text-emerald-700">{notice}</p>}
+  {settings&&!settings.groups.length&&<p>暂无展示组</p>}
+  {settings?.groups.map(group=>{
+   const active=group.id===settings.activeId;
+   return <article key={group.id} className="expo-group">
+    <div className="flex-1 min-w-0">
+     <strong>{label(group)}</strong> · {group.mode==='compare'?'同花异底':'单款推荐'}
+     {group.members.map((member,i)=>{
+      const product=group.products?.[i];
+      return <div key={member.productId} className="expo-member">
+       <div className="flex flex-wrap gap-1">{product?.assets.map(asset=><ZoomAsset key={asset} apiFetch={apiFetch} id={asset} label={(product.number||'面料')+' 选图'}/>)}</div>
+       {product?.number?product.number+' · '+product.fabricName:'产品资料不可用'}
+      </div>;
+     })}
+    </div>
+    <span className={active?'expo-live':''}>{active?'当前展示':'未展示'}</span>
+    <button className={button} disabled={busy} aria-label={'编辑 '+label(group)} onClick={()=>edit(group)}>编辑</button>
+    <button className={button} disabled={busy} onClick={()=>void write('/spotlights/selection',{id:active?null:group.id},active?'已关闭面料近观':'首页展示已更新')}>{active?'关闭首页展示':'设为首页展示'}</button>
+   </article>;
+  })}
+  {editing&&<WorkspaceDialog title={id?'编辑展示组':'新增展示组'} busy={busy} onClose={async()=>{if(await discard()){setError('');setEditing(false);}}}>
+  <div className="expo-editor space-y-3">
    <label className="block text-sm">展示方式<select className={field} disabled={busy} value={draft.mode} onChange={event=>{
     const mode=event.target.value==='compare'?'compare':'recommend';
     const firstViews=fabricKinds.flatMap(({key})=>first.slides.find(slide=>slide.kind===key)??[]);
@@ -153,7 +178,7 @@ export function MiniappSpotlightEditor({request,apiFetch,onBusyChange}:{request:
    <label className="block text-sm">说明（可选）<textarea className={field} maxLength={240} rows={2} value={draft.note} onChange={event=>setDraft({...draft,note:event.target.value})}/></label>
   </div>
   <div className={second?'grid gap-3 sm:grid-cols-2':'grid gap-3'}>
-   {draft.members.map((member,index)=><SpotlightMember key={index} member={member} index={index} anchor={index?first.productId:undefined}
+   {draft.members.map((member,index)=><SpotlightMember key={index===0?'first':first.productId} member={member} index={index} anchor={index?first.productId:undefined}
     request={request} apiFetch={apiFetch} disabled={busy} compare={draft.mode==='compare'} onChange={updated=>{
      const members=[...draft.members];members[index]=updated;
      if(index===0&&second&&updated.productId!==first.productId)members[1]=emptyMember();
@@ -164,6 +189,7 @@ export function MiniappSpotlightEditor({request,apiFetch,onBusyChange}:{request:
   {editingPublished&&<p id="spotlight-live-note" className="text-sm text-slate-600">此展示组正在首页展示，保存后客户即可看到更新。</p>}
   <button type="button" className={primary} disabled={!settings||busy||!hasPhotos||!matched} aria-describedby={editingPublished?'spotlight-live-note':undefined}
    onClick={()=>void write('/spotlights',{...(id?{id}:{}),config:draft},editingPublished?'已保存并更新首页展示':'展示组已保存')}>保存展示组</button>
-  {error?<p role="alert" className="text-sm text-rose-700">{error}</p>:notice&&<p role="status" className="text-sm text-emerald-700">{notice}</p>}
+  {error&&<p role="alert" className="text-sm text-rose-700">{error}</p>}
+  </WorkspaceDialog>}
  </section>;
 }

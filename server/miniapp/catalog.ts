@@ -52,7 +52,7 @@ const selectWork=(coverId:string)=>`SELECT CAST(sc.id AS CHAR) AS id,CAST(t.id A
  CAST(f.id AS CHAR) AS fabric_id,f.fabric_no,f.fabric_name,CAST(${coverId} AS CHAR) AS cover_id`;
 const select=selectWork(fabricCover);
 const hasFabricCover=fabricCover+' IS NOT NULL';
-const firstEffect=(column:'id'|'asset_id')=>`(SELECT i.${column} FROM v2_product_image_assets i ${validVariant}
+export const firstEffect=(column:'id'|'asset_id')=>`(SELECT i.${column} FROM v2_product_image_assets i ${validVariant}
  WHERE i.product_id=p.id AND i.deleted_at IS NULL AND i.role='ai_effect'
  ORDER BY i.sort_order,i.id LIMIT 1)`;
 const pageSize=16;

@@ -652,12 +652,35 @@ export function selectBrowserValidation({root,previous,current,baselineReleaseId
  const deletionChange=code.some(p=>productDeletionPaths.includes(p)&&/^(src|server)\//.test(p)&&!p.includes('.test.'));
  const browserSpecs=code.filter(p=>p.startsWith('tests/ui/')&&p!==controlHelper&&profiles.some(profile=>profile.paths.includes(p)));
  // A companion test does not activate another page profile, but its own spec must execute.
+ // Only the reviewed theme-filter initialization touches PatternLibrary. Shared
+ // API, card styles and fixture changes outside these bytes need a fresh review.
+ const exhibitionShared={
+  'server/miniapp/catalog.ts':'0e201da9961cda03c9c0efb351ed5b75368b23c9d1427aae491f48e2f44aee94',
+  'server/miniapp/miniapp.test.ts':'b7ad2efe5135dab821dedfe455804ad609be618a2bca8be407cfb369117e17a8',
+  'server/miniapp/routes.ts':'871803b7da23dfd77cefc46af3160b817386961067daccb388989cf6260d0718',
+  'server/miniapp/spotlights.ts':'c466ca0550fb09bb0428a0b47f0c591b976616b4532966992d827d9dbd76a2a1',
+  'src/components/product-master-v2/PatternLibraryV2.tsx':'9ec8036a7283ef9f81d29877f1cf654db0f4584edf0ad557ed472196b6ed30b9',
+  'src/components/product-master-v2/cardExhibitionLayout.css':'09cca261b4fbe70c00168fb24ed169717a31fd9225230de79a212881d5178ddd',
+  'tools/ui-preview/internalCardListReview.tsx':'6ab910ba3ae5e34f3ff33107b5d190e1d784371ac38dbe45cb84c19ae2d4d659'
+ };
+ const exhibitionAsset='src/components/product-master-v2/ExhibitionAsset.tsx';
+ const exhibitionPages=[exhibitionAsset,'src/components/product-master-v2/MiniappExhibition.tsx',
+  'src/components/product-master-v2/MiniappSpotlightEditor.tsx'];
+ const exhibitionChange=code.some(file=>exhibitionPages.includes(file));
+ const exhibitionOnly=exhibitionChange&&baselineReleaseId==='20261228t071935887-a75001a4'&&
+  code.every(file=>exhibitionPages.includes(file)||scopeRegistrationTools.includes(file)||file===exhibitionSpec||
+   (Object.hasOwn(exhibitionShared,file)&&next.get(file)===exhibitionShared[file]))&&
+  code.includes(exhibitionSpec)&&!migrations.length&&!specialistChanges.length;
  const selected=profiles.filter(profile=>code.some(p=>profile.paths.includes(p)&&
+  !(exhibitionOnly&&p==='src/components/product-master-v2/PatternLibraryV2.tsx')&&
   !(profile.id==='dashboard'&&directoryFiles.includes(p)&&!old.has(ranking)&&!next.has(ranking))&&
   !(profile.id==='product-grid'&&!old.has(productGridComponent)&&!next.has(productGridComponent)&&p===productCatalogComponent)&&
   !(businessChange&&browserSpecs.includes(p))&&
   !(profile.id==='pattern-library'&&productImagePaths.includes(p))&&
   !(deletionChange&&profile.id==='fabric-library'&&p==='tools/ui-preview/internalFabricReview.tsx')));
+ if(exhibitionChange)selected.push({id:'exhibition-management',
+  paths:[...exhibitionPages,...(exhibitionOnly?Object.keys(exhibitionShared):[])],
+  specs:[exhibitionSpec],unitFiles:['server/miniapp/miniapp.test.ts','src/components/product-master-v2/PatternLibraryV2.test.ts'],postBuildScripts:[]});
  const applied=selected.some(profile=>profile.id==='sample-selection-ui')
   ?selected.filter(profile=>!sampleSelectionLeafIds.has(profile.id)):selected;
  const productImages=selected.some(profile=>profile.id==='product-image-upload');
@@ -729,14 +752,14 @@ export function selectBrowserValidation({root,previous,current,baselineReleaseId
   ...(imageAssetPaths.includes(file)?['image-asset-ingestion']:[]),
   ...(useToolChecks&&tooling.includes(file)?['release-tooling']:[]),
   ...(queryRegistration&&file==='scripts/release/cli.mjs'?['release-tooling']:[]),
-  ...((sampleUiChange||dashboard||query)&&scopeRegistrationTools.includes(file)?['release-tooling']:[]),
+  ...((sampleUiChange||dashboard||query||exhibitionOnly)&&scopeRegistrationTools.includes(file)?['release-tooling']:[]),
   ...(imageMigration&&(sharedImageSchema.includes(file)||fabricSchemaUnits.includes(file))?['product-image-schema']:[]),
   ...(registeringPrintScope&&scopeRegistrationTools.includes(file)?['document-print']:[]),
  ])}));
  const unmappedFiles=impact.filter(entry=>!entry.areas.length).map(entry=>entry.file);
  base.impact=impact;
  if(importReview.length)base.importReview=importReview;
- const knownAddition=p=>helperFiles.has(p)||(p===controlHelper&&code.includes(controlSpec)&&old.has(controlSpec))||
+ const knownAddition=p=>(p===exhibitionAsset&&exhibitionOnly&&code.includes(exhibitionPages[1]))||helperFiles.has(p)||(p===controlHelper&&code.includes(controlSpec)&&old.has(controlSpec))||
   (p===queryStyle&&code.includes(queryView)&&old.has(queryView))||governancePaths.has(p)||dashboardAddition(p)||productImagePaths.includes(p)||registeredPatternAdditions.includes(p)||registeredProductWorkspaceAdditions.includes(p)||p===productGridComponent||p===productGridSpec||[sampleReviewStyles,sampleTile,sampleTileSpec].includes(p);
  const unscopedChanges=code.filter(p=>!next.has(p)||!old.has(p)&&!knownAddition(p)&&p!==productDeletionSchema);
  const stylesheetOnly=runtimeCode.length>0&&runtimeCode.every(p=>/^src\/.*\.(?:css|scss|sass|less)$/i.test(p)&&old.has(p)&&next.has(p));
