@@ -236,7 +236,7 @@ export function MiniappExhibition({apiFetch}:{apiFetch:typeof fetch}){
    <ol className="expo-grid" aria-label="主题顺序">
     {themes.map((t,i)=><SortTile key={t.id} index={i} count={themes.length} disabled={busy} onMove={(from,to)=>{setNotice('');setThemeOrder(move(themes,from,to));}}>
      <div className="expo-theme-cover" style={{backgroundColor:t.backgroundColor??undefined}}>
-      <ExhibitionAsset apiFetch={apiFetch} id={t.coverAssetId} alt={t.title+'封面'}/>
+      <ExhibitionAsset variant="preview" apiFetch={apiFetch} id={t.coverAssetId} alt={t.title+'封面'}/>
      </div>
      <strong>{t.title}</strong>
      <div className="expo-row">
@@ -297,7 +297,7 @@ export function MiniappExhibition({apiFetch}:{apiFetch:typeof fetch}){
       <div className={draft.coverAssetId?'prd-image-card':''}>
        <ImageUploadField label={draft.coverAssetId?'更换主题封面':'上传主题封面'} prompt="上传封面" iconActions disabled={busy}
         preview={draft.coverAssetId?<div className="expo-theme-cover" style={{backgroundColor:!invalidColor&&draft.backgroundColor||undefined}}>
-         <ExhibitionAsset apiFetch={apiFetch} id={draft.coverAssetId} alt="主题封面"/>
+         <ExhibitionAsset variant="preview" apiFetch={apiFetch} id={draft.coverAssetId} alt="主题封面"/>
         </div>:undefined}
         onSelect={files=>void attachCover(files[0])} removeLabel="移除主题封面"
         onRemove={()=>{setCoverName('');setDraft({...draft,coverAssetId:''});setError('');}}/>

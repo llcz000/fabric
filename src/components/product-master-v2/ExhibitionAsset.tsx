@@ -22,14 +22,14 @@ export function ExhibitionDialog({title,busy,onClose,children,className=''}:{
  </dialog>;
 }
 
-export function ExhibitionAsset({apiFetch,id,alt,large=false}:{apiFetch:typeof fetch;id:string;alt:string;large?:boolean}){
+export function ExhibitionAsset({apiFetch,id,alt,variant='thumbnail'}:{apiFetch:typeof fetch;id:string;alt:string;variant?:'thumbnail'|'preview'|'display'}){
  const [preview,setPreview]=useState<{id:string;url:string}|null>(null);
  const [failed,setFailed]=useState('');
  const placeholder=useRef<HTMLSpanElement>(null);
  useEffect(()=>{
   if(!id)return;
   const controller=new AbortController();let url:string|undefined;
-  const fetchPreview=()=>void fetchAssetBlob('/api/image-assets/'+id+'/content?variant='+(large?'display':'thumbnail'),{apiFetch,signal:controller.signal}).then(blob=>{
+  const fetchPreview=()=>void fetchAssetBlob('/api/image-assets/'+id+'/content?variant='+(variant==='preview'?'display&size=preview':variant),{apiFetch,signal:controller.signal}).then(blob=>{
     if(controller.signal.aborted)return;
     url=URL.createObjectURL(blob);setPreview({id,url});
    }).catch(()=>{if(!controller.signal.aborted)setFailed(id);});
@@ -38,9 +38,9 @@ export function ExhibitionAsset({apiFetch,id,alt,large=false}:{apiFetch:typeof f
   },{rootMargin:'240px'});
   if(observer&&placeholder.current)observer.observe(placeholder.current);else fetchPreview();
   return ()=>{controller.abort();observer?.disconnect();if(url)URL.revokeObjectURL(url);};
- },[apiFetch,id,large]);
+ },[apiFetch,id,variant]);
  if(failed===id)return <span className="text-xs">图片加载失败</span>;
- return preview?.id===id?<img className="h-full w-full object-contain" alt={alt} src={preview.url} loading={large?"eager":"lazy"} draggable={false}/>:
+ return preview?.id===id?<img className="h-full w-full object-contain" alt={alt} src={preview.url} loading={variant==="display"?"eager":"lazy"} draggable={false}/>:
   <span ref={placeholder}><Image aria-hidden="true" size={18} className="text-slate-400"/></span>;
 }
 
@@ -51,7 +51,7 @@ export function ZoomAsset({apiFetch,id,label,iconOnly=false}:{apiFetch:typeof fe
    {iconOnly?<ZoomIn size={16} aria-hidden="true"/>:<ExhibitionAsset apiFetch={apiFetch} id={id} alt={label}/>}
   </button>
   {open&&<ExhibitionDialog title={label} busy={false} onClose={()=>setOpen(false)}>
-   <div className="prd-media-dialog-body grid h-[66dvh] place-items-center"><ExhibitionAsset large apiFetch={apiFetch} id={id} alt={label}/></div>
+   <div className="prd-media-dialog-body grid h-[66dvh] place-items-center"><ExhibitionAsset variant="display" apiFetch={apiFetch} id={id} alt={label}/></div>
   </ExhibitionDialog>}
  </>;
 }

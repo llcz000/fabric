@@ -228,7 +228,7 @@ button.expo-cover { cursor:zoom-in; }
  .expo-photo { width:80px; }
  .expo-select { height:80px; }
 }
-.expo-theme-cover { display:grid; place-items:center; aspect-ratio:3/4; width:100%; border-radius:8px; overflow:hidden; background:var(--card-surface); }
+.expo-theme-cover { display:grid; grid-template:minmax(0,1fr)/minmax(0,1fr); place-items:center; aspect-ratio:3/4; width:100%; border-radius:8px; overflow:hidden; background:var(--card-surface); }
 .expo-theme-cover img { min-height:0; min-width:0; object-fit:contain; }
 .expo-actions { gap:0; justify-content:flex-end; }
 .expo-page .expo-dialog { min-height:0; gap:0; }
@@ -249,7 +249,7 @@ button.expo-cover { cursor:zoom-in; }
 .expo-theme-dialog .expo-upload.prd-media { display:flex; flex-direction:column; align-items:stretch; gap:8px; padding:0; border:0; }
 .expo-upload h3 { font-weight:500; }
 .expo-upload .image-upload-empty { display:flex; flex-direction:column; min-height:220px; width:100%; }
-.expo-upload .expo-theme-cover { max-height:260px; aspect-ratio:auto; height:260px; }
+.expo-upload .expo-theme-cover { max-width:100%; margin-inline:auto; }
 .expo-page [data-prd-tip] { position:relative; }
 .expo-page [data-prd-tip]:is(:hover,:focus-visible)::after { content:attr(data-prd-tip); position:absolute; bottom:100%; right:0; z-index:2; background:var(--card-ink); color:var(--card-surface); padding:4px 8px; border-radius:4px; font-size:12px; white-space:nowrap; pointer-events:none; }
 

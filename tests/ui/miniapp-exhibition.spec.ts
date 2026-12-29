@@ -611,3 +611,30 @@ test.describe('手机展厅',()=>{
   await expect(page.getByRole('dialog')).toHaveCount(0);
  });
 });
+
+test('主题列表和编辑均请求等比预览，3:4 封面完整铺满竖框',async({page})=>{
+ const requests:string[]=[];
+ await page.route('**/*.webp?variant=*',async route=>{
+  const url=new URL(route.request().url());
+  requests.push(url.search);
+  await route.fulfill({path:'tools/ui-preview/assets/miniapp/fabric-a.webp',contentType:'image/webp'});
+ });
+ await page.goto(preview+'&view=featured');
+ async function checkCover(name:string){
+  const img=page.getByRole('img',{name,exact:true});
+  await expect(img).toBeVisible();
+  await img.evaluate(el=>(el as HTMLImageElement).decode());
+  const frame=(await img.locator('..').boundingBox())!;
+  expect(frame.width/frame.height).toBeCloseTo(0.75,2);
+  expect(await img.boundingBox()).toEqual(frame);
+  await expect(img).toHaveCSS('object-fit','contain');
+  expect(await img.evaluate(el=>(el as HTMLImageElement).naturalWidth/(el as HTMLImageElement).naturalHeight)).toBe(.75);
+ }
+ await checkCover('春日花园封面');
+ await checkCover('几何回声封面');
+ await page.screenshot({path:'artifacts/miniapp-exhibition-review/portrait-list.png'});
+ await page.getByRole('button',{name:'编辑主题 春日花园'}).click();
+ await checkCover('主题封面');
+ expect(requests).toEqual(Array(3).fill('?variant=display&size=preview'));
+ await page.screenshot({path:'artifacts/miniapp-exhibition-review/portrait-edit.png'});
+});

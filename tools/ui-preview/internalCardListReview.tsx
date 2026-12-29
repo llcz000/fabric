@@ -77,7 +77,10 @@ const fakeFetch=(async(input:RequestInfo|URL,init?:RequestInit)=>{
   if(url.pathname==='/api/image-assets/upload-sessions/cover-preview/finalize'&&init?.method==='POST'){
    return Response.json({id:uploadedCoverId,status:'ready'});
   }
-  if(url.pathname.includes('/api/image-assets/')&&url.pathname.endsWith('/content'))return fetch(demoImages[Number(url.pathname.split('/').at(-2)?.slice(-2)??0)%demoImages.length]??demoImages[0],{signal:init?.signal});
+  if(url.pathname.includes('/api/image-assets/')&&url.pathname.endsWith('/content')){
+   const image=demoImages[Number(url.pathname.split('/').at(-2)?.slice(-2)??0)%demoImages.length]??demoImages[0];
+   return fetch(image+url.search,{signal:init?.signal});
+  }
   if(url.pathname==='/api/v2/miniapp/settings'){
    if(init?.body)featuredLimit=JSON.parse(String(init.body)).featuredLimit;
    return Response.json({themes:themes.map(t=>({...t,patternCount:1,featuredCount:1})),featuredLimit});
