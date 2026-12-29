@@ -1,5 +1,5 @@
-import React,{useEffect,useMemo,useRef,useState} from 'react';
-import {X,CircleMinus} from 'lucide-react';
+import React,{useEffect,useMemo,useState} from 'react';
+import {CircleMinus} from 'lucide-react';
 import {uploadImageAsset} from '../../lib/imageAssets';
 import {useConfirm} from '../ui/ConfirmDialog';
 import {loadMiniapp} from './MiniappWorkspace';
@@ -21,7 +21,7 @@ const validColor=(value:string)=>/^#[0-9a-f]{6}$/i.test(value);
 const describe=(error:unknown)=>error instanceof Error?error.message:'操作未完成，请重试。';
 
 export {ExhibitionAsset} from './ExhibitionAsset';
-import {ExhibitionAsset} from './ExhibitionAsset';
+import {ExhibitionAsset,ExhibitionDialog} from './ExhibitionAsset';
 
 type FeaturedItem={id:string;productNo:string;fabricName:string;theme?:string;reason?:string;coverAssetId?:string};
 
@@ -62,15 +62,6 @@ export function MiniappExhibition({apiFetch}:{apiFetch:typeof fetch}){
  const themes=themeOrder?[...themeOrder.flatMap(t=>byId.get(t.id)??[]),...originals.filter(t=>!orderedIds.has(t.id))]:originals;
  const original=draft?.id?byId.get(draft.id):undefined;
  const invalidColor=!!draft?.backgroundColor&&!validColor(draft.backgroundColor);
- const dialog=useRef<HTMLDialogElement>(null);
- const editing=!!draft;
- useEffect(()=>{
-  if(!editing)return;
-  const previous=document.activeElement;
-  const element=dialog.current;
-  element?.showModal();
-  return ()=>{element?.close();if(previous instanceof HTMLElement&&previous.isConnected)previous.focus({preventScroll:true});};
- },[editing]);
  const themeDirty=!!themeOrder&&!sameOrder(themes,settings?.themes??[]);
  const orderDirty=!!saved&&!sameOrder(saved,items);
  const [limitDraft,setLimitDraft]=useState<string|null>(null);
@@ -232,12 +223,7 @@ export function MiniappExhibition({apiFetch}:{apiFetch:typeof fetch}){
    </ol>
   </>}
   {section==='spotlight'&&<MiniappSpotlightEditor request={request} apiFetch={apiFetch} onBusyChange={setSpotlightBusy}/>}
-  {draft&&<dialog ref={dialog} aria-labelledby="expo-theme-title" className="prd-form prd-media-dialog expo-theme-dialog"
-   onCancel={event=>{event.preventDefault();if(!busy)void closeTheme();}}>
-   <header>
-    <h2 id="expo-theme-title">{draft.id?'编辑主题':'新增主题'}</h2>
-    <button type="button" aria-label="关闭" disabled={busy} onClick={()=>void closeTheme()}><X size={20}/></button>
-   </header>
+  {draft&&<ExhibitionDialog title={draft.id?'编辑主题':'新增主题'} busy={busy} className="expo-theme-dialog" onClose={()=>void closeTheme()}>
    <form id="expo-theme-editor" className="prd-media-dialog-body" onSubmit={event=>{event.preventDefault();void saveTheme();}}>
     <fieldset disabled={busy} className="expo-theme-fields">
      <div className="expo-details">
@@ -280,6 +266,6 @@ export function MiniappExhibition({apiFetch}:{apiFetch:typeof fetch}){
      </button>
     </div>
    </footer>
-  </dialog>}
+  </ExhibitionDialog>}
  </section>;
 }

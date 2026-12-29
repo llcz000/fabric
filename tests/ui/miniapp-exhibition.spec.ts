@@ -480,3 +480,40 @@ test('精选桌面图片只用于拖拽，移出按钮和轮播数量沿用统�
  await expect(first.getByRole('button',{name:/移出精选/}).locator('svg')).toHaveCount(1);
  await page.screenshot({path:'artifacts/miniapp-exhibition-review/featured-drag.png'});
 });
+
+test('桌面展示组和看图共用展厅关闭按钮，搜索取消保存遵循产品表单规范',async({page})=>{
+ await page.goto(preview+'&view=featured&spotlightDeck=1&failSpotlightSave=1');
+ await page.getByRole('button',{name:'面料近观',exact:true}).click();
+ await page.getByRole('button',{name:'编辑 面料故事'}).click();
+ const editor=page.getByRole('dialog',{name:'编辑展示组'});
+ const action=(name:string)=>editor.getByRole('button',{name,exact:true});
+ const checkClose=async(dialog:typeof editor)=>{
+  const close=dialog.locator(':scope > header').getByRole('button',{name:'关闭',exact:true});
+  await expect(close).toHaveText('');
+  await expect(close.locator('svg')).toHaveAttribute('width','20');
+  await expect(close).toHaveCSS('height','40px');
+  await expect(close).toHaveCSS('width','40px');
+ };
+ await checkClose(editor);
+ for(const name of ['搜索','取消','保存展示组']){
+  await expect(action(name)).toHaveCSS('height','40px');
+  await expect(action(name)).toHaveCSS('border-radius','8px');
+  if(name!=='保存展示组')await expect(action(name)).toHaveCSS('border','1px solid rgb(195, 205, 221)');
+ }
+ await expect(action('保存展示组')).toHaveCSS('background-color','rgb(0, 83, 218)');
+ await page.screenshot({path:'artifacts/miniapp-exhibition-review/spotlight-editor.png'});
+ await action('放大 细节图 1').click();
+ const photo=page.getByRole('dialog',{name:'细节图 1',exact:true});
+ await checkClose(photo);
+ await photo.getByRole('button',{name:'关闭'}).click();
+ await expect(action('放大 细节图 1')).toBeFocused();
+ await action('取消').click();
+ await expect(editor).toHaveCount(0);
+ await page.getByRole('button',{name:'编辑 面料故事'}).click();
+ await action('产品 A 细节图 2').click();
+ await action('保存展示组').click();
+ await expect(editor.getByRole('alert')).toBeVisible();
+ await expect(action('产品 A 细节图 2')).toHaveAttribute('aria-pressed','true');
+ await action('保存展示组').click();
+ await expect(editor).toHaveCount(0);
+});

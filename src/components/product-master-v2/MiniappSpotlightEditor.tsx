@@ -1,6 +1,6 @@
 import React,{useEffect,useState} from 'react';
-import {WorkspaceDialog} from './MiniappWorkspace';
-import {ExhibitionAsset,ZoomAsset} from './ExhibitionAsset';
+import {ActionIcon} from './ActionIcon';
+import {ExhibitionAsset,ZoomAsset,ExhibitionDialog} from './ExhibitionAsset';
 import {useV2DiscardGuard,useV2LeaveProtection} from './useV2LeaveProtection';
 
 type Request=<T>(path:string,body?:unknown,signal?:AbortSignal)=>Promise<T>;
@@ -15,7 +15,7 @@ type Group=Omit<Draft,'members'>&{id:string;members:StoredMember[];products?:{nu
 type Settings={activeId:string|null;groups:Group[]};
 const button='v2-business-button v2-business-touch';
 const primary='v2-business-button-primary v2-business-touch';
-const field='w-full min-h-10 rounded-lg border border-slate-300 px-3 py-2';
+const field='w-full px-3 py-2';
 const fabricKinds=[{key:'detail',label:'细节图'},{key:'display',label:'整体图'}] as const;
 const kinds=[...fabricKinds,{key:'effect',label:'成衣效果图'}] as const;
 const maxSlides=6;
@@ -70,7 +70,7 @@ function SpotlightMember({member,index,anchor,request,apiFetch,onChange,disabled
   {canSearch?<div className="flex gap-2">
    <input aria-label={'搜索产品 '+(index===0?'A':'B')} placeholder="货号、面料品号或名称" className={field+' min-w-0'} value={query}
     onChange={event=>setQuery(event.target.value)} onKeyDown={event=>{if(event.key==='Enter'){event.preventDefault();if(!loading&&!disabled)void search();}}}/>
-   <button type="button" className={button+' shrink-0'} onClick={()=>void search()} disabled={loading||disabled}>{loading?'搜索中…':'搜索'}</button>
+   <button type="button" className="prd-outline shrink-0" onClick={()=>void search()} disabled={loading||disabled}><ActionIcon name="search"/>{loading?'搜索中…':'搜索'}</button>
   </div>:<p className="text-xs text-slate-600">先选择产品 A，再查找同配色的其他底布。</p>}
   {results&&canSearch&&(results.length?<div className="expo-results">
    {results.map(product=><button type="button" key={product.id} disabled={disabled} onClick={()=>{
@@ -82,9 +82,9 @@ function SpotlightMember({member,index,anchor,request,apiFetch,onChange,disabled
    </button>)}
   </div>:<p className="text-xs text-slate-600">没有匹配的已上架产品。</p>)}
   {member.productId&&!compare&&<p className="text-sm text-slate-600">最多选 {maxSlides} 张，至少包含一张面料图。已选 {member.slides.length} 张。</p>}
-  {member.productId&&memberKinds.map(({key,label})=>{
+  {member.productId&&<div className="flex flex-wrap gap-6">{memberKinds.map(({key,label})=>{
    const candidates=images.filter(image=>image.kind===key);
-   return candidates.length>0&&<fieldset key={key}><legend className="text-xs text-slate-600">{label}</legend>
+   return candidates.length>0&&<fieldset key={key} className="min-w-0"><legend className="mb-2 text-xs text-slate-600">{label}</legend>
     <div className="flex flex-wrap gap-2">
      {candidates.map((image,i)=>{
       const selected=member.slides.some(slide=>slide.id===image.id);
@@ -99,7 +99,7 @@ function SpotlightMember({member,index,anchor,request,apiFetch,onChange,disabled
      })}
     </div>
    </fieldset>;
-  })}
+  })}</div>}
   {error&&<p role="alert" className="text-xs text-rose-700">{error}</p>}
  </div>;
 }
@@ -118,6 +118,9 @@ export function MiniappSpotlightEditor({request,apiFetch,onBusyChange}:{request:
  const dirty=editing&&JSON.stringify(draft)!==baseline;
  const discard=useV2DiscardGuard(dirty,busy);
  useV2LeaveProtection(dirty,busy);
+ async function closeEditor(){
+  if(!busy&&await discard()){setError('');setEditing(false);}
+ }
  function edit(group?:Group){
   const next=group?{mode:group.mode,title:group.title,note:group.note,members:group.members.map(normalizeMember)}:blank();
   setId(group?.id??'');setDraft(next);setBaseline(JSON.stringify(next));setEditing(true);setError('');setNotice('');
@@ -167,8 +170,9 @@ export function MiniappSpotlightEditor({request,apiFetch,onBusyChange}:{request:
     <button className={button} disabled={busy} onClick={()=>void write('/spotlights/selection',{id:active?null:group.id},active?'已关闭面料近观':'首页展示已更新')}>{active?'关闭首页展示':'设为首页展示'}</button>
    </article>;
   })}
-  {editing&&<WorkspaceDialog title={id?'编辑展示组':'新增展示组'} busy={busy} onClose={async()=>{if(await discard()){setError('');setEditing(false);}}}>
-  <div className="expo-editor space-y-3">
+  {editing&&<ExhibitionDialog title={id?'编辑展示组':'新增展示组'} busy={busy} className="expo-spotlight-dialog" onClose={closeEditor}>
+  <div className="prd-media-dialog-body space-y-4">
+  <div className="expo-editor grid gap-3">
    <label className="block text-sm">展示方式<select className={field} disabled={busy} value={draft.mode} onChange={event=>{
     const mode=event.target.value==='compare'?'compare':'recommend';
     const firstViews=fabricKinds.flatMap(({key})=>first.slides.find(slide=>slide.kind===key)??[]);
@@ -187,9 +191,15 @@ export function MiniappSpotlightEditor({request,apiFetch,onBusyChange}:{request:
   </div>
   {!matched&&<p className="text-sm text-slate-600">请选择两边对应的整体图或细节图。</p>}
   {editingPublished&&<p id="spotlight-live-note" className="text-sm text-slate-600">此展示组正在首页展示，保存后客户即可看到更新。</p>}
-  <button type="button" className={primary} disabled={!settings||busy||!hasPhotos||!matched} aria-describedby={editingPublished?'spotlight-live-note':undefined}
-   onClick={()=>void write('/spotlights',{...(id?{id}:{}),config:draft},editingPublished?'已保存并更新首页展示':'展示组已保存')}>保存展示组</button>
-  {error&&<p role="alert" className="text-sm text-rose-700">{error}</p>}
-  </WorkspaceDialog>}
+  </div>
+  <footer>
+   {error&&<p role="alert">{error}</p>}
+   <div className="flex gap-2 ml-auto shrink-0">
+   <button type="button" className="prd-outline" disabled={busy} onClick={closeEditor}>取消</button>
+   <button type="button" className="prd-primary" disabled={!settings||busy||!hasPhotos||!matched} aria-describedby={editingPublished?'spotlight-live-note':undefined}
+   onClick={()=>void write('/spotlights',{...(id?{id}:{}),config:draft},editingPublished?'已保存并更新首页展示':'展示组已保存')}><ActionIcon name="save"/>保存展示组</button>
+   </div>
+  </footer>
+  </ExhibitionDialog>}
  </section>;
 }

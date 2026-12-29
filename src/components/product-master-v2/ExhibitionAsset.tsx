@@ -1,7 +1,27 @@
 import React,{useState,useEffect,useRef} from 'react';
-import {Image} from 'lucide-react';
+import {Image,X} from 'lucide-react';
 import {fetchAssetBlob} from '../../lib/imageAssets';
-import {WorkspaceDialog} from './MiniappWorkspace';
+import {ActionIcon} from './ActionIcon';
+
+export function ExhibitionDialog({title,busy,onClose,children,className=''}:{
+ title:string;busy:boolean;onClose():void;children:React.ReactNode;className?:string;
+}){
+ const dialog=useRef<HTMLDialogElement>(null);
+ useEffect(()=>{
+  const previous=document.activeElement;
+  const element=dialog.current;
+  element?.showModal();
+  return ()=>{element?.close();if(previous instanceof HTMLElement&&previous.isConnected)previous.focus({preventScroll:true});};
+ },[]);
+ return <dialog ref={dialog} aria-label={title} className={'prd-form prd-media-dialog expo-dialog '+className}
+  onCancel={event=>{event.preventDefault();if(!busy)onClose();}}>
+  <header>
+   <h2>{title}</h2>
+   <button type="button" aria-label="关闭" disabled={busy} onClick={onClose}><X size={20}/></button>
+  </header>
+  {children}
+ </dialog>;
+}
 
 export function ExhibitionAsset({apiFetch,id,alt,large=false}:{apiFetch:typeof fetch;id:string;alt:string;large?:boolean}){
  const [preview,setPreview]=useState<{id:string;url:string}|null>(null);
@@ -28,11 +48,11 @@ export function ExhibitionAsset({apiFetch,id,alt,large=false}:{apiFetch:typeof f
 export function ZoomAsset({apiFetch,id,label,textOnly=false}:{apiFetch:typeof fetch;id:string;label:string;textOnly?:boolean}){
  const [open,setOpen]=useState(false);
  return <>
-  <button type="button" className="expo-cover" aria-label={'放大 '+label} onClick={()=>setOpen(true)}>
-   {textOnly?'放大':<ExhibitionAsset apiFetch={apiFetch} id={id} alt={label}/>}
+  <button type="button" className={textOnly?"v2-icon-button":"expo-cover"} aria-label={'放大 '+label} onClick={()=>setOpen(true)}>
+   {textOnly?<ActionIcon name="view"/>:<ExhibitionAsset apiFetch={apiFetch} id={id} alt={label}/>}
   </button>
-  {open&&<WorkspaceDialog title={label} busy={false} onClose={()=>setOpen(false)}>
-   <div className="grid h-[66dvh] place-items-center"><ExhibitionAsset large apiFetch={apiFetch} id={id} alt={label}/></div>
-  </WorkspaceDialog>}
+  {open&&<ExhibitionDialog title={label} busy={false} onClose={()=>setOpen(false)}>
+   <div className="prd-media-dialog-body grid h-[66dvh] place-items-center"><ExhibitionAsset large apiFetch={apiFetch} id={id} alt={label}/></div>
+  </ExhibitionDialog>}
  </>;
 }
