@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {execFileSync} from 'node:child_process';
 import {buildKnowledge} from './fabric-knowledge-graph.mjs';
-import {buildChangePlan,classifyChange} from './fabric-change-router.mjs';
+import {buildChangePlan,classifyChange,formatPlan} from './fabric-change-router.mjs';
 
 function fixture(run) {
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'fabric-change-router-'));
@@ -30,6 +30,19 @@ function fixture(run) {
   put('scripts/fabric-knowledge-registry.json',JSON.stringify(registry));
   try{run({root,put,registry});}finally{fs.rmSync(root,{recursive:true,force:true});}
 }
+test('internal UI plans surface the catalog without routing unrelated changes to it',()=>fixture(({root})=>{
+  const graph=buildKnowledge(root);
+  const plan=(file,kind='behavior')=>buildChangePlan(graph,'scripts/local.mjs',{kind,files:[file]});
+  const ui=plan('src/components/SampleList.tsx');
+  assert.equal(ui.componentLibrary.query,'node tools/ui-preview/fabric-ui.mjs --list');
+  assert.ok(formatPlan(ui).includes(ui.componentLibrary.preview));
+  assert.ok(plan('src/components/form.css','style').componentLibrary);
+  for(const file of ['miniprogram/pages/home/index.wxss','src/components/customer-share/PublicPatternPage.tsx',
+    'src/components/SampleList.test.tsx','server/customers/model.ts']){
+    assert.equal(plan(file).componentLibrary,undefined);
+  }
+  assert.equal(plan('src/components/SampleList.tsx','release').componentLibrary,undefined);
+}));
 test('Fabric skills select only applicable workflows and keep release authorization separate',()=>fixture(({root,put})=>{
   const dev='fabric-development', rel='fabric-release', ui=['fabric-ui-design','fabric-ui-ux-qa'];
   const master='fabric-product-master-v2', mini='fabric-miniapp-ui';

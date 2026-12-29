@@ -4,14 +4,9 @@ import {ArrowRight,Check,ChevronRight,ClipboardList,Code2,Download,Eye,Info,Laye
 import {Button,IconButton,Input,Textarea,FormField,SearchInput,Checkbox,Select,DateRangePicker,Tabs,Dialog,Drawer,Tooltip,Pagination,Badge,Empty,Skeleton} from '../../src/components/ui/fabric';
 import './fabric-ui.css';
 
-const sections=[
-  {title:'按钮与操作',icon:MousePointer2,items:[['Button','按钮'],['IconButton','图标按钮'],['Tooltip','文字提示']]},
-  {title:'输入与选择',icon:SlidersHorizontal,items:[['Input','输入框'],['SearchInput','搜索框'],['Select','下拉选择'],['Checkbox','复选框'],['Textarea','多行文本'],['FormField','表单字段'],['DateRangePicker','日期范围']]},
-  {title:'弹窗与导航',icon:PanelRight,items:[['Dialog','弹窗'],['Drawer','抽屉'],['Tabs','页签'],['Pagination','分页']]},
-  {title:'状态与反馈',icon:Layers3,items:[['Badge','状态标签'],['Empty','空状态'],['Skeleton','加载占位']]},
-  {title:'选择客户',icon:UsersRound,items:[['CustomerPicker','客户选择流程']]},
-  {title:'设计变量',icon:Palette,items:[['Tokens','颜色与尺寸']]},
-];
+import {catalog} from './fabric-ui-catalog.mjs';
+const icons:Record<string,typeof Palette>={MousePointer2,SlidersHorizontal,PanelRight,Layers3,UsersRound,Palette};
+const sections=catalog.map(group=>({...group,icon:icons[group.icon]}));
 const items=sections.flatMap(s=>s.items);
 const tones=['neutral','info','success','warning','danger'] as const;
 const clients=[['江南服饰','林女士','杭州'],['梧桐制衣','周先生','苏州'],['青禾设计','陈女士','上海'],['南风女装','许女士','绍兴']];

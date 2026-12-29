@@ -120,8 +120,17 @@ export function buildChangePlan(graph,selector,options={}) {
     : tier==='P2'
       ? ['Run only selected companion/AC-mapped tests','Review exact diff and affected user path','Run typecheck/build only if shared types, public API, or build inputs changed']
       : ['Run selected tests plus relevant security/data/transaction checks','Verify database/migration behavior in an authorized isolated environment when applicable','Review rollback and permission boundaries'];
+  const internalUi=kind!=='release'&&effectiveFiles.some(file=>!isTest(file)&&
+    /^(?:src\/(?!components\/customer-share\/|.*\/Public).+\.(?:tsx|jsx|css|scss)|tools\/ui-preview\/fabric-ui\.(?:tsx|css|mjs))$/.test(file));
+  const componentLibrary=internalUi?{
+    guide:'docs/ui-design/README.md#fabric-ui',
+    query:'node tools/ui-preview/fabric-ui.mjs --list',
+    preview:'node tools/ui-preview/fabric-ui.mjs --serve',
+    source:'src/components/ui/fabric/index.tsx',
+  }:null;
   return {
     selector,kind,tier,requirementIds,acceptanceIds,domains:actualDomains,
+    ...(componentLibrary?{componentLibrary}:{}),
     readFirst:tier==='P1'?[...effectiveFiles]:[
       ...(requirementIds.length?['docs/project/项目需求总览.md (matching requirement section only)']:[]),
       ...(acceptanceIds.length?['docs/product-master/product-master-v2-requirements.md (matching AC rows only)']:[]),
@@ -157,6 +166,10 @@ export function formatPlan(p) {
   const list=a=>a.length?a.map(x=>'- '+x).join('\n'):'- None';
   return ['Fabric change plan','Tier: '+p.tier+' | Kind: '+p.kind,'Selector: '+p.selector,
     'Project skills (suggested, no authorization): '+p.skills.join(', '),
+    ...(p.componentLibrary?[
+      'Fabric UI · 后台控件先查 '+p.componentLibrary.guide+'，确认验收范围再复用，未通过不替换。',
+      '查询 '+p.componentLibrary.query+' [关键词] · 预览 '+p.componentLibrary.preview
+    ]:[]),
     'Requirements: '+(p.requirementIds.join(', ')||'unmapped'),'ACs: '+(p.acceptanceIds.join(', ')||'none mapped'),
     'Domains: '+(p.domains.join(', ')||'unmapped'),'Read only:',list(p.readFirst),
     'Optional references (only if a concrete gap remains):',list(p.optionalDocumentCandidates),

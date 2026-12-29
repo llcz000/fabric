@@ -1,12 +1,22 @@
-// node tools/ui-preview/fabric-ui.mjs [--check | --serve]
+// node tools/ui-preview/fabric-ui.mjs [--list [query] | --check | --serve]
 // Bundle only the gallery. The offline copy never contacts application APIs.
-import {build} from 'vite';
-import {mkdir,writeFile,readFile} from 'node:fs/promises';
+import {catalog} from './fabric-ui-catalog.mjs';
+import {mkdir,writeFile,readFile,rename} from 'node:fs/promises';
 import {createServer} from 'node:http';
 import {createHash} from 'node:crypto';
 import assert from 'node:assert/strict';
 import {resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
+const [mode,query='']=process.argv.slice(2);
+if(mode==='--list'){
+ const labels={component:'基础组件',example:'业务示例',tokens:'设计变量'};
+ const rows=catalog.flatMap(group=>group.items.map(([id,name])=>
+   [labels[group.kind],group.title,id,name].join(' / ')));
+ console.log(rows.filter(row=>row.toLowerCase().includes(query.trim().toLowerCase())).join('\n')||'未找到匹配项');
+ process.exit(0);
+}
+if(mode&&mode!=='--serve'&&mode!=='--check')throw Error('Use --list [query], --serve, --check, or no arguments for offline build');
+const {build}=await import('vite');
 const dir='artifacts/fabric-ui-desktop';
 await mkdir(dir,{recursive:true});
 const {output}=await build({logLevel:'error',build:{write:false,copyPublicDir:false,
@@ -16,15 +26,33 @@ const css=output.filter(f=>f.fileName.endsWith('.css')).map(f=>f.source).join('\
 const shell=await readFile('tools/ui-preview/entries/fabric-ui.html','utf8');
 const html=shell.replace('</head>',()=>'<style>'+css+'</style></head>').replace(/<script type="module".*?<\/script>/,
  ()=>'<script type="module">'+js.replace(/<\/script/gi,'<\\/script')+'</script>');
-await writeFile(dir+'/Fabric-UI.html',html);
-console.log('Ready: '+dir+'/Fabric-UI.html');
-if(process.argv.includes('--serve')||process.argv.includes('--check')){
- const server=createServer((req,res)=>{
+const file=dir+'/Fabric-UI.html';
+const checking=mode==='--check';
+async function publishPreview(){
+ const tmp=file+'.'+process.pid+'.tmp';
+ await writeFile(tmp,html);
+ await rename(tmp,file);
+ console.log('Ready: '+file);
+}
+if(!checking)await publishPreview();
+if(mode==='--serve'||checking){
+ const server=createServer(async(req,res)=>{
   if(req.url!=='/'&&req.url!=='/Fabric-UI.html'){res.writeHead(404);res.end();return;}
-  res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'});res.end(html);
+  try{
+   const body=checking?html:await readFile(file);
+   res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Fabric-Preview':'desktop'});res.end(body);
+  }catch{res.writeHead(503);res.end();}
  });
- const checking=process.argv.includes('--check');
- await new Promise((ok,reject)=>server.once('error',reject).listen(checking?0:52973,'127.0.0.1',ok));
+ try{
+  await new Promise((ok,reject)=>server.once('error',reject).listen(checking?0:52973,'127.0.0.1',ok));
+ }catch(error){
+  if(checking||error.code!=='EADDRINUSE')throw error;
+  const address='http://127.0.0.1:52973/';
+  const response=await fetch(address,{redirect:'error',signal:AbortSignal.timeout(3000)});
+  if(response.headers.get('X-Fabric-Preview')!=='desktop'||await response.text()!==html)throw error;
+  console.log('Reused: '+address);
+  process.exit(0);
+ }
  const url='http://127.0.0.1:'+server.address().port+'/';
  console.log(url);
  if(checking){
@@ -104,6 +132,19 @@ if(process.argv.includes('--serve')||process.argv.includes('--check')){
    await button('验收清单').click();
    await p.locator('.record').filter({hasText:'输入框'}).click();
    await p.getByLabel('输入框意见').waitFor();
+   for(const group of catalog){
+    await visit(group.title);
+    for(const [id] of group.items){
+     const card=p.locator('article#'+id);
+     assert(await card.locator('.play').isVisible(),id);
+     const usage=card.getByText('用法',{exact:true});
+     if(await usage.getAttribute('aria-expanded')!=='true')await usage.click();
+     assert((await card.locator('pre').innerText()).trim(),id);
+    }
+   }
+   checks.push('目录逐项核对示例和用法');
+   assert.deepEqual(errors,[]);
+   await publishPreview();
    const offline=await browser.newPage({viewport:{width:1280,height:850}});
    offline.setDefaultTimeout(4000);
    offline.on('pageerror',e=>errors.push(e.message));

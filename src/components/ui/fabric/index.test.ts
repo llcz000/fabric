@@ -28,8 +28,10 @@ test('a wrapped list has matching top and bottom page controls',()=>{
   assert.ok(output.indexOf('列表顶部')<output.indexOf('末页内容')&&output.indexOf('末页内容')<output.indexOf('列表底部'));
   assert.equal(output.match(/目标页码/g)?.length,2);
 });
-test('all public components have an entry in the desktop gallery',async()=>{
-  const {readFileSync}=await import('node:fs');
-  const gallery=readFileSync('tools/ui-preview/fabric-ui.tsx','utf8');
-  for(const key of Object.keys(ui))assert.ok(gallery.includes("['"+key+"',"),key);
+test('the catalog covers each public component exactly once and separates examples',async()=>{
+  const {catalog}=await import('../../../../tools/ui-preview/fabric-ui-catalog.mjs');
+  const ids=catalog.flatMap(group=>group.items.map(([id])=>id));
+  assert.equal(new Set(ids).size,ids.length);
+  const components=catalog.filter(group=>group.kind==='component').flatMap(group=>group.items.map(([id])=>id));
+  assert.deepEqual(components.sort(),Object.keys(ui).sort());
 });
