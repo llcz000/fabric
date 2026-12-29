@@ -2,7 +2,7 @@ import {ActionIcon} from './ActionIcon';
 import React,{useEffect,useId,useRef,useState} from 'react';
 import type {CatalogProductImages} from './catalogModel';
 
-export type CatalogImageResolver=(ids:string[],variant:'thumbnail'|'display'|'original',signal?:AbortSignal)=>Promise<Map<string,string>>;
+export type CatalogImageResolver=(ids:string[],variant:'thumbnail'|'display'|'original',signal?:AbortSignal,options?:import('./catalogModel').ImageResolveOptions)=>Promise<Map<string,string>>;
 const roles=[['fabricDisplay','面料大图'],['detail','面料细节图'],['aiEffect','效果图']] as const;
 type Role=typeof roles[number][0];
 

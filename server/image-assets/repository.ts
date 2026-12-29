@@ -115,6 +115,9 @@ export interface AssetRepository {
   createUploadSession(input: NewUploadSession): Promise<UploadSessionRecord>;
   getUploadSession(id: string): Promise<UploadSessionRecord | null>;
   finalizeUploadSession(input: FinalizedUpload): Promise<FinalizedUploadResult>;
+  getAccessRows?(requests: {assetId: string; variant: AssetVariantRecord['variant']}[]): Promise<{
+    asset: ImageAssetRecord; variant: string | null; objectKey: string | null;
+  }[]>;
   getAsset(id: string): Promise<ImageAssetRecord | null>;
   getVariants(assetId: string): Promise<AssetVariantRecord[]>;
   claimNextJob(now: Date): Promise<ProcessingJob | null>;

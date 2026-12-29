@@ -1,3 +1,5 @@
+import {createImageReadCache} from '../../../server/image-assets/readCache';
+
 /** P4-4 Fabric V2 product list API/interaction model; never use legacy product endpoints. */
 export type CatalogStatus='active'|'inactive'|'all';
 export type CardAssociation='all'|'linked'|'unlinked';
@@ -144,13 +146,19 @@ function validAssetId(id:string):boolean{return UUID.test(id);}
 type ImageVariant='thumbnail'|'display'|'original';
 type ImageGrant={url:string;expires:number};
 const imageSessions=new WeakMap<typeof fetch,{
+ previews:ReturnType<typeof createImageReadCache<Blob>>;
  grants:Map<string,ImageGrant>;pending:Map<string,Promise<ImageGrant|undefined>>;
 }>();
 
 // Use only for a transport bound to one immutable authenticated session.
 export function cacheSessionImageUrls(apiFetch:typeof fetch):typeof fetch{
- imageSessions.set(apiFetch,{grants:new Map(),pending:new Map()});
+ imageSessions.set(apiFetch,{previews:createImageReadCache<Blob>(8*1024*1024,60_000,blob=>blob.size),grants:new Map(),pending:new Map()});
  return apiFetch;
+}
+
+export function readSessionPreview(apiFetch:typeof fetch,path:string,load:()=>Promise<Blob>){
+ const session=imageSessions.get(apiFetch);
+ return session?session.previews(path,load):load();
 }
 
 async function requestImageGrants(apiFetch:typeof fetch,ids:string[],variant:ImageVariant,signal?:AbortSignal){
@@ -182,13 +190,14 @@ export function cachedThumbnailUrls(apiFetch:typeof fetch,ids:string[]){
  return urls;
 }
 
-export async function resolveImageUrls(apiFetch:typeof fetch,ids:string[],variant:ImageVariant,signal?:AbortSignal):Promise<Map<string,string>>{
+export type ImageResolveOptions={onCached?:(urls:Map<string,string>)=>void;refresh?:boolean};
+export async function resolveImageUrls(apiFetch:typeof fetch,ids:string[],variant:ImageVariant,signal?:AbortSignal,options?:ImageResolveOptions):Promise<Map<string,string>>{
  const unique=[...new Set(ids.filter(Boolean))];
  if(unique.some(id=>!validAssetId(id))||unique.length>100)throw Error('非法图片资产编号');
  const urls=new Map<string,string>();
  if(!unique.length)return urls;
  signal?.throwIfAborted();
- const session=variant==='original'?undefined:imageSessions.get(apiFetch);
+ const session=imageSessions.get(apiFetch);
  if(!session){
   for(const [id,grant] of await requestImageGrants(apiFetch,unique,variant,signal))urls.set(id,grant.url);
   return urls;
@@ -197,7 +206,7 @@ export async function resolveImageUrls(apiFetch:typeof fetch,ids:string[],varian
  const minimumExpiry=Date.now()+30_000;
  const missing=unique.filter(id=>{
   const grant=session.grants.get(key(id));
-  if(grant&&grant.expires>minimumExpiry){
+  if(!options?.refresh&&grant&&grant.expires>minimumExpiry){
    // Keep frequently revisited thumbnails resident while browsing long galleries.
    session.grants.delete(key(id));
    session.grants.set(key(id),grant);
@@ -207,6 +216,7 @@ export async function resolveImageUrls(apiFetch:typeof fetch,ids:string[],varian
   session.grants.delete(key(id));
   return !session.pending.has(key(id));
  });
+ if(urls.size&&urls.size<unique.length)options?.onCached?.(new Map(urls));
  if(missing.length){
   // One consumer's navigation must not cancel a request shared by other views.
   const batch=requestImageGrants(apiFetch,missing,variant);
@@ -215,7 +225,7 @@ export async function resolveImageUrls(apiFetch:typeof fetch,ids:string[],varian
    session.pending.set(entry,batch.then(grants=>{
     const grant=grants.get(id);
     if(grant&&grant.expires>Date.now()+30_000){
-     session.grants.set(entry,grant);
+     session.grants.set(entry,variant==='original'?{...grant,expires:Math.min(grant.expires,Date.now()+90_000)}:grant);
      if(session.grants.size>512)session.grants.delete(session.grants.keys().next().value!);
     }
     return grant;

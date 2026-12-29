@@ -4,7 +4,7 @@ import React from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
 import {
  buildCatalogUrl,reduceCatalogFilters,emptyCatalogFilters,parseCatalogPage,
- loadCatalogTags,fetchCatalogPage,createLatestRequestGuard,resolveImageUrls,cacheSessionImageUrls,cachedThumbnailUrls
+ loadCatalogTags,fetchCatalogPage,createLatestRequestGuard,resolveImageUrls,cacheSessionImageUrls,cachedThumbnailUrls,readSessionPreview
 } from './catalogModel';
 import {CatalogV2Table,ProductCatalogV2,CatalogDeleteConfirmation} from './ProductCatalogV2';
 import type {CatalogProduct} from './catalogModel';
@@ -224,4 +224,46 @@ test('product sorting preview covers all pages, natural master and colorway orde
   const desc=await (await relatedProductsPreview(new URL('https://test.invalid/api/v2/products?fabricId=1&sort=numberDesc&limit=50&offset=0'))).json();
   assert.equal(desc.items[0].productNo,'G100-10-F001');
  }finally{if(before)Object.defineProperty(globalThis,'location',before);else Reflect.deleteProperty(globalThis,'location');}
+});
+
+test('PERF-03 returns 49 hits before a slow miss, shares pending requests and separates original retries',async()=>{
+ const ids=Array.from({length:50},(_,n)=>'aaaa1111-1111-4111-8111-'+String(n).padStart(12,'0'));
+ const batches:string[][]=[];
+ const fetcher=cacheSessionImageUrls(async(_,init)=>{
+  const {requests}=JSON.parse(String(init?.body));
+  batches.push(requests.map((r:{assetId:string})=>r.assetId));
+  return Response.json({results:requests.map((r:{assetId:string})=>({...r,url:'https://signed.invalid/'+r.assetId,
+   expiresAt:new Date(Date.now()+180000).toISOString()}))});
+ });
+ await resolveImageUrls(fetcher,ids.slice(0,49),'thumbnail');
+ const ctrl=new AbortController();
+ let count=0;
+ const pending=resolveImageUrls(fetcher,ids,'thumbnail',ctrl.signal,{onCached:hits=>count=hits.size});
+ assert.equal(count,49);
+ ctrl.abort();
+ const next=resolveImageUrls(fetcher,ids,'thumbnail');
+ await assert.rejects(pending,{name:'AbortError'});
+ assert.equal((await next).size,50);
+ assert.deepEqual(batches,[ids.slice(0,49),ids.slice(49)]);
+ const original=(refresh=false)=>resolveImageUrls(fetcher,[ids[0]],'original',undefined,{refresh});
+ await Promise.all([original(),original()]);
+ await original();
+ assert.equal(batches.length,3);
+ await original(true);
+ assert.equal(batches.length,4);
+});
+
+test('PERF-03 preview reuse is scoped to session and size, failed reads are not retained',async()=>{
+ const session=()=>cacheSessionImageUrls(async()=>Response.error());
+ const a=session(),b=session();
+ let reads=0;
+ const load=async()=>new Blob([String(++reads)]);
+ await Promise.all([readSessionPreview(a,'preview',load),readSessionPreview(a,'preview',load)]);
+ await readSessionPreview(a,'preview',load);
+ assert.equal(reads,1);
+ await readSessionPreview(a,'thumbnail',load);
+ await readSessionPreview(b,'preview',load);
+ await assert.rejects(readSessionPreview(b,'thumbnail',async()=>{throw Error('offline');}));
+ await readSessionPreview(b,'thumbnail',load);
+ assert.equal(reads,4);
 });

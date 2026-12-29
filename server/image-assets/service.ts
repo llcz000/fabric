@@ -197,6 +197,21 @@ export class ImageAssetService {
     if (requests.length > 100) {
       throw new ImageAssetError('IMAGE_LIMIT_EXCEEDED', 413, false, 'At most 100 asset URLs may be requested');
     }
+    if (requests.length > 1 && this.repository.getAccessRows) {
+      const rows = await this.repository.getAccessRows(requests);
+      const assets = new Map(rows.map(row => [row.asset.id, row.asset]));
+      const keys = new Map(rows.map(row => [row.asset.id + ':' + row.variant, row.objectKey]));
+      const authorized = requests.map(({assetId, variant}) => {
+        this.checkReady(this.checkAuthorized(assets.get(assetId), principalId));
+        const key = keys.get(assetId + ':' + variant);
+        if (!key) throw new ImageAssetError('ASSET_NOT_READY', 409, true, 'Asset variant is not ready');
+        return key;
+      });
+      return Promise.all(requests.map(async (request, index) => {
+        const signed = await this.storage.signGet(authorized[index], this.accessUrlTtlSeconds);
+        return { ...request, url: signed.url, expiresAt: signed.expiresAt };
+      }));
+    }
     return Promise.all(requests.map(async (request) => {
       const asset = await this.requireReadyAsset(request.assetId, principalId);
       const variant = await this.requireVariant(asset.id, request.variant);
@@ -270,7 +285,10 @@ export class ImageAssetService {
   }
 
   private async requireReadyAsset(assetId: string, principalId: string): Promise<ImageAssetRecord> {
-    const asset = await this.requireAuthorizedAsset(assetId, principalId);
+    return this.checkReady(await this.requireAuthorizedAsset(assetId, principalId));
+  }
+
+  private checkReady(asset: ImageAssetRecord) {
     if (asset.status !== 'ready') {
       throw new ImageAssetError('ASSET_NOT_READY', 409, true, 'Asset is not ready');
     }
@@ -278,7 +296,10 @@ export class ImageAssetService {
   }
 
   private async requireAuthorizedAsset(assetId: string, principalId: string): Promise<ImageAssetRecord> {
-    const asset = await this.repository.getAsset(assetId);
+    return this.checkAuthorized(await this.repository.getAsset(assetId), principalId);
+  }
+
+  private checkAuthorized(asset: ImageAssetRecord | null | undefined, principalId: string) {
     if (!asset) throw new ImageAssetError('ASSET_NOT_FOUND', 404, false, 'Asset not found');
     const creatorWindowOpen = asset.createdBy === principalId
       && this.now().getTime() < asset.createdAt.getTime() + CREATOR_BINDING_WINDOW_MS

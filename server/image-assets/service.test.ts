@@ -17,6 +17,8 @@ import type {
   ReconciliationCandidate,
   ReconciliationCursor,
 } from './repository';
+import { createPinnedV2Database } from '../product-master/v2ProductionTarget';
+import { MySqlAssetRepository } from './mysqlRepository';
 import { ImageAssetService } from './service';
 import { assetObjectKey, type StorageAdapter, type UploadGrant } from './storage';
 import type {
@@ -1681,4 +1683,43 @@ test('reconciliation cursor advances past the first batch on subsequent runs', a
   const second = await worker.reconcileOnce(1);
   assert.equal(second.missingObjects, 1);
   assert.equal(repository.requireAsset(newerId).status, 'degraded');
+});
+
+test('PERF-03 signs 50 images with one target check and one joined read, authorizing before signing', async () => {
+  const requests = Array.from({length: 50}, (_, i) => ({
+    assetId: 'image-' + i, variant: i % 2 ? 'thumbnail' as const : 'original' as const,
+  }));
+  const rows = requests.map(({assetId, variant}) => ({
+    id: assetId, variant, object_key: assetId + '/' + variant, ref_count: 1, status: 'ready',
+    created_at: START, updated_at: START, created_by: 'owner',
+  })).reverse();
+  let calls = 0, releases = 0, signed = 0, database = 'fixture';
+  const pool = createPinnedV2Database({async getConnection() {
+    return {
+      async beginTransaction(){}, async commit(){}, async rollback(){}, release(){ releases++; },
+      async query(sql, params) {
+        calls++;
+        if (sql.includes('DATABASE()')) return [[{database_name: database, server_uuid: 'test'}], []];
+        assert.match(sql, /LEFT JOIN image_asset_variants/);
+        assert.deepEqual(params, [...requests.flatMap(r => [r.assetId, r.variant]), ...requests.map(r => r.assetId)]);
+        return [rows, []];
+      },
+    };
+  }}, {database: 'fixture', serverUuid: 'test'});
+  const storage = new MemoryStorage();
+  storage.signGet = async key => { signed++; return {url: key, expiresAt: START.toISOString()}; };
+  const service = new ImageAssetService(new MySqlAssetRepository(pool), storage);
+  const read = () => service.getAccessUrls(requests, 'viewer');
+  assert.deepEqual((await read()).map(r => r.url), requests.map(r => r.assetId + '/' + r.variant));
+  assert.deepEqual([calls, releases, signed], [2, 1, 50]);
+  rows[0].ref_count = 0;
+  await assert.rejects(read, {code: 'ASSET_ACCESS_DENIED'});
+  rows[0].ref_count = 1;
+  rows[0].status = 'processing';
+  await assert.rejects(read, {code: 'ASSET_NOT_READY'});
+  rows.pop();
+  await assert.rejects(read, {code: 'ASSET_NOT_FOUND'});
+  database = 'other';
+  await assert.rejects(read, /storage unavailable/);
+  assert.deepEqual([calls, releases, signed], [9, 5, 50]);
 });

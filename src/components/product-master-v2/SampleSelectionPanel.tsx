@@ -31,6 +31,7 @@ export interface SampleSelectionPanelProps {
  readOnly?:boolean;
  addManual?:SelectionApi['addManual'];
  searchManual?:ManualSelectionPaneProps['search'];
+ cachedThumbnails?:(ids:string[])=>Map<string,string>;
  resolveThumbnails?:ManualSelectionPaneProps['resolveThumbnails'];
  onRescan?:()=>Promise<void>|void;
  onExport?:(session:SampleSessionPage['session'],onUpdated:()=>Promise<void>)=>Promise<boolean|void>;
@@ -52,7 +53,7 @@ function sampleSourceStatus(group:SelectedCardRow,item:SelectedItem){
  return labels.join('，');
 }
 
-export function SampleSelectionPanel({sessionId,load,removeItems,undoRemoval,readOnly=false,addManual,searchManual,resolveThumbnails,resolveImages,scanCard,onBusyChange,onRescan,onExport,initialPage}:SampleSelectionPanelProps){
+export function SampleSelectionPanel({sessionId,load,removeItems,undoRemoval,readOnly=false,addManual,searchManual,cachedThumbnails,resolveThumbnails,resolveImages,scanCard,onBusyChange,onRescan,onExport,initialPage}:SampleSelectionPanelProps){
  const toast=useToast();
  const [page,setPage]=useState<SampleSessionPage|null>(
   initialPage?.session.id===sessionId?initialPage:null);
@@ -78,20 +79,31 @@ export function SampleSelectionPanel({sessionId,load,removeItems,undoRemoval,rea
  const thumbnailKey=JSON.stringify(page?.session.id===sessionId?thumbnailIds:[]);
  const [thumbnailData,setThumbnailData]=useState<{sessionId:string;resolver:typeof resolveThumbnails;urls:Map<string,string>;failed:Set<string>}|null>(null);
  const thumbnails=thumbnailData?.sessionId===sessionId&&thumbnailData.resolver===resolveThumbnails?thumbnailData:null;
+ // Progress renders must not restart the in-flight serial batches.
+ const lastThumbnails=useRef(thumbnailData);
  useEffect(()=>{
+  if(!resolveThumbnails)return;
+  const previous=lastThumbnails.current;
+  const same=previous?.sessionId===sessionId&&previous.resolver===resolveThumbnails;
   const ids:string[]=JSON.parse(thumbnailKey);
-  const missing=ids.filter(id=>!thumbnails?.urls.has(id)&&!thumbnails?.failed.has(id));
-  if(!missing.length||!resolveThumbnails)return;
+  const hits=cachedThumbnails?.(ids)??new Map<string,string>();
+  const known=new Map(same?previous.urls:[]);
+  const errors=new Set(same?previous.failed:[]);
+  hits.forEach((url,id)=>{known.set(id,url);errors.delete(id);});
+  const missing=ids.filter(id=>!known.has(id)&&!errors.has(id));
   const controller=new AbortController();
   const save=(urls:Map<string,string>,failed:Set<string>)=>{
    if(controller.signal.aborted)return;
-   setThumbnailData({sessionId,resolver:resolveThumbnails,
-    urls:new Map([...(thumbnails?.urls??[]),...urls]),failed:new Set([...(thumbnails?.failed??[]),...failed])});
+   urls.forEach((url,id)=>known.set(id,url));
+   failed.forEach(id=>{if(!known.has(id))errors.add(id);});
+   lastThumbnails.current={sessionId,resolver:resolveThumbnails,urls:new Map(known),failed:new Set(errors)};
+   setThumbnailData(lastThumbnails.current);
   };
-  void resolveSelectionThumbnails(missing,resolveThumbnails,controller.signal)
+  if(hits.size)save(new Map(),new Set());
+  if(missing.length)void resolveSelectionThumbnails(missing,resolveThumbnails,controller.signal,save)
    .then(({urls,failed})=>save(urls,failed)).catch(()=>save(new Map(),new Set(missing)));
   return()=>controller.abort();
- },[sessionId,thumbnailKey,resolveThumbnails,thumbnails]);
+ },[sessionId,thumbnailKey,resolveThumbnails,cachedThumbnails]);
  const ticket=useRef(0);
  const manualPending=useRef(false),removePending=useRef(false),exportPending=useRef(false);
 

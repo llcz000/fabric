@@ -7,7 +7,7 @@ type Props = {
  apiFetch: typeof fetch;
  filters: PatternFilters;
  exhibitionEnabled?: boolean;
- resolveImages(ids: string[], variant: 'thumbnail', signal?: AbortSignal): Promise<Map<string, string>>;
+ resolveImages(ids: string[], variant: 'thumbnail', signal?: AbortSignal, options?: import('./catalogModel').ImageResolveOptions): Promise<Map<string, string>>;
  onPreview(master: PatternMasterItem, version: PatternVersionItem, thumbnail?: string): void;
 };
 
@@ -82,7 +82,12 @@ export function PatternImageGrid({apiFetch, filters, exhibitionEnabled=false, re
    while (waiting.size && !controller.signal.aborted) {
     const batch = Array.from(waiting).slice(0, 48);
     batch.forEach(id => waiting.delete(id));
-    const urls = await resolveImages(batch, 'thumbnail', controller.signal).catch(() => new Map<string, string>());
+    const cached = new Map<string,string>();
+    const urls = await resolveImages(batch, 'thumbnail', controller.signal, {onCached: hits => {
+     if (controller.signal.aborted) return;
+     hits.forEach((url,id) => cached.set(id,url));
+     setThumbnails(previous => new Map([...previous,...hits]));
+    }}).catch(() => cached);
     if (controller.signal.aborted) break;
     setThumbnails(previous => {
      const next = new Map(previous);

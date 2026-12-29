@@ -258,6 +258,25 @@ export class MySqlAssetRepository implements AssetRepository {
     return finalized;
   }
 
+  async getAccessRows(requests: {assetId: string; variant: AssetVariantRecord['variant']}[]) {
+    const ids = [...new Set(requests.map(request => request.assetId))];
+    if (!ids.length) return [];
+    // A single pool query keeps target verification and a consistent asset/variant snapshot.
+    const pairs = requests.map(() => '(?, ?)').join(', ');
+    const result = await this.pool.query(
+      `SELECT a.*, v.variant, v.object_key FROM image_assets a
+       LEFT JOIN image_asset_variants v ON v.asset_id = a.id
+         AND (v.asset_id, v.variant) IN (${pairs})
+       WHERE a.id IN (${ids.map(() => '?').join(', ')})`,
+      [...requests.flatMap(({assetId, variant}) => [assetId, variant]), ...ids],
+    );
+    return rows(result).map(row => ({
+      asset: mapAsset(row),
+      variant: row.variant == null ? null : String(row.variant),
+      objectKey: row.object_key == null ? null : String(row.object_key),
+    }));
+  }
+
   async getAsset(id: string): Promise<ImageAssetRecord | null> {
     const found = rows(await this.pool.query('SELECT * FROM image_assets WHERE id = ?', [id]));
     return found[0] ? mapAsset(found[0]) : null;

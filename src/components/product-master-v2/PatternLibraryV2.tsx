@@ -43,13 +43,13 @@ export interface PatternLibraryV2Props{
  catalogRevision?:number;miniappEnabled?:boolean;
  onShareMaster?(master:PatternMasterItem):void;onCreateProduct?(master:PatternMasterItem,version?:PatternVersionItem):void;
  onUploadPatternImage?(file:File):Promise<string>;
- resolvePatternImages?(ids:string[],variant:'thumbnail'|'display'|'original',signal?:AbortSignal):Promise<Map<string,string>>;
+ resolvePatternImages?(ids:string[],variant:'thumbnail'|'display'|'original',signal?:AbortSignal,options?:import('./catalogModel').ImageResolveOptions):Promise<Map<string,string>>;
 }
 
 export function PatternLibraryV2({apiFetch,canManage=false,initialView='grid',onCreateMaster,onEditorStateChange,onUploadPatternImage,resolvePatternImages,onShareMaster,onCreateProduct,catalogRevision,miniappEnabled=false}:PatternLibraryV2Props){
  const confirm=useConfirm();
  const toast=useToast();
- const imageResolver=useCallback((ids:string[],variant:'thumbnail'|'display'|'original',signal?:AbortSignal)=>resolvePatternImages?resolvePatternImages(ids,variant,signal):resolveImageUrls(apiFetch,ids,variant,signal),[apiFetch,resolvePatternImages]);
+ const imageResolver=useCallback((ids:string[],variant:'thumbnail'|'display'|'original',signal?:AbortSignal,options?:import('./catalogModel').ImageResolveOptions)=>resolvePatternImages?resolvePatternImages(ids,variant,signal,options):resolveImageUrls(apiFetch,ids,variant,signal,options),[apiFetch,resolvePatternImages]);
  const [filters,setFilters]=useState<PatternFilters>(()=>{
   const themeId=miniappEnabled&&typeof window!=='undefined'?new URLSearchParams(window.location.hash.split('?')[1]).get('themeId'):null;
   return {...initialPatternFilters,sort:defaultPatternNumberSort,...(themeId&&/^[1-9]\d{0,19}$/.test(themeId)?{themeId}:{})};
@@ -178,7 +178,11 @@ export function PatternLibraryV2({apiFetch,canManage=false,initialView='grid',on
     const map=inPlace?new Map(thumbs):new Map<string,string>();
     for(const batch of chunks(ids.filter(id=>!map.has(id)),throttle)){
      try{
-      const value=await imageResolver(batch,'thumbnail',ctrl.signal);
+      const value=await imageResolver(batch,'thumbnail',ctrl.signal,{onCached:cached=>{
+       if(ctrl.signal.aborted||!listGuard.current.isCurrent(rev))return;
+       for(const [id,url] of cached)map.set(id,url);
+       setThumbs(new Map(map));
+      }});
       if(ctrl.signal.aborted||!listGuard.current.isCurrent(rev))return;
       for(const [k,v] of value)map.set(k,v);
       setThumbs(new Map(map));

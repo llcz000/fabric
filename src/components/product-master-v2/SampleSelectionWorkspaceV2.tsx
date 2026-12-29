@@ -5,7 +5,7 @@ import type {SampleSessionPage} from '../../../server/customer-samples/sessionRe
 import {SampleSelectionPanel} from './SampleSelectionPanel';
 import {createSampleSelectionClient,createV2SelectionFetch,selectionAccessRevoked} from './sampleSelectionClient';
 import {searchManualCards} from './manualSelectionModel';
-import {resolveImageUrls} from './catalogModel';
+import {cachedThumbnailUrls,resolveImageUrls} from './catalogModel';
 import type {CatalogImageResolver} from './ProductImageTabs';
 import {createSampleOperationsClient} from './sampleOperationsModel';
 import {readSampleCardScanToken} from '../../lib/sampleCardScanLink';
@@ -37,8 +37,9 @@ export function SampleSelectionWorkspaceV2({sessionId,apiFetch,getV2SessionToken
  },[privateFetch,onAccessRevoked]);
  const search=useMemo(()=>(filters:Parameters<typeof searchManualCards>[1],signal?:AbortSignal)=>searchManualCards(privateFetch,filters,signal),[privateFetch]);
  // Keep the established image access adapter separate from the V2-only selection transport.
+ const cached=useMemo(()=>(ids:string[])=>cachedThumbnailUrls(apiFetch,ids),[apiFetch]);
  const thumbnails=useMemo(()=>(ids:string[],signal?:AbortSignal)=>resolveImages?resolveImages(ids,'thumbnail',signal):resolveImageUrls(apiFetch,ids,'thumbnail',signal),[apiFetch,resolveImages]);
- const images=useMemo<CatalogImageResolver>(()=>resolveImages??((ids,variant,signal)=>resolveImageUrls(apiFetch,ids,variant,signal)),[apiFetch,resolveImages]);
+ const images=useMemo<CatalogImageResolver>(()=>resolveImages??((ids,variant,signal,options)=>resolveImageUrls(apiFetch,ids,variant,signal,options)),[apiFetch,resolveImages]);
  const scanCard=async(value:string)=>{
   const signal=exportScope.current?.signal;
   const token=readSampleCardScanToken(value);
@@ -55,7 +56,7 @@ export function SampleSelectionWorkspaceV2({sessionId,apiFetch,getV2SessionToken
  };
  return <><MiniappShipping key={'shipping-'+sessionId} apiFetch={privateFetch} id={sessionId} readOnly={readOnly}/><SampleSelectionPanel key={sessionId} sessionId={sessionId}
   load={api.load} onExport={exportCards} remove={api.remove} removeItems={api.removeItems} undoRemoval={api.undoRemoval}
-  readOnly={readOnly} addManual={api.addManual} searchManual={search} resolveThumbnails={thumbnails} resolveImages={images}
+  readOnly={readOnly} addManual={api.addManual} searchManual={search} cachedThumbnails={cached} resolveThumbnails={thumbnails} resolveImages={images}
   onRescan={onRescan} scanCard={scanCard} initialPage={initialPage} onBusyChange={onBusyChange}/>{exporter.dialog}</>;
 }
 export default SampleSelectionWorkspaceV2;

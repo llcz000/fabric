@@ -43,7 +43,7 @@ export default function V2App(){
  const referenceNo=routeParams.get('refNo')?.slice(0,160);
  const miniappEnabled=useMiniappEnabled(apiFetch,Boolean(actor&&token));
  const error=token?companyError:loginError;
- const resolveImages=useCallback((ids:string[],variant:'thumbnail'|'display'|'original',signal?:AbortSignal)=>resolveImageUrls(apiFetch,ids,variant,signal),[apiFetch]);
+ const resolveImages=useCallback((ids:string[],variant:'thumbnail'|'display'|'original',signal?:AbortSignal,options?:import('./catalogModel').ImageResolveOptions)=>resolveImageUrls(apiFetch,ids,variant,signal,options),[apiFetch]);
  if(!token)return <main className="v2-login">
   <form onSubmit={login} className="v2-login-card" aria-label="账号登录">
    <div className="v2-login-brand"><span className="v2-brand-mark" aria-hidden="true">F</span><strong>Fabric</strong></div>

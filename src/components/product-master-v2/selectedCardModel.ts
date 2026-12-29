@@ -3,7 +3,7 @@ import {comparePatternNumbers,type PatternNumberSort} from '../../lib/patternNum
 export type SelectedItem=SampleSessionPage['items'][number];
 export interface SelectedCardRow{id:string;cardNo:string;retired:boolean;items:SelectedItem[]}
 /** Small serial batches limit signing/DB fan-out. Asset failures must not blank healthy siblings. */
-export async function resolveSelectionThumbnails(ids:string[],resolve:(ids:string[],signal?:AbortSignal)=>Promise<Map<string,string>>,signal:AbortSignal){
+export async function resolveSelectionThumbnails(ids:string[],resolve:(ids:string[],signal?:AbortSignal)=>Promise<Map<string,string>>,signal:AbortSignal,onProgress?:(urls:Map<string,string>,failed:Set<string>)=>void){
  const urls=new Map<string,string>(),failed=new Set<string>();
  async function batch(part:string[],retry=true):Promise<void>{
   signal.throwIfAborted();
@@ -16,7 +16,10 @@ export async function resolveSelectionThumbnails(ids:string[],resolve:(ids:strin
    else for(const id of part)failed.add(id);
   }
  }
- const unique=[...new Set(ids)];for(let i=0;i<unique.length;i+=20)await batch(unique.slice(i,i+20));
+ const unique=[...new Set(ids)];for(let i=0;i<unique.length;i+=20){
+  await batch(unique.slice(i,i+20));
+  if(i+20<unique.length)onProgress?.(new Map(urls),new Set(failed));
+ }
  return {urls,failed};
 }
 /** Keep stable card identities, never merge different fabrics or a recreated physical card. */
@@ -38,10 +41,17 @@ export function groupSelectedCards(items:SelectedItem[],sort?:PatternNumberSort)
 export async function loadCompleteSelection(load:(id:string,limit:number,offset:number)=>Promise<SampleSessionPage>,sessionId:string):Promise<SampleSessionPage>{
  const first=await load(sessionId,100,0),items=[...first.items];
  if(first.session.id!==sessionId||first.offset!==0||first.limit<1)throw Error('选样已变更，请重新读取');
- for(let offset=first.limit;offset<first.total;){
-  const next=await load(sessionId,100,offset);
-  if(next.session.id!==sessionId||next.total!==first.total||next.selectedCardCount!==first.selectedCardCount||next.offset!==offset||next.limit<1||!next.items.length)throw Error('选样已变更，请重新读取');
-  items.push(...next.items);offset+=next.limit;
+ // Keep at most two continuation pages in flight. Merge in offset order only.
+ for(let start=first.limit;start<first.total;start+=2*first.limit){
+  const offsets=[start,start+first.limit].filter(offset=>offset<first.total);
+  const pages=await Promise.all(offsets.map(offset=>load(sessionId,first.limit,offset)));
+  for(const [index,next] of pages.entries()){
+   const offset=offsets[index];
+   if(next.session.id!==sessionId||next.total!==first.total||next.selectedCardCount!==first.selectedCardCount||
+    next.offset!==offset||next.limit!==first.limit||next.items.length!==Math.min(first.limit,first.total-offset))
+    throw Error('选样已变更，请重新读取');
+   items.push(...next.items);
+  }
  }
  if(items.length!==first.total||new Set(items.map(i=>i.id)).size!==items.length||new Set(items.map(i=>i.productId)).size!==items.length)throw Error('选样已变更，请重新读取');
  return {...first,items,offset:0,limit:Math.max(100,items.length)};

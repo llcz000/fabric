@@ -58,7 +58,12 @@ export function ProductCatalogGrid({
    const assets=[...new Set(page.items.flatMap(product=>product.patternImageAssetId?[product.patternImageAssetId]:[]))]
     .filter(asset=>!signedAssets.current.has(asset));
    if(assets.length){
-    const urls=await imageResolver(assets,'thumbnail',controller.signal).catch(()=>new Map<string,string>());
+    let cached=new Map<string,string>();
+    const urls=await imageResolver(assets,'thumbnail',controller.signal,{onCached:hits=>{
+     if(controller.signal.aborted)return;
+     cached=hits;
+     setThumbnails(current=>new Map([...current,...hits]));
+    }}).catch(()=>cached);
     if(controller.signal.aborted)return;
     assets.forEach(asset=>signedAssets.current.add(asset));
     setThumbnails(current=>{

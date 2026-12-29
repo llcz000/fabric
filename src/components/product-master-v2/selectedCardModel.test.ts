@@ -45,3 +45,28 @@ test('complete loading keeps a 101-colorway card together and rejects cross-sess
 });
 
 test('current card identity takes precedence over an older still-active source',()=>{const selected=item(1);selected.sources.unshift({cardId:'2',cardNo:'G0886-F001',retired:false,firstScanEventId:'2'});Object.assign(selected.current,{currentCardId:'12',currentCardNo:'G0886-F018'});assert.equal(groupSelectedCards([selected])[0].id,'12');});
+
+test('PERF-03 publishes each selection batch before requesting the next one',async()=>{
+ const progress:number[]=[];
+ const result=await resolveSelectionThumbnails(Array.from({length:60},(_,i)=>String(i)),async ids=>{
+  assert.equal(progress.at(-1)??0,Number(ids[0]));
+  return new Map(ids.map(id=>[id,id]));
+ },new AbortController().signal,urls=>progress.push(urls.size));
+ assert.deepEqual(progress,[20,40]);
+ assert.equal(result.urls.size,60);
+});
+
+test('PERF-03 bounds continuation reads to two and preserves order even when pages finish in reverse',async()=>{
+ let active=0,peak=0;
+ const load=async(id:string,limit:number,offset:number)=>{
+  peak=Math.max(peak,++active);
+  if(offset===100)await new Promise(resolve=>setTimeout(resolve,5));
+  active--;
+  return {session:{id,customerReference:'客户'},total:301,selectedCardCount:1,limit,offset,
+   items:Array.from({length:Math.min(limit,301-offset)},(_,i)=>item(offset+i+1))};
+ };
+ const page=await loadCompleteSelection(load,'11');
+ assert.equal(peak,2);
+ assert.deepEqual(page.items.map(i=>i.id),Array.from({length:301},(_,i)=>String(i+1)));
+ await assert.rejects(loadCompleteSelection(async(id,l,o)=>({...await load(id,l,o),offset:o===200?100:o}),'11'),/变更/);
+});

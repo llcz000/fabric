@@ -238,7 +238,7 @@ export interface ProductCatalogV2Props{
 }
 /** P4 isolated component: deliberately not mounted over legacy ProductLibrary. */
 export function ProductCatalogV2({apiFetch,canManage=false,allowExport=true,initialView='grid',onViewChange,onCreate,onEdit,onDeleteRequest,onShare,onTryOn,resolveImages}:ProductCatalogV2Props){
- const imageResolver=useCallback<CatalogImageResolver>((ids,variant,signal)=>resolveImages?resolveImages(ids,variant,signal):resolveImageUrls(apiFetch,ids,variant,signal),[apiFetch,resolveImages]);
+ const imageResolver=useCallback<CatalogImageResolver>((ids,variant,signal,options)=>resolveImages?resolveImages(ids,variant,signal,options):resolveImageUrls(apiFetch,ids,variant,signal,options),[apiFetch,resolveImages]);
  const [linkedPreview]=useState(()=>typeof window!=='undefined'&&readV2Route(window.location.hash).params.get('preview')==='1');
  const [referenceNo]=useState(()=>typeof window==='undefined'?'':readV2Route(window.location.hash).params.get('refNo')?.slice(0,160)??'');
  const [filters,setFilters]=useState<CatalogFilters>(()=>{
@@ -324,7 +324,9 @@ export function ProductCatalogV2({apiFetch,canManage=false,allowExport=true,init
     const ids=result.items.map(x=>x.patternImageAssetId).filter((x):x is string=>Boolean(x));
     if(ids.length){
      try{
-      const urls=await imageResolver(ids,'thumbnail',controller.signal);
+      const urls=await imageResolver(ids,'thumbnail',controller.signal,{onCached:cached=>{
+       if(!controller.signal.aborted&&listGuard.current.isCurrent(ticket))setThumbnailUrls(cached);
+      }});
       if(!controller.signal.aborted&&listGuard.current.isCurrent(ticket))setThumbnailUrls(urls);
      }catch{/* An inaccessible asset must be a non-clickable placeholder, not a fake image. */}
     }
