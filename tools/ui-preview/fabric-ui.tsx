@@ -1,0 +1,117 @@
+import React,{useEffect,useState,type ReactNode} from 'react';
+import {createRoot} from 'react-dom/client';
+import {ArrowRight,Check,ChevronRight,ClipboardList,Code2,Download,Eye,Info,Layers3,LayoutGrid,MousePointer2,PanelRight,Palette,Plus,SlidersHorizontal,SquarePen,Trash2,UserRound,UsersRound} from 'lucide-react';
+import {Button,IconButton,Input,Textarea,FormField,SearchInput,Checkbox,Select,DateRangePicker,Tabs,Dialog,Drawer,Tooltip,Pagination,Badge,Empty,Skeleton} from '../../src/components/ui/fabric';
+import './fabric-ui.css';
+
+const sections=[
+  {title:'按钮与操作',icon:MousePointer2,items:[['Button','按钮'],['IconButton','图标按钮'],['Tooltip','文字提示']]},
+  {title:'输入与选择',icon:SlidersHorizontal,items:[['Input','输入框'],['SearchInput','搜索框'],['Select','下拉选择'],['Checkbox','复选框'],['Textarea','多行文本'],['FormField','表单字段'],['DateRangePicker','日期范围']]},
+  {title:'弹窗与导航',icon:PanelRight,items:[['Dialog','弹窗'],['Drawer','抽屉'],['Tabs','页签'],['Pagination','分页']]},
+  {title:'状态与反馈',icon:Layers3,items:[['Badge','状态标签'],['Empty','空状态'],['Skeleton','加载占位']]},
+  {title:'选择客户',icon:UsersRound,items:[['CustomerPicker','客户选择流程']]},
+  {title:'设计变量',icon:Palette,items:[['Tokens','颜色与尺寸']]},
+];
+const items=sections.flatMap(s=>s.items);
+const tones=['neutral','info','success','warning','danger'] as const;
+const clients=[['江南服饰','林女士','杭州'],['梧桐制衣','周先生','苏州'],['青禾设计','陈女士','上海'],['南风女装','许女士','绍兴']];
+const keys=['primary','hover','selected','border','ink','muted','danger','line','bg','radius','height','ring'];
+const storageKey='fabric-ui:desktop:0.1';
+type Review={state:string;note:string};
+type Book=Record<string,Review>;
+const initial=():Book=>{try{return JSON.parse(localStorage.getItem(storageKey)||'{}')||{}}catch{return {}}};
+function Gallery(){
+ const [page,setPage]=useState(0),[query,setQuery]=useState(''),[book,setBook]=useState(initial);
+ const [panel,setPanel]=useState(false),[message,setMessage]=useState(''),[volatile,setVolatile]=useState(false);
+ const [selected,setSelected]=useState(''),[filter,setFilter]=useState(''),[candidate,setCandidate]=useState('');
+ const [open,setOpen]=useState(''),[busy,setBusy]=useState(false),[tab,setTab]=useState('active');
+ const [value,setValue]=useState(''),[search,setSearch]=useState(''),[name,setName]=useState(''),[fabric,setFabric]=useState('默认排序');
+ const [dates,setDates]=useState<[string,string]>(['','']),[offset,setOffset]=useState(0);
+ const [checked,setChecked]=useState(false),[note,setNote]=useState(''),[draft,setDraft]=useState(''),[drawerValue,setDrawerValue]=useState('全部'),[pending,setPending]=useState('');
+ const [code,setCode]=useState(''),[review,setReview]=useState('');
+ const section=sections[page];
+ const reviewed=items.filter(([id])=>book[id]?.state);
+ const accepted=reviewed.filter(([id])=>book[id].state==='通过').length;
+ const matches=items.filter(([id,title])=>(id+title).toLowerCase().includes(query.trim().toLowerCase()));
+ useEffect(()=>{if(!message)return;const t=setTimeout(()=>setMessage(''),2100);return()=>clearTimeout(t)},[message]);
+ function update(id:string,patch:Partial<Review>){
+   const next={...book,[id]:{...(book[id]??{state:'',note:''}),...patch}};
+   setBook(next);try{localStorage.setItem(storageKey,JSON.stringify(next));setVolatile(false)}catch{setVolatile(true)}
+ }
+ function visit(index:number,id?:string){
+   setPage(index);setQuery('');setCode('');setReview('');setPanel(false);
+   requestAnimationFrame(()=>{window.scrollTo(0,0);if(id)document.getElementById(id)?.scrollIntoView({block:'start'})});
+ }
+ function download(){
+   const blob=new Blob(['\ufeffFabric UI 0.1 · 桌面验收\n\n'+items.map(([id,t])=>t+' / '+id+'　'+(book[id]?.state||'待验收')+'\n'+(book[id]?.note||'')).join('\n\n')],{type:'text/plain;charset=utf-8'});
+   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='Fabric-UI-桌面验收.txt';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
+ }
+ function row(...children:ReactNode[]){return <div className="row">{React.Children.toArray(children)}</div>}
+ function save(){setBusy(true);setTimeout(()=>{setBusy(false);setMessage('保存成功 · 仅供演示')},1000)}
+ const actions=[['预览',Eye],['编辑',SquarePen],['删除',Trash2]] as const;
+ const list=clients.filter(c=>c.join('').includes(filter.trim()));
+ const examples:Record<string,[string,ReactNode,string]>={
+  Button:['主要操作、辅助操作和不可撤销的操作使用不同层级。',<>
+    {row(<Button loading={busy} onClick={save}>{busy?'保存中':'保存'}</Button>,<Button variant="secondary" onClick={()=>setMessage('已取消')}>取消</Button>,<Button variant="quiet" onClick={()=>setMessage('已刷新示例')}>刷新</Button>,<Button variant="danger" onClick={()=>setMessage('演示操作，未删除数据')}>删除</Button>)}
+    {row(<Button onClick={()=>visit(4)}><Plus size={17}/>选择客户</Button>,<Button variant="secondary" onClick={download}><Download size={16}/>导出清单</Button>,<Button disabled>不可用</Button>,<Button loading>提交中</Button>)}
+    </>,'<Button onClick={save}>保存</Button>\n<Button variant="secondary">取消</Button>\n<Button variant="danger">删除</Button>'],
+  IconButton:['适用于表格行操作。悬停或键盘聚焦时显示名称。',row(...actions.map(([label,Icon])=><Tooltip key={label} text={label}><IconButton label={label} onClick={()=>setMessage(label+' · 仅供演示')}><Icon size={17}/></IconButton></Tooltip>),<IconButton label="新增" disabled><Plus size={17}/></IconButton>),'<IconButton label="编辑"><SquarePen size={17}/></IconButton>'],
+  Tooltip:['悬停或聚焦信息按钮，按 Esc 收起提示。',row('选样次数',<Tooltip text="同一客户在不同选样单中选中同一配色，分别计次。"><IconButton variant="quiet" label="查看统计规则"><Info size={17}/></IconButton></Tooltip>),'<Tooltip text="统计规则"><IconButton label="说明"><Info/></IconButton></Tooltip>'],
+  Input:['对照普通、只读与禁用状态。',<div className="columns"><Input aria-label="货号" placeholder="输入货号" value={value} onChange={e=>setValue(e.target.value)}/><Input aria-label="只读货号" readOnly value="G0315 · 只读"/><Input aria-label="禁用货号" value="暂不可编辑" disabled/></div>,'<Input aria-label="货号" placeholder="输入货号" />'],
+  SearchInput:['输入品名或货号，点击清空后焦点留在输入框。',<><SearchInput aria-label="搜索面料" placeholder="搜索货号或品名" value={search} onChange={setSearch}/><div className="suggest" aria-live="polite">{['G0315 · 人丝顺纡绉','G0393 · 人丝顺纡绉','G0909 · 人丝乔其'].filter(s=>s.toLowerCase().includes(search.trim().toLowerCase())).join('　 /　 ')||'没有匹配的面料'}</div></>,'<SearchInput aria-label="搜索面料" value={text} onChange={setText}/>'],
+  Select:['单选菜单沿用系统键盘操作。',row(<Select style={{width:200}} aria-label="排序" value={fabric} onChange={e=>setFabric(e.target.value)}><option>默认排序</option><option>按品名排序</option></Select>,<span className="secondary">当前 · {fabric}</span>),'<Select aria-label="排序"><option>默认排序</option><option>按品名排序</option></Select>'],
+  Checkbox:['点击文字也可以勾选。',row(<Checkbox checked={checked} onChange={e=>setChecked(e.target.checked)}>只看已选</Checkbox>,<Checkbox defaultChecked>有货</Checkbox>,<Checkbox disabled>已停用</Checkbox>),'<Checkbox defaultChecked>有货</Checkbox>'],
+  Textarea:['限制字数，支持换行。',<><Textarea aria-label="备注" maxLength={80} placeholder="输入选样备注" value={note} onChange={e=>setNote(e.target.value)}/><small>{note.length} / 80</small></>,'<Textarea aria-label="备注" maxLength={80}/>'],
+  FormField:['输入客户名称，错误提示会随内容修正。',<FormField required label="客户名称" hint="使用客户档案中的名称" error={name.trim()?'':'请填写客户名称'}>{p=><Input {...p} value={name} onChange={e=>setName(e.target.value)}/>}</FormField>,'<FormField label="客户名称" required>{props => <Input {...props}/>}</FormField>'],
+  DateRangePicker:['起止日期联动，清空可重置。',row(<DateRangePicker value={dates} onChange={setDates}/>,<Button variant="quiet" onClick={()=>setDates(['',''])}>清空</Button>),'<DateRangePicker value={dates} onChange={setDates}/>'],
+  Dialog:['确认后更新示例，取消或按 Esc 放弃修改。',row(<Dialog open={open==='dialog'} onOpenChange={v=>{setOpen(v?'dialog':'');setDraft(note)}} title="编辑选样备注" trigger={<Button><SquarePen size={16}/>编辑备注</Button>} footer={<><Button variant="secondary" onClick={()=>setOpen('')}>取消</Button><Button onClick={()=>{setNote(draft);setOpen('')}}>保存备注</Button></>}><Textarea aria-label="选样备注" maxLength={80} value={draft} onChange={e=>setDraft(e.target.value)}/></Dialog>,<span className="secondary">{note||'暂无备注'}</span>),'<Dialog open={open} onOpenChange={setOpen} title="编辑" trigger={<Button>编辑</Button>}>…</Dialog>'],
+  Drawer:['从右侧展开，应用后才更改筛选。',row(<Drawer title="筛选面料" open={open==='drawer'} onOpenChange={v=>{setOpen(v?'drawer':'');setPending(drawerValue)}} trigger={<Button variant="secondary"><SlidersHorizontal size={16}/>筛选面料</Button>} footer={<><Button variant="secondary" onClick={()=>setOpen('')}>取消</Button><Button onClick={()=>{setDrawerValue(pending);setOpen('')}}>应用筛选</Button></>}><FormField label="面料品名">{p=><Select {...p} value={pending} onChange={e=>setPending(e.target.value)}><option>全部</option><option>人丝顺纡绉</option><option>人丝乔其</option></Select>}</FormField></Drawer>,drawerValue),'<Drawer open={open} onOpenChange={setOpen} title="筛选" trigger={<Button>筛选</Button>}>…</Drawer>'],
+  Tabs:['方向键切换，Home / End 跳到首尾。',<Tabs label="选样状态" value={tab} onChange={setTab} items={[{id:'active',label:'选样单',panel:'当前选样单 · 12 份'},{id:'pending',label:'小程序待办',panel:'待处理 · 3 份'}]}/>,'<Tabs label="选样状态" items={items} value={tab} onChange={setTab}/>'],
+  Pagination:['复用现有分页组件，可直接跳到指定页。',<Pagination label="选样单分页" page={{offset,limit:20,total:149}} onPage={setOffset} summary={'共 149 条 · 当前 '+(offset+1)+'–'+Math.min(offset+20,149)+' 条'}/>,'<Pagination label="分页" page={page} onPage={setOffset} summary="共 149 条"/>'],
+  Badge:['状态同时使用文字和颜色。',row(...tones.map((t,i)=><Badge key={t} tone={t}>{['草稿','选样中','已完成','待确认','已失效'][i]}</Badge>)),'<Badge tone="success">已完成</Badge>'],
+  Empty:['没有搜索结果时提供可执行的下一步。',<Empty title="未找到匹配的客户"><Button variant="secondary" onClick={()=>visit(4)}>重新选择客户</Button></Empty>,'<Empty title="暂无选样单"/>'],
+  Skeleton:['等待数据时预留图文位置。',row(<Skeleton width={64} height={64}/>,<div className="lines"><Skeleton width={192}/><Skeleton width={126} height={12}/></div>),'<Skeleton width={192} height={16}/>'],
+  CustomerPicker:['模拟客户资料。可搜索、整行点选、取消或确认，不连接业务系统。',<>
+    <div className="customer"><span className="face"><UserRound size={22}/></span><div><strong>{selected||'尚未选择客户'}</strong><p>{selected?clients.find(c=>c[0]===selected)?.slice(1).join(' · '):'选择后查看联系人和所在城市'}</p></div>
+    <Dialog title="选择客户" trigger={<Button>{selected?'更换客户':'选择客户'}<ChevronRight size={16}/></Button>} open={open==='client'} onOpenChange={v=>{setOpen(v?'client':'');setFilter('');setCandidate(selected)}} footer={<><Button variant="secondary" onClick={()=>setOpen('')}>取消</Button><Button disabled={!candidate||!list.some(c=>c[0]===candidate)} onClick={()=>{setSelected(candidate);setOpen('')}}>确认选择</Button></>}>
+    <SearchInput aria-label="搜索客户" placeholder="客户名称、联系人或城市" value={filter} onChange={setFilter}/>
+    <div className="clients">{list.map(([n,c,city])=><button key={n} type="button" aria-pressed={candidate===n} onClick={()=>setCandidate(n)}><span>{n}</span><span>{c} · {city}</span>{candidate===n&&<Check size={17}/>}</button>)}{!list.length&&<Empty title="没有匹配的客户"><Button variant="quiet" onClick={()=>setFilter('')}>清空条件</Button></Empty>}</div>
+    </Dialog></div>{selected&&<Button variant="quiet" onClick={()=>setSelected('')}>清除选择</Button>}</>,'// 组合示例，尚未接入后台\nDialog + SearchInput + Empty + Button'],
+  Tokens:['以下数值直接读取组件样式表。',<div className="tokens">{keys.map(k=>{const v=getComputedStyle(document.documentElement).getPropertyValue('--fu-'+k).trim();return <div key={k}>{v.startsWith('#')&&<i style={{background:v}}/>}<code>--fu-{k}</code><span>{v}</span></div>})}</div>,'color: var(--fu-primary);\nborder: 1px solid var(--fu-border);'],
+ };
+ function card([id,title]:string[]){
+  const [desc,example,snippet]=examples[id],entry=book[id];
+  return <article key={id} id={id}>
+    <header><h2>{title}</h2><code>{id}</code><div className="spacer"/>
+      <button className="snippet" aria-expanded={code===id} onClick={()=>setCode(code===id?'':id)}><Code2 size={16}/>用法</button>
+      <button className="rating" data-state={entry?.state} aria-expanded={review===id} onClick={()=>setReview(review===id?'':id)}><ClipboardList size={15}/>{entry?.state||'待验收'}</button>
+    </header>
+    <p>{desc}</p><div className="play">{example}</div>
+    {code===id&&<pre>{page<4?'import { '+id+' } from "@/src/components/ui/fabric";\n\n':''}{snippet}</pre>}
+    {review===id&&<div className="review">{row(...['通过','需调整','待验收'].map(s=><Button key={s} variant={(entry?.state||'待验收')===s?'primary':'secondary'} onClick={()=>update(id,{state:s==='待验收'?'':s})}>{s}</Button>))}<Textarea rows={2} aria-label={title+'意见'} placeholder="记录修改意见（自动保存在本机）" value={entry?.note||''} onChange={e=>update(id,{note:e.target.value})}/></div>}
+  </article>
+ }
+ return <div className="gallery">
+  <aside>
+   <div className="brand"><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden><rect width="32" height="32" rx="9" fill="#0053da"/><path d="M8 8H24L21 12H8ZM8 14H20L17 18H8ZM8 20H13V25H8Z" fill="white"/></svg>Fabric UI<small>0.1</small></div>
+   <SearchInput value={query} onChange={setQuery} aria-label="查找组件" placeholder="查找组件"/>
+   <nav aria-label="组件目录">
+    {query.trim()?matches.length?matches.map(([id,t])=><button key={id} onClick={()=>visit(sections.findIndex(s=>s.items.some(i=>i[0]===id)),id)}>{t}<small>{id}</small></button>):<p>未找到组件</p>:sections.map(({title,icon:Icon,items},i)=><React.Fragment key={title}>{(i===0||i===4||i===5)&&<h3>{i===0?'基础组件':i===4?'业务示例':'基础样式'}</h3>}<button aria-current={i===page?'page':undefined} onClick={()=>visit(i)}><Icon size={17}/>{title}{i<4&&<small>{items.length}</small>}</button></React.Fragment>)}
+   </nav>
+   <div className="summary"><div><b>验收进度</b><span>{reviewed.length} / {items.length}</span></div><progress max={items.length} value={reviewed.length}/><small>{accepted} 项通过　{reviewed.length-accepted} 项需调整</small></div>
+  </aside>
+  <main><div className="top"><LayoutGrid size={16}/>组件库<ChevronRight size={14}/><strong>{section.title}</strong><div className="spacer"/>
+    {location.protocol==='http:'&&<a href="/Fabric-UI.html" download="Fabric-UI.html" className="snippet"><Download size={15}/>下载离线版</a>}
+    <Drawer title="验收清单" open={panel} onOpenChange={setPanel} trigger={<Button variant="secondary"><ClipboardList size={16}/>验收清单</Button>} footer={<Button onClick={download}><Download size={16}/>导出记录</Button>}>
+    <p className="secondary">仅保存在本机，可导出后反馈。不会自动替换后台组件。</p>
+    {items.map(([id,t])=><button className="record" key={id} onClick={()=>{visit(sections.findIndex(s=>s.items.some(i=>i[0]===id)),id);setReview(id)}}>{t}<span>{book[id]?.state||'待验收'}</span><ArrowRight size={14}/></button>)}
+    </Drawer>
+  </div>
+  <div className="content"><div className="heading"><h1>{section.title}</h1><Badge tone="info">桌面预览</Badge></div>
+  <p className="intro">{['确定操作层级，检查点击、悬停、聚焦和加载状态。','核对边框、聚焦反馈和不同输入状态。','体验弹层的打开、关闭、焦点返回与页面切换。','核对状态表达及有无数据时的反馈。','在完整操作中检查多个组件是否配合一致。','集中维护颜色、圆角、尺寸和聚焦效果。'][page]}</p>
+  {section.items.map(card)}
+  <div className="bottom">{page<5&&<Button variant="quiet" onClick={()=>visit(page+1)}>{sections[page+1].title}<ArrowRight size={16}/></Button>}</div></div></main>
+  {(volatile||message)&&<div className="message" role="status">{volatile?'浏览器未允许保存，请在关闭前导出记录':message}</div>}
+ </div>
+}
+createRoot(document.getElementById('root')!).render(<Gallery/>);
