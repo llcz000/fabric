@@ -151,7 +151,7 @@ test('phone keeps long names compact and exposes full values in the existing det
  await page.screenshot({path:evidence+'-sample-detail-360.png'});
 });
 
-test('phone libraries keep primary touches usable and show a swipe hint on wide tables',async({page})=>{
+test('phone libraries keep actions reachable, fabric swipe hint and product table scrolling',async({page})=>{
  test.setTimeout(120_000);
  await page.setViewportSize({width:360,height:800});
  await page.goto(entry+'patterns.html?dimensions',{waitUntil:'domcontentloaded'});
@@ -164,13 +164,28 @@ test('phone libraries keep primary touches usable and show a swipe hint on wide 
  expect(await patterns.evaluate(table=>table.scrollWidth)).toBeLessThanOrEqual(await patterns.evaluate(table=>table.clientWidth)+1);
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
  await page.screenshot({path:evidence+'-patterns-360.png'});
- for(const [key,url,button] of [
-  ['fabrics',entry+'fabrics.html','列设置'],
-  ['products',entry+'fabrics.html?products=1','列设置']
+ for(const [key,url] of [
+  ['fabrics',entry+'fabrics.html'],
+  ['products',entry+'fabrics.html?products=1']
  ]){
   await page.goto(url,{waitUntil:'domcontentloaded'});
-  await expect(page.getByText('左右滑动查看全部字段',{exact:true})).toBeVisible();
-  await touchSize(page.getByRole('button',{name:button,exact:true}),44);
+  const settings=page.getByRole('button',{name:'列设置',exact:true});
+  if(key==='fabrics'){
+   await expect(page.getByText('左右滑动查看全部字段',{exact:true})).toBeVisible();
+   await touchSize(settings,44);
+  }else{
+   const region=page.getByRole('region',{name:'产品列表',exact:true});
+   const row=region.locator('tbody tr').first();
+   const number=row.getByRole('cell',{name:'G0076-1-F018',exact:true});
+   await expect(number).toBeInViewport();
+   expect(await number.evaluate(el=>el.clientWidth>0&&el.scrollWidth<=el.clientWidth+1)).toBe(true);
+   await expect(settings).toHaveCount(0);
+   const action=row.getByRole('button',{name:'查看产品图 G0076-1-F018',exact:true});
+   await action.scrollIntoViewIfNeeded();
+   await expect(action).toBeInViewport({ratio:1});
+   await touchSize(action,44);
+   expect(await region.evaluate(el=>el.scrollLeft>0&&el.scrollWidth>el.clientWidth)).toBe(true);
+  }
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
   await page.screenshot({path:evidence+'-'+key+'-360.png'});
  }

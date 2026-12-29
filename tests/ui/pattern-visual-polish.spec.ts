@@ -87,6 +87,8 @@ test('select image, show row progress, keep draft on failure, and retry the same
 });
 
 for(const width of [1440,360])test('rendered control baseline across pattern views and dialogs '+width,async({page})=>{
+ // Includes five dialogs and per-control focus/hover checks. Keep individual assertion limits.
+ test.setTimeout(90_000);
  await page.setViewportSize({width,height:850});
  await page.goto(entry+'&grid-review&palette-demo&shell=1');
  const library=page.locator('.pattern-workspace');
