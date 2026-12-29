@@ -2,6 +2,7 @@
 /* 让缩略图成为操作对象，筛选、排序和导出分别只在需要时占用空间。 */
 :root {
  --card-selection-edge: #64748b;
+ --expo-photo-surface: #f8fafc;
  --expo-live: #09664e;
  --expo-placeholder: #e9edf2;
  --card-ink: #1f2937;
@@ -209,9 +210,11 @@ button.expo-cover { cursor:zoom-in; }
 .expo-results button { display:flex; gap:12px; padding:8px; align-items:center; width:100%; text-align:left; }
 .expo-photo { width:96px; display:grid; justify-items:end; }
 .expo-photo .expo-zoom { width:40px; height:40px; }
-.expo-select { background:#f8fafc; position:relative; display:grid; place-items:center; width:100%; height:96px; border-radius:8px; border:1px solid var(--prd-line); overflow:hidden; }
+.expo-select { background:var(--expo-photo-surface); position:relative; display:grid; place-items:center; width:100%; height:96px; border-radius:8px; border:1px solid var(--prd-line); overflow:hidden; }
 .expo-select:enabled:hover,.expo-select[aria-pressed=true] { border-color:var(--prd-focus); }
 .expo-select[aria-pressed=true]::after { content:""; position:absolute; inset:0; border-radius:7px; box-shadow:inset 0 0 0 1px var(--prd-focus); pointer-events:none; }
+.expo-select .expo-check { position:absolute; top:-1px; right:-1px; display:grid; place-items:center; width:20px; height:20px;
+ background:var(--prd-focus); color:var(--card-surface); border-bottom-left-radius:9px; pointer-events:none; }
 .expo-page > [role=status],.expo-page > [role=alert] { padding-top:12px; }
 .expo-cover:not(button) { background:var(--expo-placeholder); }
 .expo-select img { min-height:0; }
