@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import React from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
-import {SampleSelectionPanel,type SampleSelectionPanelProps} from './SampleSelectionPanel';
+import {SampleSelectionPanel,sortSelectionByFabric,type SampleSelectionPanelProps} from './SampleSelectionPanel';
 import {SampleSelectionWorkspaceV2} from './SampleSelectionWorkspaceV2';
 import type {SampleSessionPage} from '../../../server/customer-samples/sessionRead';
 
@@ -17,6 +17,19 @@ const page:SampleSessionPage={
 };
 const props:SampleSelectionPanelProps={sessionId:'51',initialPage:page,
  load:async()=>page,remove:async()=>{},removeItems:async()=>({removedCount:1}),onRescan:()=>{}};
+
+test('grid orders the whole selection by fabric before slicing, preserving ties and original rows',()=>{
+ const groups=['真丝',' ','棉10',' 真丝 ','棉2','棉2'].map((fabricName,index)=>({
+  id:String(index),cardNo:String(index),retired:false,
+  items:[{...page.items[0],current:{...page.items[0].current,fabricName}}]
+ }));
+ const sorted=sortSelectionByFabric(groups);
+ assert.deepEqual(sorted.map(row=>row.id),['4','5','2','0','3','1']);
+ assert.equal(sorted[0],groups[4]);
+ assert.deepEqual(groups.map(row=>row.id),['0','1','2','3','4','5']);
+ const html=renderToStaticMarkup(React.createElement(SampleSelectionPanel,{...props,readOnly:true}));
+ assert.match(html,/aria-label="平铺排序".*selected="">默认排序.*按品名排序/);
+});
 
 test('each selected product has one independently keyed checkbox and only one removal entry',()=>{
  const rows={...page,total:2,items:[page.items[0],{...page.items[0],id:'62',productId:'82',current:{...page.items[0].current,productNo:'0012-2-F018',colorwayNo:2}}]};

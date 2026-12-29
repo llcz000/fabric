@@ -17,6 +17,17 @@ import {defaultPatternNumberSort} from '../../lib/patternNumberOrder';
 
 import {GalleryPageEnd} from './GalleryPageLoading';
 
+const fabricOrder=new Intl.Collator('zh-CN',{numeric:true});
+export function sortSelectionByFabric(groups:readonly SelectedCardRow[]){
+ // Each physical card has one fabric. Preserve the existing pattern and color order within a name.
+ return [...groups].sort((a,b)=>{
+  const left=a.items[0].current.fabricName?.trim()??'';
+  const right=b.items[0].current.fabricName?.trim()??'';
+  if(!left||!right)return Number(!left)-Number(!right);
+  return fabricOrder.compare(left,right)||left.localeCompare(right);
+ });
+}
+
 const LIMIT=20;
 const buttonClass='v2-business-button v2-business-touch';
 export interface SampleSelectionPanelProps {
@@ -60,6 +71,7 @@ export function SampleSelectionPanel({sessionId,load,removeItems,undoRemoval,rea
  const [busy,setBusy]=useState(false);
  const [cardOffset,setCardOffset]=useState(0);
  const [view,setView]=useState<'grid'|'list'>('grid');
+ const [byFabric,setByFabric]=useState(false);
 
  const [gridLimit,setGridLimit]=useState(LIMIT);
  const [message,setMessage]=useState('');
@@ -73,7 +85,8 @@ export function SampleSelectionPanel({sessionId,load,removeItems,undoRemoval,rea
  const [undoQueue,setUndoQueue]=useState<string[][]>([]);
  const mounted=useRef(false);
  const groups=useMemo(()=>groupSelectedCards(page?.items??[],defaultPatternNumberSort),[page]);
- const visibleGroups=view==='grid'?groups.slice(0,gridLimit):groups.slice(cardOffset,cardOffset+LIMIT);
+ const gridGroups=useMemo(()=>byFabric?sortSelectionByFabric(groups):groups,[groups,byFabric]);
+ const visibleGroups=view==='grid'?gridGroups.slice(0,gridLimit):groups.slice(cardOffset,cardOffset+LIMIT);
  const showMore=useCallback(()=>setGridLimit(gridLimit+LIMIT),[gridLimit]);
  const thumbnailIds=[...new Set(visibleGroups.flatMap(group=>group.items.map(item=>item.current.patternImageAssetId)).filter((id):id is string=>!!id))];
  const thumbnailKey=JSON.stringify(page?.session.id===sessionId?thumbnailIds:[]);
@@ -149,7 +162,7 @@ export function SampleSelectionPanel({sessionId,load,removeItems,undoRemoval,rea
   ticket.current++;
   setSelectedItems([]);
   setUndoQueue([]);
-  setView('grid');setGridLimit(LIMIT);
+  setView('grid');setByFabric(false);setGridLimit(LIMIT);
   if(!initialPage||initialPage.session.id!==sessionId)setPage(null);
   void refresh(0);
   return ()=>{mounted.current=false;ticket.current++;};
@@ -257,9 +270,16 @@ export function SampleSelectionPanel({sessionId,load,removeItems,undoRemoval,rea
  </div>;
  return <section aria-label="客户选样明细">
   <header className="sample-review-toolbar sample-review-detail-toolbar">
-   <div className="sample-review-views" role="group" aria-label="选样明细视图">
+   <div className="flex items-center gap-2">
+    <div className="sample-review-views" role="group" aria-label="选样明细视图">
     <button type="button" className="sample-review-button" aria-pressed={view==='grid'} onClick={()=>setView('grid')}>看图</button>
     <button type="button" className="sample-review-button" aria-pressed={view==='list'} onClick={()=>setView('list')}>列表</button>
+    </div>
+    {view==='grid'&&page.total>0&&<select aria-label="平铺排序" className="sample-review-button" value={byFabric?'fabric':'pattern'}
+     onChange={event=>setByFabric(event.target.value==='fabric')}>
+     <option value="pattern">默认排序</option>
+     <option value="fabric">按品名排序</option>
+    </select>}
    </div>
    <div className="sample-review-summary" data-removing={!closed&&removing}>
     <p className="sample-review-meta" aria-live="polite">已选 {page.selectedCardCount} 张色卡，{page.total} 个配色</p>
