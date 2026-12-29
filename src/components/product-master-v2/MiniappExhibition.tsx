@@ -1,5 +1,5 @@
 import React,{useEffect,useMemo,useRef,useState} from 'react';
-import {X,ArrowLeft,ArrowRight} from 'lucide-react';
+import {X,CircleMinus} from 'lucide-react';
 import {uploadImageAsset} from '../../lib/imageAssets';
 import {useConfirm} from '../ui/ConfirmDialog';
 import {loadMiniapp} from './MiniappWorkspace';
@@ -21,7 +21,7 @@ const validColor=(value:string)=>/^#[0-9a-f]{6}$/i.test(value);
 const describe=(error:unknown)=>error instanceof Error?error.message:'操作未完成，请重试。';
 
 export {ExhibitionAsset} from './ExhibitionAsset';
-import {ExhibitionAsset,ZoomAsset} from './ExhibitionAsset';
+import {ExhibitionAsset} from './ExhibitionAsset';
 
 type FeaturedItem={id:string;productNo:string;fabricName:string;theme?:string;reason?:string;coverAssetId?:string};
 
@@ -33,7 +33,7 @@ function move<T>(items:T[],from:number,to:number){
 function sameOrder(a:{id:string}[],b:{id:string}[]){
  return a.length===b.length&&a.every((item,i)=>item.id===b[i].id);
 }
-function SortTile({name,index,count,disabled,onMove,children}:{name:string;index:number;count:number;disabled:boolean;onMove:(from:number,to:number)=>void;children:React.ReactNode}){
+function SortTile({index,count,disabled,onMove,children}:{index:number;count:number;disabled:boolean;onMove:(from:number,to:number)=>void;children:React.ReactNode}){
  const [over,setOver]=useState(false);
  return <li className={'expo-tile'+(over?' expo-over':'')} draggable={!disabled}
   onDragStart={e=>{e.dataTransfer.setData('application/x-exhibition',String(index));e.dataTransfer.effectAllowed='move';}}
@@ -42,12 +42,8 @@ function SortTile({name,index,count,disabled,onMove,children}:{name:string;index
   onDrop={e=>{e.preventDefault();setOver(false);const value=e.dataTransfer.getData('application/x-exhibition');
    if(!disabled&&/^\d+$/.test(value)&&Number(value)<count)onMove(Number(value),index);
   }}>
+  <span className="expo-position"><span className="sr-only">顺序 </span>{index+1}</span>
   {children}
-  <div className="expo-move">
-   <span>顺序 {index+1}</span>
-   <button type="button" disabled={disabled||index===0} aria-label={'上移 '+name} onClick={()=>onMove(index,index-1)}><ArrowLeft size={16}/></button>
-   <button type="button" disabled={disabled||index===count-1} aria-label={'下移 '+name} onClick={()=>onMove(index,index+1)}><ArrowRight size={16}/></button>
-  </div>
  </li>;
 }
 
@@ -174,29 +170,30 @@ export function MiniappExhibition({apiFetch}:{apiFetch:typeof fetch}){
   </nav>
   {error&&!draft&&<p role="alert" className="text-sm text-rose-700">{error}
    <button className={button} onClick={async()=>{if(!await preventDiscard())return;setThemeOrder(null);setLimitDraft(null);setSaved(null);setItems([]);setError('');retry(value=>value+1);}}>重新读取</button></p>}
-  {notice&&(!changed||section==='themes')&&<p role="status" className="text-sm text-emerald-700">{notice}</p>}
-  {section!=='spotlight'&&<div className="expo-bar">
-   {section==='themes'?<>
-    <span>主题 {themes.length}　展出 {displayThemes.length}</span>
-    <button className={primary} type="button" disabled={!settings||busy} onClick={()=>editTheme({
-     title:'',description:'',coverAssetId:'',sortOrder:Math.min(10000,Math.max(0,...themes.map(theme=>theme.sortOrder))+1),active:true
-    })}><ActionIcon name="add"/>新增主题</button>
-   </>:<>
-    <span>{changed?'调整后 · ':''}首页轮播 {playing.length}　候补 {eligible.length-playing.length}　暂不可展示 {items.length-eligible.length}</span>
-    <label className="exhibition-limit-label">轮播数量<input required className="card-filter-select exhibition-limit-field" type="number" min="0" max="100"
+  {section!=='spotlight'&&<div className="expo-bar expo-sort-bar">
+   {section==='featured'&&<>
+    <label className="prd-library exhibition-limit-label">轮播数量<input required className="exhibition-limit-field" type="number" min="0" max="100"
      value={limit} disabled={busy||!saved} onChange={e=>setLimitDraft(e.target.value)}/></label>
     {!validLimit&&<span role="alert">请输入 0 至 100 的整数</span>}
    </>}
+   {notice&&(!changed||section==='themes')&&<span role="status" className="text-sm text-emerald-700">{notice}</span>}
+   <div className="expo-sort-actions">
    {changed&&<div className="flex gap-2">
     <button className={button} disabled={busy} onClick={()=>{setThemeOrder(null);setItems(saved??[]);setLimitDraft(null);setNotice('');}}>取消修改</button>
     <button className={primary} disabled={busy||!validLimit} onClick={saveOrder}>{busy?'保存中…':'保存排序'}</button>
    </div>}
+   {section==='themes'&&
+    <button className={primary} type="button" disabled={!settings||busy} onClick={()=>editTheme({
+     title:'',description:'',coverAssetId:'',sortOrder:Math.min(10000,Math.max(0,...themes.map(theme=>theme.sortOrder))+1),active:true
+    })}><ActionIcon name="add"/>新增主题</button>
+   }
+   </div>
   </div>}
   {section!=='spotlight'&&!error&&(!settings||(section==='featured'&&!saved))&&<p role="status">正在读取…</p>}
   {section==='themes'&&settings&&<>
    {!themes.length&&<p>暂无展出主题。新增主题后可在花型库分配。</p>}
    <ol className="expo-grid" aria-label="主题顺序">
-    {themes.map((t,i)=><SortTile key={t.id} name={t.title} index={i} count={themes.length} disabled={busy} onMove={(from,to)=>{setNotice('');setThemeOrder(move(themes,from,to));}}>
+    {themes.map((t,i)=><SortTile key={t.id} index={i} count={themes.length} disabled={busy} onMove={(from,to)=>{setNotice('');setThemeOrder(move(themes,from,to));}}>
      <div className="expo-theme-cover" style={{backgroundColor:t.backgroundColor??undefined}}>
       <ExhibitionAsset apiFetch={apiFetch} id={t.coverAssetId} alt={t.title+'封面'}/>
      </div>
@@ -219,13 +216,16 @@ export function MiniappExhibition({apiFetch}:{apiFetch:typeof fetch}){
    <ol aria-label="首页精选顺序" className="expo-grid">
     {items.map((item,index)=>{
      const position=playing.indexOf(item);
-     return <SortTile key={item.id} name={item.productNo} index={index} count={items.length} disabled={busy} onMove={(from,to)=>setItems(move(items,from,to))}>
-      {item.coverAssetId?<ZoomAsset apiFetch={apiFetch} id={item.coverAssetId} label={item.productNo+' 成衣效果图'}/>:<div className="expo-cover">缺成衣效果图</div>}
+     return <SortTile key={item.id} index={index} count={items.length} disabled={busy} onMove={(from,to)=>setItems(move(items,from,to))}>
+      <div className="expo-theme-cover">
+       {item.coverAssetId?<ExhibitionAsset apiFetch={apiFetch} id={item.coverAssetId} alt={item.productNo+' 成衣效果图'}/>:'缺成衣效果图'}
+      </div>
       <strong>{item.productNo}</strong>
       <p>{item.fabricName} · {item.theme||'未分配主题'}</p>
       <div className="expo-row">
-       <span className={position>=0?'expo-live':''}>{item.reason|| (position>=0?'轮播 '+(position+1):'候补 '+(eligible.indexOf(item)-playing.length+1))}</span>
-       <button disabled={busy||changed} aria-label={'移出精选 '+item.productNo} onClick={()=>void remove(item)}>移出</button>
+       <span className={position>=0?'expo-live':''}>{item.reason||(position>=0?'轮播中':'候补')}</span>
+       <button type="button" className="v2-icon-button v2-icon-danger" data-prd-tip="移出精选" disabled={busy||changed}
+        aria-label={'移出精选 '+item.productNo} onClick={()=>void remove(item)}><CircleMinus size={16} aria-hidden="true"/></button>
       </div>
      </SortTile>;
     })}

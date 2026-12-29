@@ -223,12 +223,14 @@ test('花型库保存主题和具体货号，展厅调整精选顺序与数量',
  await page.getByRole('button',{name:'首页精选',exact:true}).click();
  const list=page.getByRole('list',{name:'首页精选顺序'});
  await expect(list.getByRole('listitem').first()).toContainText('G0886-2-F018');
- await expect(page.getByText(/候补 1　暂不可展示/)).toBeVisible();
- await list.getByRole('button',{name:'上移 G0626-1-F018'}).click();
+ await expect(list.getByText('候补',{exact:true})).toHaveCount(1);
+ await expect(list.getByRole('button',{name:/上移|下移|放大/})).toHaveCount(0);
+ await list.getByRole('listitem').last().dragTo(list.getByRole('listitem').first());
  await expect(list.getByRole('listitem').first()).toContainText('G0626-1-F018');
  const limit=page.getByRole('spinbutton',{name:'轮播数量'});
  await limit.fill('3');
- await expect(page.getByText(/调整后 · 首页轮播 2/)).toBeVisible();
+ await expect(list.getByText('轮播中',{exact:true})).toHaveCount(2);
+ await expect(list.locator('.expo-position')).toHaveText(['顺序 1','顺序 2']);
  await page.getByRole('button',{name:'保存排序'}).click();
  await expect(page.getByText('精选排序和轮播数量已保存')).toBeVisible();
  await list.getByRole('button',{name:'移出精选 G0886-2-F018'}).click();
@@ -376,7 +378,15 @@ test('展厅封面拖动不锁操作，编辑底色、停用与排序独立保�
  await page.goto(preview+'&view=featured');
  const list=page.getByRole('list',{name:'主题顺序'});
  const tiles=list.getByRole('listitem');
+ const add=page.getByRole('button',{name:'新增主题'});
+ await expect(add).toBeEnabled();
+ const before=await add.boundingBox();
  await tiles.first().dragTo(tiles.last());
+ await expect(page.getByRole('button',{name:'保存排序'})).toBeVisible();
+ expect(await add.boundingBox()).toEqual(before);
+ await expect(list.locator('.expo-position')).toHaveText(['顺序 1','顺序 2']);
+ await expect(list.getByRole('button',{name:/上移|下移/})).toHaveCount(0);
+ await page.screenshot({path:'artifacts/miniapp-exhibition-review/themes-drag.png'});
  await expect(tiles.first()).toContainText('几何回声');
  await page.getByRole('button',{name:'取消修改'}).click();
  await expect(tiles.first()).toContainText('春日花园');
@@ -454,4 +464,19 @@ test('展厅新增近观保留草稿并只新增一次',async({page})=>{
  await expect(dialog).toHaveCount(0);
  await expect(edit).toHaveCount(1);
  await page.screenshot({path:'artifacts/miniapp-exhibition-review/groups.png'});
+});
+
+test('精选桌面图片只用于拖拽，移出按钮和轮播数量沿用统一控件',async({page})=>{
+ await page.goto(preview+'&view=featured&curateDemo=1');
+ await page.getByRole('button',{name:'首页精选',exact:true}).click();
+ const list=page.getByRole('list',{name:'首页精选顺序'});
+ const first=list.getByRole('listitem').first();
+ await first.getByRole('img').click();
+ await expect(page.getByRole('dialog')).toHaveCount(0);
+ await expect(page.getByText(/首页轮播 \d/)).toHaveCount(0);
+ const limit=page.getByRole('spinbutton',{name:'轮播数量'});
+ await expect(limit).toHaveCSS('border-radius','8px');
+ await expect(limit).toHaveCSS('height','40px');
+ await expect(first.getByRole('button',{name:/移出精选/}).locator('svg')).toHaveCount(1);
+ await page.screenshot({path:'artifacts/miniapp-exhibition-review/featured-drag.png'});
 });
