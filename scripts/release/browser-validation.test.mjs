@@ -1261,3 +1261,23 @@ test('unreviewed theme schema changes cannot be covered by an exhibition page ed
  assert.equal(plan.mode,'review');
  assert.deepEqual(plan.unmappedMigrations,['miniapp-schema']);
 });
+
+test('PERF-03 preserves adjacent image consumers and refuses changed shared code or missing checks',()=>{
+ const reviewed=packageScope.reviewedImageReads;
+ const ctx=context(Object.keys(reviewed),{baselineReleaseId:'20261229t023852365-81756934'});
+ for(const file of ctx.current.files)if(Object.hasOwn(reviewed,file.path))file.sha256=reviewed[file.path];
+ for(const name of selectBrowserValidation(ctx).missingChecks??[]){
+  for(const side of [ctx.previous,ctx.current])side.files.push({path:name,sha256:'unchanged'});
+ }
+ const plan=selectBrowserValidation(ctx);
+ assert.equal(plan.mode,'scoped');
+ for(const file of [...smoke,'tests/ui/pattern-grid.spec.ts','tests/ui/document-product-picker.spec.ts','tests/ui/sample-preparation.spec.ts'])assert(plan.specs.includes(file));
+ assert(plan.unitFiles.includes('server/image-assets/mysqlRepository.test.ts'));
+ assert.equal(selectBrowserValidation({...ctx,baselineReleaseId:'different'}).mode,'review');
+ const service=ctx.current.files.find(f=>f.path==='server/image-assets/service.ts');
+ service.sha256='changed';
+ assert.equal(selectBrowserValidation(ctx).mode,'review');
+ service.sha256=reviewed[service.path];
+ for(const side of [ctx.previous,ctx.current])side.files=side.files.filter(f=>f.path!=='server/image-assets/mysqlRepository.test.ts');
+ assert.equal(selectBrowserValidation(ctx).reason,'missing-required-check');
+});

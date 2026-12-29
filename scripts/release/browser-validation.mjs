@@ -630,6 +630,28 @@ export function inspectImports(root,previous,current,targets){
    indirect,suggestedProfiles:releasePathHints([...reachable]).profiles,testsOnly};
  });
 }
+// PERF-03: the shared resolver reaches viewers, document thumbnails, ranking and preparation.
+// Bind only reviewed changes to this baseline. Normal profiles, P0 and missing-check gates still apply.
+export const reviewedImageReads=Object.freeze({
+ 'server/image-assets/mysqlRepository.ts':'e79d734f87e177d43a53717b42d379f3a96e6a7b205af4a493510d36da264e6b',
+ 'server/image-assets/repository.ts':'fd499c525bfa5456a2d9aedc8a5f53d9085a74f702de993979056aa6002f536f',
+ 'server/image-assets/service.ts':'e7b2c0f177c5df5a31a0b47c75a2289dbcd8fea857a1741c880d7c659c8afc9e',
+ 'src/components/product-master-v2/PatternPreviewDialog.tsx':'9e9477d4b4b9fc9e12ab7744f623dff44eb8fbdf460c73320043f0c95f4fa0db',
+ 'src/components/product-master-v2/ProductImageTabs.tsx':'f6ac31702a18be6fc3e43ef550ed82de4825922208ba0e02c2baf3cfe3465ecc',
+ 'src/components/product-master-v2/V2App.tsx':'a87e86b4eff4588e024326e04a8c3528b4f66c057a7322427759488cbd77d3c8',
+ 'src/components/product-master-v2/cardExhibitionLayout.css':'8d4933dac2451c2ff3926e390b0413e32be05b61cbac39a59617c9057842a69e',
+ 'src/components/product-master-v2/selectedCardModel.test.ts':'b952b1d27880ecdd903e0a81a06820c5abc8fa911689d0df62f36138da7acf0e',
+ 'src/components/product-master-v2/selectedCardModel.ts':'15d64a5401e4eaccb24d3398df91b7e94ef5b18f7f3dec62f5eafb17497333c0',
+ 'tools/ui-preview/internalCardListReview.tsx':'3123a45f077e33a55f173e232329068b503665fdb18a3a2627f61b2605e8f610',
+});
+const imageReadSpecs=['pattern-grid','product-image-grid','product-image-upload','miniapp-exhibition',
+ 'related-products','document-product-picker','sample-preparation','sample-product-tile','card-colorway-flow',
+ 'scan-selection','acceptance-layout','internal-card-search'].map(name=>'tests/ui/'+name+'.spec.ts');
+const imageReadUnits=[...imageAssetChecks,'server/image-assets/mysqlRepository.test.ts',
+ 'server/image-assets/productImages.test.ts','server/products/routes.test.ts','server/customer-samples/sessionRead.test.ts',
+ ...['PatternLibraryV2','ProductCatalogV2','SampleSelectionPanel','selectedCardModel','v2AppModel'].map(name=>productWorkspaceRoot+name+'.test.ts'),
+ ...['V2DocumentBrowser','V2DocumentPrintView','selection'].map(name=>'src/components/document-product-selector/'+name+'.test.ts')];
+
 export function selectBrowserValidation({root,previous,current,baselineReleaseId,sourceSha256,packageEvidence,migrations=[],fullUi=false,quickUi=false,customerHistoryHotfix=false}){
  const old=manifestFiles(previous),next=manifestFiles(current);
  const changedFiles=sortedUnique([...old.keys(),...next.keys()]).filter(p=>old.get(p)!==next.get(p));
@@ -687,6 +709,11 @@ export function selectBrowserValidation({root,previous,current,baselineReleaseId
  if(exhibitionChange)selected.push({id:'exhibition-management',
   paths:[...exhibitionPages,...(exhibitionOnly?Object.keys(exhibitionShared):[])],
   specs:[exhibitionSpec],unitFiles:['server/miniapp/miniapp.test.ts','src/components/product-master-v2/PatternLibraryV2.test.ts'],postBuildScripts:[]});
+ const readPaths=code.filter(file=>Object.hasOwn(reviewedImageReads,file));
+ if(baselineReleaseId==='20261229t023852365-81756934'&&readPaths.length&&!migrations.length&&
+    readPaths.every(file=>old.has(file)&&next.get(file)===reviewedImageReads[file])){
+  selected.push({id:'image-read-performance',paths:readPaths,specs:imageReadSpecs,unitFiles:imageReadUnits,postBuildScripts:[]});
+ }
  const applied=selected.some(profile=>profile.id==='sample-selection-ui')
   ?selected.filter(profile=>!sampleSelectionLeafIds.has(profile.id)):selected;
  const productImages=selected.some(profile=>profile.id==='product-image-upload');
