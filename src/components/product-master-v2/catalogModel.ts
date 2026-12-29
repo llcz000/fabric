@@ -190,14 +190,15 @@ export function cachedThumbnailUrls(apiFetch:typeof fetch,ids:string[]){
  return urls;
 }
 
-export type ImageResolveOptions={onCached?:(urls:Map<string,string>)=>void;refresh?:boolean};
+export type ImageResolveOptions={onCached?:(urls:Map<string,string>)=>void;originalPolicy?:"reuse"|"refresh"};
 export async function resolveImageUrls(apiFetch:typeof fetch,ids:string[],variant:ImageVariant,signal?:AbortSignal,options?:ImageResolveOptions):Promise<Map<string,string>>{
  const unique=[...new Set(ids.filter(Boolean))];
  if(unique.some(id=>!validAssetId(id))||unique.length>100)throw Error('非法图片资产编号');
  const urls=new Map<string,string>();
  if(!unique.length)return urls;
  signal?.throwIfAborted();
- const session=imageSessions.get(apiFetch);
+ // Only viewers with explicit retry support may retain original grants across opens.
+ const session=variant==='original'&&!options?.originalPolicy?undefined:imageSessions.get(apiFetch);
  if(!session){
   for(const [id,grant] of await requestImageGrants(apiFetch,unique,variant,signal))urls.set(id,grant.url);
   return urls;
@@ -206,7 +207,7 @@ export async function resolveImageUrls(apiFetch:typeof fetch,ids:string[],varian
  const minimumExpiry=Date.now()+30_000;
  const missing=unique.filter(id=>{
   const grant=session.grants.get(key(id));
-  if(!options?.refresh&&grant&&grant.expires>minimumExpiry){
+  if(options?.originalPolicy!=='refresh'&&grant&&grant.expires>minimumExpiry){
    // Keep frequently revisited thumbnails resident while browsing long galleries.
    session.grants.delete(key(id));
    session.grants.set(key(id),grant);

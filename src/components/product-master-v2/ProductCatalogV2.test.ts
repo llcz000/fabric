@@ -245,12 +245,16 @@ test('PERF-03 returns 49 hits before a slow miss, shares pending requests and se
  await assert.rejects(pending,{name:'AbortError'});
  assert.equal((await next).size,50);
  assert.deepEqual(batches,[ids.slice(0,49),ids.slice(49)]);
- const original=(refresh=false)=>resolveImageUrls(fetcher,[ids[0]],'original',undefined,{refresh});
+ const original=(refresh=false)=>resolveImageUrls(fetcher,[ids[0]],'original',undefined,{originalPolicy:refresh?'refresh':'reuse'});
  await Promise.all([original(),original()]);
  await original();
  assert.equal(batches.length,3);
  await original(true);
  assert.equal(batches.length,4);
+ // Product image tabs own their cache. Closing or retrying must obtain a fresh grant.
+ await resolveImageUrls(fetcher,[ids[0]],'original');
+ await resolveImageUrls(fetcher,[ids[0]],'original');
+ assert.equal(batches.length,6);
 });
 
 test('PERF-03 preview reuse is scoped to session and size, failed reads are not retained',async()=>{

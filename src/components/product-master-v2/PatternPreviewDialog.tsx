@@ -78,7 +78,7 @@ export function PatternOriginalImage({assetId,imageLabel,thumbnail,resolveImages
  useEffect(()=>{
   if(!assetId)return;
   const controller=new AbortController();
-  void resolveImages([assetId],'original',controller.signal,{refresh:attempt>0}).then(urls=>{
+  void resolveImages([assetId],'original',controller.signal,{originalPolicy:attempt>0?'refresh':'reuse'}).then(urls=>{
    if(controller.signal.aborted)return;
    const source=urls.get(assetId);
    if(source)setOriginal(source);
