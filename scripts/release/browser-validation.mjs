@@ -660,7 +660,7 @@ export function selectBrowserValidation({root,previous,current,baselineReleaseId
   'server/miniapp/routes.ts':'bcf8b785775b4333bcc3339fbae7d247e0541fd0e02cb6b9942546e714415492',
   'server/miniapp/spotlights.ts':'c466ca0550fb09bb0428a0b47f0c591b976616b4532966992d827d9dbd76a2a1',
   'src/components/product-master-v2/PatternLibraryV2.tsx':'9ec8036a7283ef9f81d29877f1cf654db0f4584edf0ad557ed472196b6ed30b9',
-  'src/components/product-master-v2/cardExhibitionLayout.css':'d12f565400f68ca7e349e6b2565fd1cca54904a4bb17a029394dac65f021e909',
+  'src/components/product-master-v2/cardExhibitionLayout.css':'f7cf20f062173a684ff97cb76214b891b3cbe527a50fe925b27172485eae0295',
   'tools/ui-preview/internalCardListReview.tsx':'15acd56c0fc8e413fb29bead26d493e7a6a1a22da8c098b9fe5795a165ac976c',
   'server/miniapp/schemaMigration.ts':'ed3d64a98fe835a94fc762de669eda46c2fdaac5e7fab6eb9c4e45d0858bb423',
   'server/miniapp/schemaContract.ts':'ef30dc84ca1f484f050fd8a77a67018b77af5573982a8de7c7ec114bf374e6bd'

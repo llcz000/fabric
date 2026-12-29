@@ -1,4 +1,4 @@
-import {expect,test} from '@playwright/test';
+import {expect,test,type Locator} from '@playwright/test';
 
 const preview='/tools/ui-preview/entries/ui-ux-internal-cards.html?exhibition=1';
 
@@ -374,12 +374,30 @@ test('色卡库保留完整配色并移除旧展出入口',async({page})=>{
  await expect(table.getByRole('columnheader',{name:'展出主题'})).toHaveCount(0);
 });
 
+async function checkSortImage(tile:Locator){
+ const frame=tile.locator('.expo-theme-cover');
+ await expect(frame).toBeVisible();
+ const image=(await frame.boundingBox())!;
+ const badge=(await tile.locator('.expo-position').boundingBox())!;
+ expect([badge.x-image.x,badge.y-image.y]).toEqual([8,8]);
+ await expect(tile.getByRole('button',{name:/放大/})).toHaveCount(0);
+ const buttons=tile.getByRole('button');
+ await expect(buttons.last()).toBeVisible();
+ for(const button of await buttons.all()){
+  await expect(button.locator('svg')).toBeVisible();
+  expect((await button.boundingBox())!.y).toBeGreaterThanOrEqual(image.y+image.height);
+ }
+ const last=(await buttons.last().boundingBox())!;
+ expect(last.x+last.width).toBeCloseTo(image.x+image.width,0);
+}
+
 test('展厅封面拖动不锁操作，编辑底色、停用与排序独立保存',async({page})=>{
  await page.goto(preview+'&view=featured');
  const list=page.getByRole('list',{name:'主题顺序'});
  const tiles=list.getByRole('listitem');
  const add=page.getByRole('button',{name:'新增主题'});
  await expect(add).toBeEnabled();
+ await checkSortImage(tiles.first());
  const before=await add.boundingBox();
  await tiles.first().dragTo(tiles.last());
  await expect(page.getByRole('button',{name:'保存排序'})).toBeVisible();
@@ -471,6 +489,7 @@ test('精选桌面图片只用于拖拽，移出按钮和轮播数量沿用统�
  await page.getByRole('button',{name:'首页精选',exact:true}).click();
  const list=page.getByRole('list',{name:'首页精选顺序'});
  const first=list.getByRole('listitem').first();
+ await checkSortImage(first);
  await first.getByRole('img').click();
  await expect(page.getByRole('dialog')).toHaveCount(0);
  await expect(page.getByText(/首页轮播 \d/)).toHaveCount(0);
@@ -502,11 +521,20 @@ test('桌面展示组和看图共用展厅关闭按钮，搜索取消保存遵�
  }
  await expect(action('保存展示组')).toHaveCSS('background-color','rgb(0, 83, 218)');
  await page.screenshot({path:'artifacts/miniapp-exhibition-review/spotlight-editor.png'});
- await action('放大 细节图 1').click();
+ const pick=action('产品 A 细节图 1');
+ const zoom=action('放大 细节图 1');
+ await expect(pick.locator('.fabric-tile-mark')).toHaveText('已选');
+ await expect(zoom.locator('svg.lucide-zoom-in')).toBeVisible();
+ const image=(await pick.boundingBox())!,button=(await zoom.boundingBox())!;
+ expect([button.width,button.height]).toEqual([40,40]);
+ expect(button.y).toBeGreaterThanOrEqual(image.y+image.height);
+ expect(button.x+button.width).toEqual(image.x+image.width);
+ await zoom.click();
  const photo=page.getByRole('dialog',{name:'细节图 1',exact:true});
  await checkClose(photo);
  await photo.getByRole('button',{name:'关闭'}).click();
  await expect(action('放大 细节图 1')).toBeFocused();
+ await expect(pick).toHaveAttribute('aria-pressed','true');
  await action('取消').click();
  await expect(editor).toHaveCount(0);
  await page.getByRole('button',{name:'编辑 面料故事'}).click();

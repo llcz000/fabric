@@ -1,4 +1,6 @@
 import React,{useEffect,useState} from 'react';
+import {Check} from 'lucide-react';
+import './patternTile.css';
 import {ActionIcon} from './ActionIcon';
 import {ExhibitionAsset,ZoomAsset,ExhibitionDialog} from './ExhibitionAsset';
 import {useV2DiscardGuard,useV2LeaveProtection} from './useV2LeaveProtection';
@@ -92,9 +94,9 @@ function SpotlightMember({member,index,anchor,request,apiFetch,onChange,disabled
        type="button" aria-label={'产品 '+(index===0?'A':'B')+' '+label+' '+(i+1)} aria-pressed={selected}
        disabled={disabled||(!compare&&!selected&&member.slides.length>=maxSlides)} onClick={()=>togglePhoto(image)}>
        <ExhibitionAsset apiFetch={apiFetch} id={image.assetId} alt=""/>
-       {selected&&<span>✓</span>}
+       {selected&&<span className="fabric-tile-mark" aria-hidden="true"><Check size={13} strokeWidth={2.5}/>已选</span>}
       </button>
-      <ZoomAsset textOnly apiFetch={apiFetch} id={image.assetId} label={label+' '+(i+1)}/>
+      <ZoomAsset iconOnly apiFetch={apiFetch} id={image.assetId} label={label+' '+(i+1)}/>
       </div>;
      })}
     </div>
