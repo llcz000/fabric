@@ -1689,6 +1689,7 @@ test('PERF-03 signs 50 images with one target check and one joined read, authori
   const requests = Array.from({length: 50}, (_, i) => ({
     assetId: 'image-' + i, variant: i % 2 ? 'thumbnail' as const : 'original' as const,
   }));
+  let expected = requests;
   const rows = requests.map(({assetId, variant}) => ({
     id: assetId, variant, object_key: assetId + '/' + variant, ref_count: 1, status: 'ready',
     created_at: START, updated_at: START, created_by: 'owner',
@@ -1701,8 +1702,8 @@ test('PERF-03 signs 50 images with one target check and one joined read, authori
         calls++;
         if (sql.includes('DATABASE()')) return [[{database_name: database, server_uuid: 'test'}], []];
         assert.match(sql, /LEFT JOIN image_asset_variants/);
-        assert.deepEqual(params, [...requests.flatMap(r => [r.assetId, r.variant]), ...requests.map(r => r.assetId)]);
-        return [rows, []];
+        assert.deepEqual(params, [...expected.flatMap(r => [r.assetId, r.variant]), ...expected.map(r => r.assetId)]);
+        return [rows.filter(row => expected.some(r => r.assetId === row.id)), []];
       },
     };
   }}, {database: 'fixture', serverUuid: 'test'});
@@ -1722,4 +1723,18 @@ test('PERF-03 signs 50 images with one target check and one joined read, authori
   database = 'other';
   await assert.rejects(read, /storage unavailable/);
   assert.deepEqual([calls, releases, signed], [9, 5, 50]);
+
+  // A cold single-original click must take the same one verified connection as a full page.
+  database = 'fixture';
+  expected = [requests[2]];
+  const single = () => service.getAccessUrls(expected, 'viewer');
+  assert.equal((await single())[0].url, 'image-2/original');
+  assert.deepEqual([calls, releases, signed], [11, 6, 51]);
+  const image = rows.find(row => row.id === 'image-2')!;
+  image.ref_count = 0;
+  await assert.rejects(single, {code: 'ASSET_ACCESS_DENIED'});
+  image.ref_count = 1;
+  image.variant = 'thumbnail';
+  await assert.rejects(single, {code: 'ASSET_NOT_READY'});
+  assert.deepEqual([calls, releases, signed], [15, 8, 51]);
 });

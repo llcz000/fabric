@@ -90,7 +90,7 @@ export function PatternOriginalImage({assetId,imageLabel,thumbnail,resolveImages
  return <div className="grid min-h-40 min-w-0 place-items-center rounded-lg border border-slate-200 bg-slate-50 p-2 text-center text-sm">
   {(showThumbnail||original&&!failed)&&<div className="pattern-original-image-stack">
    {showThumbnail&&<img src={thumbnail} alt="" className="pattern-preview-thumbnail"/>}
-   {original&&!failed&&<img src={original} alt={imageLabel}
+   {original&&!failed&&<img fetchPriority="high" src={original} alt={imageLabel}
     onLoad={()=>setLoadedSource(original)} onError={()=>setFailed(true)}
     className={'max-h-[65dvh] max-w-full object-contain'+(showThumbnail?' pattern-original-pending':'')}/>}
   </div>}

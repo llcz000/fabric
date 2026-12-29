@@ -197,7 +197,7 @@ export class ImageAssetService {
     if (requests.length > 100) {
       throw new ImageAssetError('IMAGE_LIMIT_EXCEEDED', 413, false, 'At most 100 asset URLs may be requested');
     }
-    if (requests.length > 1 && this.repository.getAccessRows) {
+    if (requests.length > 0 && this.repository.getAccessRows) {
       const rows = await this.repository.getAccessRows(requests);
       const assets = new Map(rows.map(row => [row.asset.id, row.asset]));
       const keys = new Map(rows.map(row => [row.asset.id + ':' + row.variant, row.objectKey]));

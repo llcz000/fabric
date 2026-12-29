@@ -9,7 +9,7 @@ import {saveMasterColorTags} from './patternModel';
 import { TopicFilterDropdown } from './TopicFilterDropdown';
 import {ensureTopicTag,resolvePresetTopicForFilter,previewCustomTopicDeletion,deleteCustomTopic} from './topicCatalog';
 import { uploadImageAsset } from '../../lib/imageAssets';
-import { createLatestRequestGuard, loadCatalogTags, resolveImageUrls } from './catalogModel';
+import { cachedThumbnailUrls, createLatestRequestGuard, loadCatalogTags, resolveImageUrls } from './catalogModel';
 import { initialPatternFilters, reducePatternFilters, fetchPatternPage, fetchMasterColorways, type PatternMasterItem, type PatternVersionItem, type PatternPage, type PatternFilters } from './patternModel';
 import {defaultPatternNumberSort} from '../../lib/patternNumberOrder';
 import {PatternPagination} from './PatternPagination';
@@ -94,6 +94,11 @@ export function PatternLibraryV2({apiFetch,canManage=false,initialView='grid',on
  const [gridVersions,setGridVersions]=useState<PatternVersionItem[]|null>(null);
  const [gridVersionsFailed,setGridVersionsFailed]=useState(false);
  const [gridVersionsRetry,retryGridVersions]=useState(0);
+ const previewId=preview?.patternImageAssetId;
+ const previewThumbnail=previewId?(
+  (gridPreview?.versionId===preview?.id?gridPreview?.thumbnail:undefined)
+  ??editorThumbs.get(previewId)??thumbs.get(previewId)??cachedThumbnailUrls(apiFetch,[previewId]).get(previewId)
+ ):undefined;
  const previewMaster=gridPreview?.master??page?.items.find(master=>master.id===preview?.masterId);
  const canCurate=miniappEnabled&&canManage;
  const listGuard=useRef(createLatestRequestGuard());
@@ -447,7 +452,7 @@ export function PatternLibraryV2({apiFetch,canManage=false,initialView='grid',on
    }}/>:null}
   {preview?<PatternOriginalViewer<PatternVersionItem> current={preview}
    versions={gridPreview?gridVersions??gridPreview.master.versions:selected?.id===preview.masterId&&editingItems.some(v=>v.id===preview.id)?editingItems:page?.items.find(m=>m.id===preview.masterId)?.versions??[preview]}
-   thumbnail={gridPreview?.versionId===preview.id?gridPreview.thumbnail:undefined}
+   thumbnail={previewThumbnail}
    resolveImages={imageResolver} onChange={setPreview} onClose={closePreview}
    details={<>
     {gridPreview&&canManage&&<div className="mb-3 flex flex-wrap gap-2" role="group" aria-label="当前配色操作">

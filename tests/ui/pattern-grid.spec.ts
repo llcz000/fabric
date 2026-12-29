@@ -202,3 +202,30 @@ test('2,000 个母版首屏按需取图，滚动跨批无重复配色，精确�
  await page.keyboard.press('Escape');
  await expect(hit).toBeFocused();
 });
+
+// AC-178 / PERF-03
+test('列表点击后沿用当前配色缩略图，原图就绪后替换',async({page})=>{
+ let release!:()=>void;
+ const gate=new Promise<void>(resolve=>{release=resolve;});
+ const originals:string[]=[];
+ await page.route('https://fabric-related-fixture.invalid/**',async route=>{
+  const url=new URL(route.request().url());
+  if(url.pathname.startsWith('/original/')){originals.push(url.pathname);await gate;}
+  await route.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="96" height="72"><rect width="96" height="72"/></svg>'});
+ });
+ await page.goto(entry);
+ await page.getByRole('searchbox',{name:'搜索编号'}).fill('G0068');
+ const tile=page.getByRole('button',{name:'查看花型原图 G0068-1',exact:true});
+ const thumb=await tile.locator('img').getAttribute('src');
+ expect(originals).toHaveLength(0);
+ await tile.click();
+ const dialog=page.getByRole('dialog',{name:'花型原图 G0068-1'});
+ const full=dialog.getByRole('img',{name:'花型原图 G0068-1'});
+ try{
+  await expect(dialog.locator('.pattern-preview-thumbnail')).toHaveAttribute('src',thumb!);
+  await expect(full).toHaveAttribute('fetchpriority','high');
+  await expect.poll(()=>originals).toEqual(['/original'+new URL(thumb!).pathname]);
+ }finally{release();}
+ await expect(dialog.locator('.pattern-preview-thumbnail')).toHaveCount(0);
+ await expect(full).toBeVisible();
+});
