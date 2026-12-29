@@ -706,6 +706,16 @@ export function selectBrowserValidation({root,previous,current,baselineReleaseId
   !(businessChange&&browserSpecs.includes(p))&&
   !(profile.id==='pattern-library'&&productImagePaths.includes(p))&&
   !(deletionChange&&profile.id==='fabric-library'&&p==='tools/ui-preview/internalFabricReview.tsx')));
+ // Only this reviewed landing-page change is scoped. Other changes to the shared
+ // navigation hook (leave guards, roles or history) still need impact review.
+ const navigation='src/components/product-master-v2/useV2Navigation.ts';
+ if(old.get(navigation)==='1cc4b9c6bd5746165912508737b412887b4441258d2bdb1cd1f60039e950b3fc'&&
+    next.get(navigation)==='d076bd65342cd09b5cdfeaa7a55ae59a91590a8432c57bc6eea31e7a0b599ea9'){
+  selected.push({id:'mobile-login-entry',paths:[navigation],
+   specs:[dashboardSpec,'tests/ui/sample-directory.spec.ts','tests/ui/scan-selection.spec.ts','tests/ui/dual-qr.spec.ts'],
+   unitFiles:['src/components/product-master-v2/uiExperience.test.ts','src/components/product-master-v2/v2BackGuard.test.ts',
+    'src/lib/sampleCardScanLink.test.ts'],postBuildScripts:[]});
+ }
  if(exhibitionChange)selected.push({id:'exhibition-management',
   paths:[...exhibitionPages,...(exhibitionOnly?Object.keys(exhibitionShared):[])],
   specs:[exhibitionSpec],unitFiles:['server/miniapp/miniapp.test.ts','src/components/product-master-v2/PatternLibraryV2.test.ts'],postBuildScripts:[]});

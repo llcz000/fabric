@@ -53,6 +53,24 @@ const ranking='src/components/document-product-selector/SelectionRanking.tsx';
 const statsPanel='src/components/document-product-selector/V2DocumentStats.tsx';
 const statsUnits=['server/customer-samples/sessionRanking.test.ts','src/components/document-product-selector/V2DocumentStats.test.ts'];
 const statsSpec='tests/ui/acceptance-layout.spec.ts';
+test('mobile entry covers dashboard, directory, scanning and Back only for the reviewed navigation diff',()=>{
+ const path='src/components/product-master-v2/useV2Navigation.ts';
+ const ctx=context([path]);
+ const checks=[statsSpec,'tests/ui/dual-qr.spec.ts','src/components/product-master-v2/uiExperience.test.ts',
+  'src/components/product-master-v2/v2BackGuard.test.ts','src/lib/sampleCardScanLink.test.ts'];
+ for(const manifest of [ctx.previous,ctx.current]){
+  for(const file of checks)if(!manifest.files.some(f=>f.path===file))manifest.files.push({path:file,sha256:'same'});
+ }
+ ctx.previous.files.find(f=>f.path===path).sha256='1cc4b9c6bd5746165912508737b412887b4441258d2bdb1cd1f60039e950b3fc';
+ const candidate=ctx.current.files.find(f=>f.path===path);
+ candidate.sha256='d076bd65342cd09b5cdfeaa7a55ae59a91590a8432c57bc6eea31e7a0b599ea9';
+ const plan=selectBrowserValidation(ctx);
+ assert.equal(plan.mode,'scoped');
+ for(const file of [...checks,'tests/ui/sample-directory.spec.ts','tests/ui/scan-selection.spec.ts'])
+  assert.ok([...plan.specs,...plan.unitFiles].includes(file),file);
+ candidate.sha256='other';
+ assert.equal(selectBrowserValidation(ctx).mode,'review');
+});
 const directoryRoute='server/customer-samples/sessionDirectoryRoutes.ts';
 function dashboardContext(changes,options={}){
  const result=context(changes,options);

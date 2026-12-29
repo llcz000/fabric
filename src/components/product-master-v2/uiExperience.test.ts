@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import React from 'react';
 import {act,create,type ReactTestRenderer, type ReactTestInstance} from 'react-test-renderer';
 import V2App from './V2App';
+import {useV2Navigation} from './useV2Navigation';
 import {ProductCatalogV2} from './ProductCatalogV2';
 import {FabricWorkspaceV2} from './FabricImportV2';
 import {V2_LOGIN_KEY} from './v2LoginStorage';
@@ -40,6 +41,29 @@ function environment(hash='',role:'admin'|'sales'='admin',orderBlocked=false){
  return {requests,host,get questions(){return questions;},resolveDelete(status=200){pendingDelete?.(new Response('{}',{status}));},cleanup(){for(const [k,v] of old){if(v)Object.defineProperty(globalThis,k,v);else Reflect.deleteProperty(globalThis,k);}}};
 }
 async function app(env:ReturnType<typeof environment>){let r!:ReactTestRenderer;await act(async()=>{r=create(React.createElement(V2App));});await tick(30);return r;}
+test('mobile login and identity reset open samples, while explicit destinations and desktop stay intact',async()=>{
+ for(const [mobile,hash,expected] of [[true,'','samples'],[true,'#/','samples'],[true,'#/stats','stats'],
+   [true,'#/samples?sessionId=149','samples'],[true,'#/documents','documents'],[false,'','stats']] as const){
+  const env=environment(hash,'sales');
+  env.host.matchMedia=()=>({matches:mobile,addEventListener(){},removeEventListener(){}});
+  const actor={id:'1',username:'demo',displayName:'演示',role:'sales' as const};
+  let nav!:ReturnType<typeof useV2Navigation>,r!:ReactTestRenderer;
+  function Probe({signedIn,version}:{signedIn:boolean;version:number}){
+   nav=useV2Navigation(signedIn?actor:null,version);return null;
+  }
+  try{
+   await act(async()=>{r=create(React.createElement(Probe,{signedIn:false,version:0}));});
+   await act(async()=>r.update(React.createElement(Probe,{signedIn:true,version:0})));
+   assert.equal(nav.view,expected);
+   assert.equal(env.host.location.hash,mobile&&(!hash||hash==='#/')?'#/samples':hash);
+   await act(async()=>nav.navigate('customers'));
+   await act(async()=>env.host.history.back());
+   assert.equal(nav.view,expected);
+   await act(async()=>r.update(React.createElement(Probe,{signedIn:false,version:1})));
+   assert.equal(nav.view,mobile?'samples':'stats');
+  }finally{if(r)await act(async()=>r.unmount());env.cleanup();}
+ }
+});
 test('fabric import shares the page toolbar and cannot discard an inline draft',async()=>{
  const env=environment();let r!:ReactTestRenderer;
  try{

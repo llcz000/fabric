@@ -9,11 +9,21 @@ import {useConfirm} from '../ui/ConfirmDialog';
 /** 离开守卫可以是同步布尔，也可以是异步确认结果。 */
 export type LeaveGuard=()=>boolean|Promise<boolean>;
 
+function defaultWorkspace(){
+ return typeof window!=='undefined'&&window.matchMedia?.('(max-width: 767px), (pointer: coarse) and (max-width: 1023px) and (max-height: 500px)').matches
+  ?'samples':'stats';
+}
+
+function entryHash(){
+ const hash=typeof window==='undefined'?'':window.location.hash;
+ return !hash||hash==='#/'?v2Route(defaultWorkspace()):hash;
+}
+
 /** Route history, modal-first back handling and draft protection share one owner. */
 export function useV2Navigation(actor:V2AppPrincipal|null,identityResetVersion:number){
  const confirm=useConfirm();
- const initial=useRef(readV2Route(typeof window==='undefined'?'':window.location.hash));
- const [view,setView]=useState<V2View>(initial.current.view),[productName,setProductName]=useState(initial.current.productName),[previewId,setPreviewId]=useState(initial.current.previewId);
+ const [initial]=useState(()=>readV2Route(entryHash()));
+ const [view,setView]=useState<V2View>(initial.view),[productName,setProductName]=useState(initial.productName),[previewId,setPreviewId]=useState(initial.previewId);
  const protectedEditors=useRef(new Map()) as LeaveRegistry;
  const [pendingLeave,setPendingLeave]=useState<(()=>void)|null>(null),[notice,setNotice]=useState('');
  const routeIndex=useRef(0),restoringRoute=useRef(false),[routeRevision,setRouteRevision]=useState(0);
@@ -27,13 +37,16 @@ export function useV2Navigation(actor:V2AppPrincipal|null,identityResetVersion:n
   if(appliedReset.current===identityResetVersion)return;
   appliedReset.current=identityResetVersion;
   const scan=readSampleCardScanToken(readV2Route(window.location.hash).params.get('scan'));
-  setView(scan?'samples':'stats');setProductName('');setPreviewId('');setPendingLeave(null);
-  window.history.replaceState(window.history.state,'',scan?v2Route('samples',{scan}):v2Route('stats'));
+  const next=scan?'samples':defaultWorkspace();
+  setView(next);setProductName('');setPreviewId('');setPendingLeave(null);
+  window.history.replaceState(window.history.state,'',scan?v2Route('samples',{scan}):v2Route(next));
  },[identityResetVersion]);
  useEffect(()=>{
   if(!actor)return;
   const savedIndex=window.history.state?.[V2_ROUTE_INDEX];routeIndex.current=Number.isInteger(savedIndex)?savedIndex:0;
-  window.history.replaceState({...window.history.state,[V2_ROUTE_INDEX]:routeIndex.current},'',window.location.href);
+  // Give Back a concrete mobile destination before the history guard copies it.
+  const root=!window.location.hash||window.location.hash==='#/';
+  window.history.replaceState({...window.history.state,[V2_ROUTE_INDEX]:routeIndex.current},'',root&&initial.view==='samples'?v2Route('samples'):window.location.href);
   const cleanup=installV2BackGuard(window,()=>!readLeaveState(protectedEditors).busy,
    async()=>confirm({title:'确定离开 Fabric 页面？',message:'未保存的内容可能丢失。',confirmText:'离开页面',danger:true}));
   const back=async(event:PopStateEvent)=>{
@@ -53,7 +66,7 @@ export function useV2Navigation(actor:V2AppPrincipal|null,identityResetVersion:n
   };
   window.addEventListener('popstate',back);
   return()=>{cleanup();window.removeEventListener('popstate',back);};
- },[Boolean(actor),applyRoute,confirm]);
+ },[Boolean(actor),applyRoute,confirm,initial.view]);
  const navigate=(next:V2View,params:Record<string,string>={})=>{
   const hash=v2Route(next,params);if(window.location.hash===hash)return;
   window.history.pushState({...window.history.state,[V2_ROUTE_INDEX]:++routeIndex.current},'',hash);applyRoute(hash);setNotice('');window.dispatchEvent(new Event('fabric-route'));
