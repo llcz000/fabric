@@ -16,11 +16,17 @@ test('field associates error and label with the same input',()=>{
   assert.ok(output.includes('id="'+id+'"')&&output.includes('aria-describedby="'+id+'-note"'));
   assert.match(output,/aria-invalid="true"/);assert.ok(output.includes('role="alert"'));
 });
-test('read-only searches cannot clear values and the date controls constrain each other',()=>{
+test('read-only searches cannot clear values and the range has a single trigger',()=>{
   const output=html(h(ui.SearchInput,{value:'丝',readOnly:true,'aria-label':'搜索',onChange:()=>{}}));
   assert.ok(!output.includes('清空搜索'));
   const dates=html(h(ui.DateRangePicker,{value:['2026-01-01','2026-01-03'],onChange:()=>{}}));
-  assert.ok(dates.includes('max="2026-01-03"')&&dates.includes('min="2026-01-01"'));
+  assert.equal(dates.match(/<button/g)?.length,1);
+  assert.ok(dates.includes('2026-01-01 至 2026-01-03')&&!dates.includes('type="date"'));
+});
+test('a wrapped list has matching top and bottom page controls',()=>{
+  const output=html(h(ui.Pagination,{page:{total:149,offset:145,limit:5},label:'列表',onPage:()=>{},summary:'149'},'末页内容'));
+  assert.ok(output.indexOf('列表顶部')<output.indexOf('末页内容')&&output.indexOf('末页内容')<output.indexOf('列表底部'));
+  assert.equal(output.match(/目标页码/g)?.length,2);
 });
 test('all public components have an entry in the desktop gallery',async()=>{
   const {readFileSync}=await import('node:fs');

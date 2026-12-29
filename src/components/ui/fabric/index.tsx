@@ -1,10 +1,17 @@
 import React, {useId, useRef, useState, type ComponentProps, type ReactNode} from 'react';
 import * as Modal from '@radix-ui/react-dialog';
-import {Check, Inbox, LoaderCircle, Search, X} from 'lucide-react';
+import {CalendarDays, ChevronLeft, ChevronRight, Check, Inbox, LoaderCircle, Search, X} from 'lucide-react';
 import {DialogDismissButton} from '../DialogDismissButton';
 import './fabric.css';
 
-export {LibraryPagination as Pagination} from '../../product-master-v2/LibraryPagination';
+import {LibraryPagination} from '../../product-master-v2/LibraryPagination';
+
+export function Pagination({children,label,...props}:ComponentProps<typeof LibraryPagination>&{children?:ReactNode}) {
+  const pager=(where:string)=><LibraryPagination {...props} label={label+where}/>;
+  return <div className="fu-pages">{children==null?pager(''):<>
+    {pager('顶部')}{children}{pager('底部')}
+  </>}</div>;
+}
 type ButtonProps = ComponentProps<'button'> & {
   variant?: 'primary'|'secondary'|'quiet'|'danger';
   loading?: boolean;
@@ -51,11 +58,51 @@ export function Checkbox({children,className='',...props}:Omit<ComponentProps<'i
   </label>;
 }
 export function DateRangePicker({value,onChange,disabled,label='日期范围'}:{value:[string,string];onChange:(value:[string,string])=>void;disabled?:boolean;label?:string}){
-  const [from,to]=value;
-  return <div role="group" aria-label={label} className="fu-range">
-    <Input type="date" aria-label={label+'开始'} value={from} max={to||undefined} disabled={disabled} onChange={e=>onChange([e.target.value,to])}/>
-    至<Input type="date" aria-label={label+'结束'} value={to} min={from||undefined} disabled={disabled} onChange={e=>onChange([from,e.target.value])}/>
-  </div>;
+  const [open,setOpen]=useState(false);
+  const [draft,setDraft]=useState(value);
+  const [from,to]=draft;
+  const now=new Date();
+  const today=[now.getFullYear(),String(now.getMonth()+1).padStart(2,'0'),String(now.getDate()).padStart(2,'0')].join('-');
+  const [month,setMonth]=useState(today.slice(0,7));
+  const [year,m]=month.split('-').map(Number);
+  const first=new Date(year,m-1,1);
+  const days=new Date(year,m,0).getDate();
+  const move=(step:number)=>{
+    const target=new Date(year,m-1+step,1);
+    setMonth(target.getFullYear()+'-'+String(target.getMonth()+1).padStart(2,'0'));
+  };
+  const commit=(range:[string,string])=>{setOpen(false);onChange(range)};
+  const rangeText=([a,b]:[string,string])=>a===b?a:(a||'不限')+' 至 '+(b||'不限');
+  return <Dialog open={open} title={'选择'+label} onOpenChange={next=>{
+    if(next){setDraft(value);setMonth((value[0]||value[1]||today).slice(0,7))}
+    setOpen(next);
+  }} trigger={<Button variant="secondary" disabled={disabled} className="fu-date-trigger"
+    aria-label={label+'，'+(rangeText(value)||'未选择')}><CalendarDays size={17}/>{rangeText(value)||'选择起止日期'}</Button>}
+    footer={<>
+      <Button variant="quiet" onClick={()=>commit(['',''])}>清空日期</Button>
+      <Button variant="secondary" onClick={()=>setOpen(false)}>取消</Button>
+      <Button disabled={!from||!to} onClick={()=>commit(draft)}>确定</Button>
+    </>}>
+    <div className="fu-calendar">
+      <div className="fu-month">
+        <IconButton label="上个月" disabled={month==='1000-01'} onClick={()=>move(-1)}><ChevronLeft size={17}/></IconButton>
+        <Input type="month" aria-label="显示月份" min="1000-01" max="9999-12" value={month}
+          onChange={e=>{if(e.target.value&&e.target.validity.valid)setMonth(e.target.value)}}/>
+        <IconButton label="下个月" disabled={month==='9999-12'} onClick={()=>move(1)}><ChevronRight size={17}/></IconButton>
+      </div>
+      <div className="fu-days">
+        {[...'一二三四五六日'].map(day=><span key={day}>{day}</span>)}
+        {Array.from({length:days},(_,i)=>{
+          const iso=month+'-'+String(i+1).padStart(2,'0');
+          return <button type="button" key={iso} aria-label={iso} aria-current={iso===today?'date':undefined}
+            aria-pressed={iso===from||iso===to} data-between={iso>from&&iso<to}
+            style={i===0?{gridColumnStart:(first.getDay()+6)%7+1}:undefined}
+            onClick={()=>setDraft(!from||to?[iso,'']:iso<from?[iso,from]:[from,iso])}>{i+1}</button>;
+        })}
+      </div>
+      <p aria-live="polite">{!from?'请选择起始日期':!to?from+' 起，请选择截止日期':rangeText(draft)}</p>
+    </div>
+  </Dialog>;
 }
 type LayerProps={title:string;description?:string;open:boolean;onOpenChange:(open:boolean)=>void;children:ReactNode;footer?:ReactNode;trigger:React.ReactElement};
 function Layer({title,description,open,onOpenChange,children,footer,trigger,drawer}:LayerProps & {drawer?:boolean}){

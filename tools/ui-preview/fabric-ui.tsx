@@ -15,7 +15,8 @@ const sections=[
 const items=sections.flatMap(s=>s.items);
 const tones=['neutral','info','success','warning','danger'] as const;
 const clients=[['江南服饰','林女士','杭州'],['梧桐制衣','周先生','苏州'],['青禾设计','陈女士','上海'],['南风女装','许女士','绍兴']];
-const keys=['primary','hover','selected','border','ink','muted','danger','line','bg','radius','height','ring'];
+const keys=['primary','hover','selected','border','ink','muted','danger','line','bg','linen','leaf','ochre','radius','height','ring'];
+const swatches:Record<string,string>={primary:'桑葚红 · 主操作',hover:'紫檀 · 悬停',selected:'藕粉 · 选中',border:'砂砾 · 边框',ink:'墨褐 · 正文',muted:'茶灰 · 辅文',danger:'朱砂 · 警示',line:'浅驼 · 分隔',bg:'蚕丝白 · 卡片',linen:'暖麻白 · 底色',leaf:'叶绿 · 完成',ochre:'花蕊金 · 点缀',radius:'圆角',height:'控件高度',ring:'聚焦外晕'};
 const storageKey='fabric-ui:desktop:0.1';
 type Review={state:string;note:string};
 type Book=Record<string,Review>;
@@ -43,7 +44,7 @@ function Gallery(){
    requestAnimationFrame(()=>{window.scrollTo(0,0);if(id)document.getElementById(id)?.scrollIntoView({block:'start'})});
  }
  function download(){
-   const blob=new Blob(['\ufeffFabric UI 0.1 · 桌面验收\n\n'+items.map(([id,t])=>t+' / '+id+'　'+(book[id]?.state||'待验收')+'\n'+(book[id]?.note||'')).join('\n\n')],{type:'text/plain;charset=utf-8'});
+   const blob=new Blob(['\ufeffFabric UI 0.2 · 桌面验收\n\n'+items.map(([id,t])=>t+' / '+id+'　'+(book[id]?.state||'待验收')+'\n'+(book[id]?.note||'')).join('\n\n')],{type:'text/plain;charset=utf-8'});
    const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='Fabric-UI-桌面验收.txt';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
  }
  function row(...children:ReactNode[]){return <div className="row">{React.Children.toArray(children)}</div>}
@@ -63,11 +64,20 @@ function Gallery(){
   Checkbox:['点击文字也可以勾选。',row(<Checkbox checked={checked} onChange={e=>setChecked(e.target.checked)}>只看已选</Checkbox>,<Checkbox defaultChecked>有货</Checkbox>,<Checkbox disabled>已停用</Checkbox>),'<Checkbox defaultChecked>有货</Checkbox>'],
   Textarea:['限制字数，支持换行。',<><Textarea aria-label="备注" maxLength={80} placeholder="输入选样备注" value={note} onChange={e=>setNote(e.target.value)}/><small>{note.length} / 80</small></>,'<Textarea aria-label="备注" maxLength={80}/>'],
   FormField:['输入客户名称，错误提示会随内容修正。',<FormField required label="客户名称" hint="使用客户档案中的名称" error={name.trim()?'':'请填写客户名称'}>{p=><Input {...p} value={name} onChange={e=>setName(e.target.value)}/>}</FormField>,'<FormField label="客户名称" required>{props => <Input {...props}/>}</FormField>'],
-  DateRangePicker:['起止日期联动，清空可重置。',row(<DateRangePicker value={dates} onChange={setDates}/>,<Button variant="quiet" onClick={()=>setDates(['',''])}>清空</Button>),'<DateRangePicker value={dates} onChange={setDates}/>'],
+  DateRangePicker:['在同一个日历里依次点选起止日期。可跨月，选同一天两次可查询单日。',row(<DateRangePicker value={dates} onChange={setDates}/>),'<DateRangePicker value={dates} onChange={setDates}/>'],
   Dialog:['确认后更新示例，取消或按 Esc 放弃修改。',row(<Dialog open={open==='dialog'} onOpenChange={v=>{setOpen(v?'dialog':'');setDraft(note)}} title="编辑选样备注" trigger={<Button><SquarePen size={16}/>编辑备注</Button>} footer={<><Button variant="secondary" onClick={()=>setOpen('')}>取消</Button><Button onClick={()=>{setNote(draft);setOpen('')}}>保存备注</Button></>}><Textarea aria-label="选样备注" maxLength={80} value={draft} onChange={e=>setDraft(e.target.value)}/></Dialog>,<span className="secondary">{note||'暂无备注'}</span>),'<Dialog open={open} onOpenChange={setOpen} title="编辑" trigger={<Button>编辑</Button>}>…</Dialog>'],
   Drawer:['从右侧展开，应用后才更改筛选。',row(<Drawer title="筛选面料" open={open==='drawer'} onOpenChange={v=>{setOpen(v?'drawer':'');setPending(drawerValue)}} trigger={<Button variant="secondary"><SlidersHorizontal size={16}/>筛选面料</Button>} footer={<><Button variant="secondary" onClick={()=>setOpen('')}>取消</Button><Button onClick={()=>{setDrawerValue(pending);setOpen('')}}>应用筛选</Button></>}><FormField label="面料品名">{p=><Select {...p} value={pending} onChange={e=>setPending(e.target.value)}><option>全部</option><option>人丝顺纡绉</option><option>人丝乔其</option></Select>}</FormField></Drawer>,drawerValue),'<Drawer open={open} onOpenChange={setOpen} title="筛选" trigger={<Button>筛选</Button>}>…</Drawer>'],
   Tabs:['方向键切换，Home / End 跳到首尾。',<Tabs label="选样状态" value={tab} onChange={setTab} items={[{id:'active',label:'选样单',panel:'当前选样单 · 12 份'},{id:'pending',label:'小程序待办',panel:'待处理 · 3 份'}]}/>,'<Tabs label="选样状态" items={items} value={tab} onChange={setTab}/>'],
-  Pagination:['复用现有分页组件，可直接跳到指定页。',<Pagination label="选样单分页" page={{offset,limit:20,total:149}} onPage={setOffset} summary={'共 149 条 · 当前 '+(offset+1)+'–'+Math.min(offset+20,149)+' 条'}/>,'<Pagination label="分页" page={page} onPage={setOffset} summary="共 149 条"/>'],
+  Pagination:['列表顶部和底部都可以翻页或跳转，两处显示同一页。',
+    <Pagination label="选样单分页" page={{offset,limit:5,total:149}} onPage={setOffset} summary={'共 149 条 · 当前 '+(offset+1)+'–'+Math.min(offset+5,149)+' 条'}>
+      <table className="order-sample" aria-label="选样单示例">
+        <thead><tr><th>选样单号</th><th>客户</th><th>联系人</th><th>配色数</th></tr></thead>
+        <tbody>{Array.from({length:Math.min(5,149-offset)},(_,i)=>{
+          const index=offset+i,[company,contact]=clients[index%clients.length];
+          return <tr key={index}><td>#{149-index}</td><td>{company}</td><td>{contact}</td><td>{index%13+2}</td></tr>;
+        })}</tbody>
+      </table>
+    </Pagination>,'<Pagination label="分页" page={page} onPage={setOffset} summary="共 149 条">\\n  <Table />\\n</Pagination>'],
   Badge:['状态同时使用文字和颜色。',row(...tones.map((t,i)=><Badge key={t} tone={t}>{['草稿','选样中','已完成','待确认','已失效'][i]}</Badge>)),'<Badge tone="success">已完成</Badge>'],
   Empty:['没有搜索结果时提供可执行的下一步。',<Empty title="未找到匹配的客户"><Button variant="secondary" onClick={()=>visit(4)}>重新选择客户</Button></Empty>,'<Empty title="暂无选样单"/>'],
   Skeleton:['等待数据时预留图文位置。',row(<Skeleton width={64} height={64}/>,<div className="lines"><Skeleton width={192}/><Skeleton width={126} height={12}/></div>),'<Skeleton width={192} height={16}/>'],
@@ -77,7 +87,7 @@ function Gallery(){
     <SearchInput aria-label="搜索客户" placeholder="客户名称、联系人或城市" value={filter} onChange={setFilter}/>
     <div className="clients">{list.map(([n,c,city])=><button key={n} type="button" aria-pressed={candidate===n} onClick={()=>setCandidate(n)}><span>{n}</span><span>{c} · {city}</span>{candidate===n&&<Check size={17}/>}</button>)}{!list.length&&<Empty title="没有匹配的客户"><Button variant="quiet" onClick={()=>setFilter('')}>清空条件</Button></Empty>}</div>
     </Dialog></div>{selected&&<Button variant="quiet" onClick={()=>setSelected('')}>清除选择</Button>}</>,'// 组合示例，尚未接入后台\nDialog + SearchInput + Empty + Button'],
-  Tokens:['以下数值直接读取组件样式表。',<div className="tokens">{keys.map(k=>{const v=getComputedStyle(document.documentElement).getPropertyValue('--fu-'+k).trim();return <div key={k}>{v.startsWith('#')&&<i style={{background:v}}/>}<code>--fu-{k}</code><span>{v}</span></div>})}</div>,'color: var(--fu-primary);\nborder: 1px solid var(--fu-border);'],
+  Tokens:['花影织色 · 以暖麻白为底，桑葚红标记主操作，叶绿表示完成，花蕊金用于点缀。',<div className="tokens">{keys.map(k=>{const v=getComputedStyle(document.documentElement).getPropertyValue('--fu-'+k).trim();return <div key={k}>{v.startsWith('#')&&<i style={{background:v}}/>}<strong>{swatches[k]}</strong><code>--fu-{k}</code><span>{v}</span></div>})}</div>,'color: var(--fu-primary);\nborder: 1px solid var(--fu-border);'],
  };
  function card([id,title]:string[]){
   const [desc,example,snippet]=examples[id],entry=book[id];
@@ -93,7 +103,7 @@ function Gallery(){
  }
  return <div className="gallery">
   <aside>
-   <div className="brand"><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden><rect width="32" height="32" rx="9" fill="#0053da"/><path d="M8 8H24L21 12H8ZM8 14H20L17 18H8ZM8 20H13V25H8Z" fill="white"/></svg>Fabric UI<small>0.1</small></div>
+   <div className="brand"><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden><rect width="32" height="32" rx="9" fill="var(--fu-primary)"/><path d="M8 8H24L21 12H8ZM8 14H20L17 18H8ZM8 20H13V25H8Z" fill="white"/></svg>Fabric UI<small>0.2</small></div>
    <SearchInput value={query} onChange={setQuery} aria-label="查找组件" placeholder="查找组件"/>
    <nav aria-label="组件目录">
     {query.trim()?matches.length?matches.map(([id,t])=><button key={id} onClick={()=>visit(sections.findIndex(s=>s.items.some(i=>i[0]===id)),id)}>{t}<small>{id}</small></button>):<p>未找到组件</p>:sections.map(({title,icon:Icon,items},i)=><React.Fragment key={title}>{(i===0||i===4||i===5)&&<h3>{i===0?'基础组件':i===4?'业务示例':'基础样式'}</h3>}<button aria-current={i===page?'page':undefined} onClick={()=>visit(i)}><Icon size={17}/>{title}{i<4&&<small>{items.length}</small>}</button></React.Fragment>)}
@@ -104,7 +114,7 @@ function Gallery(){
     {location.protocol==='http:'&&<a href="/Fabric-UI.html" download="Fabric-UI.html" className="snippet"><Download size={15}/>下载离线版</a>}
     <Drawer title="验收清单" open={panel} onOpenChange={setPanel} trigger={<Button variant="secondary"><ClipboardList size={16}/>验收清单</Button>} footer={<Button onClick={download}><Download size={16}/>导出记录</Button>}>
     <p className="secondary">仅保存在本机，可导出后反馈。不会自动替换后台组件。</p>
-    {items.map(([id,t])=><button className="record" key={id} onClick={()=>{visit(sections.findIndex(s=>s.items.some(i=>i[0]===id)),id);setReview(id)}}>{t}<span>{book[id]?.state||'待验收'}</span><ArrowRight size={14}/></button>)}
+    {items.map(([id,t])=><button className="record" key={id} onClick={()=>{visit(sections.findIndex(s=>s.items.some(i=>i[0]===id)),id);setReview(id)}}>{t}<span title={book[id]?.note}>{book[id]?.state||'待验收'}</span><ArrowRight size={14}/></button>)}
     </Drawer>
   </div>
   <div className="content"><div className="heading"><h1>{section.title}</h1><Badge tone="info">桌面预览</Badge></div>
