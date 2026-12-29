@@ -555,3 +555,59 @@ test('桌面展示组和看图共用展厅关闭按钮，搜索取消保存遵�
  await action('保存展示组').click();
  await expect(editor).toHaveCount(0);
 });
+
+test.describe('手机展厅',()=>{
+ test.use({hasTouch:true,isMobile:true,viewport:{width:360,height:800}});
+ test('拖动主题和精选序号，编辑底色与近观选图无横向溢出',async({page})=>{
+  await page.goto(preview+'&view=featured&spotlightDeck=1&curateDemo=1');
+  const cdp=await page.context().newCDPSession(page);
+  const shot=async(name:string)=>{
+   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+   await page.screenshot({path:'artifacts/miniapp-exhibition-review/'+name+'-touch.png'});
+  };
+  const button=(name:string)=>page.getByRole('button',{name,exact:true});
+  async function sort(){
+   const cards=page.locator('.expo-tile');
+   await expect(cards).toHaveCount(2);
+   const title=await cards.first().locator('strong').innerText();
+   const point=async(item:Locator)=>{
+    const b=(await item.boundingBox())!;
+    return {x:b.x+b.width/2,y:b.y+b.height/2};
+   };
+   const start=await point(cards.first().locator('.expo-position'));
+   const end=await point(cards.last().locator('.expo-theme-cover'));
+   await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[start]});
+   await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[end]});
+   await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+   await expect(cards.last().locator('strong')).toHaveText(title);
+  }
+  await sort();
+  await shot('themes');
+  await button('取消修改').tap();
+  await expect(button('保存排序')).toHaveCount(0);
+  await button('编辑主题 春日花园').tap();
+  const body=page.locator('.prd-media-dialog-body');
+  const check=async()=>expect(await body.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1);
+  await check();
+  await shot('editor');
+  await expect(page.getByLabel('底色色号')).toBeVisible();
+  await button('取消').tap();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await button('首页精选').tap();
+  await expect(page.getByRole('list',{name:'首页精选顺序'})).toBeVisible();
+  await sort();
+  await shot('featured');
+  await button('取消修改').tap();
+  await expect(button('保存排序')).toHaveCount(0);
+  await button('面料近观').tap();
+  await button('编辑 面料故事').tap();
+  await check();
+  await button('产品 A 细节图 2').tap();
+  await shot('spotlight');
+  await button('放大 细节图 1').tap();
+  await page.getByRole('dialog',{name:'细节图 1',exact:true}).getByRole('button',{name:'关闭'}).tap();
+  await expect(button('产品 A 细节图 2')).toHaveAttribute('aria-pressed','true');
+  await button('保存展示组').tap();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+ });
+});

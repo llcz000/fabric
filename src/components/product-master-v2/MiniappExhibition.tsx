@@ -1,4 +1,4 @@
-import React,{useEffect,useMemo,useState} from 'react';
+import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {CircleMinus} from 'lucide-react';
 import {uploadImageAsset} from '../../lib/imageAssets';
 import {useConfirm} from '../ui/ConfirmDialog';
@@ -35,14 +35,63 @@ function sameOrder(a:{id:string}[],b:{id:string}[]){
 }
 function SortTile({index,count,disabled,onMove,children}:{index:number;count:number;disabled:boolean;onMove:(from:number,to:number)=>void;children:React.ReactNode}){
  const [over,setOver]=useState(false);
+ const drag=useRef<{pointer:number;target:HTMLElement|null;frame:number;x:number;y:number}|null>(null);
+ function stop(){
+  const current=drag.current;
+  if(!current)return;
+  cancelAnimationFrame(current.frame);
+  current.target?.classList.remove('expo-drop');
+  drag.current=null;
+ }
+ const grip=useRef<HTMLSpanElement>(null);
+ useEffect(()=>{
+  const handle=grip.current!;
+  // Cancel the native gesture only on the grip so the first tap after a drag still clicks.
+  const preventNative=(event:TouchEvent)=>{if(drag.current&&event.cancelable)event.preventDefault();};
+  handle.addEventListener('touchstart',preventNative,{passive:false});
+  return ()=>{handle.removeEventListener('touchstart',preventNative);stop();};
+ },[]);
+ function begin(e:React.PointerEvent<HTMLSpanElement>){
+  if(disabled||!e.isPrimary||e.pointerType==='mouse')return;
+  const handle=e.currentTarget,tile=handle.parentElement!,grid=tile.parentElement!;
+  handle.setPointerCapture(e.pointerId);
+  const state:NonNullable<typeof drag.current>={pointer:e.pointerId,target:null,frame:0,x:e.clientX,y:e.clientY};
+  drag.current=state;
+  let scroller:HTMLElement|null=grid;
+  while(scroller&&!/(auto|scroll)/.test(getComputedStyle(scroller).overflowY))scroller=scroller.parentElement;
+  const update=()=>{
+   const target=document.elementFromPoint(state.x,state.y)?.closest<HTMLElement>('.expo-tile');
+   const next=target&&target.parentElement===grid&&target!==tile?target:null;
+   if(state.target!==next){
+    state.target?.classList.remove('expo-drop');
+    state.target=next;
+    next?.classList.add('expo-drop');
+   }
+   const bounds=scroller?.getBoundingClientRect();
+   const dy=state.y<(bounds?.top??0)+42?-9:state.y>(bounds?.bottom??window.innerHeight)-42?9:0;
+   if(dy)(scroller??window).scrollBy(0,dy);
+   state.frame=requestAnimationFrame(update);
+  };
+  update();
+ }
  return <li className={'expo-tile'+(over?' expo-over':'')} draggable={!disabled}
-  onDragStart={e=>{e.dataTransfer.setData('application/x-exhibition',String(index));e.dataTransfer.effectAllowed='move';}}
+  onDragStart={e=>{if(drag.current){e.preventDefault();return;}e.dataTransfer.setData('application/x-exhibition',String(index));e.dataTransfer.effectAllowed='move';}}
   onDragOver={e=>{if(!disabled&&e.dataTransfer.types.includes('application/x-exhibition')){e.preventDefault();setOver(true);}}}
   onDragLeave={()=>setOver(false)} onDragEnd={()=>setOver(false)}
   onDrop={e=>{e.preventDefault();setOver(false);const value=e.dataTransfer.getData('application/x-exhibition');
    if(!disabled&&/^\d+$/.test(value)&&Number(value)<count)onMove(Number(value),index);
   }}>
-  <span className="expo-position"><span className="sr-only">顺序 </span>{index+1}</span>
+  <span ref={grip} className="expo-position"
+   onPointerDown={begin}
+   onPointerMove={e=>{const state=drag.current;if(state?.pointer===e.pointerId){state.x=e.clientX;state.y=e.clientY;}}}
+   onPointerCancel={stop} onLostPointerCapture={stop}
+   onPointerUp={e=>{
+    if(drag.current?.pointer!==e.pointerId)return;
+    const grid=e.currentTarget.parentElement!.parentElement!;
+    const target=document.elementFromPoint(e.clientX,e.clientY)?.closest('.expo-tile');
+    stop();
+    if(!disabled&&target?.parentElement===grid)onMove(index,Array.from(grid.children).indexOf(target));
+   }}><span className="sr-only">顺序 </span>{index+1}</span>
   {children}
  </li>;
 }
@@ -168,6 +217,7 @@ export function MiniappExhibition({apiFetch}:{apiFetch:typeof fetch}){
     {!validLimit&&<span role="alert">请输入 0 至 100 的整数</span>}
    </>}
    {notice&&(!changed||section==='themes')&&<span role="status" className="text-sm text-emerald-700">{notice}</span>}
+   {!changed&&!notice&&<small className="expo-sort-hint">拖动序号排序</small>}
    <div className="expo-sort-actions">
    {changed&&<div className="flex gap-2">
     <button className={button} disabled={busy} onClick={()=>{setThemeOrder(null);setItems(saved??[]);setLimitDraft(null);setNotice('');}}>取消修改</button>

@@ -252,3 +252,37 @@ button.expo-cover { cursor:zoom-in; }
 .expo-upload .expo-theme-cover { max-height:260px; aspect-ratio:auto; height:260px; }
 .expo-page [data-prd-tip] { position:relative; }
 .expo-page [data-prd-tip]:is(:hover,:focus-visible)::after { content:attr(data-prd-tip); position:absolute; bottom:100%; right:0; z-index:2; background:var(--card-ink); color:var(--card-surface); padding:4px 8px; border-radius:4px; font-size:12px; white-space:nowrap; pointer-events:none; }
+
+.expo-sort-hint { display:none; }
+/* Touch sorting uses the number, leaving the image available for scrolling. */
+@media(pointer:coarse),(max-width:767px){
+ .expo-sort-hint { display:block; font-size:12px; }
+ .expo-tile .expo-position { pointer-events:auto; touch-action:none; cursor:grab; min-width:32px; height:32px; }
+ .expo-position::before { content:""; position:absolute; inset:-6px; }
+ .expo-position:active { background:var(--card-accent); }
+ .expo-tile { -webkit-touch-callout:none; user-select:none; }
+ .expo-tile.expo-drop .expo-theme-cover { outline:3px solid var(--card-accent); outline-offset:2px; }
+}
+@media(max-width:767px){
+ .expo-theme-fields { grid-template-columns:minmax(0,1fr); gap:16px; }
+ .expo-page .expo-dialog { max-height:94dvh; }
+ .expo-page .expo-dialog>header,.expo-page .expo-dialog>footer { padding:8px 12px; gap:4px; }
+ .expo-page .expo-dialog>footer { flex-wrap:wrap; }
+ .expo-dialog>footer>div { margin-left:auto; }
+ .expo-dialog .prd-media-dialog-body { padding:12px; }
+ .expo-page .expo-dialog :is(input:not([type=checkbox]),textarea,select) { font-size:16px; min-height:44px; }
+ .expo-page .expo-dialog button:not(.expo-select),.expo-page .expo-tile button,.expo-page .expo-sort-bar button { min-height:44px; min-width:44px; }
+ .expo-page .expo-dialog .expo-zoom { width:44px; }
+ .expo-color { grid-template-columns:42px minmax(0,1fr) auto; gap:6px; }
+ .expo-color button { padding:0 4px; }
+ .expo-bar .expo-sort-actions { gap:6px; flex-wrap:wrap; justify-content:flex-end; }
+ .expo-sort-actions button { padding-inline:8px; white-space:nowrap; }
+ .expo-sort-actions>div { gap:6px; }
+ .expo-sort-bar { gap:8px; }
+ .expo-sort-bar .exhibition-limit-field { width:64px; min-height:44px; padding-inline:6px; font-size:16px; }
+ .expo-sort-bar .expo-sort-actions:empty { display:none; }
+ .expo-page .expo-actions { margin-top:auto; }
+ .expo-page .expo-tile>.expo-row:last-child { margin-top:auto; }
+ .expo-spotlight-dialog .prd-media-dialog-body>div { min-width:0; grid-template-columns:minmax(0,1fr); }
+ .expo-spotlight-dialog fieldset { max-width:100%; }
+}
