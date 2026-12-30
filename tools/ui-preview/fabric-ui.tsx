@@ -7,6 +7,7 @@ import {Images,ImagePlus,ScanSearch,Table2,Bell,PanelsTopLeft} from 'lucide-reac
 import {mediaExamples} from './fabric-ui-media';
 import './fabric-ui.css';
 
+import {normalize,revision,effective} from './fabric-ui-reviews.mjs';
 import {catalog} from './fabric-ui-catalog.mjs';
 const icons:Record<string,typeof Palette>={Images,ImagePlus,ScanSearch,Table2,Bell,PanelsTopLeft,MousePointer2,SlidersHorizontal,PanelRight,Layers3,UsersRound,Palette};
 const sections=catalog.map(group=>({...group,icon:icons[group.icon]}));
@@ -17,9 +18,15 @@ const clients=[['江南服饰','林女士','杭州'],['梧桐制衣','周先生'
 const keys=['primary','hover','selected','border','ink','muted','danger','line','bg','linen','leaf','ochre','radius','height','ring'];
 const swatches:Record<string,string>={primary:'桑葚红 · 主操作',hover:'紫檀 · 悬停',selected:'藕粉 · 选中',border:'砂砾 · 边框',ink:'墨褐 · 正文',muted:'茶灰 · 辅文',danger:'朱砂 · 警示',line:'浅驼 · 分隔',bg:'蚕丝白 · 卡片',linen:'暖麻白 · 底色',leaf:'叶绿 · 完成',ochre:'花蕊金 · 点缀',radius:'圆角',height:'控件高度',ring:'聚焦外晕'};
 const storageKey='fabric-ui:desktop:0.1';
-type Review={state:string;note:string};
+type Review={state:string;note:string;version:number};
 type Book=Record<string,Review>;
-const initial=():Book=>{try{return JSON.parse(localStorage.getItem(storageKey)||'{}')||{}}catch{return {}}};
+const online=location.protocol==='http:';
+const initial=():Book=>{try{return normalize(JSON.parse(localStorage.getItem(storageKey)||'{}')) as Book}catch{return {}}};
+async function request(payload:unknown){
+ const response=await fetch('/reviews',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),keepalive:payload!==null&&JSON.stringify(payload).length<15000,signal:AbortSignal.timeout(6000)});
+ if(!response.ok)throw Error(response.status===409?'其他页面已更新，请先导出再刷新':'项目保存失败，请先导出记录');
+ return response.json();
+}
 function Gallery(){
  const [page,setPage]=useState(()=>Math.max(0,sections.findIndex(s=>s.items.some(([id])=>id===location.hash.slice(1))))),[query,setQuery]=useState(''),[book,setBook]=useState(initial);
  const [panel,setPanel]=useState(false),[message,setMessage]=useState(''),[volatile,setVolatile]=useState(false);
@@ -31,13 +38,45 @@ function Gallery(){
  const [code,setCode]=useState(''),[review,setReview]=useState('');
  const section=sections[page];
  useEffect(()=>{document.querySelector('aside nav [aria-current]')?.scrollIntoView({block:'nearest'})},[page]);
- const reviewed=items.filter(([id])=>book[id]?.state);
- const accepted=reviewed.filter(([id])=>book[id].state==='通过').length;
+ const [sync,setSync]=useState(online?'正在读取验收记录':'离线 · 仅存浏览器');
+ const seq=React.useRef<Record<string,number>>({});
+ const queue=React.useRef(Promise.resolve());
+ const savingCount=React.useRef(0);
+ const blocked=React.useRef(false);
+ function cache(value:Book){
+  try{localStorage.setItem(storageKey,JSON.stringify(value));setVolatile(false)}catch{setVolatile(true)}
+ }
+ useEffect(()=>{
+  if(!online)return;
+  request({action:'open',legacy:book}).then(data=>{
+   const saved=normalize(data) as Book;
+   for(const id of Object.keys(saved))seq.current[id]=data[id].seq;
+   setBook(saved);cache(saved);setSync('已保存到本机项目');
+  }).catch(()=>{blocked.current=true;setSync('项目不可用，请刷新后验收')});
+ },[]);
+ const status=(id:string)=>effective(book,id);
+ const reviewed=items.filter(([id])=>['通过','需调整'].includes(status(id)));
+ const rechecks=items.filter(([id])=>status(id)==='修改后待复验').length;
+ const accepted=reviewed.filter(([id])=>status(id)==='通过').length;
  const matches=items.filter(([id,title])=>(id+title).toLowerCase().includes(query.trim().toLowerCase()));
  useEffect(()=>{if(!message)return;const t=setTimeout(()=>setMessage(''),2100);return()=>clearTimeout(t)},[message]);
  function update(id:string,patch:Partial<Review>){
-   const next={...book,[id]:{...(book[id]??{state:'',note:''}),...patch}};
-   setBook(next);try{localStorage.setItem(storageKey,JSON.stringify(next));setVolatile(false)}catch{setVolatile(true)}
+   if(blocked.current)return;
+   const previous=book[id]??{state:status(id)==='通过'?'通过':'',note:'',version:1};
+   const record={...previous,...patch,version:patch.state===undefined?previous.version:revision(id)};
+   const next={...book,[id]:record};
+   setBook(next);cache(next);
+   if(!online||blocked.current)return;
+   savingCount.current++;setSync('正在保存');
+   queue.current=queue.current.then(async()=>{
+    if(blocked.current)return;
+    const result=await request({id,record,seq:seq.current[id]??0});
+    seq.current[id]=result.seq;
+    if(--savingCount.current===0)setSync('已保存到本机项目');
+   }).catch(error=>{
+    blocked.current=true;
+    setSync(error.message.includes('其他页面')?error.message:'项目保存失败，请先导出记录');
+   });
  }
  useEffect(()=>{
    const jump=()=>{
@@ -55,7 +94,7 @@ function Gallery(){
    requestAnimationFrame(()=>{window.scrollTo(0,0);if(id)document.getElementById(id)?.scrollIntoView({block:'start'})});
  }
  function download(){
-   const blob=new Blob(['\ufeffFabric UI 0.4 · 桌面验收\n\n'+items.map(([id,t])=>t+' / '+id+'　'+(book[id]?.state||'待验收')+'\n'+(book[id]?.note||'')).join('\n\n')],{type:'text/plain;charset=utf-8'});
+   const blob=new Blob(['\ufeffFabric UI 0.5 · 桌面验收\n\n'+items.map(([id,t])=>t+' / '+id+' v'+revision(id)+'　'+(status(id))+'\n'+(book[id]?.note||'')).join('\n\n')],{type:'text/plain;charset=utf-8'});
    const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='Fabric-UI-桌面验收.txt';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
  }
  function row(...children:ReactNode[]){return <div className="row">{React.Children.toArray(children)}</div>}
@@ -107,34 +146,34 @@ function Gallery(){
   return <article key={id} id={id}>
     <header><h2>{title}</h2><code>{id}</code><div className="spacer"/>
       <button className="snippet" aria-expanded={code===id} onClick={()=>setCode(code===id?'':id)}><Code2 size={16}/>用法</button>
-      <button className="rating" data-state={entry?.state} aria-expanded={review===id} onClick={()=>setReview(review===id?'':id)}><ClipboardList size={15}/>{entry?.state||'待验收'}</button>
+      <button className="rating" data-state={status(id)} disabled={blocked.current||sync==='正在读取验收记录'} aria-expanded={review===id} onClick={()=>setReview(review===id?'':id)}><ClipboardList size={15}/>{status(id)}</button>
     </header>
     <p>{desc}</p><div className="play">{example}</div>
     {code===id&&<pre>{section.kind==='component'?'import { '+id+' } from "@/src/components/ui/fabric";\n\n':''}{snippet}</pre>}
-    {review===id&&<div className="review">{row(...['通过','需调整','待验收'].map(s=><Button key={s} variant={(entry?.state||'待验收')===s?'primary':'secondary'} onClick={()=>update(id,{state:s==='待验收'?'':s})}>{s}</Button>))}<Textarea rows={2} aria-label={title+'意见'} placeholder="记录修改意见（自动保存在本机）" value={entry?.note||''} onChange={e=>update(id,{note:e.target.value})}/></div>}
+    {review===id&&<div className="review"><small>桌面版 v{revision(id)} · {status(id)}{status(id)==='修改后待复验'&&' · 上版'+(entry?.state||'通过')}</small>{row(...['通过','需调整','待验收'].map(s=><Button key={s} variant={(status(id)==='新增待验收'?'待验收':status(id))===s?'primary':'secondary'} onClick={()=>update(id,{state:s==='待验收'?'':s})}>{s}</Button>))}<Textarea rows={2} aria-label={title+'意见'} placeholder="记录修改意见（自动保存在本机）" value={entry?.note||''} onChange={e=>update(id,{note:e.target.value})}/></div>}
   </article>
  }
  return <div className="gallery">
   <aside>
-   <div className="brand"><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden><rect width="32" height="32" rx="9" fill="var(--fu-primary)"/><path d="M8 8H24L21 12H8ZM8 14H20L17 18H8ZM8 20H13V25H8Z" fill="white"/></svg>Fabric UI<small>0.4</small></div>
+   <div className="brand"><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden><rect width="32" height="32" rx="9" fill="var(--fu-primary)"/><path d="M8 8H24L21 12H8ZM8 14H20L17 18H8ZM8 20H13V25H8Z" fill="white"/></svg>Fabric UI<small>0.5</small></div>
    <SearchInput value={query} onChange={setQuery} aria-label="查找组件" placeholder="查找组件"/>
    <nav aria-label="组件目录">
     {query.trim()?matches.length?matches.map(([id,t])=><button key={id} onClick={()=>visit(sections.findIndex(s=>s.items.some(i=>i[0]===id)),id)}>{t}<small>{id}</small></button>):<p>未找到组件</p>:sections.map(({title,icon:Icon,items,kind},i)=><React.Fragment key={title}>{sections[i-1]?.kind!==kind&&<h3>{groups[kind]}</h3>}<button aria-current={i===page?'page':undefined} onClick={()=>visit(i)}><Icon size={17}/>{title}{items.length>1&&<small>{items.length}</small>}</button></React.Fragment>)}
    </nav>
-   <div className="summary"><div><b>验收进度</b><span>{reviewed.length} / {items.length}</span></div><progress max={items.length} value={reviewed.length}/><small>{accepted} 项通过　{reviewed.length-accepted} 项需调整</small></div>
+   <div className="summary"><div><b>验收进度</b><span>{reviewed.length} / {items.length}</span></div><progress max={items.length} value={reviewed.length}/><small>{accepted} 项通过　{reviewed.length-accepted} 项需调整</small><small className="review-count">新增 {items.filter(([id])=>status(id)==='新增待验收').length}　待复验 {rechecks}</small></div>
   </aside>
-  <main><div className="top"><LayoutGrid size={16}/>组件库<ChevronRight size={14}/><strong>{section.title}</strong><div className="spacer"/>
+  <main><div className="top"><LayoutGrid size={16}/>组件库<ChevronRight size={14}/><strong>{section.title}</strong><div className="spacer"/><small role="status">{sync}</small>
     {location.protocol==='http:'&&<a href="/Fabric-UI.html" download="Fabric-UI.html" className="snippet"><Download size={15}/>下载离线版</a>}
     <Drawer title="验收清单" open={panel} onOpenChange={setPanel} trigger={<Button variant="secondary"><ClipboardList size={16}/>验收清单</Button>} footer={<Button onClick={download}><Download size={16}/>导出记录</Button>}>
     <p className="secondary">仅保存在本机，可导出后反馈。不会自动替换后台组件。</p>
-    {items.map(([id,t])=><button className="record" key={id} onClick={()=>{visit(sections.findIndex(s=>s.items.some(i=>i[0]===id)),id);setReview(id)}}>{t}<span title={book[id]?.note}>{book[id]?.state||'待验收'}</span><ArrowRight size={14}/></button>)}
+    {items.map(([id,t])=><button className="record" disabled={blocked.current||sync==='正在读取验收记录'} key={id} onClick={()=>{visit(sections.findIndex(s=>s.items.some(i=>i[0]===id)),id);setReview(id)}}>{t}<span title={book[id]?.note}>{status(id)}</span><ArrowRight size={14}/></button>)}
     </Drawer>
   </div>
   <div className="content"><div className="heading"><h1>{section.title}</h1><Badge tone="info">桌面预览</Badge></div>
   <p className="intro">{['确定操作层级，检查点击、悬停、聚焦和加载状态。','核对边框、聚焦反馈和不同输入状态。','体验弹层的打开、关闭、焦点返回与页面切换。','核对状态表达及有无数据时的反馈。','对照同一套图块在花型、客户选样、产品和排行榜中的用法。货号与配色为演示数据。','体验产品多图浏览、缩略图重试和本地换图。','在本地样本中查看花型，按品号、品名、题材和色系查找。','第一张表可联动操作，下面三项可分别试用。数据仅供演示。','检查确认、撤销、键盘操作和视图切换。','查看选样汇总与明细，试用主图管理和多图上传。图片仅保留在当前预览。','在完整操作中检查多个组件是否配合一致。','集中维护颜色、圆角、尺寸和聚焦效果。'][page]}</p>
   {section.items.map(card)}
   <div className="bottom">{page<sections.length-1&&<Button variant="quiet" onClick={()=>visit(page+1)}>{sections[page+1].title}<ArrowRight size={16}/></Button>}</div></div></main>
-  {(volatile||message)&&<div className="message" role="status">{volatile?'浏览器未允许保存，请在关闭前导出记录':message}</div>}
+  {(volatile||message)&&<div className="message" role="status">{volatile?'浏览器缓存不可用，请留意项目保存状态并导出记录':message}</div>}
  </div>
 }
 createRoot(document.getElementById('root')!).render(<Gallery/>);

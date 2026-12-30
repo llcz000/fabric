@@ -165,3 +165,7 @@ article pre:last-child{border-radius:0 0 13px 13px}
 
 #ColorFilter .v2-topic-panel{top:auto;bottom:calc(100% + 6px)}
 .wb-row button:focus-visible,.wb-stack :focus-visible,.wb-dropdown summary:focus-visible{outline:2px solid var(--fu-primary);outline-offset:2px}
+
+.rating[data-state=修改后待复验]{color:var(--fu-primary);background:var(--fu-selected)}
+.review-count{display:block;margin-top:3px}
+.top small[role=status]{font-size:12px;max-width:200px}

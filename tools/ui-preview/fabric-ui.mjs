@@ -1,5 +1,6 @@
 // node tools/ui-preview/fabric-ui.mjs [--list [query] | --check | --serve]
 // Bundle only the gallery. The offline copy never contacts application APIs.
+import {normalize,ids,revision,effective} from './fabric-ui-reviews.mjs';
 import {catalog} from './fabric-ui-catalog.mjs';
 import {mkdir,writeFile,readFile,rename} from 'node:fs/promises';
 import {createServer} from 'node:http';
@@ -36,11 +37,44 @@ async function publishPreview(){
 }
 if(!checking)await publishPreview();
 if(mode==='--serve'||checking){
+ const {DatabaseSync}=await import('node:sqlite');
+ if(!checking)await mkdir('.local',{recursive:true});
+ const db=new DatabaseSync(checking?':memory:':'.local/fabric-ui-desktop.sqlite');
+ db.exec("CREATE TABLE IF NOT EXISTS reviews (id TEXT PRIMARY KEY, state TEXT, note TEXT, version INTEGER, seq INTEGER)");
+ const read=db.prepare('SELECT * FROM reviews');
+ const seed=db.prepare('INSERT OR IGNORE INTO reviews VALUES(?,?,?,?,1)');
+ const write=db.prepare('UPDATE reviews SET state=?, note=?, version=?, seq=seq+1 WHERE id=? AND seq=?');
+ function respond(payload){
+  if(payload?.action==='open'){
+   const legacy=normalize(payload.legacy);
+   for(const [id,r] of Object.entries(legacy))seed.run(id,r.state,r.note,r.version);
+   return Object.fromEntries(read.all().map(({id,...r})=>[id,r]));
+  }
+  const {id,seq,record}=payload;
+  const r=normalize({[id]:record})[id];
+  if(!ids.includes(id)||!r||!Number.isSafeInteger(seq)||r.version<1||r.version>revision(id))return null;
+  const result=seq===0?seed.run(id,r.state,r.note,r.version):write.run(r.state,r.note,r.version,id,seq);
+  return result.changes?{seq:seq+1}:null;
+ }
  const server=createServer(async(req,res)=>{
+  if(req.url==='/reviews'){
+   const host='127.0.0.1:'+server.address().port;
+   if(req.method!=='POST'||req.headers.host!==host||req.headers.origin!=='http://'+host||req.headers['content-type']!=='application/json'){
+    res.writeHead(403);res.end();return;
+   }
+   try{
+    const chunks=[];let bytes=0;
+    for await(const chunk of req){bytes+=chunk.length;if(bytes>2097152)throw Error('Oversized');chunks.push(chunk)}
+    const data=respond(JSON.parse(Buffer.concat(chunks).toString()));
+    res.writeHead(data?200:409,{'Content-Type':'application/json','Cache-Control':'no-store'});
+    res.end(JSON.stringify(data));
+   }catch{res.writeHead(400);res.end()}
+   return;
+  }
   if(req.url!=='/'&&req.url!=='/Fabric-UI.html'){res.writeHead(404);res.end();return;}
   try{
    const body=checking?html:await readFile(file);
-   res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Fabric-Preview':'desktop'});res.end(body);
+   res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Fabric-Preview':'desktop','X-Fabric-Reviews':'1'});res.end(body);
   }catch{res.writeHead(503);res.end();}
  });
  try{
@@ -49,7 +83,7 @@ if(mode==='--serve'||checking){
   if(checking||error.code!=='EADDRINUSE')throw error;
   const address='http://127.0.0.1:52973/';
   const response=await fetch(address,{redirect:'error',signal:AbortSignal.timeout(3000)});
-  if(response.headers.get('X-Fabric-Preview')!=='desktop'||await response.text()!==html)throw error;
+  if(response.headers.get('X-Fabric-Reviews')!=='1'||response.headers.get('X-Fabric-Preview')!=='desktop'||await response.text()!==html)throw error;
   console.log('Reused: '+address);
   process.exit(0);
  }
@@ -68,6 +102,7 @@ if(mode==='--serve'||checking){
    const button=name=>p.getByRole('button',{name,exact:true});
    const visit=async name=>p.locator('aside nav').getByRole('button',{name:new RegExp(name)}).click();
    const shot=name=>p.screenshot({path:dir+'/'+name+'.png'});
+   await p.addInitScript(()=>{if(!localStorage.getItem('fabric-ui:desktop:0.1'))localStorage.setItem('fabric-ui:desktop:0.1',JSON.stringify({Button:{state:'通过',note:'旧版意见'}}))});
    await p.goto(url);await button('保存').waitFor();
    await shot('buttons');
    assert.equal(await p.locator('button:disabled').count()>=3,true);
@@ -119,8 +154,13 @@ if(mode==='--serve'||checking){
    await button('更换客户').click();await p.getByRole('button',{name:/南风女装/}).click();await button('取消').click();
    assert((await p.locator('.customer strong').innerText())==='江南服饰');checks.push('客户搜索、整行选中、确认与撤销');
    await visit('设计变量');assert.equal(await p.locator('.tokens i').count(),12);await shot('palette');
-   await visit('状态与反馈');await p.locator('#Badge').getByText('待验收').click();await button('需调整').click();
-   await p.getByLabel('状态标签意见').fill('示例意见');await p.reload();await button('验收清单').click();
+   assert.equal(ids.filter(id=>effective({},id)==='通过').length,19);
+   assert.equal(effective({},'Button',2),'修改后待复验');
+   assert.equal(effective({},'PatternTile',2),'新增待验收');
+   assert.equal(effective({PatternTile:{state:'通过',version:1}},'PatternTile',2),'修改后待复验');
+   await p.getByText('已保存到本机项目').waitFor();
+   await visit('状态与反馈');await p.locator('#Badge .rating').filter({hasText:'通过'}).click();await button('需调整').click();
+   await p.getByLabel('状态标签意见').fill('示例意见');await p.getByText('已保存到本机项目').waitFor();await p.reload();await p.getByText('已保存到本机项目').waitFor();await button('验收清单').click();
    assert((await p.getByRole('dialog').innerText()).includes('需调整'));
    const [download]=await Promise.all([p.waitForEvent('download'),button('导出记录').click()]);
    assert((await readFile(await download.path(),'utf8')).includes('示例意见'));
@@ -128,6 +168,15 @@ if(mode==='--serve'||checking){
    await p.locator('#Button').getByText('用法').click();assert((await p.locator('pre').innerText()).includes('import'));
    await p.setViewportSize({width:1100,height:800});
    assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+   const clean=await browser.newPage();
+   await clean.goto(url+'#Badge');await clean.getByText('已保存到本机项目').waitFor({timeout:4000});
+   await clean.locator('#Badge .rating').click();
+   assert.equal(await clean.getByLabel('状态标签意见').inputValue(),'示例意见');
+   await clean.locator('aside nav button').filter({hasText:'按钮与操作'}).click();
+   await clean.locator('#Button .rating').click();
+   assert.equal(await clean.getByLabel('按钮意见',{exact:true}).inputValue(),'旧版意见');
+   await clean.close();
+   checks.push('空浏览器恢复状态与意见、按组件版本复验');
    checks.push('变量、记录持久化、导出、组件查询与用法、桌面宽度');
    await button('验收清单').click();
    await p.locator('.record').filter({hasText:'输入框'}).click();

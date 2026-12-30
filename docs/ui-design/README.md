@@ -32,7 +32,7 @@
 | 生成独立离线版 | `node tools/ui-preview/fabric-ui.mjs`，打开 `artifacts/fabric-ui-desktop/Fabric-UI.html` |
 | 组件库自身改动 | `node scripts/run-ts-tests.mjs src/components/ui/fabric/index.test.ts` 核对导出和目录，再用 `node tools/ui-preview/fabric-ui.mjs --check` 验证桌面示例、交互及离线版。仅查询或使用现有组件无需重查整库 |
 
-新增或扩展组件时，同步维护目录、[真实示例和用法](../../tools/ui-preview/fabric-ui.tsx)及关联用例。保持已有组件标识稳定。验收清单按浏览器和来源保存在本机，离线文件与在线预览不共享记录。切换设备或清理浏览器前先导出。保留本地验收证据，不提交个人意见或运行截图。
+新增或扩展组件时，同步维护目录、[真实示例和用法](../../tools/ui-preview/fabric-ui.tsx)及关联用例。保持已有组件标识稳定。本机预览将验收结果和意见保存在项目的 `.local/fabric-ui-desktop.sqlite`，首次打开补入同来源的浏览器旧记录，已有项目记录优先。独立离线版仅存浏览器。换设备或清理项目前先导出。桌面基准、逐项版本在 [验收规则](../../tools/ui-preview/fabric-ui-reviews.mjs) 维护。控件外观或行为改变时只递增受影响项的 revisions（含共享依赖影响），先前结论保留为待复验，新增项单独验收。目录扩展、预览外壳及文案调整不递增。保留本地验收证据，不提交个人意见或运行截图。
 
 原生小程序从上表进入设计与验收，触控、安全区、图片预算与真机路径参见 [fabric-miniapp-ui](../../.agents/skills/fabric-miniapp-ui/SKILL.md)。
 
