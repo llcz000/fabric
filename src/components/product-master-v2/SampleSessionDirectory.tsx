@@ -195,8 +195,7 @@ export function SampleSessionDirectory({apiFetch,onRegisterLeaveGuard,resolveIma
  if(active)return <Session key={active.id} session={active} mode={activeMode} resolveImages={resolveImages} apiFetch={apiFetch} readOnly={active.canManage===false} onStatusChanged={setActive} onBack={finish} onRegisterLeaveGuard={onRegisterLeaveGuard}/>;
  if(prepared)return <FocusedSampleSelection prepared={prepared} apiFetch={apiFetch} resolveImages={resolveImages}
   onRegisterLeaveGuard={onRegisterLeaveGuard} onFinish={session=>{setPrepared(null);cancel();if(session){setTab('orders');setRecentId(session.id);setDraft('');applyQuery('');setOffset(0);setRevision(n=>n+1);}}}/>;
- if(creating&&enabled)return <SampleScanCustomerStep apiFetch={apiFetch} onPrepared={setPrepared} onCancel={cancel} onRegisterLeaveGuard={onRegisterLeaveGuard}/>;
- if(creating)return <section className="sample-client mx-auto max-w-xl space-y-3 p-4" aria-label="新建选样单"><div className="flex items-center justify-between"><h2 className="font-semibold">选择客户</h2><button className={touch} disabled={busy} onClick={cancel}>取消</button></div><form className="space-y-3" onSubmit={createLegacy}><input autoFocus required aria-label="客户名称" placeholder="输入客户名称" className={field} disabled={busy} value={legacyName} onChange={e=>setLegacyName(e.target.value)} maxLength={160}/>{error&&<p role="alert">{error}</p>}<button className={primaryButton} disabled={busy||!legacyName.trim()}>新建选样</button></form></section>;
+ if(creating&&enabled!==true)return <section className="sample-client mx-auto max-w-xl space-y-3 p-4" aria-label="新建选样单"><div className="flex items-center justify-between"><h2 className="font-semibold">选择客户</h2><button className={touch} disabled={busy} onClick={cancel}>取消</button></div><form className="space-y-3" onSubmit={createLegacy}><input autoFocus required aria-label="客户名称" placeholder="输入客户名称" className={field} disabled={busy} value={legacyName} onChange={e=>setLegacyName(e.target.value)} maxLength={160}/>{error&&<p role="alert">{error}</p>}<button className={primaryButton} disabled={busy||!legacyName.trim()}>新建选样</button></form></section>;
   return <><section aria-label="客户选样" className="sample-directory" onKeyDown={e=>{if(peek&&e.key==='Escape'&&!e.defaultPrevented){e.preventDefault();closePeek();}}}>
    <header className="sample-directory-header">
     <div className="sample-directory-identity">
@@ -267,5 +266,5 @@ export function SampleSessionDirectory({apiFetch,onRegisterLeaveGuard,resolveIma
      onDetails={()=>{setPeekId(undefined);if(onOpenSession)openDetails(peek.id);else{setActiveMode('details');setActive(peek);}}}/>}
    </div>}
    </div>
- </section>{exporter.dialog}</>;
+ </section>{creating&&enabled&&<SampleScanCustomerStep presentation="dialog" apiFetch={apiFetch} onPrepared={setPrepared} onCancel={cancel} onRegisterLeaveGuard={onRegisterLeaveGuard}/>} {exporter.dialog}</>;
 }

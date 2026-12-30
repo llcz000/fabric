@@ -1,4 +1,5 @@
-import {Button,Input,SearchInput} from '../ui/fabric';
+import {Button,Input,SearchInput,Dialog} from '../ui/fabric';
+import {CustomerPicker} from '../ui/fabric/Workspace';
 import {sampleContactChoices,type SampleContactChoice} from '../../lib/sampleContactChoices';
 import {Search} from 'lucide-react';
 import React,{useEffect,useMemo,useRef,useState} from 'react';
@@ -13,10 +14,10 @@ export interface SampleSelectionDraft{
  contactName?:string;
  create(initial:InitialSampleSelection,signal:AbortSignal):Promise<SampleSessionSummary>;
 }
-export function SampleScanCustomerStep({apiFetch,disabled=false,onSelected,onPrepared,onCancel,onRegisterLeaveGuard}:{apiFetch:typeof fetch;disabled?:boolean;onSelected?(session:SampleSessionSummary):void;onPrepared?(draft:SampleSelectionDraft):void;onCancel():void;onRegisterLeaveGuard?:RegisterSampleLeaveGuard}){
+export function SampleScanCustomerStep({apiFetch,disabled=false,presentation='inline',onSelected,onPrepared,onCancel,onRegisterLeaveGuard}:{apiFetch:typeof fetch;disabled?:boolean;presentation?:'inline'|'dialog';onSelected?(session:SampleSessionSummary):void;onPrepared?(draft:SampleSelectionDraft):void;onCancel():void;onRegisterLeaveGuard?:RegisterSampleLeaveGuard}){
  const api=useMemo(()=>createCustomerClient(apiFetch),[apiFetch]),pending=useRef(false),scope=useRef(new AbortController());
  const [query,setQuery]=useState(''),[search,setSearch]=useState(''),[offset,setOffset]=useState(0),[customers,setCustomers]=useState<CustomerDTO[]>([]),[total,setTotal]=useState(0),[loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState(''),[retry,setRetry]=useState(0),[enabled,setEnabled]=useState<boolean|null>(null);
- const [picked,setPicked]=useState<CustomerDTO|null>(null),customerSearch=useRef<HTMLInputElement>(null),firstContact=useRef<HTMLButtonElement>(null);
+ const [picked,setPicked]=useState<CustomerDTO|null>(null),[candidateId,setCandidateId]=useState(''),customerSearch=useRef<HTMLInputElement>(null),firstContact=useRef<HTMLButtonElement>(null);
  const [exactNameMatch,setExactNameMatch]=useState(false),[loadedKey,setLoadedKey]=useState('');
  const [draft,setDraft]=useState<Omit<CustomerContact,'id'>|null>(null),[needsRefresh,setNeedsRefresh]=useState(false);
  const addContact=useRef<HTMLButtonElement>(null),contactName=useRef<HTMLInputElement>(null),draftOpen=draft!==null;
@@ -27,13 +28,14 @@ export function SampleScanCustomerStep({apiFetch,disabled=false,onSelected,onPre
  useV2LeaveProtection(false,busy);
  useEffect(()=>{const c=new AbortController();scope.current=c;return()=>c.abort();},[]);
  useEffect(()=>{onRegisterLeaveGuard?.(()=>!pending.current);return()=>onRegisterLeaveGuard?.(null);},[onRegisterLeaveGuard]);
- useEffect(()=>{const cancel=(event:KeyboardEvent)=>{if(event.key==='Escape'&&!pending.current){event.preventDefault();if(draftOpen)closeDraft();else if(picked)back();else onCancel();}};document.addEventListener('keydown',cancel);return()=>document.removeEventListener('keydown',cancel);},[onCancel,picked,draftOpen]);
+ useEffect(()=>{if(presentation==='dialog')return;const cancel=(event:KeyboardEvent)=>{if(event.key==='Escape'&&!pending.current){event.preventDefault();if(draftOpen)closeDraft();else if(picked)back();else onCancel();}};document.addEventListener('keydown',cancel);return()=>document.removeEventListener('keydown',cancel);},[onCancel,picked,draftOpen,presentation]);
  useEffect(()=>{const timer=setTimeout(()=>{setSearch(query.trim());setOffset(0);},250);return()=>clearTimeout(timer);},[query]);
  useEffect(()=>{const c=new AbortController();setEnabled(null);void api.capability(c.signal).then(v=>{if(!c.signal.aborted)setEnabled(v.enabled);}).catch(e=>{if(!c.signal.aborted)setError(customerError(e));});return()=>c.abort();},[api,retry]);
  useEffect(()=>{if(enabled!==true){setLoading(false);return;}const c=new AbortController();setLoading(true);setCustomers([]);setError('');
   void api.list({query:search,offset,...(search?{preferExactName:'true'}:{})},c.signal).then(v=>{if(!c.signal.aborted){setCustomers(v.items);setTotal(v.total);setExactNameMatch(v.exactNameMatch??v.items.some(customer=>customer.profile.displayName===search));setLoadedKey(queryKey);}}).catch(e=>{if(!c.signal.aborted)setError(customerError(e));}).finally(()=>{if(!c.signal.aborted)setLoading(false);});return()=>c.abort();
  },[api,enabled,search,offset,retry,queryKey]);
  const waiting=loading||query.trim()!==search||loadedKey!==queryKey;
+ function confirmCustomer(c:CustomerDTO){if(waiting||error||busy||disabled||!c.canEdit||c.archived||c.deleted)return;const choices=sampleContactChoices(c.profile.contacts);if(exactNameMatch||choices.length>1)setPicked(c);else void choose(c,choices[0]?{index:choices[0].index,customerVersion:c.rowVersion}:undefined);}
  async function choose(customer?:CustomerDTO,contactChoice?:SampleContactChoice,newContact?:Omit<CustomerContact,'id'>){
   if(pending.current||disabled||enabled!==true||(!picked&&(waiting||error))||(!customer&&(!query.trim()||exactNameMatch))||needsRefresh)return;
   pending.current=true;setBusy(true);setError('');
@@ -77,8 +79,8 @@ export function SampleScanCustomerStep({apiFetch,disabled=false,onSelected,onPre
  if(picked){
   const choices=sampleContactChoices(picked.profile.contacts),canAdd=picked.profile.contacts.length<20;
   const changeContact=(key:'name'|'phone'|'wechat'|'address',value:string)=>setDraft(before=>before?{...before,[key]:value}:null);
-  return <section className="sample-client mx-auto max-w-xl space-y-3 p-3 sm:p-5" aria-label="选择选样联系人">
-   <header className="flex items-center justify-between gap-3"><div className="min-w-0"><h2 className="font-semibold">{draft?'新增联系人':'选择联系人'}</h2><p className="break-words text-sm text-slate-600">{picked.profile.displayName}</p></div><button type="button" className="v2-business-button v2-business-touch" disabled={busy} onClick={draft?closeDraft:back}>{draft?'返回联系人':'返回选择客户'}</button></header>
+  const contactContent=<section className={presentation==='dialog'?'sample-client space-y-3':'sample-client mx-auto max-w-xl space-y-3 p-3 sm:p-5'} aria-label="选择选样联系人">
+   <header className="flex items-center justify-between gap-3"><div className="min-w-0">{presentation==='inline'&&<h2 className="font-semibold">{draft?'新增联系人':'选择联系人'}</h2>}<p className="break-words text-sm text-slate-600">{picked.profile.displayName}</p></div><button type="button" className="v2-business-button v2-business-touch" disabled={busy} onClick={draft?closeDraft:back}>{draft?'返回联系人':'返回选择客户'}</button></header>
    {(error||needsRefresh)&&<p role="alert" className="rounded-lg bg-rose-50 p-3 text-sm text-rose-700">{error} {needsRefresh&&<button type="button" className="v2-business-button-quiet v2-business-touch" disabled={busy} onClick={()=>void refreshPicked()}>重新读取联系人</button>}</p>}
    {draft? <form className="space-y-3" onSubmit={e=>{e.preventDefault();if(canAdd&&draft.name.trim())void choose(picked,undefined,draft);}}>
     <fieldset disabled={busy||disabled} className="space-y-3">
@@ -100,6 +102,15 @@ export function SampleScanCustomerStep({apiFetch,disabled=false,onSelected,onPre
    </>}
    {busy&&<p role="status" className="text-sm text-slate-500">正在准备选样…</p>}
   </section>;
+  if(presentation==='dialog')return <Dialog title={draft?'新增联系人':'选择联系人'} open dismissDisabled={busy} onOpenChange={open=>{if(!open&&!pending.current){if(draftOpen)closeDraft();else back();}}} onOpenAutoFocus={event=>{const target=draftOpen?contactName.current:(firstContact.current??addContact.current);if(target){event.preventDefault();target.focus();}}}>{contactContent}</Dialog>;
+  return contactContent;
+ }
+ if(presentation==='dialog'){
+  const rows=customers.map(c=>({id:c.id,name:c.profile.displayName,detail:[c.profile.contacts.map(x=>x.name).filter(Boolean).join('、'),c.profile.region].filter(Boolean).join(' · ' )||'—',disabled:!c.canEdit||c.archived||c.deleted}));
+  return <CustomerPicker open query={query} searchLabel="搜索选样客户" onQueryChange={text=>{if(text.trim()!==query.trim()){setCandidateId('');setOffset(0);}setQuery(text);}} rows={rows} selectedId={candidateId} onSelect={setCandidateId} onConfirm={()=>{const customer=customers.find(c=>c.id===candidateId);if(customer)confirmCustomer(customer);}} onOpenChange={open=>{if(!open&&!pending.current)onCancel();}} busy={busy} disabled={disabled} loading={waiting||enabled!==true||!!error}
+   status={<>{error&&<p role="alert" className="rounded-lg bg-rose-50 p-3 text-sm text-rose-700">{error} <Button variant="quiet" onClick={()=>setRetry(n=>n+1)}>重试</Button></p>}{enabled===false&&<p role="alert">客户档案尚未启用。</p>}{(waiting||enabled===null)&&!error&&<p role="status" className="text-sm text-slate-500">正在读取客户…</p>}{busy&&<p role="status" className="text-sm text-slate-500">正在准备选样…</p>}</>}
+   empty={<p className="py-3 text-sm text-slate-500">{query.trim()?'没有匹配的客户':'暂无客户，输入名称开始选样'}</p>}
+   extra={!waiting&&enabled&&!error&&((!!query.trim()&&!exactNameMatch)||total>20)?<div className="fu-customer-picker-extra">{!!query.trim()&&!exactNameMatch&&<Button variant="secondary" disabled={busy||disabled} onClick={()=>void choose()}>新建客户“{query.trim()}”并选样</Button>}{total>20&&<><Button variant="secondary" disabled={busy||offset===0} onClick={()=>{setCandidateId('');setOffset(n=>n-20);}}>上一页</Button><Button variant="secondary" disabled={busy||offset+20>=total} onClick={()=>{setCandidateId('');setOffset(n=>n+20);}}>下一页</Button></>}</div>:undefined}/>;
  }
  return <section className="sample-client mx-auto max-w-xl space-y-3 p-3 sm:p-5" aria-label="扫码选样客户确认">
   <header className="flex items-center justify-between gap-3"><h2 className="text-base font-semibold">先选择客户</h2><button type="button" className="v2-business-button v2-business-touch" disabled={busy} onClick={onCancel}>取消</button></header>
@@ -107,7 +118,7 @@ export function SampleScanCustomerStep({apiFetch,disabled=false,onSelected,onPre
   {error&&<p role="alert" className="rounded-lg bg-rose-50 p-3 text-sm text-rose-700">{error} <button type="button" className="v2-business-button-quiet v2-business-touch" onClick={()=>setRetry(n=>n+1)}>重试</button></p>}
   {enabled===false&&<p role="alert">客户档案尚未启用，请先启用后再扫码选样。</p>}
   {(waiting||enabled===null)&&!error&&<p role="status" className="text-sm text-slate-500">正在读取客户…</p>}
-  {!waiting&&enabled&&!error&&<div className="overflow-hidden rounded-xl border border-slate-200 bg-white"><ul className="divide-y divide-slate-100">{customers.map(c=><li key={c.id}><Button variant="quiet" className="flex min-h-14 w-full items-center justify-between gap-3 px-3 py-2 text-left sample-client-choice sample-client-customer-choice disabled:opacity-40" disabled={busy||disabled||!c.canEdit||c.archived||c.deleted} onClick={()=>{const choices=sampleContactChoices(c.profile.contacts);if(exactNameMatch||choices.length>1){setPicked(c);}else void choose(c,choices[0]?{index:choices[0].index,customerVersion:c.rowVersion}:undefined);}}><span className="min-w-0"><span className="block break-words font-medium">{c.profile.displayName}</span>{(c.profile.brands.length>0||c.profile.contacts.length>0)&&<span className="block truncate text-xs text-slate-500">{[...c.profile.brands,...c.profile.contacts.map(x=>x.name)].filter(Boolean).join(' · ')}</span>}</span><span className="shrink-0 text-sm sample-review-accent">选择</span></Button></li>)}</ul>
+  {!waiting&&enabled&&!error&&<div className="overflow-hidden rounded-xl border border-slate-200 bg-white"><ul className="divide-y divide-slate-100">{customers.map(c=><li key={c.id}><Button variant="quiet" className="flex min-h-14 w-full items-center justify-between gap-3 px-3 py-2 text-left sample-client-choice sample-client-customer-choice disabled:opacity-40" disabled={busy||disabled||!c.canEdit||c.archived||c.deleted} onClick={()=>confirmCustomer(c)}><span className="min-w-0"><span className="block break-words font-medium">{c.profile.displayName}</span>{(c.profile.brands.length>0||c.profile.contacts.length>0)&&<span className="block truncate text-xs text-slate-500">{[...c.profile.brands,...c.profile.contacts.map(x=>x.name)].filter(Boolean).join(' · ')}</span>}</span><span className="shrink-0 text-sm sample-review-accent">选择</span></Button></li>)}</ul>
    {!customers.length&&!query.trim()&&<p className="p-3 text-sm text-slate-500">暂无客户，输入名称开始选样</p>}
    {!!query.trim()&&!exactNameMatch&&<button type="button" disabled={busy||disabled} onClick={()=>void choose()} className="v2-business-button-primary v2-business-touch w-full justify-start whitespace-normal break-words text-left">新建客户“{query.trim()}”并选样</button>}
   </div>}

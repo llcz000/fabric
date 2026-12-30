@@ -108,7 +108,7 @@ test('manual picker directly shows candidates and selected labels; explicit canc
  await expect(page.getByRole('button',{name:'看图选样',exact:true})).toBeFocused();await expect(page.locator(detailGrid+' li')).toHaveCount(7);
 });
 test('ordinary first selection searches by full card number without adding a whole card',async({page})=>{
- await page.goto(directory);await page.getByRole('button',{name:'新建选样单',exact:true}).click();await page.getByRole('button',{name:/林女士.*选择/}).click();
+ await page.goto(directory);await page.getByRole('button',{name:'新建选样单',exact:true}).click();await page.getByRole('button',{name:/林女士.*选择/}).click();await page.getByRole('button',{name:'确认选择',exact:true}).click();
  const trigger=page.getByRole('button',{name:'看图选样',exact:true});await trigger.click();const dialog=page.getByRole('dialog',{name:'看图选样'});
  await expect(dialog.getByRole('checkbox',{name:'配色 G0886-1-F018',exact:true})).not.toBeChecked();
  await expect(dialog.getByText('输入色卡编码',{exact:true})).toHaveCount(0);
@@ -176,7 +176,7 @@ test('one manual add saves all checked colorways across cards and keeps differen
 test('a later card failure keeps only remaining choices for retry in first visual selection',async({page})=>{
  await page.setViewportSize({width:360,height:800});
  await page.goto(directory);await page.getByRole('button',{name:'新建选样单',exact:true}).click();
- await page.getByRole('button',{name:/林女士.*选择/}).click();
+ await page.getByRole('button',{name:/林女士.*选择/}).click();await page.getByRole('button',{name:'确认选择',exact:true}).click();
  const trigger=page.getByRole('button',{name:'看图选样',exact:true});
  await trigger.click();
  const dialog=page.getByRole('dialog',{name:'看图选样'});
@@ -281,7 +281,7 @@ test('manual gallery keeps descending order and preserves choices across a faile
 
 
 test('first visual selection failure leaves the modal retryable and cancelable without losing the chosen subset',async({page})=>{
- await page.goto(directory);await page.getByRole('button',{name:'新建选样单',exact:true}).click();await page.getByRole('button',{name:/林女士.*选择/}).click();const trigger=page.getByRole('button',{name:'看图选样',exact:true});await trigger.click();const dialog=page.getByRole('dialog',{name:'看图选样'}),choice=dialog.getByRole('checkbox',{name:'配色 G0626-1-F018',exact:true}),join=dialog.getByRole('button',{name:'加入选样'});
+ await page.goto(directory);await page.getByRole('button',{name:'新建选样单',exact:true}).click();await page.getByRole('button',{name:/林女士.*选择/}).click();await page.getByRole('button',{name:'确认选择',exact:true}).click();const trigger=page.getByRole('button',{name:'看图选样',exact:true});await trigger.click();const dialog=page.getByRole('dialog',{name:'看图选样'}),choice=dialog.getByRole('checkbox',{name:'配色 G0626-1-F018',exact:true}),join=dialog.getByRole('button',{name:'加入选样'});
  await choice.check();await page.evaluate(()=>{(window as any).scanSelectionFixture.state.failNext=true;});await join.click();await expect(dialog.getByRole('alert')).toContainText('保存未确认');await expect(choice).toBeChecked();await expect(join).toBeEnabled();await expect(dialog.getByRole('button',{name:'关闭看图选样'})).toBeEnabled();
  await join.click();await expect(dialog).toHaveCount(0);await expect(trigger).toBeFocused();expect(await page.evaluate(()=>(window as any).scanSelectionFixture.state.selected.size)).toBe(1);
  await expect(page.getByRole('region',{name:'操作提示'}).getByRole('status')).toHaveText(['已加入 1 款配色']);

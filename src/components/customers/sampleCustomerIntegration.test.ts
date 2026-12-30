@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import React from 'react';
 import {act,create,type ReactTestRenderer} from 'react-test-renderer';
 import {SampleBusinessWorkspaceV2} from '../product-master-v2/SampleBusinessWorkspaceV2';
+import {CustomerPicker} from '../ui/fabric/Workspace';
 import {CardPhotoInput} from '../product-master-v2/CardPhotoInput';
 import {emptyCustomerProfile,type InitialSampleSelection} from './customerModel';
 
@@ -76,8 +77,11 @@ async function directory(t:TestContext,{loseFirstWriteReply=false}={}){
  }
  async function chooseCustomer(){
   await click('新建选样单');
-  assert(root.findByProps({'aria-label':'扫码选样客户确认'}));
-  await click('选择');
+  const picker=()=>root.findByType(CustomerPicker);
+  assert.equal(picker().props.rows[0].id,'1');
+  await act(async()=>picker().props.onSelect('1'));
+  assert.equal(picker().props.selectedId,'1');assert.deepEqual(writes,[]);
+  await act(async()=>picker().props.onConfirm());
   assert(root.findByProps({'aria-label':'选样工作台'}));
  }
  return {root,click,chooseCustomer,writes};

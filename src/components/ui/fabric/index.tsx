@@ -106,14 +106,14 @@ export function DateRangePicker({value,onChange,disabled,label='日期范围'}:{
     </div>
   </Dialog>;
 }
-type LayerProps={title:string;description?:string;open:boolean;onOpenChange:(open:boolean)=>void;children:ReactNode;footer?:ReactNode;trigger:React.ReactElement};
-function Layer({title,description,open,onOpenChange,children,footer,trigger,drawer}:LayerProps & {drawer?:boolean}){
+type LayerProps={title:string;description?:string;open:boolean;onOpenChange:(open:boolean)=>void;children:ReactNode;footer?:ReactNode;trigger?:React.ReactElement;dismissDisabled?:boolean;onOpenAutoFocus?:(event:Event)=>void};
+function Layer({title,description,open,onOpenChange,children,footer,trigger,drawer,dismissDisabled=false,onOpenAutoFocus}:LayerProps & {drawer?:boolean}){
   return <Modal.Root open={open} onOpenChange={onOpenChange}>
-    <Modal.Trigger asChild>{trigger}</Modal.Trigger>
+    {trigger&&<Modal.Trigger asChild>{trigger}</Modal.Trigger>}
     <Modal.Portal>
       <Modal.Overlay className="fu-mask"/>
-      <Modal.Content className="fu-layer" data-drawer={!!drawer} {...(!description?{'aria-describedby':undefined}:{})}>
-        <header><Modal.Title>{title}</Modal.Title><DialogDismissButton label={'关闭'+title} onClick={()=>onOpenChange(false)}/></header>
+      <Modal.Content className="fu-layer" data-drawer={!!drawer} onOpenAutoFocus={onOpenAutoFocus} onEscapeKeyDown={event=>{if(dismissDisabled)event.preventDefault();}} onInteractOutside={event=>{if(dismissDisabled)event.preventDefault();}} {...(!description?{'aria-describedby':undefined}:{})}>
+        <header><Modal.Title>{title}</Modal.Title><DialogDismissButton label={'关闭'+title} disabled={dismissDisabled} onClick={()=>onOpenChange(false)}/></header>
         {description&&<Modal.Description>{description}</Modal.Description>}
         <div className="fu-body">{children}</div>
         {footer&&<footer>{footer}</footer>}

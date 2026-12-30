@@ -5,7 +5,7 @@ body{background:var(--fu-linen);color:var(--fu-ink);font:14px/1.55 var(--fu-font
 button:enabled{cursor:pointer}
 .gallery{display:grid;grid-template-columns:244px minmax(0,1fr);min-width:960px}
 .gallery aside{height:100vh;position:sticky;top:0;background:var(--fu-bg);border-right:1px solid var(--fu-line);padding:0 18px 22px;display:flex;flex-direction:column}
-.brand,.top,.heading,article header,.row,.customer,.clients button,.snippet,.rating,.record,.tokens>div,.summary>div{display:flex;align-items:center}
+.brand,.top,.heading,article header,.row,.customer,.snippet,.rating,.record,.tokens>div,.summary>div{display:flex;align-items:center}
 .brand{height:80px;font:700 21px system-ui;letter-spacing:-.7px;gap:10px;flex:none}
 .brand small,article code{font:12px ui-monospace,Consolas,monospace;color:var(--fu-muted);background:#f4ede6;padding:4px 7px;border-radius:5px;letter-spacing:0}
 .gallery aside nav{overflow:auto;flex:1;padding:2px 0 18px}
@@ -50,12 +50,7 @@ article pre:last-child{border-radius:0 0 13px 13px}
 .customer{gap:14px}
 .customer button{margin-left:auto}
 .face{color:var(--fu-primary);background:var(--fu-selected);padding:13px;border-radius:50%}
-.clients{margin-top:14px;min-height:220px}
-.clients button,.record{width:100%;text-align:left;gap:14px;min-height:48px;padding:0 12px;border-bottom:1px solid var(--fu-line)}
-.clients button span:first-child{width:42%;font-weight:500}
-.clients button svg{margin-left:auto}
-.clients button:hover{background:var(--fu-linen)}
-.clients button[aria-pressed=true]{color:var(--fu-primary);background:var(--fu-selected);border-radius:8px}
+.record{width:100%;text-align:left;gap:14px;min-height:48px;padding:0 12px;border-bottom:1px solid var(--fu-line)}
 .record span{color:var(--fu-muted)}
 .tokens{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
 .tokens>div{border:1px solid var(--fu-line);padding:14px;gap:9px;align-items:flex-start;flex-direction:column;border-radius:9px;color:var(--fu-muted);font-size:13px}

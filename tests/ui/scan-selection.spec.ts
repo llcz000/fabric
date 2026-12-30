@@ -27,7 +27,7 @@ test('mobile scan toggles a whole tile once and saves the subset before detail p
  await page.setViewportSize({width:360,height:800});
  await page.goto(entry+'?directory');
  await page.getByRole('button',{name:'新建选样单',exact:true}).click();
- await page.getByRole('button',{name:/林女士.*选择/}).click();
+ await page.getByRole('button',{name:/林女士.*选择/}).click();await page.getByRole('button',{name:'确认选择',exact:true}).click();
  await enterCode(page,'SCAN_FIXTURE_FIRST_CARD_TOKEN_12345');
  const card=page.getByRole('article',{name:'色卡 G0886-F018'});
  const tile=card.locator('.sample-product-tile').first();
@@ -123,7 +123,7 @@ test('last choice removes the only card and either position in a multi-card orde
  await page.setViewportSize({width:360,height:800});
  await page.goto(entry+'?directory&manyCandidates');
  await page.getByRole('button',{name:'新建选样单',exact:true}).click();
- await page.getByRole('button',{name:/林女士.*选择/}).click();
+ await page.getByRole('button',{name:/林女士.*选择/}).click();await page.getByRole('button',{name:'确认选择',exact:true}).click();
  await page.getByRole('button',{name:'看图选样',exact:true}).click();
  const picker=page.getByRole('dialog',{name:'看图选样'});
  await picker.getByRole('checkbox',{name:'配色 G9023-1-F018',exact:true}).check();

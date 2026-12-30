@@ -1,6 +1,6 @@
 import React,{useRef,useState,type ComponentProps,type ReactNode} from 'react';
 import {Check,Plus,X} from 'lucide-react';
-import {Button,Input} from './index';
+import {Button,Input,Dialog,SearchInput,Empty} from './index';
 
 // Keep native semantics, refs, existing focus traps and business-owned state.
 export function DataTable(props:ComponentProps<'table'>){
@@ -120,4 +120,25 @@ export function ImageManager<T extends string|number>({ids,disabled=false,onMove
    if(to>=0&&to<ids.length)onMove(index,to);
   },
  })}</React.Fragment>)}</>;
+}
+
+export type CustomerPickerRow={id:string;name:string;detail?:string;disabled?:boolean};
+export function CustomerPicker({open,trigger,rows,query,onQueryChange,selectedId,onSelect,onConfirm,onOpenChange,busy=false,loading=false,disabled=false,searchLabel='搜索客户',status,extra,empty}:{
+ open:boolean;trigger?:React.ReactElement;rows:readonly CustomerPickerRow[];query:string;onQueryChange:(value:string)=>void;selectedId:string;onSelect:(id:string)=>void;
+ onConfirm:()=>void;onOpenChange:(open:boolean)=>void;busy?:boolean;loading?:boolean;disabled?:boolean;searchLabel?:string;status?:ReactNode;extra?:ReactNode;empty?:ReactNode;
+}){
+ const searchRoot=useRef<HTMLDivElement>(null);
+ const canConfirm=!busy&&!loading&&!disabled&&rows.some(row=>row.id===selectedId&&!row.disabled);
+ return <Dialog title="选择客户" open={open} trigger={trigger} onOpenChange={onOpenChange} dismissDisabled={busy}
+   onOpenAutoFocus={event=>{const input=searchRoot.current?.querySelector('input');if(input){event.preventDefault();input.focus();}}}
+   footer={<><Button variant="secondary" disabled={busy} onClick={()=>onOpenChange(false)}>取消</Button><Button disabled={!canConfirm} onClick={onConfirm}>确认选择</Button></>}>
+   <div ref={searchRoot}><SearchInput role="searchbox" aria-label={searchLabel} placeholder="客户名称、联系人或城市" value={query} onChange={onQueryChange} disabled={busy||disabled} maxLength={160}/></div>
+   {status}
+   <div className="fu-customer-picker-list" aria-busy={loading}>
+    {!loading&&rows.map(row=><button key={row.id} type="button" aria-label={[row.name,row.detail,'选择'].filter(Boolean).join(' ')} aria-pressed={selectedId===row.id} disabled={busy||disabled||row.disabled}
+     onClick={()=>onSelect(row.id)}><span>{row.name}</span><span>{row.detail??'—'}</span>{selectedId===row.id&&<Check size={17} aria-hidden/>}</button>)}
+    {!loading&&!rows.length&&(empty??<Empty title="没有匹配的客户"><Button variant="quiet" onClick={()=>onQueryChange('')}>清空条件</Button></Empty>)}
+    {extra}
+   </div>
+ </Dialog>;
 }

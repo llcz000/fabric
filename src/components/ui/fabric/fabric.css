@@ -186,3 +186,15 @@ select.fu-control:enabled{cursor:pointer}
  }
  :root [data-fu="table"] .dq-no,:root .sample-directory .sample-directory-quantity,:root .prd-media .prd-image-card .image-upload-tools button:not(:last-child){color:var(--fu-primary)}
 }
+
+/* The approved CustomerPicker composition owns its row geometry in both previews and business pages. */
+.fu-customer-picker-list{margin-top:14px;min-height:220px}
+.fu-customer-picker-list>button:not(.fu-button){display:flex;align-items:center;width:100%;text-align:left;gap:14px;min-height:48px;padding:0 12px;border:0;border-bottom:1px solid var(--fu-line);font:inherit;color:var(--fu-ink);cursor:pointer}
+.fu-customer-picker-list>button:not(.fu-button) span:first-child{width:42%;font-weight:500;flex-shrink:0;overflow-wrap:anywhere}
+.fu-customer-picker-list>button:not(.fu-button) span:nth-child(2){min-width:0;overflow-wrap:anywhere}
+.fu-customer-picker-list>button:not(.fu-button) svg{margin-left:auto;flex-shrink:0}
+.fu-customer-picker-list>button:not(.fu-button):hover:enabled:not([aria-pressed=true]){background:var(--fu-linen)}
+.fu-customer-picker-list>button:not(.fu-button)[aria-pressed=true]{color:var(--fu-primary);background:var(--fu-selected);border-radius:8px}
+.fu-customer-picker-list>button:not(.fu-button):disabled{opacity:.45;cursor:not-allowed}
+.fu-customer-picker-list>button:not(.fu-button):focus-visible{outline:2px solid var(--fu-primary);outline-offset:-2px}
+.fu-customer-picker-extra{display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;margin-top:12px}

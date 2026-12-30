@@ -8,6 +8,8 @@ const check=(code,opts,lines=[1,2,3])=>audit(file,code,new Set(lines),opts);
 const valid="import {SearchInput as Search} from '../components/ui/fabric';\nconst filter=<Search value={q} onChange={setQ} aria-label='搜索'/>;";
 test('desktop catalog has sources, including actual named exports for reusable components',()=>{
  assert.equal(registry.size,40);
+ assert.equal(registry.get('CustomerPicker').module,'src/components/ui/fabric/Workspace');
+ assert.equal(registry.get('CustomerPicker').kind,'公共');
  for(const row of registry.values()){
   const code=readFileSync(row.source,'utf8');
   if(row.module)assert.match(code,new RegExp('export (?:function|const) '+row.id+'\\b'));

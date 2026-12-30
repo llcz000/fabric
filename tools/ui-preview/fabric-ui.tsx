@@ -1,3 +1,4 @@
+import {CustomerPicker} from '../../src/components/ui/fabric/Workspace';
 import {templates} from './workspace-templates.mjs';
 import React,{useEffect,useState,type ReactNode} from 'react';
 import {createRoot} from 'react-dom/client';
@@ -137,10 +138,8 @@ function Gallery(){
   Skeleton:['等待数据时预留图文位置。',row(<Skeleton width={64} height={64}/>,<div className="lines"><Skeleton width={192}/><Skeleton width={126} height={12}/></div>),'<Skeleton width={192} height={16}/>'],
   CustomerPicker:['模拟客户资料。可搜索、整行点选、取消或确认，不连接业务系统。',<>
     <div className="customer"><span className="face"><UserRound size={22}/></span><div><strong>{selected||'尚未选择客户'}</strong><p>{selected?clients.find(c=>c[0]===selected)?.slice(1).join(' · '):'选择后查看联系人和所在城市'}</p></div>
-    <Dialog title="选择客户" trigger={<Button>{selected?'更换客户':'选择客户'}<ChevronRight size={16}/></Button>} open={open==='client'} onOpenChange={v=>{setOpen(v?'client':'');setFilter('');setCandidate(selected)}} footer={<><Button variant="secondary" onClick={()=>setOpen('')}>取消</Button><Button disabled={!candidate||!list.some(c=>c[0]===candidate)} onClick={()=>{setSelected(candidate);setOpen('')}}>确认选择</Button></>}>
-    <SearchInput aria-label="搜索客户" placeholder="客户名称、联系人或城市" value={filter} onChange={setFilter}/>
-    <div className="clients">{list.map(([n,c,city])=><button key={n} type="button" aria-pressed={candidate===n} onClick={()=>setCandidate(n)}><span>{n}</span><span>{c} · {city}</span>{candidate===n&&<Check size={17}/>}</button>)}{!list.length&&<Empty title="没有匹配的客户"><Button variant="quiet" onClick={()=>setFilter('')}>清空条件</Button></Empty>}</div>
-    </Dialog></div>{selected&&<Button variant="quiet" onClick={()=>setSelected('')}>清除选择</Button>}</>,'// 组合示例，尚未接入后台\nDialog + SearchInput + Empty + Button'],
+    <CustomerPicker trigger={<Button>{selected?'更换客户':'选择客户'}<ChevronRight size={16}/></Button>} open={open==='client'} onOpenChange={v=>{setOpen(v?'client':'');setFilter('');setCandidate(selected)}} query={filter} onQueryChange={setFilter} selectedId={candidate} onSelect={setCandidate} rows={list.map(([n,c,city])=>({id:n,name:n,detail:c+' · '+city}))} onConfirm={()=>{setSelected(candidate);setOpen('')}}/>
+</div>{selected&&<Button variant="quiet" onClick={()=>setSelected('')}>清除选择</Button>}</>,'<CustomerPicker rows={rows} selectedId={candidate} onSelect={setCandidate} onConfirm={confirm} />'],
   Tokens:['花影织色 · 以暖麻白为底，桑葚红标记主操作，叶绿表示完成，花蕊金用于点缀。',<div className="tokens">{keys.map(k=>{const v=getComputedStyle(document.documentElement).getPropertyValue('--fu-'+k).trim();return <div key={k}>{v.startsWith('#')&&<i style={{background:v}}/>}<strong>{swatches[k]}</strong><code>--fu-{k}</code><span>{v}</span></div>})}</div>,'color: var(--fu-primary);\nborder: 1px solid var(--fu-border);'],
  };
  function card([id,title]:string[]){

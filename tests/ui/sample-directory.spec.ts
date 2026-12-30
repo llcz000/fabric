@@ -278,7 +278,7 @@ test('customer name is the only details entry and supports keyboard without maki
 test('completed selection shows a transient toast outside the list',async({page})=>{
  await page.goto(entry);
  await page.getByRole('button',{name:'新建选样单',exact:true}).click();
- await page.getByRole('button',{name:/林女士.*选择/}).click();
+ await page.getByRole('button',{name:/林女士.*选择/}).click();await page.getByRole('button',{name:'确认选择',exact:true}).click();
  await addFirstSwatch(page);
  await page.getByRole('button',{name:'完成选样'}).click();
  const list=page.getByRole('region',{name:'客户选样',exact:true});
@@ -399,10 +399,26 @@ test('customer selection actions share the document-list button hierarchy at des
   await page.keyboard.press('Escape');await expect(manual).toBeFocused();expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
  }
 });
+test('new selection uses approved CustomerPicker dialog and confirms draft without a write',async({page})=>{
+ await page.setViewportSize({width:1440,height:900});await page.goto(entry);
+ const start=page.getByRole('button',{name:'新建选样单',exact:true});await start.click();
+ const dialog=page.getByRole('dialog',{name:'选择客户',exact:true});await expect(dialog).toBeVisible();
+ const confirm=dialog.getByRole('button',{name:'确认选择',exact:true});await expect(confirm).toBeDisabled();
+ const search=dialog.getByRole('searchbox',{name:'搜索选样客户'});await expect(search).toHaveAttribute('placeholder','客户名称、联系人或城市');
+ const customer=dialog.getByRole('button',{name:/林女士.*选择/});await customer.click();
+ await expect(customer).toHaveAttribute('aria-pressed','true');await expect(customer).toHaveCSS('background-color','rgb(246, 230, 235)');await expect(customer).toHaveCSS('color','rgb(139, 52, 89)');await expect(customer.locator('svg')).toHaveCount(1);
+ expect((await dialog.boundingBox())!.width).toBeCloseTo(520,0);expect((await customer.boundingBox())!.height).toBeCloseTo(48,0);
+ await expect(confirm).toBeEnabled();await expect(page.getByRole('region',{name:'选样工作台'})).toHaveCount(0);
+ expect(await page.evaluate(()=>(window as any).scanSelectionFixture.state.writes)).toEqual([]);
+ await page.screenshot({path:'artifacts/sample-directory/customer-picker-1440.png'});
+ await dialog.getByRole('button',{name:'取消',exact:true}).click();await expect(dialog).toHaveCount(0);await expect(start).toBeFocused();
+ await start.click();await dialog.getByRole('button',{name:/林女士.*选择/}).click();await confirm.click();await expect(page.getByRole('region',{name:'选样工作台'})).toBeVisible();
+ expect(await page.evaluate(()=>(window as any).scanSelectionFixture.state.writes)).toEqual([]);
+});
 test('new selection combines customer lookup and name-only creation; repeat customer creates a separate dated order',async({page})=>{
  await page.goto(entry);await page.getByRole('button',{name:'新建选样单',exact:true}).click();
  await expect(page.getByRole('button',{name:'已有客户',exact:true})).toHaveCount(0);await expect(page.getByRole('button',{name:'快速建档',exact:true})).toHaveCount(0);
- await page.getByRole('button',{name:/林女士.*选择/}).click();await addFirstSwatch(page);await page.getByRole('button',{name:'完成选样'}).click();
+ await page.getByRole('button',{name:/林女士.*选择/}).click();await page.getByRole('button',{name:'确认选择',exact:true}).click();await addFirstSwatch(page);await page.getByRole('button',{name:'完成选样'}).click();
  const orders=page.getByRole('article');await expect(orders).toHaveCount(2);await expect(orders.nth(0)).toContainText('林女士');await expect(orders.nth(1)).toContainText('林女士');
  await expect(orders.nth(0).locator('time')).toHaveText('2026-10-26');await expect(orders.nth(1).locator('time')).toHaveText('2026-10-25');
  await page.getByRole('button',{name:'新建选样单',exact:true}).click();const input=page.getByRole('searchbox',{name:'搜索选样客户'});await input.fill('新客户');await page.getByRole('button',{name:'新建客户“新客户”并选样'}).click();await expect(page.getByRole('heading',{name:'新客户',exact:true})).toBeVisible();
@@ -432,7 +448,7 @@ test('exact customer reuses the profile and can add a contact without discarding
   const existing=page.getByRole('button',{name:/林女士.*选择/});
   await expect(existing).toBeVisible();
   await expect(page.getByRole('button',{name:/新建客户/})).toHaveCount(0);
-  await existing.click();
+  await existing.click();await page.getByRole('button',{name:'确认选择',exact:true}).click();
   const add=page.getByRole('button',{name:'新增联系人',exact:true});
   await expect(page.getByRole('button',{name:'林女士',exact:true})).toBeFocused();
   await add.click();
@@ -582,7 +598,7 @@ test('ordinary orders and saved edits keep one contact per company selection',as
   await expect(page.getByRole('checkbox',{name:'勾选配色 G0886-1，色卡 G0886-F018'})).toBeVisible();
   await page.getByRole('button',{name:'返回列表',exact:true}).click();
   await page.getByRole('button',{name:'新建选样单',exact:true}).click();
-  await page.getByRole('button',{name:/云间服饰.*选择/}).click();
+  await page.getByRole('button',{name:/云间服饰.*选择/}).click();await page.getByRole('button',{name:'确认选择',exact:true}).click();
   await expect(page.getByRole('heading',{name:'选择联系人'})).toBeVisible();
   await page.screenshot({path:'artifacts/sample-directory/contact-choice-'+width+'.png'});
   await page.getByRole('button',{name:'陈女士',exact:true}).click();
