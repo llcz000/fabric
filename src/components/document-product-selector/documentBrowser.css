@@ -64,11 +64,14 @@
 .dq-status{font-size:12px;display:inline-block;padding:3px 8px;border-radius:20px;background:#fff3db;color:#8b4705;white-space:nowrap}
 .dq-paid{color:#056448;background:#e5f7ef}
 .dq-actions>div{display:flex;align-items:center;justify-content:center;gap:4px}
-.dq-actions button{padding:6px;white-space:nowrap;border-radius:6px}
-.dq-actions button:hover,.dq-tabs button:hover,.dq-tools button:not(.dq-primary):hover{background:#e6edfa}
+.dq-actions button:not(.fu-button,[role=menuitem]){padding:6px;white-space:nowrap;border-radius:6px}
+.dq-actions button:not(.fu-button,[role=menuitem]):hover,.dq-tabs button:hover,.dq-tools button:not(.dq-primary):hover{background:#e6edfa}
 .dq-preview{background:var(--fu-selected);color:var(--fu-primary)}
-.dq-menu{position:absolute;right:0;top:100%;z-index:4;background:white;box-shadow:0 3px 16px #22334b29;border-radius:8px;padding:5px}
+.dq-menu:not([role=menu]){position:absolute;right:0;top:100%;z-index:4;background:white;box-shadow:0 3px 16px #22334b29;border-radius:8px;padding:5px}
 .dq-menu button{width:100%}
+.dq .fu-action-menu>[role=menu]{left:auto;right:0}
+.dq-scroll:has(.fu-action-menu .dq-menu){min-height:calc(6.5 * var(--fu-height))}
+.dw-filter [data-fu="segments"]{justify-self:end}
 .dq tr:nth-last-child(-n+2) .dq-menu{top:auto;bottom:100%}
 .dq-scroll:has(.dq-menu){min-height:165px}
 .dq tr:nth-child(-n+2) .dq-menu{top:100%;bottom:auto}
@@ -175,7 +178,7 @@
 .dw-customer fieldset>p[role=status]{font-size:13px;color:var(--blue)}
 .dw-customer dialog>footer{background:#fafbfe}
 .dw-picker>div>header{padding-block:14px}
-.dw-picker .dw-filter button,.dw-picker .dw-picker-foot button{min-height:44px;font-weight:500;font-size:14px}
+.dw-picker .dw-filter button:not([data-fu="segments"] button),.dw-picker .dw-picker-foot button{min-height:44px;font-weight:500;font-size:14px}
 .dw-filter{display:grid;grid-template-columns:1fr 1fr auto auto;align-items:center;padding:12px 24px;gap:10px;border-bottom:1px solid var(--line)}
 .dw-filter label{border:var(--fu-field-outline);border-radius:8px;min-width:0;padding:0 12px;gap:6px;color:var(--muted)}
 /* A search wrapper owns its border; every other field owns its own. */

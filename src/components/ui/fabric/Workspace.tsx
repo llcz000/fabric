@@ -1,5 +1,5 @@
 import React,{useRef,useState,type ComponentProps,type ReactNode} from 'react';
-import {Check,Plus,X,ChevronDown} from 'lucide-react';
+import {Check,Plus,X,ChevronDown,Ellipsis} from 'lucide-react';
 import {Button,Input,Dialog,SearchInput,Empty} from './index';
 
 // Keep native semantics, refs, existing focus traps and business-owned state.
@@ -36,11 +36,52 @@ export function DetailDrawer(props:ComponentProps<'dialog'>){
 export function StatCard(props:ComponentProps<'article'>){
  return <article data-fu="stat" {...props}/>;
 }
+const desktopQuery='(min-width:1024px)';
+function subscribeDesktop(change:()=>void){
+ if(typeof window==='undefined'||!window.matchMedia)return ()=>{};
+ const media=window.matchMedia(desktopQuery);
+ media.addEventListener('change',change);
+ return ()=>media.removeEventListener('change',change);
+}
+export function useDesktopControls(){
+ return React.useSyncExternalStore(subscribeDesktop,()=>typeof window!=='undefined'&&!!window.matchMedia?.(desktopQuery).matches,()=>false);
+}
+
+type MenuAction={label:string;ariaLabel?:string;danger?:boolean;onSelect:()=>void};
+export function ActionMenu({actions,menuClassName}:{actions:MenuAction[];menuClassName?:string}){
+ const [open,setOpen]=useState(false);
+ const root=useRef<HTMLDivElement>(null);
+ function close(){
+  root.current?.querySelector('button')?.focus();
+  setOpen(false);
+ }
+ React.useEffect(()=>{
+  if(open)root.current?.querySelector<HTMLButtonElement>('[role=menuitem]')?.focus();
+ },[open]);
+ return <div className="fu-action-menu" ref={root}
+  onBlur={event=>{if(!event.currentTarget.contains(event.relatedTarget))setOpen(false)}}
+  onKeyDown={event=>{
+   if(!open)return;
+   if(event.key==='Escape'){event.stopPropagation();close();return;}
+   if(event.key!=='ArrowUp'&&event.key!=='ArrowDown')return;
+   event.preventDefault();
+   const list=Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('[role=menuitem]'));
+   const index=list.indexOf(document.activeElement as HTMLButtonElement);
+   list[(index+(event.key==='ArrowDown'?1:-1)+list.length)%list.length]?.focus();
+  }}>
+  <Button variant="secondary" aria-label="更多操作" aria-expanded={open} aria-haspopup="menu" onClick={()=>setOpen(!open)}><Ellipsis size={18}/></Button>
+  {open&&<div className={menuClassName} role="menu" aria-label="更多操作">
+   {actions.map(action=><button key={action.label} type="button" role="menuitem" aria-label={action.ariaLabel}
+    data-danger={action.danger} onClick={()=>{close();action.onSelect()}}>{action.label}</button>)}
+  </div>}
+ </div>;
+}
+
 export function SegmentedControl<T extends string>({items,value,onChange,label,className}:{
- items:readonly {value:T;label:ReactNode}[];value:T;onChange:(value:T)=>void;label:string;className?:string;
+ items:readonly {value:T;label:ReactNode;disabled?:boolean}[];value:T;onChange:(value:T)=>void;label:string;className?:string;
 }){
  return <div role="group" aria-label={label} data-fu="segments" className={className}>
-  {items.map(item=><button type="button" key={item.value} aria-pressed={value===item.value}
+  {items.map(item=><button type="button" key={item.value} disabled={item.disabled} aria-pressed={value===item.value}
    onClick={()=>onChange(item.value)}>{item.label}</button>)}
  </div>;
 }

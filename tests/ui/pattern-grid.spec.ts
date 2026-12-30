@@ -10,7 +10,7 @@ for(const {width,columns} of [{width:1440,columns:10},{width:1280,columns:10},{w
  test(width+'px 下平铺列数正确，滚动后仍可搜索和筛选',async({page})=>{
   await page.setViewportSize({width,height:720});
   await page.goto(review+'&shell=1&grid-large=1');
-  await expect(page.getByRole('button',{name:'看图',exact:true})).toHaveAttribute('aria-pressed','true');
+  await expect(page.getByRole('button',{name:width>=1024?'平铺':'看图',exact:true})).toHaveAttribute('aria-pressed','true');
   const grid=page.getByRole('list',{name:'花型配色图片'});
   const filterbar=page.getByRole('search',{name:'花型筛选'});
   const search=filterbar.getByRole('searchbox',{name:'搜索编号'});
@@ -52,7 +52,10 @@ test('看图按配色展示，预览关闭后原位继续，并保留列表查�
  await page.goto(entry);
  const search = page.getByRole('searchbox', {name:'搜索编号'});
  await search.fill('G0068');
- await page.getByRole('button', {name:'看图', exact:true}).click({timeout:2500});
+ const views=page.getByRole('group',{name:'花型库视图'});
+ await expect(views).toHaveAttribute('data-fu','segments');
+ await expect(views.getByRole('button')).toHaveText(['平铺','列表']);
+ await page.getByRole('button', {name:'平铺', exact:true}).click({timeout:2500});
  const grid = page.getByRole('list', {name:'花型配色图片'});
  await expect(grid.getByRole('listitem')).toHaveCount(2);
  await expect(page.getByRole('navigation', {name:'花型分页', exact:true})).toHaveCount(0);

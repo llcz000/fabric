@@ -68,7 +68,7 @@ for(const width of [1440,360]){
   const number=filter.getByRole('textbox',{name:'货号'});
   const name=filter.getByRole('textbox',{name:'品名'});
   await expect(number).toBeFocused();
-  await expect(filter.getByRole('button',{name:'看图'})).toHaveAttribute('aria-pressed','true');
+  await expect(filter.getByRole('button',{name:width>=1024?'平铺':'看图'})).toHaveAttribute('aria-pressed','true');
   await expect(grid.getByRole('listitem').first()).toContainText('G076-1-F018');
   await expect.poll(()=>grid.locator('img').first().evaluate((img:HTMLImageElement)=>img.complete&&img.naturalWidth>0)).toBe(true);
   expect(requests.originals).toBe(0);
@@ -88,7 +88,7 @@ for(const width of [1440,360]){
   await expect.poll(()=>scroll.evaluate(element=>element.scrollTop)).toBeGreaterThan(0);
   await expect.poll(()=>filter.evaluate(element=>element.getBoundingClientRect().top)).toBeCloseTo(filterTop,0);
 
-  await filter.getByRole('button',{name:'看图'}).click();
+  await filter.getByRole('button',{name:width>=1024?'平铺':'看图'}).click();
   await number.fill('G00');
   await name.fill('高密棉麻');
   await filter.getByRole('button',{name:'搜索'}).click();
@@ -101,7 +101,7 @@ for(const width of [1440,360]){
   await expect.poll(()=>table.locator('img').first().evaluate((img:HTMLImageElement)=>img.complete&&img.naturalWidth>0)).toBe(true);
   await page.screenshot({path:evidence+'list-'+width+'.png'});
 
-  await filter.getByRole('button',{name:'看图'}).click();
+  await filter.getByRole('button',{name:width>=1024?'平铺':'看图'}).click();
   const tile=grid.getByRole('button',{name:'查看原图 G003-1-F018'});
   await tile.click();
   const details=page.getByRole('dialog',{name:'花型原图 · G003-1-F018'});
@@ -233,7 +233,7 @@ test('列表分页可选库内产品，取消管理员手工录入回到选品�
  await expect(confirm).toHaveCount(0);
  await expect(manual).toBeFocused();
  await table.getByRole('button',{name:'选用产品 G056-1-F018'}).click();
- await picker.getByRole('button',{name:'看图',exact:true}).click();
+ await picker.getByRole('button',{name:'平铺',exact:true}).click();
  await expect(picker.getByText('已选 1 项')).toBeVisible();
  await picker.getByRole('button',{name:'完成添加'}).click();
  const draft=page.getByRole('table',{name:'单据明细录入'});

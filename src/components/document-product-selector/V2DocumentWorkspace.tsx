@@ -1,3 +1,5 @@
+import {Button} from '../ui/fabric';
+import {useDesktopControls} from '../ui/fabric/Workspace';
 import type {CustomerChoiceValue} from '../customers/CustomerChoice';
 import {CompactCustomerChoice} from '../customers/CompactCustomerChoice';
 import {useConfirm} from '../ui/ConfirmDialog';
@@ -62,6 +64,7 @@ export default function V2DocumentWorkspace({apiFetch,role,companyProfile,docume
  const [loading,setLoading]=useState(Boolean(documentId));
  const [error,setError]=useState('');
  const [savedId,setSavedId]=useState<string|null>(documentId??null);
+ const desktop=useDesktopControls();
  const [previewOpen,setPreviewOpen]=useState(false);
  const [depositText,setDepositText]=useState('');
  const [initialized,setInitialized]=useState(false),[autoNumber,setAutoNumber]=useState(true),[numberRevision,setNumberRevision]=useState(0),[numberBusy,setNumberBusy]=useState(false),[numberError,setNumberError]=useState('');
@@ -178,7 +181,8 @@ export default function V2DocumentWorkspace({apiFetch,role,companyProfile,docume
    <h2 className="text-xl font-semibold text-slate-900">{savedId?'编辑单据':'新建单据'}</h2>
    <span className="dw-state">{saving?'保存中':dirty?'未保存':savedId?'已保存':'草稿'}</span>
    <div className="flex gap-2 ml-auto">
-   {savedId&&<button type="button" disabled={!canEdit} onClick={()=>setPreviewOpen(true)}
+   {savedId&&desktop&&<Button variant="secondary" disabled={!canEdit} onClick={()=>setPreviewOpen(true)}>预览 / 导出</Button>}
+   {savedId&&!desktop&&<button type="button" disabled={!canEdit} onClick={()=>setPreviewOpen(true)}
     className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-emerald-300 px-4 py-2 text-sm text-emerald-800 hover:bg-emerald-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-600"><ActionIcon name="view"/>预览 / 导出</button>}
    <button type="button" disabled={!canEdit} onClick={cancel}
     className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-200 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-600"><ActionIcon name="back"/>返回</button>

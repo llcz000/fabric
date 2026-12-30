@@ -1,5 +1,5 @@
 import {SearchInput} from '../ui/fabric';
-import {FilterBar} from '../ui/fabric/Workspace';
+import {SegmentedControl,useDesktopControls,FilterBar} from '../ui/fabric/Workspace';
 import './patternWorkspace.css';
 import {patternExhibitionTriggerId} from './patternModel';
 import { ActionIcon } from './ActionIcon';
@@ -56,6 +56,7 @@ export function PatternLibraryV2({apiFetch,canManage=false,initialView='grid',on
   const themeId=miniappEnabled&&typeof window!=='undefined'?new URLSearchParams(window.location.hash.split('?')[1]).get('themeId'):null;
   return {...initialPatternFilters,sort:defaultPatternNumberSort,...(themeId&&/^[1-9]\d{0,19}$/.test(themeId)?{themeId}:{})};
  });
+ const desktop=useDesktopControls();
  const [view,setView]=useState(initialView);
  const [page,setPage]=useState<PatternPage|null>(null),[loading,setLoading]=useState(false);
  const [error,setError]=useState(''),[retry,setRetry]=useState(0);
@@ -369,10 +370,13 @@ export function PatternLibraryV2({apiFetch,canManage=false,initialView='grid',on
      onChange={event=>dispatch({type:'sort',value:event.target.value as PatternFilters['sort']})}>
      <option value="newest">最新</option><option value="numberAsc">编号升序</option><option value="numberDesc">编号降序</option>
     </select>}
+    {desktop?<SegmentedControl<'grid'|'list'> label="花型库视图" value={view} onChange={setView}
+     items={[{value:'grid',label:'平铺',disabled:editingThemes},{value:'list',label:'列表'}]}/>:
     <div className="pattern-view-switch" role="group" aria-label="花型库视图">
      <button type="button" aria-pressed={view==='list'} onClick={()=>setView('list')}><List size={16} aria-hidden="true"/>列表</button>
      <button type="button" aria-pressed={view==='grid'} disabled={editingThemes} onClick={()=>setView('grid')}><Grid2X2 size={16} aria-hidden="true"/>看图</button>
     </div>
+    }
    </div>
    {canCurate&&view==='list'&&<div className="pattern-theme-tools" role="group" aria-label="展出主题批量编辑" onKeyDown={event=>{
     if(event.key==='Escape'&&editingThemes&&!savingThemes){event.preventDefault();cancelThemeEdit();}

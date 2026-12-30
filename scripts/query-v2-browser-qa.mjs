@@ -12,7 +12,7 @@ const checks=[],screens=[];let browser,page;
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 async function until(fn,label){const start=Date.now();while(Date.now()-start<15000){if(await fn())return;await sleep(100);}throw Error('Timeout: '+label);}
 const js=expression=>page.evaluate(expression);
-const click=text=>page.getByRole('button',{name:text,exact:true}).first().click({timeout:5000});
+const click=text=>page.getByRole('button',{name:text,exact:true}).or(page.getByRole('menuitem',{name:text,exact:true})).first().click({timeout:5000});
 const fill=(name,value,select=false)=>select?page.locator('select[name="'+name+'"]').selectOption(value):page.locator('input[name="'+name+'"]').fill(value);
 async function check(expression,name){if(!await js(expression))throw Error('Check failed: '+name);checks.push(name);}
 async function ready(){await until(()=>js(`Boolean(document.querySelector('section[aria-label="V2单据查询工作区"] > footer'))`),'query ready');}

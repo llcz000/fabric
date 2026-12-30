@@ -8,7 +8,7 @@ import {approvedVersion,revision} from '../tools/ui-preview/fabric-ui-reviews.mj
 const require=createRequire(import.meta.url);
 const base='src/components/ui/fabric';
 const workspace=base+'/Workspace';
-const shared=new Set(['RadioGroup','Disclosure','DetailGroup','DataTable','FilterBar','BatchActions','TagMultiSelect','ImageManager','StatCard','SegmentedControl','CustomerPicker']);
+const shared=new Set(['ActionMenu','RadioGroup','Disclosure','DetailGroup','DataTable','FilterBar','BatchActions','TagMultiSelect','ImageManager','StatCard','SegmentedControl','CustomerPicker']);
 const business='src/components/product-master-v2/';
 const preview='tools/ui-preview/fabric-ui';
 const implementations={

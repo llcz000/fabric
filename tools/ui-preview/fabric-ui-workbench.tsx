@@ -1,7 +1,7 @@
-import {RadioGroup,Disclosure,DetailGroup,TagMultiSelect,DataTable,FilterBar,BatchActions,SegmentedControl,StatCard,ImageManager} from '../../src/components/ui/fabric/Workspace';
+import {ActionMenu,RadioGroup,Disclosure,DetailGroup,TagMultiSelect,DataTable,FilterBar,BatchActions,SegmentedControl,StatCard,ImageManager} from '../../src/components/ui/fabric/Workspace';
 import {ColorFilter} from '../../src/components/product-master-v2/ColorFilter';
 import React,{useEffect,useRef,useState,type ReactNode} from 'react';
-import {ArrowDown,ArrowUp,GripVertical,Trash2,Check,Ellipsis,Expand,Minus,Plus,RotateCcw,X} from 'lucide-react';
+import {ArrowDown,ArrowUp,GripVertical,Trash2,Check,Expand,Minus,Plus,RotateCcw,X} from 'lucide-react';
 import {Badge,Button,Input,IconButton,Tooltip,Dialog,Empty,SearchInput,Select} from '../../src/components/ui/fabric';
 import {FabricSearchSelect} from '../../src/components/product-master-v2/FabricSearchSelect';
 import type {FabricCatalogItem} from '../../src/components/product-master-v2/fabricModel';
@@ -138,18 +138,12 @@ function Toast(){
  {notice&&<div className="wb-notice" role={notice.error?'alert':'status'}>{notice.error?'保存失败，请重试':'选样单已保存'}
  {notice.error&&<button onClick={()=>set({error:false})}>重试</button>}<button aria-label="关闭通知" onClick={()=>set(null)}><X size={16}/></button></div>}</div>;
 }
-function ActionMenu(){
- const [open,set]=useState(false),[pinned,pin]=useState(false),[more,show]=useState(false);
- const root=useRef<HTMLDivElement>(null);
- function close(){set(false);root.current?.querySelector('button')?.focus()}
- useEffect(()=>{if(open)root.current?.querySelector<HTMLButtonElement>('[role=menuitem]')?.focus()},[open]);
- return <div className="wb-row"><div className="wb-dropdown" ref={root} onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))set(false)}}
- onKeyDown={e=>{if(e.key==='Escape')close();
- if(open&&['ArrowUp','ArrowDown'].includes(e.key)){e.preventDefault();const list=Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>('[role=menuitem]'));
- list[(list.indexOf(document.activeElement as HTMLButtonElement)+(e.key==='ArrowDown'?1:-1)+list.length)%list.length].focus()}}}>
- <Button variant="secondary" aria-label="更多操作" aria-expanded={open} aria-haspopup="menu" onClick={()=>set(!open)}><Ellipsis size={18}/></Button>
- {open&&<div role="menu"><button role="menuitem" onClick={()=>{pin(!pinned);close()}}>{pinned?'取消置顶':'置顶选样单'}</button>
- <button role="menuitem" onClick={()=>{show(!more);close()}}>{more?'收起详情':'展开详情'}</button></div>}</div>
+function MenuDemo(){
+ const [pinned,pin]=useState(false),[more,show]=useState(false);
+ return <div className="wb-row"><ActionMenu actions={[
+  {label:pinned?'取消置顶':'置顶选样单',onSelect:()=>pin(!pinned)},
+  {label:more?'收起详情':'展开详情',onSelect:()=>show(!more)}
+ ]}/>
  {pinned&&<Badge tone="info">已置顶</Badge>}<span>选样单 SY-026{more&&' · 江南服饰 · 4 款面料'}</span></div>;
 }
 function ViewDemo(){
@@ -228,7 +222,7 @@ export const workbenchExamples:Record<string,[string,ReactNode,string]>={
  BatchActions:['支持逐条勾选、全选、部分选中和恢复本次移除的产品。',<TableDemo mode="batch"/>,'<BatchActions>{actions}</BatchActions>'],
  ConfirmDialog:['取消或按 Esc 保留原内容，确认后直接移除。',<ConfirmDialog/>,'<ConfirmDialog />'],
  Toast:['消息在 4 秒后关闭。失败时可立即重试。',<Toast/>,'<Toast />'],
- ActionMenu:['点击或使用上下方向键选操作，Esc 关闭。',<ActionMenu/>,'<ActionMenu />'],
+ ActionMenu:['点击或使用上下方向键选操作，Esc 关闭。',<MenuDemo/>,'<ActionMenu actions={actions} />'],
  SegmentedControl:['同一批产品切换平铺和列表视图。',<ViewDemo/>,'<SegmentedControl label="视图" items={views} value={view} onChange={setView}/>'],
  StatCard:['切换统计周期，对比选样单、客户和选样次数。数值为演示数据。',<StatDemo/>,'<StatCard />'],
  RadioGroup:['点击文字或用方向键切换，禁用项不可选。',<RadioDemo/>,'import { RadioGroup } from "@/src/components/ui/fabric/Workspace";\n<RadioGroup label="客户关联方式" value={value} onChange={setValue} options={options}/>'],

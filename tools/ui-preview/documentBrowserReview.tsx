@@ -32,6 +32,7 @@ const printModel:DocumentPrintModel={
 };
 const apiFetch=(async(input,init)=>{
  const url=String(input);
+ if(/\/(selector|access-urls|customers(?:\/capability)?)(?:\?|$)/.test(url))return workspaceFetch(input,init);
  if(url==='/api/v2/documents/47'&&init?.method!=='DELETE'){
   const revision=(qa.settled?'b':'a').repeat(64);
   if(init?.method==='PATCH'){
@@ -40,7 +41,10 @@ const apiFetch=(async(input,init)=>{
    if(type==='deposit'||JSON.stringify(payload.items)!==JSON.stringify([{id:'51',fields:{}}])||payload.removeIds.length)return json({},400);
    qa.settled=payload.settled;
   }
-  return json({id:'47',type,revision,settled:qa.settled,items:[{id:'51'}]});
+  return json({id:'47',type,revision,settled:qa.settled,orderNo:'XS20261029-047',date:'2026-10-29',receivingUnit:'测试客户',
+   totalMeters:10,totalPieces:1,totalAmount:200,deductionMeters:0,displaySnapshot:{terms:''},
+   items:[{id:'51',source:'product',productId:'1',productNo:'G001-1-F018',productName:'轻薄雪纺',colorNo:'1',
+    meters:10,pieceMeters:[10],unitPrice:20,amount:200,deductionMeters:0,remark:''}]});
  }
  if(init?.method==='DELETE'){
   qa.deletes++;
@@ -71,8 +75,7 @@ export function DocumentStatsReview(){return <V2DocumentStats apiFetch={apiFetch
   return new Map(ids.filter(id=>!qa.failImages||!id.endsWith('0')).map(id=>[id,swatches[Number(id.slice(-1))]]));
  }}/>;}
 export function DocumentBrowserReview(){return <V2DocumentBrowser apiFetch={apiFetch} role="admin" companyProfile={{} as CompanyProfile}/>;}
-const previewFetch:typeof fetch=async(input,init)=>{
- if(!location.search.includes('workspace=1'))return fetch(String(input),init);
+const workspaceFetch:typeof fetch=async(input,init)=>{
  const {pathname,searchParams:q}=new URL(String(input),location.href);
  if(pathname.endsWith('/customers/capability'))return Response.json({enabled:true});
  if(pathname.endsWith('/customers'))return Response.json({items:[],total:0});
@@ -90,6 +93,7 @@ const previewFetch:typeof fetch=async(input,init)=>{
  if(pathname.endsWith('/access-urls'))return relatedProductImagesPreview(init);
  return new Response(null,{status:403});
 };
+const previewFetch:typeof fetch=(input,init)=>location.search.includes('workspace=1')?workspaceFetch(input,init):fetch(String(input),init);
 export function DocumentPickerReview(){
  return <ConfirmProvider><V2DocumentWorkspace apiFetch={previewFetch} role="admin"
   companyProfile={{name:'示例面料公司',address:'示例地址',phone:'',defaultTerms:''} as CompanyProfile}

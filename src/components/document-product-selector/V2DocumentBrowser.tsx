@@ -1,5 +1,5 @@
 import {SearchInput} from '../ui/fabric';
-import {DataTable,DetailDrawer,FilterBar} from '../ui/fabric/Workspace';
+import {ActionMenu,useDesktopControls,DataTable,DetailDrawer,FilterBar} from '../ui/fabric/Workspace';
 import {LibraryPagination} from '../product-master-v2/LibraryPagination';
 import {ActionIcon} from '../product-master-v2/ActionIcon';
 import React,{useEffect,useRef,useState} from 'react';
@@ -130,6 +130,7 @@ export function DocumentSearchResults({state,settlement,expanded,onToggle,onEdit
  onCopy?:(id:string,no:string)=>void;onDelete?:(id:string,no:string)=>void;
  renderDetails?:(id:string)=>React.ReactNode;filtered?:boolean;reset?:()=>void;
 }){
+ const desktop=useDesktopControls();
  const [menu,setMenu]=useState<string|null>(null);
  if(state.loading)return <p role="status" className="dq-loading">正在查询单据…</p>;
  if(state.error)return <p role="alert" className="p-4 text-rose-800">{state.error}</p>;
@@ -153,7 +154,11 @@ export function DocumentSearchResults({state,settlement,expanded,onToggle,onEdit
     <td className="dq-actions"><div>
      <PreviewButton onClick={()=>onPreview(item.id)}/>
      <button aria-label="编辑单据" onClick={()=>onEdit(item.id)}><Pencil size={17}/><span>编辑</span></button>
-     {(onCopy||onDelete)&&<div className="relative" onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))setMenu(null);}}
+     {(onCopy||onDelete)&&desktop&&<ActionMenu menuClassName="dq-menu" actions={[
+      ...(onCopy?[{label:'复制为新单',onSelect:()=>onCopy(item.id,item.orderNo)}]:[]),
+      ...(onDelete?[{label:'删除',ariaLabel:'确认删除',danger:true,onSelect:()=>onDelete(item.id,item.orderNo)}]:[])
+     ]}/>}
+     {(onCopy||onDelete)&&!desktop&&<div className="relative" onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))setMenu(null);}}
       onKeyDown={e=>{if(e.key==='Escape'){setMenu(null);e.currentTarget.querySelector('button')?.focus();}}}>
       <button aria-expanded={menu===item.id} aria-label="更多操作" onClick={()=>setMenu(menu===item.id?null:item.id)}><Ellipsis size={18}/><span>更多</span></button>
       {menu===item.id&&<div className="dq-menu">

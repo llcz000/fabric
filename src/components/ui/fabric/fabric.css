@@ -331,3 +331,10 @@ select.fu-control:enabled{cursor:pointer}
 @media(max-width:767px){
  .v2-stats-range .fu-button{min-height:var(--fu-touch-height)}
 }
+
+[data-fu="segments"] button:disabled{opacity:.52;cursor:not-allowed}
+.fu-action-menu{position:relative;display:inline-flex}
+.fu-action-menu>[role=menu]{position:absolute;top:calc(100% + 5px);left:0;z-index:5;display:grid;gap:9px;min-width:154px;background:var(--fu-bg);border:var(--fu-divider);border-radius:10px;box-shadow:0 8px 28px #142c4526;padding:12px}
+.fu-action-menu [role=menuitem]{text-align:left;justify-content:flex-start;padding:7px 10px;border-radius:6px;white-space:nowrap}
+.fu-action-menu [role=menuitem]:is(:hover,:focus-visible){background:var(--fu-linen)}
+.fu-action-menu [data-danger=true]{color:var(--fu-danger)}
