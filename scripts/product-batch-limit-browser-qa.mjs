@@ -150,9 +150,9 @@ try{
  // Native modal hover can report false to matches(':hover') in Edge while CSS responds; verify pointer hit and settled computed style.
  const uploadBox=await upload.boundingBox();assert.ok(uploadBox);
  await page.mouse.move(uploadBox.x+uploadBox.width/2,uploadBox.y+uploadBox.height/2,{steps:3});
- await page.waitForFunction(el=>{const s=getComputedStyle(el),r=el.getBoundingClientRect();return el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))&&s.borderTopColor==='rgb(0, 83, 218)'&&s.borderRadius==='8px'},await upload.elementHandle(),{timeout:3000});
+ await page.waitForFunction(el=>{const s=getComputedStyle(el),r=el.getBoundingClientRect();return el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))&&s.borderTopColor==='rgb(139, 52, 89)'&&s.borderRadius==='8px'},await upload.elementHandle(),{timeout:3000});
  const hover=await upload.evaluate(el=>{const s=getComputedStyle(el);return [s.borderTopWidth,s.borderTopStyle,s.borderTopColor,s.borderRadius,s.outlineStyle,s.boxShadow]});
- assert.deepEqual(hover,['1px','solid','rgb(0, 83, 218)','8px','none','none']);
+ assert.deepEqual(hover,['1px','solid','rgb(139, 52, 89)','8px','none','none']);
  pass('图片备注弹窗仅当前货号，备注一行，上传悬停单层规范边框');
  const drop=await page.evaluateHandle(()=>{const data=new DataTransfer();data.items.add(new File(['mock'],'sample.png',{type:'image/png'}));data.items.add(new File(['mock'],'second.png',{type:'image/png'}));return data;});
  await mediaDialog.locator('.image-upload-field').filter({has:page.getByLabel('上传面料大图')}).dispatchEvent('drop',{dataTransfer:drop});
