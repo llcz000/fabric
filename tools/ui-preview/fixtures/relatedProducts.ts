@@ -7,7 +7,7 @@ export const relatedImageId=(masterId:string)=>'a1111111-1111-4111-8111-'+master
 export async function relatedProductImagesPreview(init?:RequestInit):Promise<Response>{
  if(location.search.includes('linkedImageError')&&!imageFailed){imageFailed=true;return new Response('',{status:503});}
  const requests=JSON.parse(String(init?.body)).requests;
- return Response.json({results:requests.map((r:{assetId:string;variant:string})=>({...r,url:'https://fabric-related-fixture.invalid/'+(r.variant==='original'?'original/':'')+r.assetId+'.svg'}))});
+ return Response.json({results:requests.map((r:{assetId:string;variant:string})=>({...r,url:location.search.includes('workspace=1')?'https://fabric-related-fixture.invalid/'+r.assetId+'?sample='+(Number(r.assetId.slice(-1))%2?'a':'b'):'https://fabric-related-fixture.invalid/'+(r.variant==='original'?'original/':'')+r.assetId+'.svg'}))});
 }
 export async function relatedProductsPreview(url:URL,init?:RequestInit):Promise<Response>{
  if(location.search.includes('linkedDelay'))await new Promise(resolve=>setTimeout(resolve,400));

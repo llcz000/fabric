@@ -1,3 +1,4 @@
+import {TileGrid} from '../ui/fabric/Workspace';
 import {useCallback,useEffect,useRef,useState,type RefObject} from 'react';
 import type {CatalogPage,CatalogProduct} from './catalogModel';
 import type {CatalogImageResolver} from './ProductImageTabs';
@@ -110,7 +111,7 @@ export function ProductCatalogGrid({
  },[openProductId,loading,products,thumbnails,onPreview]);
 
  return <div className="v2-catalog-viewport min-w-0">
-  {products.length>0&&<ul ref={grid} aria-label={messages.label} className="pattern-image-grid">
+  {products.length>0&&<TileGrid ref={grid} aria-label={messages.label} className="pattern-image-grid">
    {products.map(product=>{
     const assetId=product.patternImageAssetId;
     return <li key={product.id} className="pattern-image-tile" data-product-id={product.id}>
@@ -119,7 +120,7 @@ export function ProductCatalogGrid({
       onRetry={assetId?async()=>verifyPatternThumbnail((await imageResolver([assetId],'thumbnail')).get(assetId)):undefined}/>
     </li>;
    })}
-  </ul>}
+  </TileGrid>}
   {!hasMore&&!products.length&&<p className="pattern-grid-message">{messages.empty}</p>}
   {loading&&<p role="status" className="pattern-grid-message">{messages.loading}</p>}
   {error&&<p role="alert" className="pattern-grid-message">

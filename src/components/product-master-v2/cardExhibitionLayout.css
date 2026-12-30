@@ -11,8 +11,8 @@
  --card-canvas: #f4f6f8;
  --card-edge: #dce3eb;
  --card-control-edge: #79889c;
- --card-accent: #0053da;
- --card-accent-soft: #eaf1fc;
+ --card-accent: var(--fu-primary);
+ --card-accent-soft: var(--fu-selected);
  --card-focus: #346ef6;
  --card-warn: #835000;
  --card-warn-soft: #fff3da;

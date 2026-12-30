@@ -21,7 +21,7 @@ test('named alias and namespace resolve to the canonical source',()=>{
  assert.deepEqual(check("import {ColorFilter as C} from '@/src/components/product-master-v2/ColorFilter';\nconst x=<C/>"),[]);
  assert.match(check("import {ColorFilter as C} from './local'")[0],/product-master-v2\/ColorFilter/);
  assert.match(check("import {Unknown} from '@/src/components/ui/fabric'")[0],/未登记/);
- assert.match(check("import {TagMultiSelect as C} from './local'")[0],/仅供参考/);
+ assert.match(check("import {ActionMenu as C} from './local'")[0],/仅供参考/);
 });
 test('new usage of an existing import checks active revision against frozen approval',()=>{
  const entries=new Map(registry);

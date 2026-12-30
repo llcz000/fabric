@@ -1,3 +1,4 @@
+import {EditorPanel} from '../ui/fabric/Workspace';
 import { ActionIcon } from './ActionIcon';
 import { useV2LeaveProtection } from './useV2LeaveProtection';
 import {useConfirm} from '../ui/ConfirmDialog';
@@ -114,7 +115,7 @@ export function ProductEditorV2({apiFetch,mode,productId,canManage=false,onCance
   }finally{activeSave.current=false;setSaving(false);}
  };
  const autoNo=useMemo(()=>buildProductNumberPreview(version,fabric),[version,fabric]);
- return <section aria-label="V2 产品编辑" className="prd-form">
+ return <EditorPanel aria-label="V2 产品编辑" className="prd-form">
   <ProductFormHeader mode="edit"/>
   {error?<p role="alert" className="rounded border border-rose-200 bg-white p-3 text-xs text-rose-700">{error}
    {fatal?'提交结果不明确，请先返回产品库核实是否已创建；不要重复点击保存。':''}</p>:null}
@@ -147,7 +148,7 @@ export function ProductEditorV2({apiFetch,mode,productId,canManage=false,onCance
   {chooser?<ProductChoiceDialog selectedVersionId={version?.id} type={chooser} apiFetch={apiFetch} onClose={()=>setChooser(null)}
    onChooseVersion={v=>{setVersion(v);setDraft(d=>({...d,patternColorwayId:v.id}));setChooser(null);}}
    onChooseFabric={f=>{setFabric(f);setDraft(d=>({...d,fabricId:f.id}));setChooser(null);}}/>:null}
- </section>;
+ </EditorPanel>;
 }
 export {ProductIdentityChoices,ProductImageTabs};
 export type {ProductIdentityChoicesProps} from './ProductIdentityChoices';

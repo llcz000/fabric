@@ -1,3 +1,5 @@
+import {SearchInput} from '../ui/fabric';
+import {DataTable,DetailDrawer,FilterBar} from '../ui/fabric/Workspace';
 import {LibraryPagination} from '../product-master-v2/LibraryPagination';
 import {ActionIcon} from '../product-master-v2/ActionIcon';
 import React,{useEffect,useRef,useState} from 'react';
@@ -30,8 +32,8 @@ const searchKeys=['customer','productNo','productName'] as const;
 type SearchKey=typeof searchKeys[number];
 function QuerySearch({field,value,update}:{field:SearchKey;value:string;update:(key:SearchKey,value:string)=>void}){
  return <label className="dq-search"><Search size={16} aria-hidden="true"/>
-  <input type="search" name={field} autoComplete="off" spellCheck={false} maxLength={100} value={value}
-   aria-label={labels[field]} placeholder={'搜索'+labels[field]} onChange={e=>update(field,e.target.value)}/>
+  <SearchInput embedded name={field} autoComplete="off" spellCheck={false} maxLength={100} value={value}
+   aria-label={labels[field]} placeholder={'搜索'+labels[field]} onChange={text=>update(field,text)}/>
  </label>;
 }
 type DateSpan=Pick<DocumentSearchFilters,'from'|'to'>;
@@ -135,7 +137,7 @@ export function DocumentSearchResults({state,settlement,expanded,onToggle,onEdit
  if(!state.page.items.length)return <div className="py-12 text-center text-sm">没有符合条件的单据 {reset&&<button className="text-blue-700" onClick={reset}>重置筛选</button>}</div>;
  const current=state.page.items.find(i=>i.id===expanded);
  return <div className="dq-results">
-  <div className="dq-scroll" role="region" aria-label="单据列表" tabIndex={0}><table>
+  <div className="dq-scroll" role="region" aria-label="单据列表" tabIndex={0}><DataTable>
    <thead><tr>{['开单日期','单据编号','类型','客户',...(filtered?['命中米数','命中匹数','命中金额']:['整单米数','整单匹数','整单金额']),'结清状态','操作'].map(label=><th key={label}>{label}</th>)}</tr></thead>
    <tbody>{state.page.items.map(item=><tr key={item.id} className={expanded===item.id?'dq-active':''}
     onClick={e=>{if(!(e.target as Element).closest('button, select, .dq-actions')&&!window.getSelection()?.toString()){
@@ -161,7 +163,7 @@ export function DocumentSearchResults({state,settlement,expanded,onToggle,onEdit
      </div>}
     </div></td>
    </tr>)}</tbody>
-  </table></div>
+  </DataTable></div>
   {current&&renderDetails?.(current.id)}
  </div>;
 }
@@ -181,7 +183,7 @@ function Drawer({item,apiFetch,filters,onDenied,close,edit,preview}:{
   return ()=>{dialog.close();document.body.style.overflow=old;
    if(before instanceof HTMLElement&&before.isConnected)before.focus({preventScroll:true});};
  },[]);
- return <dialog ref={ref} className="dq-drawer" aria-label="单据详情" onCancel={e=>{e.preventDefault();close();}}
+ return <DetailDrawer ref={ref} className="dq-drawer" aria-label="单据详情" onCancel={e=>{e.preventDefault();close();}}
   onClick={e=>{if(e.target===e.currentTarget&&e.clientX<e.currentTarget.getBoundingClientRect().left)close();}}>
   <header><div className="flex items-center gap-3"><DocumentTypeLabel type={item.type}/><Settlement item={item}/></div>
    <button className="p-2" aria-label="关闭详情" onClick={close}><X size={20}/></button></header>
@@ -200,7 +202,7 @@ function Drawer({item,apiFetch,filters,onDenied,close,edit,preview}:{
    <MatchingDetails key={String(all)} apiFetch={apiFetch} orderId={item.id} filters={all?whole:filters} onDenied={onDenied}/>
   </div>
   <footer><button className={button} onClick={edit}>编辑单据</button><button className="dq-primary" onClick={preview}>预览 / Excel</button></footer>
- </dialog>;
+ </DetailDrawer>;
 }
 function Lines({page,apiFetch}:{page:MatchingPage;apiFetch:typeof fetch}){
  const [urls,setUrls]=useState(new Map<string,string>());
@@ -355,7 +357,7 @@ export function V2DocumentBrowser({apiFetch,role,companyProfile,initialFilters,r
   </header>
   {applied.productId&&<strong className="text-sm">关联单据{referenceNo?' · '+referenceNo:''}</strong>}
   <Stats state={state}/>
-  <form autoComplete="off" onSubmit={e=>{e.preventDefault();apply(filters);}}>
+  <FilterBar as="form" autoComplete="off" onSubmit={e=>{e.preventDefault();apply(filters);}}>
    <div className="dq-tabs" role="group" aria-label="单据类型">
     {(['','sample','bulk','deposit'] as const).map(type=><button key={type} type="button" aria-pressed={filters.type===type}
      onClick={()=>apply({...filters,type,settled:type==='deposit'?'':filters.settled})}>{type?names[type]:'全部单据'}</button>)}
@@ -375,7 +377,7 @@ export function V2DocumentBrowser({apiFetch,role,companyProfile,initialFilters,r
     }}>{rangeText(applied)} <X size={13}/></button>}
     {searchKeys.map(key=>applied[key]&&<button type="button" key={key}
     onClick={()=>{const next={...applied,[key]:''};setFilters({...filters,[key]:''});search(next);}}>{labels[key]} · {applied[key]} <X size={13}/></button>)}</div>
-  </form>
+  </FilterBar>
   {action&&<dialog ref={actionDialog} role="dialog" aria-modal={true} aria-label={action.kind==='copy'?'复制单据':'确认删除单据'} onCancel={event=>{event.preventDefault();if(!actionBusy){setAction(null);setActionError('');}}} className="rounded-xl border border-slate-200 bg-white p-5 space-y-3 m-auto w-[min(92vw,448px)] backdrop:bg-[#0f172a66]">
    <h3 className="break-words font-semibold">{action.kind==='copy'?'复制为新单':'删除确认'}：{action.orderNo}</h3>
    {action.kind==='copy'?<div className="flex flex-wrap gap-3">

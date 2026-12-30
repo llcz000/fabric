@@ -36,7 +36,9 @@ test('one visible search follows the list switch and finds a pending order by nu
  await search.fill('#111');
  await expect(page.getByText('没有匹配的选样单')).toBeVisible();
  await page.getByRole('button',{name:/^小程序待办/}).click();
- await expect(page.getByRole('button',{name:/^小程序待办/})).toHaveCSS('border-bottom-color','rgb(0, 83, 218)');
+ const pendingTab=page.getByRole('button',{name:/^小程序待办/});
+ await expect(pendingTab).toHaveAttribute('aria-pressed','true');
+ await expect(pendingTab).toHaveCSS('border-bottom-color','rgb(139, 52, 89)');
  await expect(search).toHaveValue('#111');
  await expect(page.getByRole('button',{name:/云间服饰.*待核对客户/})).toBeVisible();
  await search.fill('不匹配');
@@ -366,7 +368,7 @@ test('customer selection actions share the document-list button hierarchy at des
   const minHeight=width===360?44:36;
   const primary=page.getByRole('button',{name:'新建选样单',exact:true}),multi=page.getByRole('button',{name:'批量选择',exact:true}),search=page.getByRole('searchbox',{name:'搜索选样单客户'});
   await expect(primary).toHaveClass(/v2-business-button-primary/);await expect(multi).toHaveClass(/v2-business-button/);await expect(search).toBeVisible();
-  expect(await primary.evaluate(el=>getComputedStyle(el).backgroundColor)).toBe('rgb(0, 83, 218)');expect(await multi.evaluate(el=>getComputedStyle(el).borderColor)).toBe('rgb(195, 198, 215)');
+  await expect(primary).toHaveCSS('background-color','rgb(139, 52, 89)');await expect(multi).toHaveCSS('border-color','rgb(206, 193, 184)');await expect(multi).toHaveCSS('color','rgb(52, 38, 44)');
   const row=page.getByRole('article').first(),rowExport=row.getByRole('button',{name:/^导出 Excel/}),deletion=row.getByRole('button',{name:/^删除选样单/});
   await expect(rowExport).toHaveClass(/v2-business-button/);await expect(deletion).toHaveClass(/v2-business-icon-button/);
   for(const target of [primary,multi,search.locator('..'),rowExport,deletion]){const box=await target.boundingBox();expect(box!.height).toBeGreaterThanOrEqual(minHeight);}

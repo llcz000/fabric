@@ -13,9 +13,12 @@ const port=Number(isTest?process.env.FABRIC_UI_UX_PORT??52992:52991);
 if(!Number.isInteger(port)||port<1024||port>65535)throw Error('Invalid local browser preview port');
 const site=path.join(root,'artifacts','ui-ux-pilot',isTest?runId?'site-test-'+runId:'site-test':'site');
 const origin='http://127.0.0.1:'+port;
-await build({configFile:path.join(root,'vite.config.ts'),base:'/',
+const worker='tools/ui-preview/entries/workspace-images.js';
+await build({plugins:[{name:'local-workspace-images',async generateBundle(){
+ this.emitFile({type:'asset',fileName:worker,source:await readFile(path.join(root,worker))});
+}}],configFile:path.join(root,'vite.config.ts'),base:'/',
  build:{outDir:site,emptyOutDir:true,copyPublicDir:false,
- rollupOptions:{input:{scanSelection:path.join(root,'tools/ui-preview/entries/ui-ux-scan-selection.html'),dualQr:path.join(root,'tools/ui-preview/entries/ui-ux-dual-qr.html'),internal:path.join(root,'tools/ui-preview/entries/ui-ux-pilot.html'),customer:path.join(root,'tools/ui-preview/entries/ui-ux-share-demo.html'),wechat:path.join(root,'tools/ui-preview/entries/ui-ux-wechat-review.html'),route:path.join(root,'tools/ui-preview/entries/ui-ux-wechat-route.html'),internalChrome:path.join(root,'tools/ui-preview/entries/ui-ux-internal-chrome.html'),internalCards:path.join(root,'tools/ui-preview/entries/ui-ux-internal-cards.html'),internalFabrics:path.join(root,'tools/ui-preview/entries/ui-ux-internal-fabrics.html'),internalPatterns:path.join(root,'tools/ui-preview/entries/ui-ux-internal-patterns.html'),modelGallery:path.join(root,'tools/ui-preview/entries/ui-ux-model-gallery.html')}}}});
+ rollupOptions:{input:{workspaces:path.join(root,'tools/ui-preview/entries/workspaces.html'),scanSelection:path.join(root,'tools/ui-preview/entries/ui-ux-scan-selection.html'),dualQr:path.join(root,'tools/ui-preview/entries/ui-ux-dual-qr.html'),internal:path.join(root,'tools/ui-preview/entries/ui-ux-pilot.html'),customer:path.join(root,'tools/ui-preview/entries/ui-ux-share-demo.html'),wechat:path.join(root,'tools/ui-preview/entries/ui-ux-wechat-review.html'),route:path.join(root,'tools/ui-preview/entries/ui-ux-wechat-route.html'),internalChrome:path.join(root,'tools/ui-preview/entries/ui-ux-internal-chrome.html'),internalCards:path.join(root,'tools/ui-preview/entries/ui-ux-internal-cards.html'),internalFabrics:path.join(root,'tools/ui-preview/entries/ui-ux-internal-fabrics.html'),internalPatterns:path.join(root,'tools/ui-preview/entries/ui-ux-internal-patterns.html'),modelGallery:path.join(root,'tools/ui-preview/entries/ui-ux-model-gallery.html')}}}});
 const mime={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.svg':'image/svg+xml','.png':'image/png'};
 const server=createServer(async(req,res)=>{
  try {

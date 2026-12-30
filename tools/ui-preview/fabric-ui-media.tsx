@@ -1,6 +1,6 @@
 /// <reference types="vite/client" />
 import {ChevronLeft,ChevronRight,X} from 'lucide-react';
-import {ImageManager} from './fabric-ui-workbench';
+import {ImageDemo} from './fabric-ui-workbench';
 import React,{useEffect,useRef,useState,type ReactNode} from 'react';
 import {PatternTile} from '../../src/components/product-master-v2/PatternTile';
 import {SampleProductTile} from '../../src/components/product-master-v2/SampleProductTile';
@@ -98,7 +98,7 @@ function UploadModes(){
    <button aria-pressed={multi} onClick={()=>set(true)}>多图上传</button>
   </div>
   <div className="media-single" hidden={multi}><Upload/></div>
-  <div hidden={!multi}><ImageManager batch/></div>
+  <div hidden={!multi}><ImageDemo batch/></div>
  </div>;
 }
 function Upload(){

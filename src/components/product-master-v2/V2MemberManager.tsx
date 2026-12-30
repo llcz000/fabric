@@ -1,3 +1,5 @@
+import {Button} from '../ui/fabric';
+import {EditForm} from '../ui/fabric/Workspace';
 import {ActionIcon} from './ActionIcon';
 import React,{useEffect,useRef,useState} from 'react';
 type Member={id:string;username:string;display_name:string;role:'admin'|'sales';is_active:number};
@@ -17,13 +19,13 @@ export default function V2MemberManager({apiFetch,onProfileChanged}:{apiFetch:ty
   </div>
   {notice&&<p role="status" className="rounded bg-emerald-50 p-2 text-sm text-emerald-800">{notice}</p>}
   {error&&<p role="alert" className="rounded bg-rose-50 p-2 text-sm text-rose-700">{error}</p>}
-  <form className="v2-catalog-filters v2-library-filters flex flex-wrap items-center gap-3 rounded-lg border bg-white" onSubmit={async e=>{e.preventDefault();if(await save('/api/v2/access/members','POST',{username,displayName,password,role})){setUsername('');setDisplayName('');setPassword('');}}}>
+  <EditForm className="v2-catalog-filters v2-library-filters flex flex-wrap items-center gap-3 rounded-lg border bg-white" onSubmit={async e=>{e.preventDefault();if(await save('/api/v2/access/members','POST',{username,displayName,password,role})){setUsername('');setDisplayName('');setPassword('');}}}>
    <label className="flex items-center gap-2 text-sm text-slate-600">登录名<input required name="username" minLength={3} maxLength={64} className="rounded border px-2 py-1.5" value={username} onChange={e=>setUsername(e.target.value)}/></label>
    <label className="flex items-center gap-2 text-sm text-slate-600">姓名<input required name="displayName" maxLength={100} className="rounded border px-2 py-1.5" value={displayName} onChange={e=>setDisplayName(e.target.value)}/></label>
    <label className="flex items-center gap-2 text-sm text-slate-600">密码<input required type="password" name="password" autoComplete="new-password" minLength={8} className="rounded border px-2 py-1.5" value={password} onChange={e=>setPassword(e.target.value)}/></label>
    <label className="flex items-center gap-2 text-sm text-slate-600">角色<select className="rounded border px-2 py-1.5" value={role} onChange={e=>setRole(e.target.value as typeof role)}><option value="sales">业务员</option><option value="admin">管理员</option></select></label>
-   <button disabled={busy} className="rounded-lg bg-[#346ef6] px-4 py-2 text-sm text-white disabled:opacity-40"><ActionIcon name="member"/>新增账号</button>
-  </form>
+   <Button type="submit" disabled={busy}><ActionIcon name="member"/>新增账号</Button>
+  </EditForm>
   <div className="overflow-x-auto rounded-lg border border-[#c3c6d7] bg-white">
    <table className="v2-library-table w-full min-w-[720px] border-collapse text-left text-xs text-[#191b24]">
     <colgroup><col style={{width:'180px'}}/><col style={{width:'160px'}}/><col style={{width:'140px'}}/><col style={{width:'100px'}}/><col style={{width:'220px'}}/></colgroup>
@@ -58,7 +60,7 @@ export function ResetMemberPassword({member,busy,error,onClose,onSave}:{member:M
    <label className="block text-sm">新密码<input autoFocus disabled={busy} required minLength={8} maxLength={128} type="password" autoComplete="new-password" className="mt-1 w-full rounded border p-2" value={password} onChange={event=>setPassword(event.target.value)}/></label>
    <label className="block text-sm">确认新密码<input disabled={busy} required minLength={8} maxLength={128} type="password" autoComplete="new-password" className="mt-1 w-full rounded border p-2" value={confirmation} onChange={event=>setConfirmation(event.target.value)}/></label>
    <p className="text-xs text-slate-500">至少8位；保存后该成员须使用新密码重新登录。</p>{(failure||error)&&<p role="alert" className="text-sm text-rose-700">{failure||error}</p>}
-   <div className="flex justify-end gap-3"><button type="button" disabled={busy} onClick={onClose}><ActionIcon name="close"/>取消</button><button disabled={busy} className="rounded bg-blue-700 px-3 py-2 text-sm text-white"><ActionIcon name="save"/>{busy?'正在保存…':'保存密码'}</button></div>
+   <div className="flex justify-end gap-3"><Button variant="secondary" type="button" disabled={busy} onClick={onClose}><ActionIcon name="close"/>取消</Button><Button type="submit" disabled={busy}><ActionIcon name="save"/>{busy?'正在保存…':'保存密码'}</Button></div>
   </form>
  </dialog>;
 }
@@ -71,7 +73,7 @@ export function EditMemberProfile({member,busy,error,onClose,onSave}:{member:Mem
    <label className="block text-sm">登录名<input autoFocus required minLength={3} maxLength={64} pattern="[A-Za-z0-9._]{3,64}" disabled={busy} className="mt-1 w-full rounded border p-2" value={username} onChange={event=>setUsername(event.target.value)}/></label>
    <label className="block text-sm">姓名<input required maxLength={100} disabled={busy} className="mt-1 w-full rounded border p-2" value={name} onChange={event=>setName(event.target.value)}/></label>
    <p className="text-xs text-slate-500">登录名为3–64位字母、数字、点或下划线。修改后下次登录使用新名称；原单据及选样归属保留。</p>{error&&<p role="alert" className="text-sm text-rose-700">{error}</p>}
-   <div className="flex justify-end gap-3"><button type="button" disabled={busy} onClick={onClose}><ActionIcon name="close"/>取消</button><button disabled={busy} className="rounded bg-blue-700 px-3 py-2 text-sm text-white"><ActionIcon name="save"/>{busy?'正在保存…':'保存资料'}</button></div>
+   <div className="flex justify-end gap-3"><Button variant="secondary" type="button" disabled={busy} onClick={onClose}><ActionIcon name="close"/>取消</Button><Button type="submit" disabled={busy}><ActionIcon name="save"/>{busy?'正在保存…':'保存资料'}</Button></div>
   </form>
  </dialog>;
 }

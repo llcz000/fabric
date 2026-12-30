@@ -44,8 +44,9 @@ export function FormField({label,hint,error,required,children}:{label:string;hin
     {(hint||error)&&<small id={note} role={error?'alert':undefined}>{error||hint}</small>}
   </div>;
 }
-export function SearchInput({value,onChange,disabled=false,...props}:Omit<ComponentProps<'input'>,'type'|'value'|'onChange'|'defaultValue'|'ref'> & {value:string;onChange:(value:string)=>void;'aria-label':string}){
+export function SearchInput({value,onChange,disabled=false,embedded=false,inputRef,searchType='search',...props}:Omit<ComponentProps<'input'>,'type'|'value'|'onChange'|'defaultValue'|'ref'> & {value:string;onChange:(value:string)=>void;'aria-label':string;embedded?:boolean;inputRef?:React.Ref<HTMLInputElement>;searchType?:'text'|'search'}){
   const ref=useRef<HTMLInputElement>(null);
+  if(embedded)return <input type={searchType} autoComplete="off" {...props} disabled={disabled} data-fu="search" ref={inputRef} value={value} onChange={e=>onChange(e.target.value)}/>;
   return <div className="fu-search">
     <Search size={17} aria-hidden/>
     <input {...props} type="text" inputMode="search" ref={ref} autoComplete="off" disabled={disabled}

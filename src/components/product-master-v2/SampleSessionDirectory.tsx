@@ -1,3 +1,5 @@
+import {SearchInput} from '../ui/fabric';
+import {DetailDrawer,FilterBar,BatchActions} from '../ui/fabric/Workspace';
 import {DialogDismissButton} from '../ui/DialogDismissButton';
 import {useSampleCardExport} from './useSampleCardExport';
 import {MiniappTodo,useMiniappCapability} from './MiniappWorkspace';
@@ -89,7 +91,7 @@ function SamplePeek({id,apiFetch,resolveImages,onClose,onDetails}:{
    <button type="button" className="sample-review-button sample-review-primary" onClick={onDetails}>查看完整明细</button>
   </>}
  </>;
- return compact?<dialog ref={sheet} className="sample-peek" aria-label="选样速览" onCancel={e=>{e.preventDefault();onClose();}}>{body}</dialog>:
+ return compact?<DetailDrawer ref={sheet} className="sample-peek" aria-label="选样速览" onCancel={e=>{e.preventDefault();onClose();}}>{body}</DetailDrawer>:
   <aside aria-label="选样速览" className="sample-peek">{body}</aside>;
 }
 export function SampleSessionDirectory({apiFetch,onRegisterLeaveGuard,resolveImages,recentlyCompletedId,onOpenSession,visible=true}:{apiFetch:typeof fetch;onRegisterLeaveGuard?:RegisterSampleLeaveGuard;resolveImages?:CatalogImageResolver;recentlyCompletedId?:string;onOpenSession?:(id:string)=>void;visible?:boolean}){
@@ -207,15 +209,15 @@ export function SampleSessionDirectory({apiFetch,onRegisterLeaveGuard,resolveIma
     <button ref={start} type="button" className={primaryButton+' sample-directory-control sample-directory-create'} disabled={busy||enabled===null} onClick={()=>{setError('');setCreating(true);}}><ActionIcon name="add"/>新建选样单</button>
    </header>
    <div className="sample-directory-tools">
-     <form role="search" onSubmit={e=>{e.preventDefault();applyQuery(draft.trim());}}>
-      <label className="sample-directory-search"><ActionIcon name="search"/><input autoComplete="off" ref={searchInput} type="search" aria-label="搜索选样单客户、联系人或单号" placeholder="客户/联系人/单号" value={draft} maxLength={160} onChange={e=>setDraft(e.target.value)} onKeyDown={e=>{if(e.key==='Escape'&&draft){e.preventDefault();setDraft('');applyQuery('');}}}/></label>
-     </form>
-     {tab==='orders'&&(batchMode?<div className="sample-directory-batch" role="group" aria-label="批量操作">
+     <FilterBar as="form" role="search" onSubmit={e=>{e.preventDefault();applyQuery(draft.trim());}}>
+      <label className="sample-directory-search"><ActionIcon name="search"/><SearchInput embedded autoComplete="off" inputRef={searchInput} aria-label="搜索选样单客户、联系人或单号" placeholder="客户/联系人/单号" value={draft} maxLength={160} onChange={text=>setDraft(text)} onKeyDown={e=>{if(e.key==='Escape'&&draft){e.preventDefault();setDraft('');applyQuery('');}}}/></label>
+     </FilterBar>
+     {tab==='orders'&&(batchMode?<BatchActions className="sample-directory-batch" role="group" aria-label="批量操作">
       <span role="status" className="sample-directory-selected">已选 <strong>{batch.size}{batch.size===sampleBatchLimit&&'/'+sampleBatchLimit}</strong> 单{batch.size===sampleBatchLimit&&<span className="sr-only">，已达上限</span>}</span>
       <button ref={summaryButton} type="button" className="v2-business-button-quiet sample-directory-control" disabled={busy||!batch.size} onClick={()=>{setBatchProblem(null);setError('');setSummaryIds([...batch.keys()]);}}>查看汇总</button>
       <button type="button" className="v2-business-button sample-directory-control sample-directory-batch-export" disabled={busy||!batch.size} onClick={()=>void exportBatch()} aria-label="批量导出 Excel">导出 Excel</button>
       <button ref={batchExit} type="button" className="v2-business-button-quiet sample-directory-control sample-directory-batch-exit" title="退出批量并清除勾选" disabled={busy} onClick={()=>{batchFocus.current='exit';resetBatch();}}>退出批量</button>
-     </div>:<button ref={batchToggle} className="v2-business-button sample-directory-control sample-directory-batch-start" type="button" disabled={busy} onClick={()=>{batchFocus.current='enter';setBatchMode(true);}}><ActionIcon name="checkAll"/>批量选择</button>)}
+     </BatchActions>:<button ref={batchToggle} className="v2-business-button sample-directory-control sample-directory-batch-start" type="button" disabled={busy} onClick={()=>{batchFocus.current='enter';setBatchMode(true);}}><ActionIcon name="checkAll"/>批量选择</button>)}
    </div>
    {miniapp.status==='enabled'?<MiniappTodo apiFetch={apiFetch} query={query} visible={tab==='todo'} onCount={setTodoCount} trigger={todoTrigger} onOpen={onOpenSession?openDetails:undefined}/>:tab==='todo'&&<div className="sample-directory-empty">
     {miniapp.status==='error'?<><p role="alert">小程序待办暂不可用</p><button className={touch+' mt-2'} type="button" onClick={()=>{todoTrigger.current?.focus();miniapp.retry();}}>重试</button></>:<p role="status">{miniapp.status==='loading'?'正在检查小程序待办…':'当前环境未启用小程序待办'}</p>}

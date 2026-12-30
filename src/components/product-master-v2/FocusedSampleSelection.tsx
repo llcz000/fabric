@@ -1,3 +1,4 @@
+import {BatchActions} from '../ui/fabric/Workspace';
 import React,{useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import {useToast} from '../ui/Toast';
 import './sampleReview.css';
@@ -183,11 +184,11 @@ export function FocusedSampleSelection({session,prepared,apiFetch,initialCardTok
    </div>
    {!readOnly&&<span className="sample-sync" role="status" data-warning={!!error}>{busy?'处理中…':error?'待核对':saved.current&&data?'已保存':'待选样'}</span>}
   </header>
-  <div className="sample-review-toolbar" role="group" aria-label="选样操作"><h3 className="sample-review-toolbar-title">已选色卡</h3>
+  <BatchActions className="sample-review-toolbar" role="group" aria-label="选样操作"><h3 className="sample-review-toolbar-title">已选色卡</h3>
    {!readOnly&&<div className="sample-review-actions">
    <div className="v2-sample-touch-scan"><CardPhotoInput compact label="扫码选样" disabled={busy||!!pendingWrite.current||!!saved.current&&!data} onBusyChange={setPhotoBusy} onDecoded={scan}/></div>
    <button type="button" className="sample-review-button sample-review-device-primary" disabled={blocked} onClick={()=>setManualQuery('')}>看图选样</button>
-  </div>}</div>
+  </div>}</BatchActions>
   {error&&<div role="alert" className="flex items-center justify-between gap-2 rounded-lg bg-rose-50 p-3 text-sm text-rose-700"><span>{error}</span>
    {pendingWrite.current&&<button type="button" className={button} disabled={busy} onClick={()=>{const operation=pendingWrite.current;if(operation)void mutate(operation,true);}}>重试保存</button>}
    {!data&&saved.current&&<button type="button" className={button} disabled={busy} onClick={()=>void mutate(async()=>{})}>重新读取</button>}

@@ -1,0 +1,123 @@
+import React,{useRef,useState,type ComponentProps,type ReactNode} from 'react';
+import {Check,Plus,X} from 'lucide-react';
+import {Button,Input} from './index';
+
+// Keep native semantics, refs, existing focus traps and business-owned state.
+export function DataTable(props:ComponentProps<'table'>){
+ return <table data-fu="table" {...props}/>;
+}
+export function FilterBar({as='div',...props}:({as:'form'}&ComponentProps<'form'>)|({as?:'div'}&ComponentProps<'div'>)){
+ return as==='form'?<form data-fu="filter" {...props as ComponentProps<'form'>}/>:<div data-fu="filter" {...props as ComponentProps<'div'>}/>;
+}
+export function BatchActions({children,...props}:ComponentProps<'div'>){
+ return <div role="group" aria-label="批量操作" data-fu="batch" {...props}>{children}</div>;
+}
+export function TileGrid(props:ComponentProps<'ul'>){
+ return <ul data-fu="tiles" {...props}/>;
+}
+export function ImageWall(props:ComponentProps<'div'>){
+ return <div data-fu="tiles" {...props}/>;
+}
+export function OrderedGallery(props:ComponentProps<'ol'>){
+ return <ol data-fu="tiles" {...props}/>;
+}
+export function EditorPanel(props:ComponentProps<'section'>){
+ return <section data-fu="edit" {...props}/>;
+}
+export function EditForm(props:ComponentProps<'form'>){
+ return <form data-fu="edit" {...props}/>;
+}
+export function ChoiceDialog(props:ComponentProps<'dialog'>){
+ return <dialog aria-modal="true" data-fu="choice" {...props}/>;
+}
+export function DetailDrawer(props:ComponentProps<'dialog'>){
+ return <dialog data-fu="drawer" {...props}/>;
+}
+export function StatCard(props:ComponentProps<'article'>){
+ return <article data-fu="stat" {...props}/>;
+}
+export function SegmentedControl<T extends string>({items,value,onChange,label,className,buttonClass}:{
+ items:readonly {value:T;label:ReactNode}[];value:T;onChange:(value:T)=>void;label:string;className?:string;buttonClass?:string;
+}){
+ return <div role="group" aria-label={label} data-fu="segments" className={className}>
+  {items.map(item=><button type="button" key={item.value} className={buttonClass} aria-pressed={value===item.value}
+   onClick={()=>onChange(item.value)}>{item.label}</button>)}
+ </div>;
+}
+
+type Tag={name:string;selected:boolean;archived?:boolean;removable?:boolean};
+const tagKey=(s:string)=>s.normalize('NFKC').trim().toLowerCase();
+export function TagMultiSelect({items,label,disabled=false,onToggle,onRemove,onClear,compact=false}:{
+ items:Tag[];label:string;disabled?:boolean;onToggle:(name:string)=>boolean|Promise<boolean>;
+ onRemove?:(name:string)=>void;onClear?:()=>void;compact?:boolean;
+}){
+ const [name,setName]=useState(''),[notice,tell]=useState('');
+ const input=useRef<HTMLInputElement>(null);
+ const count=items.filter(t=>t.selected).length,full=count>=10;
+ async function add(){
+  const text=name.trim(),found=items.find(t=>tagKey(t.name)===tagKey(text));
+  if(!text||disabled)return;
+  if(found?.selected){tell('“'+found.name+'”已选中');input.current?.select();return;}
+  if(found?.archived){tell('已归档的题材不能新增关联');return;}
+  if(full){tell('已选满 10 项，请先取消一项');return;}
+  if(await onToggle(found?.name??text)){
+   setName('');tell(found?'已选中已有标签“'+found.name+'”':'');input.current?.focus();
+  }
+ }
+ return <div role="group" aria-label={label} className="fu-tags">
+  <div className={compact?'pattern-topic-choices':'fu-tag-list'}>
+   {items.map(t=>{
+    const chip=<button type="button" key={t.name} aria-pressed={t.selected} className={compact?'pattern-topic-option':'fu-tag'}
+     disabled={disabled||(!t.selected&&(full||t.archived))}
+     onClick={()=>{tell('');void onToggle(t.name);}}>{t.selected&&<Check size={14} aria-hidden/>}<span>{t.name}</span></button>;
+    return t.removable&&onRemove?<div className="fu-tag-custom" key={t.name}>{chip}
+     <button type="button" disabled={disabled} aria-label={'移除自定义题材 '+t.name} onClick={()=>{tell('');onRemove(t.name);}}><X size={14}/></button>
+    </div>:chip;
+   })}
+  </div>
+  <div className="fu-tag-add">
+   <Input ref={input} aria-label="自定义题材" maxLength={32} placeholder={compact?'输入自定义题材':'输入题材，如山茶花'}
+    disabled={disabled} value={name} onChange={e=>{setName(e.target.value);tell('');}}
+    onKeyDown={e=>{if(e.key==='Enter'&&!e.nativeEvent.isComposing){e.preventDefault();e.stopPropagation();void add();}}}/>
+   <Button variant="secondary" disabled={disabled||!name.trim()||full} onClick={()=>void add()}><Plus size={15}/>添加题材</Button>
+   {onClear&&<><span aria-live="polite">已选 {count} 项</span>
+    <Button variant="quiet" disabled={disabled||!count} onClick={()=>{tell('');onClear();}}>清空标签</Button></>}
+  </div>
+  {(notice||full)&&<span role="status">{notice||'已选满 10 项，请先取消一项'}</span>}
+ </div>;
+}
+
+type ImageControls={
+ drag:Pick<ComponentProps<'div'>,'draggable'|'onDragStart'|'onDragEnd'>;
+ drop:Pick<ComponentProps<'div'>,'onDragOver'|'onDragLeave'|'onDrop'> & {'data-target':boolean};
+ moveKey:(event:React.KeyboardEvent)=>void;
+};
+// Drag only a known item in this group. External files still go to the upload field.
+export function ImageManager<T extends string|number>({ids,disabled=false,onMove,children}:{
+ ids:readonly T[];disabled?:boolean;onMove:(from:number,to:number)=>void;
+ children:(id:T,index:number,controls:ImageControls)=>ReactNode;
+}){
+ const source=useRef<T|null>(null),[target,mark]=useState<T|null>(null);
+ const reset=()=>{source.current=null;mark(null);};
+ const movable=!disabled&&ids.length>1;
+ return <>{ids.map((id,index)=><React.Fragment key={id}>{children(id,index,{
+  drag:{draggable:movable,onDragStart:e=>{
+   if(!movable)return;
+   source.current=id;e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('application/x-product-position',String(index));
+  },onDragEnd:reset},
+  drop:{'data-target':target===id,onDragOver:e=>{
+   if(!movable||source.current===null)return;
+   e.preventDefault();e.dataTransfer.dropEffect='move';mark(id);
+  },onDragLeave:e=>{if(!e.currentTarget.contains(e.relatedTarget as Node|null))mark(null);},
+  onDrop:e=>{
+   if(!movable||source.current===null)return;
+   e.preventDefault();const from=ids.indexOf(source.current);reset();
+   if(from>=0&&from!==index)onMove(from,index);
+  }},
+  moveKey:e=>{
+   if(!movable||!['ArrowLeft','ArrowRight'].includes(e.key))return;
+   e.preventDefault();const to=index+(e.key==='ArrowLeft'?-1:1);
+   if(to>=0&&to<ids.length)onMove(index,to);
+  },
+ })}</React.Fragment>)}</>;
+}

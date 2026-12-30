@@ -1,3 +1,5 @@
+import {SearchInput} from '../ui/fabric';
+import {FilterBar} from '../ui/fabric/Workspace';
 import './patternWorkspace.css';
 import {patternExhibitionTriggerId} from './patternModel';
 import { ActionIcon } from './ActionIcon';
@@ -333,11 +335,11 @@ export function PatternLibraryV2({apiFetch,canManage=false,initialView='grid',on
      <Plus size={17} aria-hidden="true"/>新增花型</button>}
    </div>}
   </header>
-  <div className="v2-library-filters pattern-library-filterbar" role="search" aria-label="花型筛选">
+  <FilterBar className="v2-library-filters pattern-library-filterbar" role="search" aria-label="花型筛选">
    <label className="pattern-library-search" data-field-shell>
     <Search size={17} aria-hidden="true"/>
-    <input ref={searchInput} type="search" autoComplete="off" aria-label="搜索编号" placeholder="花型号/配色号" value={filters.number}
-     onChange={event=>dispatch({type:'number',value:event.target.value})}/>
+    <SearchInput embedded inputRef={searchInput} autoComplete="off" aria-label="搜索编号" placeholder="花型号/配色号" value={filters.number}
+     onChange={text=>dispatch({type:'number',value:text})}/>
    </label>
    <TopicFilterDropdown topics={topics} selected={pendingTopics} showChips={false}
     onToggle={id=>setPendingTopics(ids=>reducePatternFilters({...filters,topicTagIds:ids},{type:'topic',id}).topicTagIds)} onResolveMissing={resolveMissingPreset}
@@ -390,7 +392,7 @@ export function PatternLibraryV2({apiFetch,canManage=false,initialView='grid',on
      <Pencil size={14} aria-hidden="true"/>编辑展出主题
     </button>}
    </div>}
-  </div>
+  </FilterBar>
   {tagsError?<p role="status" className="text-xs text-amber-700">{tagsError}</p>:null}
   {miniappEnabled&&themeError&&<p role="alert" className="text-xs text-rose-700">主题读取失败。
    <button type="button" className="pattern-text-action ml-2" onClick={()=>retryThemes(value=>value+1)}>重试读取主题</button></p>}

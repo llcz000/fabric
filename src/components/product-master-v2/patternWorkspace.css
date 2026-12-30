@@ -35,8 +35,8 @@
  --pattern-control:#c3cddd;
  --pattern-surface:#ffffff;
  --pattern-subtle:#f5f8fc;
- --pattern-highlight:#eaf2ff;
- --pattern-accent:#154993;
+ --pattern-highlight:var(--fu-selected);
+ --pattern-accent:var(--fu-primary);
  --pattern-primary:#245dc6;
  --pattern-primary-hover:#1948a6;
  --pattern-focus:#0053da;
@@ -307,7 +307,7 @@
 
 .pattern-workspace,.pattern-create-dialog{
  --pattern-primary:#0053da;--pattern-primary-hover:#0047bd;--pattern-focus:#0053da;
- --pattern-control:#c3cddd;--pattern-accent:#0053da;--pattern-highlight:#eaf2ff;
+ --pattern-control:#c3cddd;--pattern-accent:var(--fu-primary);--pattern-highlight:var(--fu-selected);
 }
 .pattern-library-heading .pattern-action,.pattern-library-filterbar :is(.pattern-action,.v2-topic-trigger,.pattern-grid-sort,.pattern-text-action){
  font-size:13px;font-weight:500;line-height:1.4;white-space:nowrap;
@@ -486,7 +486,7 @@
 }
 .pattern-tag-panel button svg{margin-left:auto;flex:none}
 .pattern-tag-panel button[aria-pressed=true]{background:#eaf2ff;color:#0053da;border-color:#0053da;font-weight:500}
-.pattern-tag-panel button[aria-pressed]:hover:enabled{border-color:#0053da}
+.pattern-tag-panel button[aria-pressed]:hover:enabled{border-color:var(--fu-primary)}
 .pattern-tag-panel button:disabled{opacity:.55;cursor:not-allowed}
 .pattern-tag-panel input[aria-label]{min-width:0;flex:1;width:auto}
 @media(min-width:641px){.pattern-topic-choices{grid-template-columns:repeat(4,minmax(0,1fr))}}

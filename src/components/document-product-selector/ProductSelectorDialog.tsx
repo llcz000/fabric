@@ -1,3 +1,5 @@
+import {SearchInput} from '../ui/fabric';
+import {DataTable,ChoiceDialog,FilterBar,TileGrid} from '../ui/fabric/Workspace';
 import {PatternTile} from '../product-master-v2/PatternTile';
 import {ActionIcon} from '../product-master-v2/ActionIcon';
 import React,{useCallback,useEffect,useRef,useState} from 'react';
@@ -35,7 +37,7 @@ export function ProductSelectorTable({items,onChoose,onRemove,pendingIds}:{
  items:PickerProduct[];onChoose(product:PickerProduct):void;onRemove?(item:PickerProduct):void;pendingIds?:ReadonlySet<string>;
 }){
  return <div className="overflow-x-auto rounded-xl border border-slate-200">
-  <table className="min-w-[930px] w-full text-xs text-slate-700">
+  <DataTable className="min-w-[930px] w-full text-xs text-slate-700">
    <thead className="bg-slate-50 text-left text-slate-500"><tr>
     {['花型缩略图','货号','品名','配色','成分','克重','门幅/cm','操作'].map(s=><th key={s} className="px-3 py-2 font-semibold">{s}</th>)}
    </tr></thead>
@@ -52,7 +54,7 @@ export function ProductSelectorTable({items,onChoose,onRemove,pendingIds}:{
     <td className="px-3 py-2">{item.widthCm??'—'}</td>
     <td className="px-3 py-2">{pendingIds?.has(item.id)&&onRemove?<button type="button" className="min-h-10 px-3 text-blue-700" aria-label={'移除产品 '+item.productNo} onClick={()=>onRemove(item)}>移除</button>:<ChooseProductButton item={item} onChoose={onChoose}/>}</td>
    </tr>)}</tbody>
-  </table>
+  </DataTable>
  </div>;
 }
 /**
@@ -168,7 +170,7 @@ export default function ProductSelectorDialog({
   resetResults();
   setView(next);
  };
- return <dialog ref={dialog} aria-modal="true" aria-labelledby="fabric-product-selector-title"
+ return <ChoiceDialog ref={dialog} aria-modal="true" aria-labelledby="fabric-product-selector-title"
   onCancel={event=>{event.preventDefault();close();}} onKeyDown={trapDialogTab}
   className="dw-picker fixed inset-0 m-auto w-[calc(100%_-_1.5rem)] max-w-6xl overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl backdrop:bg-slate-950/45 sm:w-[calc(100%_-_3rem)]">
   <div className="flex h-[min(90dvh,760px)] flex-col">
@@ -178,10 +180,10 @@ export default function ProductSelectorDialog({
      <p className="text-xs text-slate-500">可多选，关闭窗口将放弃本次选择</p></div>
     <DialogDismissButton onClick={close} label="关闭产品选择窗口"/>
    </header>
-   <form autoComplete="off" role="search" aria-label="产品筛选" onSubmit={event=>{event.preventDefault();applySearch();}}
+   <FilterBar as="form" autoComplete="off" role="search" aria-label="产品筛选" onSubmit={event=>{event.preventDefault();applySearch();}}
      className="dw-filter">
-    <label><Search size={16}/><input ref={firstInput} aria-label="货号" autoComplete="off" value={inputNo} maxLength={160} onChange={e=>setInputNo(e.target.value)} placeholder="输入货号"/></label>
-    <label><Search size={16}/><input aria-label="品名" autoComplete="off" value={inputName} maxLength={255} onChange={e=>setInputName(e.target.value)} placeholder="输入品名"/></label>
+    <label><Search size={16}/><SearchInput embedded searchType="text" inputRef={firstInput} aria-label="货号" autoComplete="off" value={inputNo} maxLength={160} onChange={text=>setInputNo(text)} placeholder="输入货号"/></label>
+    <label><Search size={16}/><SearchInput embedded searchType="text" aria-label="品名" autoComplete="off" value={inputName} maxLength={255} onChange={text=>setInputName(text)} placeholder="输入品名"/></label>
     <div className="dw-find">
      <button type="submit">搜索</button>
      <button type="button" onClick={()=>{setInputName('');setInputNo('');setFilters({productNo:'',fabricName:''});resetResults();firstInput.current?.focus();}}>清除</button>
@@ -190,13 +192,13 @@ export default function ProductSelectorDialog({
      <button type="button" aria-pressed={view==='list'} onClick={()=>changeView('list')}><List size={16} aria-hidden="true"/>列表</button>
      <button type="button" aria-pressed={view==='grid'} onClick={()=>changeView('grid')}><Grid2X2 size={16} aria-hidden="true"/>看图</button>
     </div>
-   </form>
+   </FilterBar>
    <div ref={results} role="region" aria-label="产品搜索结果" tabIndex={0}
     className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-3 sm:px-6">
     {view==='list'&&imageError&&<p role="status" className="mb-3 text-xs text-slate-500">花型图片读取失败，仍可选用产品。<button type="button" onClick={()=>setReload(n=>n+1)} className="ml-2 text-sky-700 underline">重试图片</button></p>}
     {!busy&&page?.items.length===0&&<p className="rounded-lg bg-slate-50 p-8 text-center text-sm text-slate-600">没有找到符合条件的产品</p>}
     {!!page?.items.length&&(view==='list'?<ProductSelectorTable items={page.items} onChoose={toggle} pendingIds={pendingIds} onRemove={toggle}/>:
-     <ul aria-label="可选产品花型" className="pattern-image-grid">
+     <TileGrid aria-label="可选产品花型" className="pattern-image-grid">
       {page.items.map(item=>{
        const assetId=item.patternImageAssetId;
        const selected=pendingIds.has(item.id);
@@ -211,7 +213,7 @@ export default function ProductSelectorDialog({
          } selected={selected}/>
        </li>;
       })}
-     </ul>)}
+     </TileGrid>)}
     {busy&&<p role="status" className="pattern-grid-message">正在查询产品…</p>}
     {view==='grid'&&hasMore&&<div ref={end} className="pattern-grid-end"/>}
    </div>
@@ -240,5 +242,5 @@ export default function ProductSelectorDialog({
    actions={pendingIds.has(preview.item.id)
     ?<button type="button" className="dw-done" onClick={()=>toggle(preview.item)}>取消选择</button>
     :<ChooseProductButton item={preview.item} onChoose={toggle}/>}/>}
- </dialog>;
+ </ChoiceDialog>;
 }

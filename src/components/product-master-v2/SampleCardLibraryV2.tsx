@@ -1,3 +1,5 @@
+import {SearchInput} from '../ui/fabric';
+import {FilterBar} from '../ui/fabric/Workspace';
 import {CardShareDialog} from '../customer-share/CardShareDialog';
 import { ActionIcon } from './ActionIcon';
 import {LayoutGrid,List,Search} from 'lucide-react';
@@ -120,11 +122,11 @@ export function SampleCardLibraryV2({apiFetch,QrRenderer=SampleCardQr,onDownload
    {!selecting&&<button type="button" className={button} onClick={()=>{setNotice('');setSelecting(true);}}><ActionIcon name="download"/>导出 Excel</button>}
   </header>
   <div className="card-library-filters">
-   <div className="card-library-filter-row" role="search" aria-label="色卡筛选">
+   <FilterBar className="card-library-filter-row" role="search" aria-label="色卡筛选">
     <div className="card-library-search">
      <Search size={16} aria-hidden="true"/>
-     <input ref={searchRef} type="search" aria-label="查找色卡" className="card-search-field" value={query} maxLength={100}
-      placeholder="色卡编号、花型号或面料" onChange={e=>{setQuery(e.target.value);setOffset(0);}}
+     <SearchInput embedded inputRef={searchRef} aria-label="查找色卡" className="card-search-field" value={query} maxLength={100}
+      placeholder="色卡编号、花型号或面料" onChange={text=>{setQuery(text);setOffset(0);}}
       onKeyDown={e=>{if(e.key==='Escape'&&query){e.preventDefault();clearSearch();}}}/>
      {query?<button type="button" aria-label="清空色卡搜索" title="清空搜索" className="v2-card-clear" onClick={clearSearch}><ActionIcon name="close"/></button>:null}
     </div>
@@ -140,7 +142,7 @@ export function SampleCardLibraryV2({apiFetch,QrRenderer=SampleCardQr,onDownload
      <button type="button" aria-pressed={view==='list'} onClick={()=>setView('list')}><List size={16} aria-hidden="true"/>列表</button>
      <button type="button" aria-pressed={view==='grid'} onClick={()=>{if(view==='list'){setBusy(false);setError('');setView('grid');}}}><LayoutGrid size={15} aria-hidden="true"/>看图</button>
     </div>
-   </div>
+   </FilterBar>
    {selecting&&<div className="card-export-controls" role="group" aria-label="导出 Excel">
     <span role="status">已选 {selectedIds.length} 张</span>
     <button type="button" disabled={!selectedIds.length||exporting} className="v2-business-button-primary v2-business-touch"

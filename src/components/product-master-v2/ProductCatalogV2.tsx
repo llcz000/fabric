@@ -1,3 +1,5 @@
+import {Button,SearchInput} from '../ui/fabric';
+import {DataTable,FilterBar} from '../ui/fabric/Workspace';
 import './patternWorkspace.css';
 import {ActionIcon} from './ActionIcon';
 import {CatalogExportButton} from './CatalogExportButton';
@@ -153,7 +155,7 @@ export function CatalogV2Table({
   <div className="prd-table-wrap overflow-x-auto" role="region" aria-label="产品列表"
    onMouseOver={e=>showTip(e.target)} onMouseLeave={dismissTip} onMouseOut={e=>showTip(e.relatedTarget)}
    onFocus={e=>showTip(e.target)} onBlur={dismissTip} onKeyDown={e=>{if(e.key==='Escape')dismissTip();}}>
-   <table className="v2-library-table prd-table w-full border-collapse text-left text-xs text-[#191b24]">
+   <DataTable className="v2-library-table prd-table w-full border-collapse text-left text-xs text-[#191b24]">
     <colgroup>{productColumns.map(column=><col key={column.key} style={{width:column.key==='actions'?actionsWidth:columnWidths[column.key]}}/>)}</colgroup>
     <thead><tr className="border-b border-[#c3c6d7] bg-[#f3f4fa] text-[#434655]">
      {productColumns.map(column=><SortableHeader key={column.key} column={column} sort={headerSort} onSort={toggleSort}
@@ -165,7 +167,7 @@ export function CatalogV2Table({
       {productColumns.map(column=><React.Fragment key={column.key}>{renderCell(product,column.key)}</React.Fragment>)}
      </tr>)}
     </tbody>
-   </table>
+   </DataTable>
    {!rows.length?<div className="px-4 py-16 text-center text-sm text-slate-500">没有匹配的产品，请调整或清空筛选条件。</div>:null}
   </div>
   {tipTarget&&<CatalogTableTip target={tipTarget} onDismiss={dismissTip}/>}
@@ -359,20 +361,19 @@ export function ProductCatalogV2({apiFetch,canManage=false,allowExport=true,init
    <h1 className="text-xl font-semibold tracking-tight">产品库 {total!==undefined&&<small>{total} 款</small>}</h1>
    <div className="v2-catalog-actions">
    {allowExport?<CatalogExportButton apiFetch={apiFetch} listUrl={buildCatalogUrl("/api/v2/products",filters)} filename="产品资料.xlsx"/>:null}
-   {canManage&&onCreate?<button type="button" onClick={onCreate}
-    className="inline-flex items-center gap-1 rounded-lg bg-[#346ef6] px-4 py-2.5 text-sm font-medium text-white hover:bg-[#275ee0]">
-    <Plus size={16}/>新增产品</button>:null}
+   {canManage&&onCreate?<Button type="button" onClick={onCreate}>
+    <Plus size={16}/>新增产品</Button>:null}
    </div>
   </div>
   {filters.productId&&<p className="text-sm text-slate-600">正在查看关联产品{referenceNo?' '+referenceNo:''}</p>}
-  <div role="search" aria-label="产品筛选" className="v2-catalog-filters v2-library-filters sticky top-0 z-20 flex flex-wrap items-center gap-2 rounded-lg border border-[#c3c6d7] bg-white p-2.5 text-xs">
+  <FilterBar role="search" aria-label="产品筛选" className="v2-catalog-filters v2-library-filters sticky top-0 z-20 flex flex-wrap items-center gap-2 rounded-lg border border-[#c3c6d7] bg-white p-2.5 text-xs">
    <div className="flex min-w-0 gap-2 max-sm:w-full">
     <label className="relative min-w-0 max-sm:flex-1"><span className="sr-only">货号</span>
     <Search className="absolute left-2 top-2 text-[#737686]" size={14}/>
-    <input aria-label="货号" value={filters.productNo} onChange={e=>dispatch({type:'productNo',value:e.target.value})}
+    <SearchInput embedded searchType="text" aria-label="货号" value={filters.productNo} onChange={text=>dispatch({type:'productNo',value:text})}
      placeholder="请输入货号" className="h-8 w-36 rounded-lg border border-[#c3c6d7] pl-7 pr-2 outline-[#346ef6] max-sm:!w-full" /></label>
     <label className="min-w-0 max-sm:flex-1"><span className="sr-only">品名</span>
-    <input aria-label="品名" value={filters.fabricName} onChange={e=>dispatch({type:'fabricName',value:e.target.value})}
+    <SearchInput embedded searchType="text" aria-label="品名" value={filters.fabricName} onChange={text=>dispatch({type:'fabricName',value:text})}
      placeholder="请输入品名" className="h-8 w-36 rounded-lg border border-[#c3c6d7] px-2 outline-[#346ef6] max-sm:!w-full" /></label>
    </div>
    <div className="flex min-w-0 flex-wrap items-center gap-2 max-sm:w-full">
@@ -381,9 +382,8 @@ export function ProductCatalogV2({apiFetch,canManage=false,allowExport=true,init
       <option value="all">关联色卡 · 全部</option><option value="linked">已关联色卡</option><option value="unlinked">未关联色卡</option>
      </select>
     </label>
-    <button type="button" onClick={()=>dispatch({type:'reset'})} aria-label="清空筛选"
-     className="inline-flex min-h-10 items-center gap-1 rounded px-2 py-1.5 text-[#0053da] hover:bg-[#eef1fd] max-md:min-h-11 max-sm:min-w-11 max-sm:justify-center">
-     <RotateCcw size={15} aria-hidden="true"/><span className="max-sm:sr-only">清空筛选</span></button>
+    <Button variant="quiet" type="button" onClick={()=>dispatch({type:'reset'})} aria-label="清空筛选" className="max-md:min-h-11 max-sm:min-w-11 max-sm:justify-center">
+     <RotateCcw size={15} aria-hidden="true"/><span className="max-sm:sr-only">清空筛选</span></Button>
    </div>
    <div className="ml-auto flex items-center gap-3">
     <label className="inline-flex items-center gap-1">
@@ -398,7 +398,7 @@ export function ProductCatalogV2({apiFetch,canManage=false,allowExport=true,init
      <button type="button" aria-pressed={view==='grid'} onClick={()=>{setView('grid');onViewChange?.('grid');}}><Grid2X2 size={16} aria-hidden="true"/>看图</button>
     </div>
    </div>
-  </div>
+  </FilterBar>
 
   {view==='grid'?<ProductCatalogGrid key={JSON.stringify([filters,retry])}
    loadPage={loadGridPage} onTotal={setGridTotal} batchSize={filters.limit} searchDelay={filters.productNo||filters.fabricName?220:0}

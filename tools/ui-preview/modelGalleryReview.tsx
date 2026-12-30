@@ -1,3 +1,4 @@
+import modelSample from './assets/miniapp/look.webp';
 import React,{useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import '../../src/index.css';
@@ -37,6 +38,7 @@ const apiFetch=(async(input:RequestInfo|URL,init?:RequestInit)=>{
  }
  if(url.pathname==='/api/v2/pattern-masters/11/colorway-details')return Response.json({widthCm:48,heightCm:32,items:[]});
  if(url.pathname.match(/^\/api\/image-assets\/[a-f0-9-]+\/content$/)){
+  if(location.search.includes('workspace=1'))return fetch(modelSample,init);
   if(url.searchParams.get('size')==='preview')return fetch('/__fixtures__/model-preview/'+url.pathname.split('/')[3]+'.svg',init);
   if(new URLSearchParams(location.search).get('original')==='fail')return new Response('',{status:503});
   const bytes=new Uint8Array([137,80,78,71,13,10,26,10,0,0,0,0]);

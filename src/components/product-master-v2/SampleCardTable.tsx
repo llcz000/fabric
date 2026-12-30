@@ -1,3 +1,4 @@
+import {DataTable,TileGrid} from '../ui/fabric/Workspace';
 import {SamplePatternThumbnail} from './SamplePatternThumbnail';
 import { ActionIcon } from './ActionIcon';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
@@ -117,7 +118,7 @@ export function SampleCardTable({page,selectedIds,onToggle,onPageAll,onPage,onCo
    <div className="card-results-summary">{summary}</div>}
   {thumbnailsFailed&&onRetryImages&&<button type="button" className="card-text-action m-3" onClick={onRetryImages}>重试缩略图</button>}
   {view==='list'?<div className="overflow-x-auto" role="region" aria-label="色卡列表，可横向滚动" tabIndex={0}>
-   <table className="v2-library-table w-full min-w-[1160px] border-collapse text-left text-xs">
+   <DataTable className="v2-library-table w-full min-w-[1160px] border-collapse text-left text-xs">
     <colgroup>
      {selecting&&<col style={{width:'44px'}}/>}
      {shown.map(column=><col key={column.key} style={widths[column.key]?{width:widths[column.key]}:undefined}/>)}
@@ -130,8 +131,8 @@ export function SampleCardTable({page,selectedIds,onToggle,onPageAll,onPage,onCo
      {selecting&&<td data-card-field="selection" className="px-3 py-3">{selection(c)}</td>}
      {shown.map(column=><React.Fragment key={column.key}>{renderCell(c,column.key)}</React.Fragment>)}
     </tr>)}</tbody>
-   </table>
-  </div>:<ul className="pattern-image-grid card-gallery-grid" aria-label="色卡平铺">
+   </DataTable>
+  </div>:<TileGrid className="pattern-image-grid card-gallery-grid" aria-label="色卡平铺">
    {rows.flatMap(card=>sampleCardGallerySlots(card).map(color=>{
     const productNo=color?card.masterNo+'-'+color.colorwayNo+'-'+card.fabricNo:card.cardNo;
     const assetId=color?.patternImageAssetId??null;
@@ -148,7 +149,7 @@ export function SampleCardTable({page,selectedIds,onToggle,onPageAll,onPage,onCo
        composition:card.composition,weightValue:card.weightValue,weightUnit:card.weightUnit,widthCm:card.widthValue}})}/>
     </li>;
    }))}
-  </ul>}
+  </TileGrid>}
   {!rows.length&&!galleryLoading&&!galleryFailed&&<p className="card-library-empty">{busy?'加载中…':'没有匹配的色卡'}</p>}
   {galleryEnd}
   {hasPages&&<LibraryPagination label="色卡分页" page={page} onPage={onPage} summary={<>共 {page.total} 张色卡</>} disabled={busy} className="mt-auto border-t border-slate-200 px-3 py-2"/>}

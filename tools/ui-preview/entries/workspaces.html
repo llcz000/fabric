@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Fabric UI · 整体验收</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#352c30;background:#eeeae7;font:14px system-ui,"Microsoft Yahei",sans-serif;height:100dvh;display:flex;flex-direction:column}
+header,nav{display:flex;align-items:center;gap:12px;padding:12px 20px;background:#fffdfa}
+b{font:italic bold 24px Georgia;color:#782e41}select,button,a{font:inherit;background:white;color:inherit;border:1px solid #dcd5d1;border-radius:7px;padding:8px 12px;cursor:pointer;text-decoration:none}
+select{min-width:165px}nav{border-block:1px solid #e4ded8;padding-block:9px;font-size:13px;color:#645a58}
+small{margin-right:auto;color:#766962}button[aria-pressed=true],button:hover{background:#752f43;color:white}main{flex:1;min-height:0;display:grid;place-items:center}
+iframe{width:100%;height:100%;border:none;background:white}main.phone iframe{max-width:390px;max-height:844px;box-shadow:0 4px 20px #4324301a}
+@media(max-width:760px){header,nav{padding:7px 9px;gap:6px;flex-wrap:wrap}button,b{display:none}small{order:3;width:100%}select{flex:1}a,select{min-height:42px}nav{font-size:12px}}
+</style></head>
+<body>
+<header><b>Fabric</b><select aria-label="验收项目"></select><small>整体验收 · 本地样例，切换页面后重置</small>
+<button aria-pressed="true">桌面</button><button aria-pressed="false">手机</button><a target="_blank" rel="noopener">独立打开 ↗</a></header>
+<nav aria-label="操作提示"></nav><main><iframe title="业务预览"></iframe></main>
+<script type="module">
+import a from '../assets/miniapp/fabric-a.webp';
+import b from '../assets/miniapp/fabric-b.webp';
+import {templates,modules} from '../workspace-templates.mjs';
+const select=document.querySelector('select'),frame=document.querySelector('iframe'),buttons=document.querySelectorAll('button');
+for(const [label,items] of [['业务页面',modules],['页面模板',templates]]){
+ const group=document.createElement('optgroup');group.label=label;
+ for(const item of items)group.append(new Option(item.title,item.id));
+ select.append(group);
+}
+function show(){
+ const item=[...modules,...templates].find(x=>x.id===location.hash.slice(1))||modules[0];
+ select.value=item.id;
+ document.querySelector('nav').textContent=item.hint;
+ const url=new URL(item.route,location.href);url.searchParams.set('workspace','1');
+ document.querySelector('a').href=frame.src=url.href;
+}
+select.onchange=()=>location.hash=select.value;
+buttons.forEach((button,i)=>button.onclick=()=>{
+ document.querySelector('main').classList.toggle('phone',i===1);
+ buttons.forEach(b=>b.setAttribute('aria-pressed',String(b===button)));
+});
+async function start(){
+ if('serviceWorker' in navigator){
+  try{
+   await navigator.serviceWorker.register('./workspace-images.js?'+new URLSearchParams({a,b}));
+   await navigator.serviceWorker.ready;
+  }catch{document.querySelector('small').textContent='本地样例 · 浏览器未启用图片模拟服务';}
+ }
+ addEventListener('hashchange',show);show();
+}
+start();
+</script></body></html>

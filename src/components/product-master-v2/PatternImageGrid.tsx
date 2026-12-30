@@ -1,3 +1,4 @@
+import {TileGrid} from '../ui/fabric/Workspace';
 import {PatternTile} from './PatternTile';
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {PatternThumbnail} from './PatternThumbnail';
@@ -126,7 +127,7 @@ export function PatternImageGrid({apiFetch, filters, exhibitionEnabled=false, re
 
  const versionsExist = masters.some(master => master.versions.length > 0);
  return <>
-  {versionsExist && <ul aria-label="花型配色图片" className="pattern-image-grid">
+  {versionsExist && <TileGrid aria-label="花型配色图片" className="pattern-image-grid">
    {masters.flatMap(master => master.versions.map(version => {
     const id = version.patternImageAssetId;
     const url = id ? thumbnails.get(id) : undefined;
@@ -139,7 +140,7 @@ export function PatternImageGrid({apiFetch, filters, exhibitionEnabled=false, re
      }/>
     </li>;
    }))}
-  </ul>}
+  </TileGrid>}
   {!versionsExist && !hasMore && <p className="pattern-grid-message">没有符合条件的花型配色</p>}
   {loading && <p className="pattern-grid-message" role="status">正在加载花型…</p>}
   {error && <div className="pattern-grid-message" role="alert">

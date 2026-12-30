@@ -1,3 +1,54 @@
+import '../../src/components/product-master-v2/productWorkspace.css';
+import {ProductImageTabs} from '../../src/components/product-master-v2/ProductEditorImageTabs';
+import type {EditorImages,ImageRole} from '../../src/components/product-master-v2/productEditorModel';
+import V2MemberManager from '../../src/components/product-master-v2/V2MemberManager';
+import CompanyProfileEditor from '../../src/components/CompanyProfileEditor';
+import type {CompanyProfile} from '../../src/types';
+import {ToastProvider} from '../../src/components/ui/Toast';
+import {ConfirmProvider} from '../../src/components/ui/ConfirmDialog';
+import a from './assets/miniapp/fabric-a.webp';
+import b from './assets/miniapp/fabric-b.webp';
+import c from './assets/miniapp/detail.webp';
+import d from './assets/miniapp/look.webp';
+
+function Media(){
+ const [images,set]=useState<EditorImages>({fabricDisplay:['a','b'],detail:['c'],aiEffect:['d']});
+ const [role,change]=useState<ImageRole>('fabricDisplay');
+ const [urls]=useState(()=>new Map(Object.entries({a,b,c,d})));
+ React.useEffect(()=>()=>urls.forEach(url=>{if(url.startsWith('blob:'))URL.revokeObjectURL(url);}),[urls]);
+ const replace=(list:string[])=>set({...images,[role]:list});
+ return <ProductImageTabs images={images} activeRole={role} onRole={change} urls={urls} canManage
+  onRemove={id=>replace(images[role].filter(x=>x!==id))}
+  onMove={(from,to)=>{const list=images[role].slice();list.splice(to,0,...list.splice(from,1));replace(list);}}
+  onFiles={(files,index)=>{
+   const list=images[role].slice();
+   const ids=files.slice(0,index==null?10-list.length:1).map(file=>{
+    const id=crypto.randomUUID();urls.set(id,URL.createObjectURL(file));return id;
+   });
+   list.splice(index??list.length,index==null?0:1,...ids);replace(list);
+  }}/>;
+}
+const members=[{id:'1',username:'sample',display_name:'预览成员',role:'sales',is_active:1}];
+const mockMembers:typeof fetch=async(input,init)=>{
+ const path=String(input),v=JSON.parse(String(init?.body??'{}'));
+ if(path.endsWith('/members')&&init?.method==='POST'){
+  members.push({id:String(members.length+1),username:v.username,display_name:v.displayName,role:v.role,is_active:1});
+ }
+ const member=members.find(m=>path.endsWith('/'+m.id));
+ if(member&&init?.method==='PATCH'){
+  member.username=v.username??member.username;member.display_name=v.displayName??member.display_name;
+  member.role=v.role??member.role;member.is_active=Number(v.isActive??member.is_active);
+ }
+ return Response.json({members});
+};
+function Settings({mode}:{mode:string}){
+ const [profile,set]=useState<CompanyProfile>({name:'示例面料公司',logoText:'Fabric',logoType:'text',phone:'',address:'杭州',defaultTerms:'',depositTerms:'',issuerLabel:'开单人',receiverLabel:'收货人'});
+ return <ToastProvider><ConfirmProvider><main className="p-4">
+  {mode==='media'?<div className="prd-form"><Media/></div>:mode==='members'?<V2MemberManager apiFetch={mockMembers}/>:
+   <CompanyProfileEditor profile={profile} onSave={async value=>set(value)} apiFetch={async()=>new Response(null,{status:403})}/>}
+ </main></ConfirmProvider></ToastProvider>;
+}
+const mode=['media','members','company'].find(name=>new URLSearchParams(location.search).has(name));
 import {CustomerWorkspaceReview} from './customerWorkspaceReview';
 import {DocumentBrowserReview,DocumentPickerReview,DocumentStatsReview} from './documentBrowserReview';
 import React,{useState} from 'react';
@@ -35,4 +86,4 @@ function App(){
   </table>
  </main>;
 }
-createRoot(document.getElementById('root')!).render(<React.StrictMode>{location.search.includes('documentPicker')?<DocumentPickerReview/>:location.search.includes('documents')?<DocumentBrowserReview/>:location.search.includes('stats')?<DocumentStatsReview/>:location.search.includes('customers')?<CustomerWorkspaceReview/>:<App/>}</React.StrictMode>);
+createRoot(document.getElementById('root')!).render(<React.StrictMode>{mode?<Settings mode={mode}/>:location.search.includes('documentPicker')?<DocumentPickerReview/>:location.search.includes('documents')?<DocumentBrowserReview/>:location.search.includes('stats')?<DocumentStatsReview/>:location.search.includes('customers')?<CustomerWorkspaceReview/>:<App/>}</React.StrictMode>);

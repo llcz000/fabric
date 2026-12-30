@@ -1,3 +1,4 @@
+import {relatedProductImagesPreview} from './fixtures/relatedProducts';
 import React from 'react';
 import {V2DocumentBrowser} from '../../src/components/document-product-selector/V2DocumentBrowser';
 import V2DocumentWorkspace from '../../src/components/document-product-selector/V2DocumentWorkspace';
@@ -70,7 +71,25 @@ export function DocumentStatsReview(){return <V2DocumentStats apiFetch={apiFetch
   return new Map(ids.filter(id=>!qa.failImages||!id.endsWith('0')).map(id=>[id,swatches[Number(id.slice(-1))]]));
  }}/>;}
 export function DocumentBrowserReview(){return <V2DocumentBrowser apiFetch={apiFetch} role="admin" companyProfile={{} as CompanyProfile}/>;}
-const previewFetch:typeof fetch=(input,init)=>fetch(String(input),init);
+const previewFetch:typeof fetch=async(input,init)=>{
+ if(!location.search.includes('workspace=1'))return fetch(String(input),init);
+ const {pathname,searchParams:q}=new URL(String(input),location.href);
+ if(pathname.endsWith('/customers/capability'))return Response.json({enabled:true});
+ if(pathname.endsWith('/customers'))return Response.json({items:[],total:0});
+ if(pathname.endsWith('/reserve-number'))return Response.json({orderNo:'XS20261202-001'});
+ if(pathname.endsWith('/selector')){
+  const offset=Number(q.get('offset')),limit=Number(q.get('limit')||20);
+  const rows=Array.from({length:36},(_,i)=>{
+   const id=String(36-i),n=id.padStart(3,'0');
+   return {id,productNo:'G'+n+'-1-F018',masterNo:'G'+n,colorwayNo:1,fabricName:i%2?'高密棉麻':'轻薄雪纺',
+    composition:i%2?'棉 60% · 麻 40%':'聚酯纤维 100%',weight:125,weightUnit:'gsm',widthCm:145,
+    patternImageAssetId:'00000000-0000-4000-8000-000000000'+n,thumbnailUrl:null};
+  }).filter(r=>r.productNo.includes(q.get('productNo')||'')&&r.fabricName.includes(q.get('fabricName')||''));
+  return Response.json({items:rows.slice(offset,offset+limit),total:rows.length,offset,limit});
+ }
+ if(pathname.endsWith('/access-urls'))return relatedProductImagesPreview(init);
+ return new Response(null,{status:403});
+};
 export function DocumentPickerReview(){
  return <ConfirmProvider><V2DocumentWorkspace apiFetch={previewFetch} role="admin"
   companyProfile={{name:'示例面料公司',address:'示例地址',phone:'',defaultTerms:''} as CompanyProfile}

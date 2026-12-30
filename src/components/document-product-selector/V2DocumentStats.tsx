@@ -1,3 +1,5 @@
+import {Button} from '../ui/fabric';
+import {StatCard,FilterBar} from '../ui/fabric/Workspace';
 import {ActionIcon} from '../product-master-v2/ActionIcon';
 import {SelectionRanking} from './SelectionRanking';
 import React,{useEffect,useMemo,useState} from 'react';
@@ -53,37 +55,37 @@ export function DocumentStatsResults({data,onProduct,onDocument}:{
 
  return <div className="space-y-4">
   <section aria-label="核心经营指标" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-   <article className="v2-stats-card v2-stats-kpi">
+   <StatCard className="v2-stats-card v2-stats-kpi">
     <h3>单据总数</h3>
     <p className="v2-stat-amount">{data.orderCount}<span className="v2-stat-unit">单</span></p>
     <div className="v2-stat-meta"><span>{data.metersTotal.toFixed(2)} 米</span></div>
     <TrendBadge trend={trendOf(data.orderCount,compare?.orderCount)} label="较上期"/>
-   </article>
-   <article className="v2-stats-card v2-stats-kpi">
+   </StatCard>
+   <StatCard className="v2-stats-card v2-stats-kpi">
     <h3>出库金额</h3>
     <p className="v2-stat-amount"><span className="v2-stat-unit">¥</span>{fmt(data.amountTotal)}</p>
     <div className="v2-stat-meta"><span>不含定金合同额</span></div>
     <TrendBadge trend={trendOf(data.amountTotal,compare?.amountTotal)} label="较上期"/>
-   </article>
-   <article className="v2-stats-card v2-stats-kpi">
+   </StatCard>
+   <StatCard className="v2-stats-card v2-stats-kpi">
     <h3>待收尾款</h3>
     <p className="v2-stat-amount"><span className="v2-stat-unit">¥</span>{fmt(data.pendingAmount)}</p>
     <div className="v2-stat-meta"><span>{data.pendingCount} 单未结清</span></div>
     <TrendBadge trend={trendOf(data.pendingAmount,compare?.pendingAmount)} label="较上期"/>
-   </article>
-   <article className="v2-stats-card v2-stats-kpi">
+   </StatCard>
+   <StatCard className="v2-stats-card v2-stats-kpi">
     <h3>出库米数</h3>
     <p className="v2-stat-amount">{fmt(data.metersTotal)}<span className="v2-stat-unit">米</span></p>
     <div className="v2-stat-meta">
      <span>均价 {unitPrice(data.amountTotal,data.metersTotal)??'—'} 元/米</span>
     </div>
     <TrendBadge trend={trendOf(data.metersTotal,compare?.metersTotal)} label="较上期"/>
-   </article>
+   </StatCard>
   </section>
 
   <section aria-label="三类单据统计" className="grid gap-4 sm:grid-cols-3">
    {types.map(({name,count,meters,price,note,Icon,kind})=>
-    <article key={name} className="v2-stats-card">
+    <StatCard key={name} className="v2-stats-card">
      <h3 className="flex items-center justify-between">{name}
       <span className="v2-stat-icon"><Icon size={19} aria-hidden="true"/></span></h3>
      <p className="v2-stat-amount">{count}<span className="v2-stat-unit">单</span></p>
@@ -98,7 +100,7 @@ export function DocumentStatsResults({data,onProduct,onDocument}:{
       {kind==='deposit'?`合同额 ¥${fmt(note)}（不计入营收）`:`金额 ¥${fmt(note)}`}
      </p>
      <TrendBadge trend={trendOf(count,compare?.byType[kind].count)} label="单量较上期"/>
-    </article>)}
+    </StatCard>)}
   </section>
 
   <div className="grid gap-4 lg:grid-cols-2">
@@ -168,12 +170,12 @@ export function V2DocumentStats({apiFetch,onProduct,onDocument,resolveImages}:{
       className={'v2-quick-button'+(quick===option.key?' v2-quick-active':'')}
       onClick={()=>applyQuick(option.key)}>{option.label}</button>)}
    </div>
-   <form className="v2-stats-range" onSubmit={event=>{event.preventDefault();setQuick('all');setRange({from,to});}}>
+   <FilterBar as="form" className="v2-stats-range" onSubmit={event=>{event.preventDefault();setQuick('all');setRange({from,to});}}>
     <label className="text-xs">起始日期<input className="ml-2 rounded border p-2" type="date" value={from} onChange={event=>{setFrom(event.target.value);setQuick('all');}}/></label>
     <label className="text-xs">截止日期<input className="ml-2 rounded border p-2" type="date" value={to} onChange={event=>{setTo(event.target.value);setQuick('all');}}/></label>
-    <button type="submit" className="min-h-10 rounded bg-blue-700 px-4 py-2 text-sm font-medium text-white max-md:min-h-11"><ActionIcon name="search"/>查询统计</button>
+    <Button type="submit"><ActionIcon name="search"/>查询统计</Button>
     <button type="button" className="min-h-10 rounded border px-4 py-2 text-sm max-md:min-h-11" onClick={()=>applyQuick('all')}><ActionIcon name="reset"/>重置</button>
-   </form>
+   </FilterBar>
   </div>
   {loading&&<p role="status">正在获取当前账号统计…</p>}
   {error&&<p role="alert" className="text-rose-700">{error}</p>}

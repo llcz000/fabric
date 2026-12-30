@@ -1,3 +1,5 @@
+import {SearchInput} from '../ui/fabric';
+import {ChoiceDialog,FilterBar,TileGrid} from '../ui/fabric/Workspace';
 import './sampleReview.css';
 import {DialogDismissButton} from '../ui/DialogDismissButton';
 import {ProductPatternDialog,type ProductPatternInfo} from './ProductPatternPreview';
@@ -113,24 +115,24 @@ export function ManualSelectionPane({sessionId,search,add,resolveImages,resolveT
   }
  }
 
- return <><dialog ref={dialog} aria-label="看图选样" aria-modal="true" className="sample-review-catalog"
+ return <><ChoiceDialog ref={dialog} aria-label="看图选样" aria-modal="true" className="sample-review-catalog"
   onKeyDown={event=>{if(event.key==='Escape'){event.preventDefault();event.stopPropagation();if(!submitting)onClose();}}}
   onCancel={event=>{if(event.target!==event.currentTarget)return;event.preventDefault();if(!submitting)onClose();}}>
   <header className="sample-review-dialog-head">
    <h3>看图选样</h3>
    <DialogDismissButton ref={cancel} label="关闭看图选样" disabled={submitting} onClick={onClose}/>
   </header>
-  <div className="sample-catalog-tools">
+  <FilterBar className="sample-catalog-tools">
    <label className="sample-search-field"><Search size={16} aria-hidden="true"/>
-    <input ref={firstInput} type="search" autoComplete="off" aria-label="搜索货号、花型号或品名" placeholder="货号、花型号或品名" maxLength={160}
-     value={query} disabled={submitting} onChange={event=>setQuery(event.target.value)} className="sample-review-search"/>
+    <SearchInput embedded inputRef={firstInput} autoComplete="off" aria-label="搜索货号、花型号或品名" placeholder="货号、花型号或品名" maxLength={160}
+     value={query} disabled={submitting} onChange={text=>setQuery(text)} className="sample-review-search"/>
    </label>
-  </div>
+  </FilterBar>
   {!submitting&&saveError&&<p role="alert" className="text-sm text-rose-700">{saveError}</p>}
   {!submitting&&unconfirmed>0&&confirmedCount>0&&<p role="status" className="text-sm">已确认加入 {confirmedCount} 款配色，剩余 {unconfirmed} 款待确认。</p>}
   <div ref={scrollRoot} className="sample-review-catalog-scroll" aria-busy={loading}>
    {!loading&&page&&!page.items.length&&<p className="sample-review-meta">没有匹配的配色。</p>}
-   {visibleChoices.length>0&&<ul className="sample-review-catalog-grid" aria-label="可补选配色">
+   {visibleChoices.length>0&&<TileGrid className="sample-review-catalog-grid" aria-label="可补选配色">
     {visibleChoices.map(({card,product})=>{
      const already=existing.has(product.id),checked=draft.has(product.id),assetId=product.patternImageAssetId;
      return <li key={card.id+':'+product.id}>
@@ -148,14 +150,14 @@ export function ManualSelectionPane({sessionId,search,add,resolveImages,resolveT
       </SampleProductTile>
      </li>;
     })}
-   </ul>}
+   </TileGrid>}
    <GalleryPageEnd {...gallery} root={scrollRoot} paused={submitting} errorText="色卡检索失败，请重试，筛选条件已保留。" retryText="重试检索"/>
   </div>
   <footer className="sample-review-catalog-foot">
    <span className="sample-review-meta" aria-live="polite">待加入 {choices.length} 个配色</span>
    <button type="button" disabled={submitting||!choices.length} onClick={()=>void addSelected()} className="sample-review-button sample-review-primary">{saving?'正在加入…':'加入选样'}</button>
   </footer>
- </dialog>
+ </ChoiceDialog>
  {preview&&resolveImages&&<ProductPatternDialog item={preview} resolveImages={resolveImages}
   thumbnail={preview.patternImageAssetId?thumbnails.get(preview.patternImageAssetId):undefined} onClose={()=>setPreview(null)}/>}
  </>;

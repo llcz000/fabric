@@ -1,3 +1,4 @@
+import {templates} from './workspace-templates.mjs';
 import React,{useEffect,useState,type ReactNode} from 'react';
 import {createRoot} from 'react-dom/client';
 import {ArrowRight,Check,ChevronRight,ClipboardList,Code2,Download,Eye,Info,Layers3,LayoutGrid,MousePointer2,PanelRight,Palette,Plus,SlidersHorizontal,SquarePen,Trash2,UserRound,UsersRound} from 'lucide-react';
@@ -172,6 +173,7 @@ function Gallery(){
   </div>
   <div className="content"><div className="heading"><h1>{section.title}</h1><Badge tone="info">桌面预览</Badge></div>
   <p className="intro">{['确定操作层级，检查点击、悬停、聚焦和加载状态。','核对边框、聚焦反馈和不同输入状态。','体验弹层的打开、关闭、焦点返回与页面切换。','核对状态表达及有无数据时的反馈。','对照同一套图块在花型、客户选样、产品和排行榜中的用法。货号与配色为演示数据。','体验产品多图浏览、缩略图重试和单图或多图上传。','在本地样本中查看花型，按品号、品名、题材和色系查找。','第一张表可联动操作，下面两项可分别试用。数据仅供演示。','检查确认、消息提示、键盘操作和视图切换。','查看选样汇总与明细，拖动图片调整顺序，首张即主图。','在完整操作中检查多个组件是否配合一致。','集中维护颜色、圆角、尺寸和聚焦效果。'][page]}</p>
+  <details><summary>页面模板 · 7 类</summary>{templates.map(t=><p key={t.id}>{t.title} · {t.source}　{t.hint}</p>)}</details>
   {section.items.map(card)}
   <div className="bottom">{page<sections.length-1&&<Button variant="quiet" onClick={()=>visit(page+1)}>{sections[page+1].title}<ArrowRight size={16}/></Button>}</div></div></main>
   {(volatile||message)&&<div className="message" role="status">{volatile?'浏览器缓存不可用，请留意项目保存状态并导出记录':message}</div>}

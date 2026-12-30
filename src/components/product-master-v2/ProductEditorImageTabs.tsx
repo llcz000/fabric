@@ -1,4 +1,5 @@
-import {useEffect,useState,useRef} from 'react';
+import {ImageManager} from '../ui/fabric/Workspace';
+import {useEffect,useState} from 'react';
 import {ImageUploadField} from './ImageUploadField';
 import './imageUploadField.css';
 import {resolveImageUrls} from './catalogModel';
@@ -16,10 +17,8 @@ export interface ProductImageTabsProps{
 }
 
 export function ProductImageTabs({images,activeRole,onRole,onRemove,onMove,urls,canManage,onFiles,disabled=false}:ProductImageTabsProps){
- const source=useRef<string|null>(null);
- const [target,setTarget]=useState<number|null>(null);
  const list=images[activeRole],movable=canManage&&!disabled&&list.length>1;
- const reset=()=>{source.current=null;setTarget(null);};
+
  const name=roles.find(r=>r.key===activeRole)!.name;
  return <section className="prd-media rounded-lg border border-[#c3c6d7] bg-white">
   <div role="tablist" aria-label="产品三类图片" className="flex flex-wrap items-center border-b border-[#e2e1ee]">
@@ -37,40 +36,21 @@ export function ProductImageTabs({images,activeRole,onRole,onRemove,onMove,urls,
     onSelect={files=>onFiles(files)}/>}
   </div>
   <div role="tabpanel" aria-label={roles.find(x=>x.key===activeRole)?.name} className={images[activeRole].length?'flex flex-wrap gap-3 p-4':'hidden'}>
-   {list.map((id,index)=>{
-    const preview=<div className="prd-image-preview" draggable={movable}
+   <ImageManager key={activeRole} ids={list} disabled={!movable} onMove={onMove}>{(id,index,{drag,drop,moveKey})=>{
+    const preview=<div className="prd-image-preview" {...drag}
      tabIndex={movable?0:undefined} aria-label={name+' 第'+(index+1)+'张'}
      title={movable?'拖动排序，或使用 Alt + 左右方向键':undefined}
-     onKeyDown={event=>{
-      if(!movable||!event.altKey||!['ArrowLeft','ArrowRight'].includes(event.key))return;
-      event.preventDefault();
-      const to=index+(event.key==='ArrowLeft'?-1:1);
-      if(to>=0&&to<list.length)onMove(index,to);
-     }}
-     onDragStart={event=>{
-      if(!movable)return;
-      source.current=id;event.dataTransfer.effectAllowed='move';
-      event.dataTransfer.setData('application/x-product-position',String(index));
-     }} onDragEnd={reset}>
+     onKeyDown={event=>{if(event.altKey)moveKey(event);}}>
      {urls.get(id)?<img draggable={false} src={urls.get(id)} alt={name+' 第'+(index+1)+'张'}/>:
       <span>图片暂不可用</span>}
      <small>{index===0?'主图':index+1}</small>
     </div>;
-    return <div className="prd-image-card" key={id} data-target={target===index}
-     onDragOver={event=>{
-      if(!movable||!source.current)return;
-      event.preventDefault();event.dataTransfer.dropEffect='move';setTarget(index);
-     }}
-     onDrop={event=>{
-      if(!movable||!source.current)return;
-      event.preventDefault();const from=list.indexOf(source.current);reset();
-      if(from>=0&&from!==index)onMove(from,index);
-     }}>
+    return <div className="prd-image-card" {...drop}>
      {canManage?<ImageUploadField label={'更换第'+(index+1)+'张图片'} prompt="更换图片" iconActions replaceDisabled={!onFiles}
       disabled={disabled} removeLabel={'删除第'+(index+1)+'张图片'} onRemove={()=>onRemove(id)}
       onSelect={files=>onFiles?.(files,index)} preview={preview}/>:preview}
     </div>;
-   })}
+   }}</ImageManager>
   </div>
  </section>;
 }

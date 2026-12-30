@@ -1,3 +1,4 @@
+import {SegmentedControl,TileGrid,DataTable} from '../ui/fabric/Workspace';
 import {groupSelectedCards,loadCompleteSelection,resolveSelectionThumbnails,type SelectedCardRow,type SelectedItem} from './selectedCardModel';
 import {SamplePatternThumbnail} from './SamplePatternThumbnail';
 import {SampleProductTile} from './SampleProductTile';
@@ -271,10 +272,8 @@ export function SampleSelectionPanel({sessionId,load,removeItems,undoRemoval,rea
  return <section aria-label="客户选样明细">
   <header className="sample-review-toolbar sample-review-detail-toolbar">
    <div className="flex items-center gap-2">
-    <div className="sample-review-views" role="group" aria-label="选样明细视图">
-    <button type="button" className="sample-review-button" aria-pressed={view==='grid'} onClick={()=>setView('grid')}>看图</button>
-    <button type="button" className="sample-review-button" aria-pressed={view==='list'} onClick={()=>setView('list')}>列表</button>
-    </div>
+    <SegmentedControl<'grid'|'list'> className="sample-review-views" label="选样明细视图" buttonClass="sample-review-button"
+     items={[{value:'grid',label:'看图'},{value:'list',label:'列表'}]} value={view} onChange={setView}/>
     {view==='grid'&&page.total>0&&<select aria-label="平铺排序" className="sample-review-button" value={byFabric?'fabric':'pattern'}
      onChange={event=>setByFabric(event.target.value==='fabric')}>
      <option value="pattern">默认排序</option>
@@ -304,13 +303,13 @@ export function SampleSelectionPanel({sessionId,load,removeItems,undoRemoval,rea
    resolveImages={resolveImages} thumbnail={preview.current.patternImageAssetId?thumbnails?.urls.get(preview.current.patternImageAssetId):undefined}
    onClose={()=>setPreview(null)}/>}
   {page.items.length===0?<p className="sample-review-empty">暂无已选配色</p>:view==='grid'?<>
-   <ul aria-label="已选配色平铺" className="sample-review-detail-grid">
+   <TileGrid aria-label="已选配色平铺" className="sample-review-detail-grid">
     {visibleGroups.flatMap(group=>group.items.map(item=><li key={item.id} className="pattern-image-tile" aria-label={item.current.productNo+'，色卡 '+group.cardNo}>{tile(group,item)}</li>))}
-   </ul>
+   </TileGrid>
    <GalleryPageEnd hasMore={gridLimit<groups.length} loading={false} failed={false} paused={busy} loadNext={showMore} errorText=""/>
   </>:
   <div className="sample-review-table-scroll" tabIndex={0} role="region" aria-label="选样明细列表">
-   <table className="sample-review-table">
+   <DataTable className="sample-review-table">
     <thead><tr>
      <th scope="col">色卡号</th><th scope="col">花型缩略图</th><th scope="col">货号</th>
      <th scope="col">品名</th><th scope="col">成分</th><th scope="col">克重</th><th scope="col">门幅</th>
@@ -325,7 +324,7 @@ export function SampleSelectionPanel({sessionId,load,removeItems,undoRemoval,rea
       <td className="whitespace-nowrap pr-3">{current.widthCm===null?'—':current.widthCm+' cm'}</td>
      </tr>;
     }))}</tbody>
-   </table>
+   </DataTable>
   </div>}
 
   {view==='list'&&groups.length>LIMIT&&<footer className="mt-4 flex items-center justify-between gap-3 text-sm">

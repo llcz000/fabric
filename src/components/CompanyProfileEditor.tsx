@@ -1,3 +1,5 @@
+import {Button} from './ui/fabric';
+import {EditForm} from './ui/fabric/Workspace';
 /**
  * @license
  * SPDX-License-Identifier: Apache-2.0
@@ -223,7 +225,7 @@ export default function CompanyProfileEditor({ profile, onSave, apiFetch }: Comp
         <p className="text-sm text-slate-500 mt-1">设置打印单据顶部及底部的基本展示信息，新建单据时将默认加载此配置。</p>
         <p className="v2-settings-hint mt-3">公司资料用于三类单据，收款码用于样布码单与定金单。打开预览或重新打印时使用最新设置。</p>
       </div>
-      <form onSubmit={handleSubmit} className="p-6 space-y-6">
+      <EditForm onSubmit={handleSubmit} className="p-6 space-y-6">
         <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
           <Field label="公司名称" id="company-name-input" value={name} onChange={setName} required wide />
           <Field label="公司地址" id="company-address-input" value={address} onChange={setAddress} required icon={<MapPin className="w-3.5 h-3.5 text-slate-400" />} />
@@ -253,11 +255,11 @@ export default function CompanyProfileEditor({ profile, onSave, apiFetch }: Comp
         <div className="flex items-center justify-between gap-3 pt-4 border-t border-slate-100 v2-settings-actions">
           <p className="v2-settings-status" role="status">{isSaved ? '配置已保存' : '修改后需点击右侧按钮才会生效'}</p>
           <div className="flex items-center gap-3">
-           <button type="button" id="btn-reset-profile" onClick={resetToDefault} className="flex items-center gap-1 px-3 py-1.5 border border-slate-200 hover:border-slate-300 rounded-lg text-xs font-medium text-slate-500 hover:text-slate-700 bg-slate-50 cursor-pointer"><RefreshCw className="w-3.5 h-3.5" />恢复系统预设</button>
-           <button type="submit" id="btn-save-profile" disabled={isSaving || hasUnreadyImage} className="flex items-center gap-2 px-5 py-2 bg-sky-600 hover:bg-sky-700 disabled:bg-slate-400 text-white rounded-lg text-sm font-medium shadow-xs hover:shadow-md cursor-pointer transition-all duration-150"><Save className="w-4 h-4" />{isSaving ? '保存中…' : isSaved ? '已成功保存配置！' : hasUnreadyImage ? '等待图片准备完成' : '保存配置信息'}</button>
+           <Button variant="secondary" type="button" id="btn-reset-profile" onClick={resetToDefault}><RefreshCw className="w-3.5 h-3.5" />恢复系统预设</Button>
+           <Button type="submit" id="btn-save-profile" disabled={isSaving || hasUnreadyImage}><Save className="w-4 h-4" />{isSaving ? '保存中…' : isSaved ? '已成功保存配置！' : hasUnreadyImage ? '等待图片准备完成' : '保存配置信息'}</Button>
           </div>
         </div>
-      </form>
+      </EditForm>
     </div>
   );
 }

@@ -1,3 +1,5 @@
+import {SearchInput} from '../ui/fabric';
+import {DataTable,FilterBar} from '../ui/fabric/Workspace';
 import {useV2LeaveProtection} from './useV2LeaveProtection';
 import {CatalogExportButton} from './CatalogExportButton';
 import {ActionIcon} from './ActionIcon';
@@ -36,7 +38,7 @@ const nullText=(value:string|null)=>value===null||value===''?'—':value;
 const formInput='w-full min-w-0 rounded border border-[#c3c6d7] bg-white px-2 py-1 text-xs text-[#191b24] focus-visible:outline-2 focus-visible:outline-[#346ef6]';
 // Unlike full-width text fields, the weight value/unit controls must keep independent widths.
 const weightControl='min-w-0 shrink-0 rounded border border-[#c3c6d7] bg-white px-2 py-1 text-xs text-[#191b24] focus-visible:outline-2 focus-visible:outline-[#346ef6]';
-const editText='text-xs text-[#0053da] hover:underline disabled:text-slate-400';
+const editText='text-xs text-[var(--fu-primary)] hover:underline disabled:text-slate-400';
 export interface FabricV2InlineDraftProps{
  original:FabricCatalogItem|null;mode:'create'|'update';busy?:boolean;
  onCancel():void;onSave(payload:FabricPayload):Promise<void>;
@@ -176,7 +178,7 @@ export function FabricV2Table({
   <LibraryPagination label="面料列表顶部分页" page={page} onPage={onPage} summary={<>共 {page.total} 条面料 · 每页 {page.limit} 条</>} className="border-b border-slate-200 px-3 py-2"/>
   <p className="v2-table-scroll-hint">左右滑动查看全部字段</p>
   <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="面料列表，可左右滚动查看全部字段">
-   <table className={'v2-library-table w-full border-collapse text-left text-xs text-[#191b24] '+(editing?'min-w-[1300px]':'min-w-[1200px]')}>
+   <DataTable className={'v2-library-table w-full border-collapse text-left text-xs text-[#191b24] '+(editing?'min-w-[1300px]':'min-w-[1200px]')}>
     <colgroup>{shown.map(column=><col key={column.key} style={widthOf(column.key)}/>)}</colgroup>
     <thead><tr className="border-b border-[#c3c6d7] bg-[#f8fafc] text-[#475569]">
      {shown.map(column=><SortableHeader key={column.key} column={column} sort={sort} onSort={toggleSort}
@@ -193,7 +195,7 @@ export function FabricV2Table({
        {shown.map(column=><React.Fragment key={column.key}>{renderCell(item,column.key)}</React.Fragment>)}
       </tr>)}
     </tbody>
-   </table>
+   </DataTable>
    {!rows.length&&!creating?<p className="py-16 text-center text-sm text-[#64748b]">没有匹配的面料，请调整或清空筛选条件。</p>:null}
   </div>
   <LibraryPagination label="面料分页" page={page} onPage={onPage} summary={<>共 {page.total} 条面料 · 每页 {page.limit} 条</>} className="mt-auto border-t border-slate-200 px-3 py-2"/>
@@ -295,16 +297,16 @@ export function FabricLibraryV2({apiFetch,canManage=false,allowExport=true,onVie
     <Plus size={15}/>新增面料</button>:null}
    </div>
   </header>
-  <div className={border+' v2-fabric-filterbar v2-library-filters flex flex-wrap items-center gap-3 p-3'}>
+  <FilterBar className={border+' v2-fabric-filterbar v2-library-filters flex flex-wrap items-center gap-3 p-3'}>
    {([['fabricNo','品号'],['fabricName','品名'],['composition','成分']] as const).map(([key,label])=><label key={key} className="flex items-center gap-2 text-xs">
     <Search size={15} className="text-slate-500"/>
-    <input aria-label={'搜索'+label} maxLength={100}
+    <SearchInput embedded searchType="text" aria-label={'搜索'+label} maxLength={100}
      placeholder={label} className="v2-fabric-filterinput"
-     value={filters[key]??''} onChange={e=>dispatch({type:key,value:e.target.value})}/>
+     value={filters[key]??''} onChange={text=>dispatch({type:key,value:text})}/>
    </label>)}
    
    {(filters.fabricNo||filters.fabricName||filters.composition||filters.query)?<button type="button" className="v2-fabric-reset" onClick={()=>dispatch({type:'reset'})}><ActionIcon name="reset"/>清空筛选</button>:null}
-  </div>
+  </FilterBar>
   {loading?<p role="status" className="rounded border bg-white p-3 text-sm text-slate-500">正在查找面料…</p>:null}
   {failure?<p role="alert" className="rounded border border-rose-200 bg-white p-3 text-sm text-rose-700">
    {failure}<button type="button" onClick={refresh} className="ml-3 underline"><ActionIcon name="refresh"/>重试</button></p>:null}

@@ -11,8 +11,10 @@ import {pathToFileURL} from 'node:url';
 const [mode,query='']=process.argv.slice(2);
 if(mode==='--list'){
  const labels={p0:'P0',p1:'P1',project:'业务组件',component:'基础组件',example:'业务示例',tokens:'设计变量'};
+ const {templates}=await import('./workspace-templates.mjs');
  const rows=catalog.flatMap(group=>group.items.map(([id,name])=>
    [labels[group.kind],group.title,id,name,'v'+revision(id),'桌面基准：'+effective({},id),group.kind==='component'?'公共导出':'核对业务实现或示例'].join(' / ')));
+ rows.push(...templates.map(t=>['页面模板',t.title,t.source,t.route].join(' / ')));
  console.log(rows.filter(row=>row.toLowerCase().includes(query.trim().toLowerCase())).join('\n')||'未找到匹配项');
  process.exit(0);
 }

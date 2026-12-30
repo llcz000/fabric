@@ -101,7 +101,9 @@ for(const width of [1440,360])test('rendered control baseline across pattern vie
  await expect(panel.getByRole('button',{name:'白色',exact:true}).locator('.pattern-swatch')).toHaveCSS('background-color','rgb(255, 255, 255)');
  await expect(panel.getByRole('button',{name:'多彩',exact:true}).locator('.pattern-swatch')).toHaveCSS('background-image',/conic-gradient/);
  const blue=panel.getByRole('button',{name:'蓝色',exact:true});
- await blue.click();await expect(blue).toHaveCSS('background-color','rgb(234, 242, 255)');
+ await blue.click();await expect(blue).toHaveAttribute('aria-pressed','true');
+ await expect(blue).toHaveCSS('border-top-color','rgb(139, 52, 89)');
+ await page.mouse.move(0,0);await expect(blue).toHaveCSS('background-color','rgb(246, 230, 235)');
  await expect(blue.locator('svg')).toBeVisible();
  await expect(panel.getByText(/清空色系|完成/)).toHaveCount(0);
  await page.keyboard.press('Escape');
@@ -124,7 +126,9 @@ for(const width of [1440,360])test('rendered control baseline across pattern vie
  const create=page.getByRole('dialog',{name:'新增花型',exact:true});
  await checkFieldBaseline(create);
  await create.getByText('花型色系',{exact:true}).click();
- await expect(create.locator('.pattern-color-options .pattern-swatch')).toHaveCount(12);
+ const colors=create.getByRole('group',{name:'花型色系选项',exact:true});
+ await expect(colors.locator('.pattern-swatch')).toHaveCount(12);
+ await expect(colors.getByLabel('选择自定义色值')).toHaveAttribute('type','color');
  await create.getByRole('button',{name:'取消',exact:true}).click();
  await expect(create).toHaveCount(0);
  for(const trigger of ['修改 G0076 色系','修改 G0076 题材标签','编辑花型及配色 G0076','导入花型库']){
@@ -257,8 +261,10 @@ for(const width of [1440,360])test('stable tag popovers, checkmarks, keyboard an
    await option.click();
    await expect(option).toHaveAttribute('aria-pressed','true');
    await expect(option.locator('svg')).toBeVisible();
-   await expect(option).toHaveCSS('background-color','rgb(234, 242, 255)');
-   await expect(option).toHaveCSS('color','rgb(0, 83, 218)');
+   await expect(option).toHaveCSS('border-top-color','rgb(139, 52, 89)');
+   await page.mouse.move(0,0);
+   await expect(option).toHaveCSS('background-color','rgb(246, 230, 235)');
+   await expect(option).toHaveCSS('color','rgb(139, 52, 89)');
    await expect(option).toHaveCSS('font-size','14px');
    await expect(option).toHaveCSS('font-weight','500');
    await expect(trigger.locator('span').first()).toHaveCSS('font-size','13px');

@@ -39,7 +39,7 @@
 .dq-calendar footer{border-top:1px solid #e7eaf0;padding-top:12px;font-size:12px}
 .dq-calendar footer button{flex:none}
 .dq-actions>div>button svg,.dq-actions .relative>button svg{display:none}
-.dq .dq-actions>div>button,.dq .dq-actions .relative>button{color:#1554ad}
+.dq .dq-actions>div>button,.dq .dq-actions .relative>button{color:var(--fu-primary)}
 .dq>footer nav>div{justify-content:center}
 
 .dq-chips button{font-size:12px;background:#edf4ff;color:#174695;padding:4px 9px;border-radius:6px}
@@ -66,7 +66,7 @@
 .dq-actions>div{display:flex;align-items:center;justify-content:center;gap:4px}
 .dq-actions button{padding:6px;white-space:nowrap;border-radius:6px}
 .dq-actions button:hover,.dq-tabs button:hover,.dq-tools button:not(.dq-primary):hover{background:#e6edfa}
-.dq-preview{background:#f1f5fb;color:#184992}
+.dq-preview{background:var(--fu-selected);color:var(--fu-primary)}
 .dq-menu{position:absolute;right:0;top:100%;z-index:4;background:white;box-shadow:0 3px 16px #22334b29;border-radius:8px;padding:5px}
 .dq-menu button{width:100%}
 .dq tr:nth-last-child(-n+2) .dq-menu{top:auto;bottom:100%}

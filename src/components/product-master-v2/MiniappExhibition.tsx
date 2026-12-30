@@ -1,3 +1,4 @@
+import {OrderedGallery,EditForm} from '../ui/fabric/Workspace';
 import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {CircleMinus} from 'lucide-react';
 import {uploadImageAsset} from '../../lib/imageAssets';
@@ -233,7 +234,7 @@ export function MiniappExhibition({apiFetch}:{apiFetch:typeof fetch}){
   {section!=='spotlight'&&!error&&(!settings||(section==='featured'&&!saved))&&<p role="status">正在读取…</p>}
   {section==='themes'&&settings&&<>
    {!themes.length&&<p>暂无展出主题。新增主题后可在花型库分配。</p>}
-   <ol className="expo-grid" aria-label="主题顺序">
+   <OrderedGallery className="expo-grid" aria-label="主题顺序">
     {themes.map((t,i)=><SortTile key={t.id} index={i} count={themes.length} disabled={busy} onMove={(from,to)=>{setNotice('');setThemeOrder(move(themes,from,to));}}>
      <div className="expo-theme-cover" style={{backgroundColor:t.backgroundColor??undefined}}>
       <ExhibitionAsset variant="preview" apiFetch={apiFetch} id={t.coverAssetId} alt={t.title+'封面'}/>
@@ -250,11 +251,11 @@ export function MiniappExhibition({apiFetch}:{apiFetch:typeof fetch}){
        aria-label={'删除主题 '+t.title} data-prd-tip="删除主题"><ActionIcon name="delete"/></button>
      </div>
     </SortTile>)}
-   </ol>
+   </OrderedGallery>
   </>}
   {section==='featured'&&saved&&<>
    {!items.length&&<p>暂无精选作品，请在花型库按货号加入精选。</p>}
-   <ol aria-label="首页精选顺序" className="expo-grid">
+   <OrderedGallery aria-label="首页精选顺序" className="expo-grid">
     {items.map((item,index)=>{
      const position=playing.indexOf(item);
      return <SortTile key={item.id} index={index} count={items.length} disabled={busy} onMove={(from,to)=>setItems(move(items,from,to))}>
@@ -270,11 +271,11 @@ export function MiniappExhibition({apiFetch}:{apiFetch:typeof fetch}){
       </div>
      </SortTile>;
     })}
-   </ol>
+   </OrderedGallery>
   </>}
   {section==='spotlight'&&<MiniappSpotlightEditor request={request} apiFetch={apiFetch} onBusyChange={setSpotlightBusy}/>}
   {draft&&<ExhibitionDialog title={draft.id?'编辑主题':'新增主题'} busy={busy} className="expo-theme-dialog" onClose={()=>void closeTheme()}>
-   <form id="expo-theme-editor" className="prd-media-dialog-body" onSubmit={event=>{event.preventDefault();void saveTheme();}}>
+   <EditForm id="expo-theme-editor" className="prd-media-dialog-body" onSubmit={event=>{event.preventDefault();void saveTheme();}}>
     <fieldset disabled={busy} className="expo-theme-fields">
      <div className="expo-details">
       <label>主题名称<input required maxLength={80} value={draft.title} onChange={e=>setDraft({...draft,title:e.target.value})}/></label>
@@ -306,7 +307,7 @@ export function MiniappExhibition({apiFetch}:{apiFetch:typeof fetch}){
      </div>
     </fieldset>
     {error&&<p role="alert">{error}</p>}
-   </form>
+   </EditForm>
    <footer>
     <small>{themeDirty?'排序需单独保存':''}</small>
     <div className="flex gap-2">

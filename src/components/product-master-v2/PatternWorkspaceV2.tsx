@@ -1,3 +1,4 @@
+import {EditForm} from '../ui/fabric/Workspace';
 import {ColorFilter} from './ColorFilter';
 import {Plus,Trash2} from 'lucide-react';
 import {ImageUploadField} from './ImageUploadField';
@@ -143,7 +144,7 @@ export function CreatePattern({apiFetch,onCancel,onSaved,onUpload,resolveImages}
  return <dialog ref={dialog} aria-label="新增花型" className="pattern-create-dialog" onCancel={event=>{
   if(event.target===event.currentTarget){event.preventDefault();void cancel();}
  }}>
-  <form onSubmit={event=>void submit(event)}>
+  <EditForm onSubmit={event=>void submit(event)}>
    <header className="pattern-create-header"><h2>新增花型</h2></header>
    <div className="pattern-create-body">
     <section aria-label="花型资料" className="pattern-create-base">
@@ -222,7 +223,7 @@ export function CreatePattern({apiFetch,onCancel,onSaved,onUpload,resolveImages}
      </div>
     </div>
    </footer>
-  </form>
+  </EditForm>
  </dialog>;
 }
 

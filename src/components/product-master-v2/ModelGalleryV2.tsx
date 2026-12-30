@@ -1,3 +1,5 @@
+import {Button} from '../ui/fabric';
+import {ImageWall} from '../ui/fabric/Workspace';
 import {useEffect,useRef,useState} from 'react';
 import {Plus,Trash2,Image as ImageIcon} from 'lucide-react';
 import {uploadImageAsset} from '../../lib/imageAssets';
@@ -120,11 +122,11 @@ export function ModelGalleryV2({apiFetch,canManage=true}:{apiFetch:typeof fetch;
    <label>参考尺寸（可留空）<input className="block w-32 rounded border p-2" value={reference} onChange={e=>setReference(e.target.value)} inputMode="decimal" placeholder="厘米"/></label>
    <label className="flex-1">备注（可留空）<input className="block w-full min-w-36 rounded border p-2" maxLength={400} value={note} onChange={e=>setNote(e.target.value)}/></label>
    <input ref={inputRef} type="file" accept="image/jpeg,image/png,image/webp,image/gif" multiple className="sr-only" aria-label="上传模特图片" onChange={e=>void add(e.target.files)}/>
-   <button className="inline-flex items-center gap-1 rounded bg-[#346ef6] px-3 py-2 text-white disabled:opacity-50" disabled={busy} type="button" onClick={()=>inputRef.current?.click()}><Plus size={15}/>{busy?'正在处理…':'导入模特'}</button>
+   <Button disabled={busy} type="button" onClick={()=>inputRef.current?.click()}><Plus size={15}/>{busy?'正在处理…':'导入模特'}</Button>
   </div>}
   {error&&<p role="alert" className="rounded border border-rose-200 bg-white p-2 text-sm text-rose-700">{error}<button type="button" onClick={refresh} className="ml-2 underline">重试</button></p>}
   <LibraryPagination label="模特列表顶部分页" page={pagination} summary={<>共 {data.total} 张</>} onPage={setOffset} disabled={paginationPending}/>
-  <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
+  <ImageWall className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
   {data.items.map(item=><article key={item.id} className="overflow-hidden rounded-lg border border-[#c3c6d7] bg-white">
     <div className="relative aspect-[3/4] w-full bg-slate-50">
     <ModelPreviewImage key={item.assetId+':'+retry} apiFetch={apiFetch} assetId={item.assetId} alt={'模特 '+item.modelNo}
@@ -132,11 +134,11 @@ export function ModelGalleryV2({apiFetch,canManage=true}:{apiFetch:typeof fetch;
     </div>
     <div className="space-y-1 p-2 text-xs"><strong>{item.modelNo}</strong><p>{categories[item.category]} · {angles[item.angle]}</p>
     <p className="h-4 truncate" title={item.note}>{item.note}</p>
-    {canManage&&<div className="flex gap-3 pt-1"><button type="button" disabled={busy} className="text-[#0053da]" onClick={()=>{setEditing(item);setEditCategory(item.category);setEditAngle(item.angle);setEditNote(item.note);setEditReference(item.referenceCm?.toString()??'');setEditImage(null);setEditError('');}}>编辑</button>
+    {canManage&&<div className="flex gap-3 pt-1"><Button variant="quiet" type="button" disabled={busy} onClick={()=>{setEditing(item);setEditCategory(item.category);setEditAngle(item.angle);setEditNote(item.note);setEditReference(item.referenceCm?.toString()??'');setEditImage(null);setEditError('');}}>编辑</Button>
     <button type="button" disabled={busy} className="inline-flex items-center gap-1 text-rose-700" onClick={()=>setDeleting(item)}><Trash2 size={12}/>删除</button></div>}
     </div>
    </article>)}
-  </div>
+  </ImageWall>
   {!data.items.length&&<p className="rounded border bg-white p-8 text-center text-sm text-slate-500">暂无模特图片</p>}
   <LibraryPagination label="模特分页" page={pagination} summary={<>共 {data.total} 张</>} onPage={setOffset} disabled={paginationPending}/>
   {editing&&<div className="fixed inset-0 z-50 grid place-items-center bg-black/50 p-3" role="presentation"><div ref={dialogRef} role="dialog" aria-modal="true" aria-label={'编辑 '+editing.modelNo} className="max-h-[calc(100dvh-1.5rem)] w-full max-w-sm space-y-3 overflow-y-auto rounded-xl bg-white p-5 text-sm">
