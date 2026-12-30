@@ -178,4 +178,25 @@ function Gallery(){
   {(volatile||message)&&<div className="message" role="status">{volatile?'浏览器缓存不可用，请留意项目保存状态并导出记录':message}</div>}
  </div>
 }
-createRoot(document.getElementById('root')!).render(<Gallery/>);
+function PhonePreview(){
+ const [wide,setWide]=useState(()=>innerWidth>699);
+ useEffect(()=>{
+  const resize=()=>setWide(innerWidth>699);
+  window.addEventListener('resize',resize);
+  return ()=>window.removeEventListener('resize',resize);
+ },[]);
+ return wide?<iframe className="phone-screen" title="手机预览" src="#RadioGroup"/>:<SamplingPhone/>;
+}
+function SamplingPhone(){
+ const section=sections.find(group=>group.items.some(([id])=>id==='RadioGroup'))!;
+ return <main className="sampling-phone">
+  <div className="phone-title"><strong>Fabric UI</strong><Badge tone="info">手机预览</Badge></div>
+  <h1>选样与详情</h1>
+  {section.items.map(([id,title])=><section className="phone-card" key={id} id={id}>
+    <h2>{title}</h2>
+    {workbenchExamples[id][1]}
+  </section>)}
+ </main>;
+}
+const phone=location.hash==='#mobile-sampling'||(matchMedia('(max-width:699px)').matches&&['RadioGroup','Disclosure','DetailGroup'].includes(location.hash.slice(1)));
+createRoot(document.getElementById('root')!).render(phone?<PhonePreview/>:<Gallery/>);

@@ -175,7 +175,7 @@ function RadioDemo(){
 function DisclosureDemo(){
  return <Disclosure summary="已选作品（2 款）">
   <div className="wb-stack">{[[a,'G0315-1','人丝顺纡绉'],[b,'G0626-2','真丝双绉']].map(([url,code,name])=>
-   <div key={code} className="wb-row"><img src={url} width={48} height={60} alt={name}/><strong>{code}</strong>{name}</div>)}</div>
+   <div key={code} className="wb-row"><img src={url} width={48} height={60} className="sampling-preview-image" alt={name}/><strong>{code}</strong>{name}</div>)}</div>
  </Disclosure>;
 }
 function DetailDemo(){

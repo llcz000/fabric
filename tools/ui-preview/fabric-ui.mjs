@@ -156,9 +156,9 @@ if(mode==='--serve'||checking){
    await button('更换客户').click();await p.getByRole('button',{name:/南风女装/}).click();await button('取消').click();
    assert((await p.locator('.customer strong').innerText())==='江南服饰');checks.push('客户搜索、整行选中、确认与撤销');
    await visit('设计变量');assert.equal(await p.locator('.tokens i').count(),12);await shot('palette');
-   assert.equal(ids.filter(id=>effective({},id)==='通过').length,39);
-   assert.equal(effective({},'DetailGroup'),'修改后待复验');
-   for(const id of ['RadioGroup','Disclosure'])assert.equal(effective({},id),'新增待验收');
+   assert.equal(ids.filter(id=>effective({},id)==='通过').length,42);
+   assert.equal(effective({DetailGroup:{state:'通过',version:1}},'DetailGroup'),'通过');
+   for(const id of ['RadioGroup','Disclosure'])assert.equal(effective({},id),'通过');
    assert.equal(effective({},'Button',2),'修改后待复验');
    assert.equal(effective({},'PatternTile',2),'通过');
    assert.equal(effective({},'PatternTile',3),'修改后待复验');
@@ -326,6 +326,23 @@ if(mode==='--serve'||checking){
    }
    checks.push('目录逐项核对示例和用法');
    assert.deepEqual(errors,[]);
+   for(const width of [320,390,430]){
+    const phone=await browser.newPage({viewport:{width,height:844},hasTouch:true,isMobile:true});
+    phone.setDefaultTimeout(4500);
+    await phone.goto(url+'#mobile-sampling');
+    const radios=phone.getByRole('radio');
+    await phone.getByText('新建客户',{exact:true}).tap();
+    assert(await radios.nth(1).isChecked());assert(await radios.last().isDisabled());
+    const summary=phone.locator('summary');
+    await summary.tap();await phone.getByText('G0315-1').waitFor();
+    await phone.getByText('查看长备注').tap();await phone.getByText(/春夏连衣裙/).waitFor();
+    assert(await phone.evaluate(()=>document.documentElement.scrollWidth<=innerWidth&&
+     [...document.querySelectorAll('.fu-radio label,summary,.fu-button')].every(el=>el.getBoundingClientRect().height>=44)));
+    await phone.screenshot({path:dir+'/sampling-phone-'+width+'.png',fullPage:true});
+    await summary.tap();assert(!await phone.getByText('G0315-1').isVisible());
+    await phone.close();
+   }
+   checks.push('320、390、430 触控单选、展开收起、长备注及横向溢出');
    await publishPreview();
    const offline=await browser.newPage({viewport:{width:1280,height:850}});
    offline.setDefaultTimeout(4000);

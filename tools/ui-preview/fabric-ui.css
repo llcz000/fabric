@@ -204,3 +204,13 @@ article pre:last-child{border-radius:0 0 13px 13px}
 .wb-custom .wb-chip{padding-right:34px;overflow-wrap:anywhere}
 .wb-custom>button:last-child{position:absolute;right:5px;top:50%;transform:translateY(-50%);padding:5px;border-radius:50%;color:var(--fu-muted)}
 .wb-custom>button:last-child:hover{background:var(--fu-bg);color:var(--fu-danger)}
+
+.sampling-phone{width:min(100%,430px);margin:auto;padding:calc(16px + env(safe-area-inset-top)) 14px calc(20px + env(safe-area-inset-bottom));box-sizing:border-box}
+.sampling-phone .phone-title{display:flex;justify-content:space-between;align-items:center;color:var(--fu-primary)}
+.sampling-phone h1{font-size:22px;font-weight:600;margin:12px 0 16px}
+.sampling-phone .phone-card{background:var(--fu-bg);padding:14px;border-radius:12px;margin-bottom:12px;border:1px solid var(--fu-line)}
+.sampling-phone h2{margin:0 0 12px;color:var(--fu-muted);font-size:13px;font-weight:500}
+.sampling-preview-image{width:48px;height:60px;object-fit:cover;flex:none}
+.sampling-phone .wb-row{flex-wrap:wrap}
+
+.phone-screen{display:block;width:390px;max-width:100%;height:min(844px,100dvh);margin:auto;border:0;box-shadow:var(--fu-ring)}

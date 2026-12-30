@@ -1,3 +1,4 @@
+import {RadioGroup,DetailGroup,Disclosure} from '../ui/fabric/Workspace';
 import {Button,SearchInput,FormField,Dialog,Badge,Empty,Textarea} from '../ui/fabric';
 import {DialogDismissButton} from '../ui/DialogDismissButton';
 import React,{useEffect,useMemo,useRef,useState} from 'react';
@@ -256,21 +257,19 @@ export function MiniappTodo({apiFetch,onOpen,query,visible,onCount,trigger}:{
      :<Button ref={prepareButton} type="button" disabled={busy} onClick={()=>void save('start',{})}>{busy?'正在备样…':'备样'}</Button>}
    </>}>
    <div className="miniapp-review-body">
-    <section className="miniapp-review-submission" aria-labelledby="miniapp-submission-heading">
-     <h3 id="miniapp-submission-heading">本次提交</h3>
-     <dl className="mt-2 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1.5">
-      <dt>公司名称</dt><dd className="font-semibold">{submitted.company}</dd>
-      <dt>联系人</dt><dd>{submitted.contact}</dd>
-      <dt>手机号</dt><dd className="tabular-nums">{submitted.phone}</dd>
-      <dt>收货地址</dt><dd>{submitted.address}</dd>
-      {submitted.brand&&<><dt>品牌</dt><dd>{submitted.brand}</dd></>}
-      {submitted.priceBand&&<><dt>偏好价格段</dt><dd>{submitted.priceBand}</dd></>}
-     </dl>
-     <details className="miniapp-review-details">
-      <summary>已选作品 · {active.items.length} 个配色</summary>
+    <div className="miniapp-review-submission">
+     <DetailGroup title="本次提交" items={[
+      {label:'公司名称',value:<strong>{submitted.company}</strong>},
+      {label:'联系人',value:submitted.contact},
+      {label:'手机号',value:<span className="tabular-nums">{submitted.phone}</span>},
+      {label:'收货地址',value:submitted.address},
+      ...(submitted.brand?[{label:'品牌',value:submitted.brand}]:[]),
+      ...(submitted.priceBand?[{label:'偏好价格段',value:submitted.priceBand}]:[])
+     ]}/>
+     <Disclosure summary={'已选作品 · '+active.items.length+' 个配色'}>
       <ul className="space-y-1 pb-1">{active.items.map(item=><li key={item.productId}>{item.patternNo}-{item.colorNo} · {item.fabricName}</li>)}</ul>
-     </details>
-    </section>
+     </Disclosure>
+    </div>
     {active.needsMatch?<section aria-labelledby="miniapp-match-heading" className="min-w-0 space-y-3">
      <h3 id="miniapp-match-heading">客户档案匹配</h3>
      <form className="miniapp-review-search space-y-1" onSubmit={event=>{event.preventDefault();if(!busy&&!searching)void search(keyword,active);}}>
@@ -286,15 +285,13 @@ export function MiniappTodo({apiFetch,onOpen,query,visible,onCount,trigger}:{
         disabled={busy} onClick={()=>{setKeyword(submitted.phone);void search(submitted.phone,active);}}>按提交手机号查</Button>}
       </div>
      </form>
-     {results&&results.items.length>0&&<fieldset className="min-w-0 space-y-2" disabled={busy}>
-      <legend className="mb-1 font-semibold">选择客户</legend>
-      {results.items.map(candidate=>{
+     {results&&results.items.length>0&&<RadioGroup label="选择客户" name="miniapp-customer" disabled={busy}
+      value={customerId} onChange={selectCustomer} options={[
+       ...results.items.map(candidate=>{
        const {displayName,region,brands,contacts}=candidate.profile;
        const phoneMatch=contacts.find(person=>samePhone(person,submitted.phone));
        const preview=phoneMatch??contacts.find(person=>person.name);
-       return <label className="miniapp-review-choice" key={candidate.id}>
-        <input type="radio" name="miniapp-customer" value={candidate.id} checked={customerId===candidate.id} onChange={()=>selectCustomer(candidate.id)}/>
-        <span className="min-w-0">
+       return {value:candidate.id,label:<span className="min-w-0">
          <span className="block font-medium">{displayName}</span>
          {(region||brands[0]||preview)&&<span className="miniapp-review-muted block">{[region,brands[0],preview?.name,preview?.phone].filter(Boolean).join(' / ')}</span>}
          <span className="flex flex-wrap gap-x-2">
@@ -302,34 +299,27 @@ export function MiniappTodo({apiFetch,onOpen,query,visible,onCount,trigger}:{
           {phoneMatch&&<Badge tone="info">手机号一致</Badge>}
          </span>
         </span>
-       </label>;
-      })}
-      {canCreate&&<label className="miniapp-review-choice">
-       <input type="radio" name="miniapp-customer" value={newRecord} checked={customerId===newRecord} onChange={()=>selectCustomer(newRecord)}/>
-       <span>按提交资料新建客户</span>
-      </label>}
-     </fieldset>}
+       };
+      }),
+      ...(canCreate?[{value:newRecord,label:'按提交资料新建客户'}]:[])
+     ]}/>}
      {results?.total===0&&results.nameStatus==='editable'&&<Button variant="secondary" type="button" disabled={busy}
       onClick={()=>{setKeyword(submitted.company);void search(submitted.company,active);}}>查看同名客户</Button>}
      {results?.nameStatus==='restricted'&&<p className="miniapp-review-muted" role="note">提交的公司已有同名档案，当前账号无权关联。请联系管理员或客户负责人处理。</p>}
      {creatingCustomer&&<p className="miniapp-review-muted">{submitted.company} / {submitted.contact} / {submitted.phone}</p>}
-     {customer&&<fieldset className="min-w-0 space-y-2" disabled={busy}>
-      <legend className="mb-1 font-semibold">选择联系人</legend>
-      {contacts.map(person=><label className="miniapp-review-choice" key={person.id}>
-       <input type="radio" name="miniapp-contact" value={person.id} checked={contactId===person.id} onChange={()=>{setContactId(person.id);setDetailError('');}}/>
-       <span className="min-w-0">
+     {customer&&<RadioGroup label="选择联系人" name="miniapp-contact" disabled={busy}
+      value={contactId} onChange={id=>{setContactId(id);setDetailError('');}} options={[
+       ...contacts.map(person=>({value:person.id,label:<span className="min-w-0">
         <span className="font-medium">{person.name}</span>
         <span className="miniapp-review-muted ml-2 tabular-nums">{person.phone||'未登记手机号'}</span>
         {recommended(person,submitted)?<span className="ml-2"><Badge tone="info">{exactContacts===1?'推荐关联':'姓名及手机号一致'}</Badge></span>
          :samePhone(person,submitted.phone)&&<span className="ml-2"><Badge tone="info">手机号一致</Badge></span>}
         {exactContacts>1&&person.address&&<span className="miniapp-review-muted block">{person.address}</span>}
        </span>
-      </label>)}
-      <label className="miniapp-review-choice">
-       <input type="radio" name="miniapp-contact" value={newRecord} checked={contactId===newRecord} onChange={()=>{setContactId(newRecord);setDetailError('');}}/>
-       <span><span className="block font-medium">新增联系人</span><span className="miniapp-review-muted">{submitted.contact} / {submitted.phone}</span></span>
-      </label>
-     </fieldset>}
+       })),
+       {value:newRecord,label:<span><span className="block font-medium">新增联系人</span><span className="miniapp-review-muted">{submitted.contact} / {submitted.phone}</span></span>
+       }
+      ]}/>}
     </section>:<section className="space-y-2" aria-labelledby="miniapp-ready-heading">
      <h3 id="miniapp-ready-heading">待备样</h3>
      {association&&<p role="status">已关联至<strong className="ml-1">{association.company}</strong> / {association.contact}</p>}

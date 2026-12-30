@@ -144,7 +144,7 @@ export function CustomerPicker({open,trigger,rows,query,onQueryChange,selectedId
 }
 
 export function RadioGroup({label,options,value,onChange,name,disabled=false}:{
- label:string;options:readonly {value:string;label:string;disabled?:boolean}[];
+ label:string;options:readonly {value:string;label:ReactNode;disabled?:boolean}[];
  value:string;onChange:(value:string)=>void;name?:string;disabled?:boolean;
 }){
  const group=React.useId();
@@ -169,7 +169,7 @@ export function DetailGroup({title,extra,items}:{
  title:string;extra?:ReactNode;items:readonly {label:string;value?:ReactNode}[];
 }){
  return <section className="fu-details" aria-label={title}>
-  <header><strong>{title}</strong>{extra}</header>
+  <div className="fu-details-heading"><h3>{title}</h3>{extra}</div>
   <dl>{items.map(({label,value})=><div key={label}>
    <dt>{label}</dt><dd>{value==null||value===''?'—':value}</dd>
   </div>)}</dl>

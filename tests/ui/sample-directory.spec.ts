@@ -120,9 +120,14 @@ test('miniapp customer review compares candidates and requires an explicit conta
   const confirm=dialog.getByRole('button',{name:'关联现有联系人'});
   await expect(dialog.getByRole('heading',{name:'本次提交'})).toBeVisible();
   await expect(search.locator('..')).toHaveClass(/fu-search/);await expect(search.locator('..').locator('svg').first()).toBeVisible();await expect(search.locator('..').getByRole('button',{name:'清空搜索'})).toBeVisible();
-  await expect(dialog).toHaveClass(/fu-layer/);await expect(dialog.locator('button:not([data-variant]):not([data-dialog-dismiss])')).toHaveCount(0);await expect(dialog.getByRole('button',{name:'关闭小程序选样单 111',exact:true}).locator('svg')).toBeVisible();await expect(search).toHaveCSS('font-size','14px');await expect(search.locator('..')).toHaveCSS('border-color','rgb(206, 193, 184)');await expect(dialog.getByRole('button',{name:'搜索',exact:true})).toHaveAttribute('data-variant','secondary');await expect(dialog.getByRole('button',{name:'确认关联'})).toHaveAttribute('data-variant','primary');
+  await expect(dialog).toHaveClass(/fu-layer/);await expect(dialog.locator('button:not([data-variant]):not([data-dialog-dismiss])')).toHaveCount(0);await expect(dialog.getByRole('button',{name:'关闭小程序选样单 111',exact:true}).locator('svg')).toBeVisible();await expect(search).toHaveCSS('font-size',width===360?'16px':'14px');await expect(search.locator('..')).toHaveCSS('border-color','rgb(206, 193, 184)');await expect(dialog.getByRole('button',{name:'搜索',exact:true})).toHaveAttribute('data-variant','secondary');await expect(dialog.getByRole('button',{name:'确认关联'})).toHaveAttribute('data-variant','primary');
   await expect(dialog.getByText('收货地址',{exact:true})).toBeVisible();
+  await expect(dialog.locator('.fu-details')).toBeVisible();
   const items=dialog.getByText('已选作品 · 1 个配色');
+  if(width===360){
+   expect((await items.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+   expect(await dialog.locator('.fu-body').evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
+  }
   await expect(dialog.getByText('G0886-2 · 轻薄印花雪纺')).toBeHidden();
   await items.click();
   await expect(dialog.getByText('G0886-2 · 轻薄印花雪纺')).toBeVisible();

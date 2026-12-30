@@ -2,8 +2,8 @@ import {catalog} from './fabric-ui-catalog.mjs';
 
 // Desktop sign-off 2026-12-30. Freeze the reviewed versions independently of live revisions.
 const approved=new Map([
- ...'Button IconButton Tooltip Input SearchInput Select Checkbox Textarea FormField DateRangePicker Dialog Drawer Tabs Pagination Badge Empty Skeleton CustomerPicker Tokens RankingTile GalleryTabs SamplePatternThumbnail PatternPreview FabricSearchSelect BatchActions Toast StatCard DetailGroup'.split(' ').map(id=>[id,1]),
- ...'PatternTile SampleProductTile ProductPatternTile TagMultiSelect DataTable FilterBar ConfirmDialog ActionMenu SegmentedControl'.split(' ').map(id=>[id,2]),
+ ...'Button IconButton Tooltip Input SearchInput Select Checkbox Textarea FormField DateRangePicker Dialog Drawer Tabs Pagination Badge Empty Skeleton CustomerPicker Tokens RankingTile GalleryTabs SamplePatternThumbnail PatternPreview FabricSearchSelect BatchActions Toast StatCard RadioGroup Disclosure'.split(' ').map(id=>[id,1]),
+ ...'PatternTile SampleProductTile ProductPatternTile TagMultiSelect DataTable FilterBar ConfirmDialog ActionMenu SegmentedControl DetailGroup'.split(' ').map(id=>[id,2]),
  ...'ImageUploadField ColorFilter ImageManager'.split(' ').map(id=>[id,3]),
 ]);
 export const approvedVersion=id=>approved.get(id);
@@ -27,6 +27,7 @@ export function normalize(raw){
 }
 export function effective(book,id,current=revision(id)){
  const record=book[id]??{state:approved.has(id)?'通过':'',note:'',version:approvedVersion(id)??1};
+ if(id==='DetailGroup'&&record.version<current&&approvedVersion(id)===current)return '通过';
  if(record.version!==current&&record.state)return '修改后待复验';
  return record.state||(approved.has(id)||book[id]?.version>1?'待验收':'新增待验收');
 }

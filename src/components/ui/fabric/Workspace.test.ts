@@ -41,5 +41,5 @@ test('sampling controls use native groups, collapsible content and aligned value
  assert.match(group,/checked=""/);assert.match(group,/disabled=""/);
  assert.match(render(h(Disclosure,{summary:'已选作品',open:true},'内容')),/<details[^>]* open=""><summary>已选作品/);
  const details=render(h(DetailGroup,{title:'信息',items:[{label:'数量',value:0},{label:'备注'}]}));
- assert.match(details,/<dd>0<\/dd>/);assert.match(details,/<dd>—<\/dd>/);
+ assert.match(details,/<h3>信息<\/h3>/);assert.match(details,/<dd>0<\/dd>/);assert.match(details,/<dd>—<\/dd>/);
 });
