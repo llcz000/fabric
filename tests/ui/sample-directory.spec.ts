@@ -263,20 +263,23 @@ test('miniapp customer review remembers the original exact company and only crea
  expect(await page.evaluate(()=>(window as any).scanSelectionFixture.miniappMatches)).toEqual([{revision:1,customerId:'2'}]);
 });
 
-test('customer name is the only details entry and supports keyboard without making the row clickable',async({page})=>{
- await page.setViewportSize({width:360,height:800});await page.goto(entry);
- const row=page.getByRole('article').first(),name=row.getByRole('button',{name:'选样明细 林女士',exact:true});
- await expect(name).toHaveText('林女士');await expect(row.getByRole('button',{name:'明细',exact:true})).toHaveCount(0);
- await row.locator('time').click();await row.getByText('6 款 / 1 张色卡').click();
- await expect(page.getByRole('dialog',{name:'选样速览'})).toBeVisible();
- await page.keyboard.press('Escape');
- await expect(row.locator('.sample-directory-quantity')).toBeFocused();
- await row.click({position:{x:1,y:1}});await expect(page.getByRole('region',{name:'客户选样明细'})).toHaveCount(0);
- await name.focus();await page.keyboard.press('Enter');await expect(page.getByRole('region',{name:'客户选样明细'})).toBeVisible();
- await expect(page.locator('[data-selection-item]')).toHaveCount(6);
- await page.getByRole('button',{name:'返回列表',exact:true}).click();await name.focus();await page.keyboard.press('Space');await expect(page.getByRole('region',{name:'客户选样明细'})).toBeVisible();
+test('whole order row opens the correct details; counts are plain data and keyboard entry is retained',async({page})=>{
+ for(const width of [1440,360]){
+  await page.setViewportSize({width,height:900});await page.goto(entry+'&batch');
+  const row=page.getByRole('article').filter({has:page.getByRole('button',{name:'选样明细 林女士',exact:true})}),name=row.getByRole('button',{name:'选样明细 林女士',exact:true}),quantity=row.locator('.sample-directory-quantity');
+  await expect(name).toHaveText('林女士');await expect(row.getByRole('button',{name:'明细',exact:true})).toHaveCount(0);
+  await expect(quantity).toHaveText('6 款 / 1 张色卡');expect(await quantity.evaluate(el=>el.tagName)).toBe('SPAN');await expect(quantity).not.toHaveAttribute('title',/速览/);await expect(row.getByRole('button',{name:/速览/})).toHaveCount(0);
+  await row.locator('time').click();await expect(page.getByRole('region',{name:'客户选样明细'})).toBeVisible();await expect(page.locator('.sample-review-detail-head')).toContainText('林女士');await expect(page.locator('[data-selection-item]')).toHaveCount(6);
+  await page.getByRole('button',{name:'返回列表',exact:true}).click();await expect(name).toBeFocused();
+  await quantity.click();await expect(page.getByRole('region',{name:'客户选样明细'})).toBeVisible();await page.getByRole('button',{name:'返回列表',exact:true}).click();
+  await name.focus();await page.keyboard.press('Space');await expect(page.getByRole('region',{name:'客户选样明细'})).toBeVisible();await page.getByRole('button',{name:'返回列表',exact:true}).click();
+  await row.click({position:{x:1,y:1}});await expect(page.getByRole('region',{name:'客户选样明细'})).toBeVisible();await page.getByRole('button',{name:'返回列表',exact:true}).click();
+  await page.getByRole('button',{name:'批量选择',exact:true}).click();
+  const choice=row.getByRole('checkbox');await choice.check();await expect(choice).toBeChecked();await expect(page.getByRole('region',{name:'客户选样明细'})).toHaveCount(0);
+  await page.getByRole('button',{name:'退出批量',exact:true}).click();
+  const deletion=row.getByRole('button',{name:'删除选样单 林女士'});await deletion.click();const confirm=page.getByRole('alertdialog',{name:'删除选样单？'});await expect(confirm).toBeVisible();await expect(page.getByRole('region',{name:'客户选样明细'})).toHaveCount(0);await confirm.getByRole('button',{name:'取消',exact:true}).click();await expect(deletion).toBeFocused();
+ }
 });
-
 test('completed selection shows a transient toast outside the list',async({page})=>{
  await page.goto(entry);
  await page.getByRole('button',{name:'新建选样单',exact:true}).click();
@@ -375,7 +378,7 @@ test('customer selection actions share the document-list button hierarchy at des
   await expect(primary).toHaveAttribute('data-variant','primary');await expect(multi).toHaveAttribute('data-variant','secondary');await expect(search).toBeVisible();
   await expect(primary).toHaveCSS('background-color','rgb(139, 52, 89)');await expect(multi).toHaveCSS('border-color','rgb(206, 193, 184)');await expect(multi).toHaveCSS('color','rgb(52, 38, 44)');
   const row=page.getByRole('article').first(),rowExport=row.getByRole('button',{name:/^导出 Excel/}),deletion=row.getByRole('button',{name:/^删除选样单/});
-  await expect(rowExport).toHaveAttribute('data-variant','quiet');await expect(deletion).toHaveClass(/v2-business-icon-button/);
+  await expect(rowExport).toHaveAttribute('data-variant','quiet');await expect(deletion).toHaveClass(/fu-icon/);await expect(deletion).toHaveAttribute('data-variant','quiet');
   for(const target of [primary,multi,search.locator('..'),rowExport,deletion]){const box=await target.boundingBox();expect(box!.height).toBeGreaterThanOrEqual(minHeight);}
   await multi.click();await expect(multi).toHaveCount(0);
   await expect(page.getByRole('group',{name:'批量操作'})).toBeVisible();
@@ -664,32 +667,24 @@ async function addFirstSwatch(page:Page){
  await expect(gallery).toHaveCount(0);
 }
 
-test('选样单跳页后搜索回首页，窄屏保留操作区',async({page})=>{
- await page.setViewportSize({width:360,height:800});
- await page.goto(entry+'&paged');
- const jump=page.getByRole('spinbutton',{name:'选样单页码'});
- await jump.fill('2');
- await page.getByRole('button',{name:'跳转',exact:true}).click();
- await expect(page.getByText('第 2/2 页，共 23 单')).toBeVisible();
- await expect(page.locator('[data-sample-session-row]')).toHaveCount(3);
- expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
- await page.getByRole('searchbox',{name:'搜索选样单客户、联系人或单号'}).fill('#11');
- await expect(page.locator('[data-sample-session-row]')).toHaveCount(1);
- await expect(jump).toHaveCount(0);
+test('选样单上下分页同步、直接跳转、搜索回首页',async({page})=>{
+ for(const width of [1440,360]){
+  await page.setViewportSize({width,height:800});await page.goto(entry+'&paged');
+  const top=page.getByRole('navigation',{name:'选样单分页顶部',exact:true}),bottom=page.getByRole('navigation',{name:'选样单分页底部',exact:true});
+  await expect(top).toBeVisible();await expect(bottom).toBeVisible();await expect(top.getByText('第 1 / 2 页')).toBeVisible();await expect(bottom.getByText('第 1 / 2 页')).toBeVisible();
+  await top.getByRole('textbox',{name:'目标页码'}).fill('3');await top.getByRole('button',{name:'跳转',exact:true}).click();await expect(top.getByRole('alert')).toContainText('1–2');
+  await top.getByRole('textbox',{name:'目标页码'}).fill('2');await top.getByRole('button',{name:'跳转',exact:true}).click();
+  await expect(top.getByText('第 2 / 2 页')).toBeVisible();await expect(bottom.getByText('第 2 / 2 页')).toBeVisible();await expect(page.locator('[data-sample-session-row]')).toHaveCount(3);
+  await bottom.getByRole('textbox',{name:'目标页码'}).fill('1');await bottom.getByRole('textbox',{name:'目标页码'}).press('Enter');await expect(top.getByText('第 1 / 2 页')).toBeVisible();await expect(bottom.getByText('第 1 / 2 页')).toBeVisible();await expect(page.locator('[data-sample-session-row]')).toHaveCount(20);
+  await bottom.getByRole('button',{name:'下一页'}).click();await expect(top.getByText('第 2 / 2 页')).toBeVisible();
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  await page.getByRole('searchbox',{name:'搜索选样单客户、联系人或单号'}).fill('#11');await expect(page.locator('[data-sample-session-row]')).toHaveCount(1);await expect(top).toHaveCount(0);await expect(bottom).toHaveCount(0);
+ }
 });
 
-test('选样速览关联单号、配色与规格，切换客户不串单',async({page})=>{
- await page.setViewportSize({width:1440,height:900});
- await page.goto(entry+'&batch');
- const peek=page.getByRole('complementary',{name:'选样速览'});
- await page.getByRole('button',{name:/速览选样单 11 /}).click();
- await peek.getByRole('button',{name:'定位配色 G0886-3-F018'}).click();
- await expect(peek.locator('.sample-current')).toContainText('G0886-3-F018');
- await expect(peek.locator('.sample-current')).toContainText('145 cm');
- await page.getByRole('button',{name:/速览选样单 12 /}).click();
- await expect(peek).toContainText('王女士');
- await expect(peek).not.toContainText('G0886-3-F018');
- await expect(peek.locator('.sample-current')).toContainText('G0626-1-F018');
- await peek.getByRole('button',{name:'查看完整明细'}).click();
- await expect(page.getByRole('region',{name:'客户选样明细'})).toBeVisible();
+test('clicking different order rows loads only the intended details and retains order identity',async({page})=>{
+ await page.setViewportSize({width:1440,height:900});await page.goto(entry+'&batch');
+ const first=page.getByRole('article').filter({has:page.getByRole('button',{name:'选样明细 林女士',exact:true})}),second=page.getByRole('article').filter({has:page.getByRole('button',{name:'选样明细 王女士',exact:true})});
+ await first.locator('.sample-directory-number').click();await expect(page.locator('.sample-review-detail-head')).toContainText('#11');await expect(page.locator('.sample-review-detail-grid')).toContainText('G0886-1-F018');
+ await page.getByRole('button',{name:'返回列表',exact:true}).click();await second.locator('.sample-directory-contact').click();await expect(page.locator('.sample-review-detail-head')).toContainText('#12');await expect(page.locator('.sample-review-detail-grid')).toContainText('G0626-1-F018');await expect(page.locator('.sample-review-detail-grid')).not.toContainText('G0886-1-F018');
 });

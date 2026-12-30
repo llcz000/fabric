@@ -184,7 +184,7 @@ select.fu-control:enabled{cursor:pointer}
  :root body button:is(.pattern-action-primary,.sample-directory-create,.v2-business-button-primary,.dq-primary,.prd-primary,.v2-card-primary):enabled:hover{
   background:var(--fu-hover);border-color:var(--fu-hover)
  }
- :root [data-fu="table"] .dq-no,:root .sample-directory .sample-directory-quantity,:root .prd-media .prd-image-card .image-upload-tools button:not(:last-child){color:var(--fu-primary)}
+ :root [data-fu="table"] .dq-no,:root .prd-media .prd-image-card .image-upload-tools button:not(:last-child){color:var(--fu-primary)}
 }
 
 /* The approved CustomerPicker composition owns its row geometry in both previews and business pages. */
