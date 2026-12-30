@@ -1,5 +1,5 @@
 import React,{useRef,useState,type ComponentProps,type ReactNode} from 'react';
-import {Check,Plus,X} from 'lucide-react';
+import {Check,Plus,X,ChevronDown} from 'lucide-react';
 import {Button,Input,Dialog,SearchInput,Empty} from './index';
 
 // Keep native semantics, refs, existing focus traps and business-owned state.
@@ -141,4 +141,37 @@ export function CustomerPicker({open,trigger,rows,query,onQueryChange,selectedId
     {extra}
    </div>
  </Dialog>;
+}
+
+export function RadioGroup({label,options,value,onChange,name,disabled=false}:{
+ label:string;options:readonly {value:string;label:string;disabled?:boolean}[];
+ value:string;onChange:(value:string)=>void;name?:string;disabled?:boolean;
+}){
+ const group=React.useId();
+ return <fieldset className="fu-radio" disabled={disabled}>
+  <legend>{label}</legend>
+  <div>{options.map(item=><label key={item.value}>
+   <input type="radio" name={name??group} value={item.value} checked={value===item.value}
+    disabled={item.disabled} onChange={()=>onChange(item.value)}/>
+   {item.label}
+  </label>)}</div>
+ </fieldset>;
+}
+
+export function Disclosure({summary,children,...props}:Omit<ComponentProps<'details'>,'className'> & {summary:ReactNode}){
+ return <details className="fu-disclosure" {...props}>
+  <summary>{summary}<ChevronDown aria-hidden size={18}/></summary>
+  <div>{children}</div>
+ </details>;
+}
+
+export function DetailGroup({title,extra,items}:{
+ title:string;extra?:ReactNode;items:readonly {label:string;value?:ReactNode}[];
+}){
+ return <section className="fu-details" aria-label={title}>
+  <header><strong>{title}</strong>{extra}</header>
+  <dl>{items.map(({label,value})=><div key={label}>
+   <dt>{label}</dt><dd>{value==null||value===''?'—':value}</dd>
+  </div>)}</dl>
+ </section>;
 }

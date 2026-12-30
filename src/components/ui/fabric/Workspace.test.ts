@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import React from 'react';
 import {renderToStaticMarkup as render} from 'react-dom/server';
-import {TagMultiSelect,SegmentedControl,ImageManager,DataTable,FilterBar,BatchActions,TileGrid,StatCard,ChoiceDialog,DetailDrawer,EditForm} from './Workspace';
+import {RadioGroup,Disclosure,DetailGroup,TagMultiSelect,SegmentedControl,ImageManager,DataTable,FilterBar,BatchActions,TileGrid,StatCard,ChoiceDialog,DetailDrawer,EditForm} from './Workspace';
 import {SearchInput} from './index';
 
 const h=React.createElement;
@@ -33,4 +33,13 @@ test('image movement respects draft order, bounds and read-only mode',()=>{
  for(const disabled of [true,false])render(h(ImageManager,{ids:['a','b'],disabled,onMove:(a,b)=>moves.push([a,b]),
   children:(id,i,{moveKey})=>{moveKey({key:'ArrowLeft',preventDefault(){}} as React.KeyboardEvent);return String(id);}}));
  assert.deepEqual(moves,[[1,0]]);
+});
+
+test('sampling controls use native groups, collapsible content and aligned values',()=>{
+ const group=render(h(RadioGroup,{label:'方式',value:'a',onChange:()=>{},options:[{label:'已有',value:'a'},{label:'新建',value:'b',disabled:true}]}));
+ assert.equal(group.match(/type="radio"/g)?.length,2);
+ assert.match(group,/checked=""/);assert.match(group,/disabled=""/);
+ assert.match(render(h(Disclosure,{summary:'已选作品',open:true},'内容')),/<details[^>]* open=""><summary>已选作品/);
+ const details=render(h(DetailGroup,{title:'信息',items:[{label:'数量',value:0},{label:'备注'}]}));
+ assert.match(details,/<dd>0<\/dd>/);assert.match(details,/<dd>—<\/dd>/);
 });

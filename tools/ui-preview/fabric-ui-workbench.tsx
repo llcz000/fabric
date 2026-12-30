@@ -1,4 +1,4 @@
-import {TagMultiSelect,DataTable,FilterBar,BatchActions,SegmentedControl,StatCard,ImageManager} from '../../src/components/ui/fabric/Workspace';
+import {RadioGroup,Disclosure,DetailGroup,TagMultiSelect,DataTable,FilterBar,BatchActions,SegmentedControl,StatCard,ImageManager} from '../../src/components/ui/fabric/Workspace';
 import {ColorFilter} from '../../src/components/product-master-v2/ColorFilter';
 import React,{useEffect,useRef,useState,type ReactNode} from 'react';
 import {ArrowDown,ArrowUp,GripVertical,Trash2,Check,Ellipsis,Expand,Minus,Plus,RotateCcw,X} from 'lucide-react';
@@ -166,9 +166,24 @@ function StatDemo(){
  return <div className="wb-stack"><Select aria-label="统计周期" value={period} onChange={e=>set(e.target.value)}><option value="7">近 7 天</option><option value="30">近 30 天</option></Select>
  <div className="wb-stats" aria-live="polite">{['选样单','选样客户','选样次数'].map((title,i)=><StatCard key={title}>{title}<strong>{values[i]} <small>{['份','位','次'][i]}</small></strong></StatCard>)}</div></div>;
 }
-function DetailGroup(){
- return <div className="wb-stack"><div className="wb-row"><strong>G0315 · 人丝顺纡绉</strong><Badge tone="success">可选样</Badge></div>
- <dl className="wb-details">{[['成分','100% 人丝'],['克重','63 gsm'],['门幅','128 cm'],['备注','—']].map(([k,v])=><div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl></div>;
+function RadioDemo(){
+ const [choice,setChoice]=useState('existing');
+ return <RadioGroup label="客户关联方式" value={choice} onChange={setChoice} options={[
+  {label:'关联已有客户',value:'existing'},{label:'新建客户',value:'new'},{label:'暂不关联',value:'skip',disabled:true}
+ ]}/>;
+}
+function DisclosureDemo(){
+ return <Disclosure summary="已选作品（2 款）">
+  <div className="wb-stack">{[[a,'G0315-1','人丝顺纡绉'],[b,'G0626-2','真丝双绉']].map(([url,code,name])=>
+   <div key={code} className="wb-row"><img src={url} width={48} height={60} alt={name}/><strong>{code}</strong>{name}</div>)}</div>
+ </Disclosure>;
+}
+function DetailDemo(){
+ const [extended,setExtended]=useState(false);
+ return <DetailGroup title="G0315 · 人丝顺纡绉"
+  extra={<Button variant="quiet" aria-pressed={extended} onClick={()=>setExtended(!extended)}>{extended?'恢复空备注':'查看长备注'}</Button>}
+  items={[{label:'成分',value:'100% 人丝'},{label:'克重',value:'63 gsm'},{label:'门幅',value:'128 cm'},
+   {label:'备注',value:extended?'春夏连衣裙用料，需同时确认自然光下的透感、垂坠效果和印花比例。寄样时请将同花型的其他配色一并附上。':null}]}/>;
 }
 type Photo={id:number;name:string;url:string};
 const initialPhotos=[a,b,detail].map((url,id)=>({id,url,name:['面料图 A','面料图 B','细节图'][id]}));
@@ -216,6 +231,8 @@ export const workbenchExamples:Record<string,[string,ReactNode,string]>={
  ActionMenu:['点击或使用上下方向键选操作，Esc 关闭。',<ActionMenu/>,'<ActionMenu />'],
  SegmentedControl:['同一批产品切换平铺和列表视图。',<ViewDemo/>,'<SegmentedControl label="视图" items={views} value={view} onChange={setView}/>'],
  StatCard:['切换统计周期，对比选样单、客户和选样次数。数值为演示数据。',<StatDemo/>,'<StatCard />'],
- DetailGroup:['按名称与数值对齐展示面料规格，缺失项用短横线表示。',<DetailGroup/>,'<DetailGroup />'],
+ RadioGroup:['点击文字或用方向键切换，禁用项不可选。',<RadioDemo/>,'import { RadioGroup } from "@/src/components/ui/fabric/Workspace";\n<RadioGroup label="客户关联方式" value={value} onChange={setValue} options={options}/>'],
+ Disclosure:['点击标题或按 Enter、空格键展开和收起作品。',<DisclosureDemo/>,'import { Disclosure } from "@/src/components/ui/fabric/Workspace";\n<Disclosure summary="已选作品">{works}</Disclosure>'],
+ DetailGroup:['切换空备注和长备注，核对缺失值与换行对齐。',<DetailDemo/>,'import { DetailGroup } from "@/src/components/ui/fabric/Workspace";\n<DetailGroup title="面料规格" items={[{label:"门幅",value:"128 cm"}]}/>'],
  ImageManager:['拖动图片排序，或聚焦序号后按左右方向键。第一张为主图。',<ImageDemo/>,'<ImageManager ids={ids} onMove={move}>{renderImage}</ImageManager>'],
 };

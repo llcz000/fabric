@@ -9,7 +9,8 @@ export const catalog=[
   {title:'预览与筛选',kind:'p0',icon:'ScanSearch',items:[['PatternPreview','花型原图预览'],['FabricSearchSelect','面料搜索选择'],['TagMultiSelect','标签多选'],['ColorFilter','色系筛选']]},
   {title:'表格与批量',kind:'p0',icon:'Table2',items:[['DataTable','数据表格'],['FilterBar','筛选工具栏'],['BatchActions','批量操作']]},
   {title:'操作与通知',kind:'p1',icon:'Bell',items:[['ConfirmDialog','确认弹窗'],['Toast','消息通知'],['ActionMenu','操作菜单'],['SegmentedControl','分段选择器']]},
-  {title:'概览与图片',kind:'p1',icon:'PanelsTopLeft',items:[['StatCard','统计卡片'],['DetailGroup','详情信息组'],['ImageManager','图片管理']]},
+  {title:'概览与图片',kind:'p1',icon:'PanelsTopLeft',items:[['StatCard','统计卡片'],['ImageManager','图片管理']]},
+  {title:'选样与详情',kind:'p1',icon:'PanelsTopLeft',items:[['RadioGroup','单选组'],['Disclosure','折叠区'],['DetailGroup','详情信息组']]},
   {title:'选择客户',kind:'example',icon:'UsersRound',items:[['CustomerPicker','客户选择流程']]},
   {title:'设计变量',kind:'tokens',icon:'Palette',items:[['Tokens','颜色与尺寸']]},
 ];

@@ -60,8 +60,8 @@
 
 #### 进度按三种证据分别记录
 
-- **桌面验收已完成**　40/40 项通过。按钮与操作 3、输入与选择 7、弹窗与导航 4、状态与反馈 3、图块与选样 4、图片与上传 3、预览与筛选 4、表格与批量 3、操作与通知 4、概览与图片 3、客户选择流程 1、设计变量 1。列显隐已移除，单图与多图上传合并计一项。
-- **工程复用盘点**　2026-12-30 按 `node scripts/fabric-ui-audit.mjs --inventory` 核对原 40 项。25 项公共、9 项业务、5 项仅示例、1 组变量。仅示例为 PatternPreview、ConfirmDialog、Toast、ActionMenu、DetailGroup。不得把同名业务实现或中间组件的调用数算作页面验收。
+- **原版桌面验收已完成**　40/40 项通过。按钮与操作 3、输入与选择 7、弹窗与导航 4、状态与反馈 3、图块与选样 4、图片与上传 3、预览与筛选 4、表格与批量 3、操作与通知 4、概览与图片 3、客户选择流程 1、设计变量 1。列显隐已移除，单图与多图上传合并计一项。
+- **工程复用盘点**　2026-12-30 按 `node scripts/fabric-ui-audit.mjs --inventory` 核对现有 42 项。28 项公共、9 项业务、4 项仅示例、1 组变量。仅示例为 PatternPreview、ConfirmDialog、Toast、ActionMenu。不得把同名业务实现或中间组件的调用数算作页面验收。
 - **整体验收**　[本地入口](../../tools/ui-preview/entries/workspaces.html)按[页面目录](../../tools/ui-preview/workspace-templates.mjs)切换 12 个业务页面和 7 类模板。此次按用户要求整批交付，原 40 项桌面示例的验收不代替本轮页面确认。样例数据随切页重置，不验证真实上传、导出、权限或线上写入。正式入口为本地 http://127.0.0.1:52991/tools/ui-preview/entries/workspaces.html；仅在本机评审服务运行时可打开。
 
 #### 后续任务与验收标准
@@ -72,7 +72,7 @@
 |---|---|---|---|
 | 01 | 已接入 | 开工查库 | 后台开发计划能提示目录查询与预览，要求列出控件 ID、版本和复用路径 |
 | 02 | 已接入 | 缺口先验收 | [开发流程](#fabric-ui)要求记录 shadcn/ui、Ant Design 等参考与取舍，[交付清单](ui-review-checklist.md)要求复核用户验收依据 |
-| 03 | 已登记 | 登记控件与源码关系 | [动态清单](../../scripts/fabric-ui-audit.mjs)关联 40 项，测试核实可用导出及示例位置 |
+| 03 | 已登记 | 登记控件与源码关系 | [动态清单](../../scripts/fabric-ui-audit.mjs)关联 42 项，测试核实可用导出及示例位置 |
 | 04 | 已接入 | 自动发现违规 | 暂存增量检查直接导入、版本、常见手写控件及 CSS、JSX 内联颜色、边框和尺寸字面量，提示文件、行号和替代项 |
 | 05 | 已接入 | 提交前拦截与验证 | [提交入口测试](../../scripts/fabric-workspace-local-helper.test.mjs)核实拒绝后 HEAD 和清单不变。[规则测试](../../scripts/fabric-ui-audit.test.mjs)覆盖复用、未验版本、精确例外、旧控件与无关改动 |
 | 06 | 已提取 | 公共组件 | 图块、图库、上传及色系见下。题材、筛选、表格、批量操作、视图切换、统计卡片、图片排序见 [Workspace](../../src/components/ui/fabric/Workspace.tsx) 与[组件测试](../../src/components/ui/fabric/Workspace.test.ts) |
@@ -94,11 +94,11 @@
 | 搜索客户、清空、搜索按钮、检索失败 | FormField v1、SearchInput v1、Button v1；保留 Enter、搜索及手机号查询语义 |
 | 待办状态、公司名/手机号一致及推荐关联 | Badge v1，不以彩色文字仿造标签 |
 | 待办为空、翻页、查看、重试 | Empty v1、Button v1（独立翻页行为保留） |
-| 客户与联系人单选组 | 库中暂无原生单选组；保留 radio 单选、箭头键与已验收颜色变量，不将 Checkbox 当单选 |
-| 已选作品折叠 | 库中暂无专用 Disclosure；保留原生 details/summary 的展开与键盘语义 |
-| 提交信息组 | DetailGroup 仍仅为示例；本页业务字段与标签/值对齐保留，待抽取后单独验收 |
+| 客户与联系人单选组 | RadioGroup v1 待验收，业务页暂时保留 radio 单选、箭头键与已验收颜色变量，不将 Checkbox 当单选 |
+| 已选作品折叠 | Disclosure v1 待验收，业务页暂时保留原生 details/summary 的展开与键盘语义 |
+| 提交信息组 | DetailGroup v2 已提取，待复验。业务页暂时保留原字段与对齐方式 |
 
-2026-12-30 用户确认客户选样本地桌面验收通过（候选 2c55597，模拟数据预览），不代表其他模块、手机端或生产验收。RadioGroup 单选组、Disclosure 折叠区尚未入库；DetailGroup 仅为示例，待提取为公共实现。三项仍需独立组件库验收，不计作已复用或已验收的公共组件。业务页审核必须先列出对应 ID 或缺口，并实际点击检查尺寸、字体、颜色与选中/禁用/焦点状态。
+2026-12-30 用户确认客户选样本地桌面验收通过（候选 2c55597，模拟数据预览），不代表其他模块、手机端或生产验收。组件库「选样与详情」已新增 RadioGroup v1、Disclosure v1，DetailGroup v2 已提取公共实现。保留原 40 项历史记录，当前基准 39 项通过、2 项新增待验收、1 项修改后待复验。三个组件均从 `src/components/ui/fabric/Workspace` 导入。参考 [shadcn/ui 的折叠交互](https://ui.shadcn.com/docs/components/collapsible) 和 [Ant Design 的描述列表](https://ant.design/components/descriptions-cn/)，采用原生单选、折叠和描述列表，沿用 Fabric 变量，不增加依赖。桌面自测覆盖方向键、禁用、展开收起、空值与长备注。保留版本记录及测试，用户确认前不替换业务页。业务页审核必须先列出对应 ID 或缺口，并实际点击检查尺寸、字体、颜色与选中/禁用/焦点状态。
 
 **06 色系**　ColorFilter v3 已从示例提取，桌面库、筛选、花型新增与编辑、列表快捷修改共用同一实现。选项、选中 ID 与草稿由调用方维护，筛选不传草稿回调。保留 v3 桌面验收基准和色系回归测试，业务页待用户验收。正式环境需先通过统一工具演练并执行 `color-swatch` 迁移，新增可空的 `shared_tags.color_hex`，未执行生产变更。
 
