@@ -2,7 +2,7 @@ import {createNextColorway,saveMasterTopicTags,saveMasterColorTags} from './patt
 import {validatePatternDimensions,type PatternDimensions} from '../../lib/patternDimensions';
 export interface PatternCreationProgress{master?:{id:string;masterNo:string};saved?:string[];uncertain?:boolean;topicSaved?:boolean;colorSaved?:boolean}
 export interface PatternColorDraft{key:string;remark:string;patternImageAssetId?:string|null}
-export interface PatternLabelDraft extends Partial<PatternDimensions>{topicTagIds:string[];colorTagIds?:string[];newColorTags?:string[]}
+export interface PatternLabelDraft extends Partial<PatternDimensions>{topicTagIds:string[];colorTagIds?:string[];newColorTags?:string[];newColorHexes?:(string|null)[]}
 export function normalizePatternNumber(raw:string){
  const number=raw.trim().toUpperCase();
  if(!/^[A-Z0-9]{1,64}$/.test(number))throw Error('花型编号须为1至64位字母或数字');
@@ -22,7 +22,7 @@ export async function savePatternDraft(apiFetch:typeof fetch,raw:string,drafts:P
  if(labels){
   if(!progress.topicSaved){progress.uncertain=true;await saveMasterTopicTags(safeFetch,progress.master.id,labels.topicTagIds);progress.uncertain=false;progress.topicSaved=true;}
   if(labels.colorTagIds!==undefined||labels.newColorTags!==undefined){
-   if(!progress.colorSaved){progress.uncertain=true;await saveMasterColorTags(safeFetch,progress.master.id,labels.colorTagIds??[],labels.newColorTags??[]);progress.uncertain=false;progress.colorSaved=true;}
+   if(!progress.colorSaved){progress.uncertain=true;await saveMasterColorTags(safeFetch,progress.master.id,labels.colorTagIds??[],labels.newColorTags??[],labels.newColorHexes);progress.uncertain=false;progress.colorSaved=true;}
   }
  }
  progress.saved??=[];

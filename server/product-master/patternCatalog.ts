@@ -13,7 +13,7 @@ export interface PatternCatalogQuery{
  includeInactive:boolean;sort:'newest'|'numberAsc'|'numberDesc';limit:number;offset:number;
  exhibition?:{themeId?:string;featured?:'selected'|'unselected';featuredScope?:'colorway'};
 }
-export interface PatternTag{id:string;name:string;isArchived:boolean}
+export interface PatternTag{swatch?:string;id:string;name:string;isArchived:boolean}
 export interface PatternVersion{
  id:string;masterId:string;colorwayNo:number;patternNo:string;
  patternImageAssetId:string|null;remark:string;isActive:boolean;colorTags:PatternTag[];
@@ -160,7 +160,7 @@ async function batchTags(db:Query,dimension:'topic'|'color',values:string[]):Pro
  const result=new Map<string,PatternTag[]>();
  if(!values.length)return result;
  const table='pattern_master_tag_links',field='master_id';
- const [raw]=await db.query('SELECT l.'+field+' AS owner_id,t.id,t.name,t.is_archived '+
+ const [raw]=await db.query('SELECT l.'+field+' AS owner_id,t.id,t.name,t.is_archived,t.color_hex '+
   'FROM '+table+' l JOIN shared_tags t ON t.id=l.tag_id WHERE t.dimension='+
   "'"+dimension+"'"+' AND l.'+field+' IN ('+values.map(()=>'?').join(',')+') ORDER BY l.'+field+',t.id',
   values);
@@ -169,7 +169,7 @@ async function batchTags(db:Query,dimension:'topic'|'color',values:string[]):Pro
   const owner=id(row.owner_id);
   if(!known.has(owner))throw Error('Tag owner differs from requested set');
   const arr=result.get(owner)??[];
-  arr.push({id:id(row.id),name:String(row.name),isArchived:Number(row.is_archived)===1});
+  arr.push({...(dimension==='color'&&row.color_hex?{swatch:String(row.color_hex)}:{}),id:id(row.id),name:String(row.name),isArchived:Number(row.is_archived)===1});
   result.set(owner,arr);
  }
  return result;

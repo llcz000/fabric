@@ -8,7 +8,7 @@ import type {Pool} from '../order-v2/lines';
  */
 export type TagDimension='topic'|'color';
 export type TagEntity='master'|'masterColor'|'colorway';
-export interface SharedTag{id:string;dimension:TagDimension;name:string;isArchived:boolean}
+export interface SharedTag{swatch?:string;id:string;dimension:TagDimension;name:string;isArchived:boolean}
 export interface TagImpact extends SharedTag{affectedCount:number}
 export interface TagQuery{query(sql:string,params?:unknown[]):Promise<[unknown,unknown]>}
 export class TagError extends Error {
@@ -44,7 +44,7 @@ function normalizeName(input:unknown):{name:string;normalized:string}{
 }
 function asTag(raw:Row):SharedTag{
  const dimension=raw.dimension;validDimension(dimension);
- return {id:sqlId(raw.id),dimension,name:String(raw.name),isArchived:Number(raw.is_archived)===1};
+ return {...(dimension==='color'&&raw.color_hex?{swatch:String(raw.color_hex)}:{}),id:sqlId(raw.id),dimension,name:String(raw.name),isArchived:Number(raw.is_archived)===1};
 }
 async function tx<T>(pool:Pool,actor:AppPrincipal,work:(db:TagQuery)=>Promise<T>):Promise<T>{
  return withCatalogTransaction(pool,actor,(message,status)=>new TagError(message,status),'Insufficient tag permissions',work);
@@ -61,7 +61,7 @@ export async function createSharedTag(pool:Pool,actor:AppPrincipal,dimension:Tag
    'INSERT INTO shared_tags(dimension,name,normalized_name) VALUES (?,?,?) ON DUPLICATE KEY UPDATE id=id',
    [dimension,text.name,text.normalized]);
   const [raw]=await db.query(
-   'SELECT id,dimension,name,normalized_name,is_archived FROM shared_tags WHERE dimension=? AND normalized_name=? FOR SHARE',
+   'SELECT id,dimension,name,normalized_name,is_archived,color_hex FROM shared_tags WHERE dimension=? AND normalized_name=? FOR SHARE',
    [dimension,text.normalized]);
   const saved=rows(raw)[0];if(!saved)throw Error('Tag upsert did not persist');
   return asTag(saved);
@@ -74,7 +74,7 @@ export async function listSharedTags(db:TagQuery,dimension:TagDimension,
     /[\p{Cc}\p{Cf}]/u.test(options.search)))throw new TagError('Invalid tag search');
  const needle=options.search?.trim().normalize('NFKC').toLowerCase()??'';
  const params:unknown[]=[dimension];
- let sql='SELECT id,dimension,name,normalized_name,is_archived FROM shared_tags WHERE dimension=?'+
+ let sql='SELECT id,dimension,name,normalized_name,is_archived,color_hex FROM shared_tags WHERE dimension=?'+
    (options.includeArchived?'':' AND is_archived=0');
  if(options.linkedArchivedOnly){
   if(dimension!=='topic'||!options.includeArchived)throw new TagError('Invalid linked-archived filter');
@@ -101,18 +101,18 @@ export async function readEntityTags(db:TagQuery,kind:TagEntity,entityId:string)
  const [parent]=await db.query('SELECT id FROM '+entityTable+' WHERE id=?',[entityId]);
  if(!rows(parent).length)throw new TagError('Tag target not found',404);
  const [raw]=await db.query(
-  'SELECT t.id,t.dimension,t.name,t.is_archived FROM shared_tags t JOIN '+table+
+  'SELECT t.id,t.dimension,t.name,t.is_archived,t.color_hex FROM shared_tags t JOIN '+table+
   ' l ON l.tag_id=t.id WHERE l.'+key+'=? ORDER BY t.name ASC,t.id ASC',[entityId]);
  return rows(raw).map(asTag).filter(tag=>tag.dimension===domain);
 }
 /** Atomic replacement, locking the parent first to serialize competing edits.
  * Archived tags may remain attached only if already present on this exact entity.
  */
-export async function replaceEntityTags(pool:Pool,actor:AppPrincipal,kind:TagEntity,entityId:string,ids:unknown,newColorTags:unknown=[]):Promise<string[]>{
+export async function replaceEntityTags(pool:Pool,actor:AppPrincipal,kind:TagEntity,entityId:string,ids:unknown,newColorTags:unknown=[],newColorHexes?:unknown):Promise<string[]>{
  if(!Array.isArray(newColorTags)||(newColorTags.length>0&&kind!=='masterColor'))throw new TagError('Invalid custom colors');
- return tx(pool,actor,db=>replaceTagsInEdit(db,kind,entityId,ids,newColorTags));
+ return tx(pool,actor,db=>replaceTagsInEdit(db,kind,entityId,ids,newColorTags,newColorHexes));
 }
-export async function replaceTagsInEdit(db:TagQuery,kind:TagEntity,entityId:string,ids:unknown,newColorTags:unknown=[]):Promise<string[]>{
+export async function replaceTagsInEdit(db:TagQuery,kind:TagEntity,entityId:string,ids:unknown,newColorTags:unknown=[],newColorHexes?:unknown):Promise<string[]>{
  const {table,key,domain,entityTable}=linkTable(kind);
  validId(entityId);
  if(!Array.isArray(ids)||ids.length>10||ids.some(x=>typeof x!=='string'))throw new TagError('Expected up to ten tag IDs');
@@ -121,6 +121,9 @@ export async function replaceTagsInEdit(db:TagQuery,kind:TagEntity,entityId:stri
  if(new Set(tags).size!==tags.length)throw new TagError('Duplicate tag IDs');
  if(!Array.isArray(newColorTags)||newColorTags.length+tags.length>10)throw new TagError('Invalid custom colors');
  const names=newColorTags.map(normalizeName);
+ const hexes=newColorHexes===undefined?names.map(()=>null):newColorHexes;
+ if((newColorHexes!==undefined&&kind!=='masterColor')||!Array.isArray(hexes)||hexes.length!==names.length||
+    hexes.some(hex=>hex!==null&&(typeof hex!=='string'||!/^#[0-9a-f]{6}$/i.test(hex))))throw new TagError('Invalid color swatch');
  if(new Set(names.map(name=>name.normalized)).size!==names.length)throw new TagError('Duplicate custom colors');
 
   const [target]=await db.query('SELECT id FROM '+entityTable+' WHERE id=? FOR UPDATE',[entityId]);
@@ -129,9 +132,9 @@ export async function replaceTagsInEdit(db:TagQuery,kind:TagEntity,entityId:stri
   const previousIds=rows(oldRaw).map(x=>sqlId(x.tag_id));
   const [oldTags]=previousIds.length?await db.query('SELECT id,dimension FROM shared_tags WHERE id IN ('+previousIds.map(()=>'?').join(',')+') FOR SHARE',previousIds):[[],[]];
   const previous=new Set(rows(oldTags).filter(tag=>tag.dimension===domain).map(tag=>sqlId(tag.id)));
-  for(const name of names){
-   await db.query('INSERT INTO shared_tags(dimension,name,normalized_name) VALUES (?,?,?) ON DUPLICATE KEY UPDATE id=id',[domain,name.name,name.normalized]);
-   const [raw]=await db.query('SELECT id,dimension,name,normalized_name,is_archived FROM shared_tags WHERE dimension=? AND normalized_name=? FOR SHARE',[domain,name.normalized]);
+  for(const [i,name] of names.entries()){
+   await db.query('INSERT INTO shared_tags(dimension,name,normalized_name,color_hex) VALUES (?,?,?,?) ON DUPLICATE KEY UPDATE id=id',[domain,name.name,name.normalized,hexes[i]]);
+   const [raw]=await db.query('SELECT id,dimension,name,normalized_name,is_archived,color_hex FROM shared_tags WHERE dimension=? AND normalized_name=? FOR SHARE',[domain,name.normalized]);
    const tag=rows(raw)[0];if(!tag||tag.dimension!==domain)throw Error('Cannot resolve pattern color');
    const resolved=sqlId(tag.id);if(tags.includes(resolved))throw new TagError('Duplicate color selection');tags.push(resolved);
   }

@@ -1,3 +1,4 @@
+import {ColorFilter} from './ColorFilter';
 import {ImageUploadField} from './ImageUploadField';
 import {DialogDismissButton} from '../ui/DialogDismissButton';
 import {useConfirm} from '../ui/ConfirmDialog';
@@ -10,12 +11,12 @@ import { useState, useEffect, useRef } from 'react';
 import type { CatalogTag } from './catalogModel';
 import { TopicTagPicker } from './TopicTagPicker';
 import { type PatternMasterItem, type PatternVersionItem } from './patternModel';
-import {ColorNames,PatternTopics,usePatternDesktop,TagDropdown,TagSelector,masterColorPayload,masterColorChoices} from './PatternTagControls';
+import {ColorNames,PatternTopics,usePatternDesktop,TagDropdown,masterColorPayload,masterColorChoices} from './PatternTagControls';
 import {parsePatternDimensionDraft,formatPatternDimensions,type PatternDimensions} from '../../lib/patternDimensions';
 import {PatternThumbnail,verifyPatternThumbnail} from './PatternThumbnail';
 import {PatternDimensionFields} from './PatternDimensionFields';
 type Change={id?:string;remark?:string;patternImageAssetId?:string|null;remove?:boolean};
-type Selection={ids:string[];names:string[]};
+type Selection={ids:string[];names:string[];hexes?:(string|null)[]};
 type Edit={changes:Change[];expectedNext:number;dimensions?:PatternDimensions;topics?:Selection;colors?:Selection};
 type Tile={
  key:string;source?:PatternVersionItem;remark:string;image:string|null;removed?:boolean;showNote?:boolean;
@@ -52,6 +53,7 @@ export function PatternColorwayEditor({
  const [tiles,setTiles]=useState<Tile[]>(()=>items.map(source=>({key:source.id,source,remark:source.remark,image:source.patternImageAssetId})));
  const sequence=useRef(0);
  const [stagedThumbs,setStagedThumbs]=useState(new Map<string,string>());
+ const [customColors,setCustomColors]=useState<CatalogTag[]>([]);
  const [colorDraft,setColorDraft]=useState<string[]|null>(null);
  const assigned=master.colorTags??[];
  const [topicDraft,setTopicDraft]=useState<string[]|null>(null);
@@ -141,8 +143,8 @@ export function PatternColorwayEditor({
   if(sizeDirty)edit.dimensions=parsePatternDimensionDraft(width,height);
   if(topicDraft)edit.topics={ids:topicDraft.filter(id=>!id.startsWith('draft:')),names:topicDraft.filter(id=>id.startsWith('draft:')).map(id=>id.slice(6))};
   if(colorDraft){
-   const {colorTagIds,newColorTags}=masterColorPayload(colorDraft);
-   edit.colors={ids:colorTagIds,names:newColorTags};
+   const {colorTagIds,newColorTags,newColorHexes}=masterColorPayload(colorDraft);
+   edit.colors={ids:colorTagIds,names:newColorTags,hexes:newColorHexes};
   }
   const removed=tiles.filter(t=>t.removed).map(t=>t.source!.patternNo);
   if(removed.length&&!await confirm({title:'保存花型并删除配色？',message:'将永久删除 '+removed.join('、')+' 及对应花型图。',confirmText:'保存并删除',danger:true}))return;
@@ -169,8 +171,8 @@ export function PatternColorwayEditor({
       selected={topicDraft??master.topicTags.map(t=>t.id)} onChange={setTopicDraft} onTagCreated={tag=>setCustom(list=>[...list,tag])} disabled={working}/>
     </PatternTopics>:<div>题材标签　{asTags(master.topicTags)}</div>}
     {canManage?<TagDropdown label="花型色系" colors disabled={working||!colors} pending={!!colorDraft}
-     selected={colorDraft?colorOptions.filter(t=>colorDraft.includes(t.id)):assigned}>
-     <TagSelector ariaLabel="修改花型色系" selected={colorDraft??assigned.map(t=>t.id)}
+     selected={colorDraft?[...colorOptions,...customColors].filter(t=>colorDraft.includes(t.id)):assigned}>
+     <ColorFilter custom={customColors} onCustom={setCustomColors} ariaLabel="修改花型色系" selected={colorDraft??assigned.map(t=>t.id)}
       onChange={setColorDraft} options={colorOptions} disabled={working}/>
     </TagDropdown>:<div>花型色系　<ColorNames tags={assigned}/></div>}
    </section>

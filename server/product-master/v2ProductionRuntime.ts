@@ -1,3 +1,4 @@
+import {verifyColorSwatchSchema} from './colorSwatchSchema';
 import {verifySampleContactIdentitySchema} from '../customer-samples/sessionContactIdentitySchema';
 import {verifySampleContactSchema} from '../customer-samples/sessionContactSchema';
 import {verifySampleCardReviewSchema} from '../customer-samples/sessionCardReviewSchema';
@@ -52,6 +53,7 @@ export async function createV2ProductionRouter(pool:Pool,target:V2ProductionTarg
  await verifyFabricDeletionSchema(db);
  await verifyPatternDeletionSchema(db);
  await verifyPatternDimensionsSchema(db);
+ await verifyColorSwatchSchema(db);
  await verifyModelGallerySchema(db);
  await verifyPatternNumberReuseSchema(db,true);
  const customers=await prepareCustomerRuntime(baseDb,target);db=customers.pool;

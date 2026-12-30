@@ -1,24 +1,13 @@
-import { ActionIcon } from './ActionIcon';
-import {Check,ChevronDown} from 'lucide-react';
+import {ChevronDown} from 'lucide-react';
 import { useEffect,useId,useLayoutEffect,useRef,useState } from 'react';
 import type { CatalogTag } from './catalogModel';
-import { addColorTagChoice } from './patternModel';
 
 import {DialogDismissButton} from '../ui/DialogDismissButton';
 
-const swatches=new Map([
- ['红色','#d44749'],['橙色','#ed8739'],['黄色','#f4cc42'],['绿色','#409568'],
- ['蓝色','#447bd7'],['紫色','#9062bf'],['粉色','#f1a0bd'],['大地色','#a67b55'],
- ['黑色','#22252b'],['白色','#fff'],['灰色','#939aa5'],
- ['多彩','conic-gradient(#d44749 0 25%,#f4cc42 25% 50%,#409568 50% 75%,#447bd7 75%)']
-]);
-function Swatch({name}:{name:string}){
- const background=swatches.get(name);
- return background?<span className="pattern-swatch" style={{background}} aria-hidden="true"/>:null;
-}
+import {ColorFilter,Swatch,swatches} from './ColorFilter';
 export function ColorNames({tags,empty='—'}:{tags:CatalogTag[];empty?:string}){
  return tags.length?<span className="pattern-color-names">{tags.map(tag=>
-  <span key={tag.id}><Swatch name={tag.name}/>{tag.name}</span>)}</span>:<>{empty}</>;
+  <span key={tag.id}><Swatch {...tag}/>{tag.name}</span>)}</span>:<>{empty}</>;
 }
 
 /** A draft stays with its owner. Opening and dismissing the picker never commits it. */
@@ -63,8 +52,12 @@ export function TagDropdown({label,selected,colors=false,disabled=false,pending=
    const right=left+(viewport?.width??innerWidth),bottom=top+(viewport?.height??innerHeight);
    const above=rect.top-top-16,below=bottom-rect.bottom-16;
    const width=Math.min(Math.max(rect.width,colors?380:460),right-left-20);
-   const up=below<Math.min(menu.scrollHeight+2,360)&&above>below;
-   Object.assign(menu.style,{width:width+'px',left:Math.max(left+10,Math.min(rect.left,right-width-10))+'px',
+   menu.style.width=width+'px';
+   // A constrained popover reports its clipped height. Measure the actual scrolling contents.
+   const content=menu.querySelector<HTMLElement>('.pattern-tag-scroll');
+   const needed=colors&&content?content.scrollHeight+2:menu.scrollHeight+2;
+   const up=below<Math.min(needed,colors?400:360)&&above>below;
+   Object.assign(menu.style,{left:Math.max(left+10,Math.min(rect.left,right-width-10))+'px',
     maxHeight:Math.max(0,Math.min(400,up?above:below))+'px'});
    menu.style.top=(up?rect.top-6-menu.offsetHeight:rect.bottom+6)+'px';
   };
@@ -109,21 +102,6 @@ export function TagDropdown({label,selected,colors=false,disabled=false,pending=
  </div>;
 }
 
-export function TagSelector({options,selected,onChange,disabled=false,ariaLabel,reserved=0}:{
- options:CatalogTag[];selected:string[];onChange(value:string[]):void;disabled?:boolean;ariaLabel:string;
- reserved?:number;
-}){
- return <div className="pattern-color-options" role="group" aria-label={ariaLabel}>
-  {options.length?options.map(tag=>{
-   const on=selected.includes(tag.id);
-   return <button key={tag.id} type="button" aria-label={tag.name} aria-pressed={on} disabled={disabled||(!on&&(selected.length+reserved>=10||tag.isArchived))}
-    onClick={()=>onChange(on?selected.filter(x=>x!==tag.id):[...selected,tag.id])}
-    title={tag.isArchived?'已归档标签（仅可从历史关联移除）':tag.name}
-    ><Swatch name={tag.name}/><span>{tag.name}</span>{on&&<Check size={13} aria-hidden="true"/>}</button>;
-  }):<span className="text-[11px] text-[#737686]">暂无可选标签</span>}
- </div>;
-}
-
 const presets=Array.from(swatches.keys());
 
 // Preset names are resolved by the master write transaction on first use.
@@ -132,46 +110,13 @@ export function masterColorChoices(tags:CatalogTag[]){
  return [...tags,...presets.filter(name=>!names.has(name)).map(name=>({id:'preset:'+name,name,isArchived:false}))];
 }
 export function masterColorPayload(ids:string[]){
- return {colorTagIds:ids.filter(id=>!id.startsWith('preset:')),
-  newColorTags:ids.filter(id=>id.startsWith('preset:')).map(id=>id.slice(7))};
+ const added=ids.filter(id=>id.startsWith('preset:')||id.startsWith('custom:'));
+ return {colorTagIds:ids.filter(id=>!added.includes(id)),
+  newColorTags:added.map(id=>id.startsWith('custom:')?id.slice(15):id.slice(7)),
+  ...(added.some(id=>id.startsWith('custom:'))?{newColorHexes:added.map(id=>id.startsWith('custom:')?id.slice(7,14):null)}:{})};
 }
 
-export function InlineColorTagEditor({options,tagIds,newColorTags,onChange,disabled=false,label}:{
- options:CatalogTag[];tagIds:string[];newColorTags:string[];
- onChange(value:{tagIds:string[];newColorTags:string[]}):void;
- disabled?:boolean;label:string;
-}){
- const [text,setText]=useState(''),[error,setError]=useState('');
- const add=()=>{
-  try{onChange(addColorTagChoice(options,tagIds,newColorTags,text));setText('');setError('');}
-  catch(e){setError(e instanceof Error?e.message:'颜色名称错误');}
- };
- return <div className="space-y-1">
-  <TagSelector ariaLabel={label} options={options} selected={tagIds}
-   onChange={next=>onChange({tagIds:next,newColorTags})}
-   reserved={newColorTags.length} disabled={disabled}/>
-  {newColorTags.length?<div className="flex flex-wrap gap-1" aria-label={'待创建颜色 '+label}>
-   {newColorTags.map(name=><button key={name} type="button" disabled={disabled}
-    aria-label={'移除自定义颜色 '+name}
-    title="取消本次新颜色标签"
-    onClick={()=>onChange({tagIds,newColorTags:newColorTags.filter(x=>x!==name)})}
-    className="rounded bg-[#e9f0ff] px-1.5 py-0.5 text-[11px] text-[#0053da]">{name} ×</button>)}
-   </div>:null}
-  <div className="flex max-w-[250px] items-center gap-1">
-   <input type="text" aria-label={'自定义颜色 '+label} maxLength={32} value={text}
-    disabled={disabled} onChange={e=>{setText(e.target.value);setError('');}}
-    onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();add();}}}
-    placeholder="输入自定义颜色" className="w-32 min-w-0 rounded border border-[#c3c6d7] px-1.5 py-1 text-[11px]"/>
-   <button type="button" disabled={disabled||tagIds.length+newColorTags.length>=10}
-    onClick={add} className="whitespace-nowrap rounded border px-1.5 py-1 text-[11px] text-[#0053da]"><ActionIcon name="add"/>添加颜色</button>
-  </div>
-  {error?<span role="alert" className="block text-[11px] text-rose-700">{error}</span>:null}
- </div>;
-}
-
-
-
-export function ColorFilter({options,selected,onChange}:{options:CatalogTag[];selected:string[];onChange:(ids:string[])=>void}){
+export function MasterColorMenu({options,selected,onChange}:{options:CatalogTag[];selected:string[];onChange:(ids:string[])=>void}){
  const [open,setOpen]=useState(false);
  const root=useRef<HTMLDivElement>(null),trigger=useRef<HTMLButtonElement>(null),panel=useId();
  const close=()=>{setOpen(false);trigger.current?.focus({preventScroll:true});};
@@ -189,12 +134,7 @@ export function ColorFilter({options,selected,onChange}:{options:CatalogTag[];se
    色系<span className="v2-topic-trigger-count">{selected.length}</span><ChevronDown size={16} aria-hidden="true" className={open?"v2-topic-caret v2-topic-caret-open":"v2-topic-caret"}/>
   </button>
   {open&&<div id={panel} className="v2-topic-panel v2-topic-panel-open" role="group" aria-label="筛选花型色系">
-   <ul className="v2-topic-option-list pattern-swatch-grid">{options.map(tag=>{
-    const checked=selected.includes(tag.id);
-    return <li key={tag.id}><button type="button" className="v2-topic-option" aria-pressed={checked} disabled={!checked&&(tag.isArchived||selected.length>=10)}
-     onClick={()=>onChange(checked?selected.filter(id=>id!==tag.id):[...selected,tag.id])}>
-     <Swatch name={tag.name}/><span>{tag.name}</span>{checked&&<Check size={13} aria-hidden="true"/>}</button></li>;
-   })}</ul>
+   <ColorFilter ariaLabel="可选色系" options={options} selected={selected} onChange={onChange}/>
   </div>}
  </div>;
 }
@@ -203,6 +143,7 @@ export function ColorQuickEdit({number,options,assigned,onSave,onClose}:{
  number:string;options:CatalogTag[];assigned:CatalogTag[];onSave:(ids:string[])=>Promise<void>;onClose:()=>void;
 }){
  const dialog=useRef<HTMLDialogElement>(null);
+ const [custom,setCustom]=useState<CatalogTag[]>([]);
  const [draft,setDraft]=useState(()=>assigned.map(tag=>tag.id));
  const [busy,setBusy]=useState(false),[error,setError]=useState('');
  useLayoutEffect(()=>{const node=dialog.current!;node.showModal();return ()=>node.close();},[]);
@@ -215,7 +156,7 @@ export function ColorQuickEdit({number,options,assigned,onSave,onClose}:{
  return <dialog ref={dialog} aria-label={'修改色系 '+number} className="pattern-color-dialog"
   onCancel={e=>{e.preventDefault();if(!busy)onClose();}}>
   <header><h2>修改色系 · {number}</h2><DialogDismissButton label="关闭色系编辑" disabled={busy} onClick={onClose}/></header>
-  <TagSelector ariaLabel="修改花型色系" options={choices} selected={draft} onChange={setDraft} disabled={busy}/>
+  <ColorFilter custom={custom} onCustom={setCustom} ariaLabel="修改花型色系" options={choices} selected={draft} onChange={setDraft} disabled={busy}/>
   {error&&<p role="alert">{error}</p>}
   <footer><button type="button" disabled={busy} className="pattern-action pattern-action-secondary" onClick={onClose}>取消</button>
    <button type="button" disabled={busy} className="pattern-action pattern-action-primary" onClick={save}>{busy?'保存中…':'保存色系'}</button></footer>

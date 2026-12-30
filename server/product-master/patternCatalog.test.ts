@@ -117,7 +117,7 @@ test('exhibition filters intersect before counting and paging and preserve other
    CREATE TABLE miniapp_pattern_themes(master_id INTEGER PRIMARY KEY,theme_id INTEGER);
    CREATE TABLE miniapp_themes(id INTEGER PRIMARY KEY,title TEXT,is_active INTEGER);
    CREATE TABLE pattern_master_tag_links(master_id INTEGER,tag_id INTEGER);
-   CREATE TABLE shared_tags(id INTEGER,name TEXT,is_archived INTEGER,dimension TEXT);
+   CREATE TABLE shared_tags(id INTEGER,name TEXT,is_archived INTEGER,dimension TEXT,color_hex TEXT);
    INSERT INTO pattern_masters VALUES (1,'G0001',1,3,NULL,NULL,NULL,3),(2,'G0002',1,2,NULL,NULL,NULL,2),
     (3,'G0003',1,2,NULL,NULL,NULL,1),(4,'G0004',1,2,NULL,NULL,NULL,4);
    INSERT INTO pattern_colorways VALUES (11,1,1,NULL,'',1),(12,1,2,NULL,'',1),(21,2,1,NULL,'',1),(31,3,1,NULL,'',1),(41,4,1,NULL,'',1);

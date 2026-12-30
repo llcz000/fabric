@@ -8,7 +8,7 @@ export interface CatalogFilters{
  status:CatalogStatus;limit:number;offset:number;cardAssociation?:CardAssociation;sort?:'numberAsc'|'numberDesc';
  productId?:string;
 }
-export interface CatalogTag{id:string;name:string;isArchived:boolean}
+export interface CatalogTag{swatch?:string;id:string;name:string;isArchived:boolean}
 export interface CatalogProduct{
  id:string;productNo:string;patternColorwayId:string;fabricId:string;masterId:string;
  masterNo:string;colorwayNo:number;fabricNo:string;fabricName:string;
@@ -134,7 +134,7 @@ export async function loadCatalogTags(apiFetch:typeof fetch,dimension:'topic'|'c
   typeof (x as CatalogTag).name==='string'&&
   typeof (x as CatalogTag).isArchived==='boolean'&&
   (x as {dimension?:unknown}).dimension===dimension))throw Error('标签行数据格式错误');
- return items.map(x=>{const t=x as CatalogTag;return {id:t.id,name:t.name,isArchived:t.isArchived};});
+ return items.map(x=>{const t=x as CatalogTag;return {id:t.id,name:t.name,isArchived:t.isArchived,...(t.swatch?{swatch:t.swatch}:{})};});
 }
 /** A ref-checked revision counter; outdated completions must not overwrite newer filters. */
 export function createLatestRequestGuard(){

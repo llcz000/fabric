@@ -24,7 +24,7 @@ function previewTopic(name:string){
  previewTopics.push(tag);
  return tag;
 }
-const palette=(location.search.includes('palette-demo')?
+const palette:{id:string;name:string;dimension:string;isArchived:boolean;swatch?:string}[]=(location.search.includes('palette-demo')?
  ['蓝色','红色','橙色','黄色','绿色','紫色','粉色','大地色','黑色','白色','灰色','多彩']:['蓝色'])
  .map((name,index)=>({id:String(31+index),name,dimension:'color',isArchived:false}));
 const all=Array.from({length:catalogSize},(_,i)=>{
@@ -100,9 +100,9 @@ const apiFetch=(async(input:RequestInfo|URL,init?:RequestInit)=>{
    if(data.dimensions)dimensionValues.set(m.id,data.dimensions);
    if(data.colors){
     const {ids,names}=data.colors;
-    for(const name of names){
+    for(const [i,name] of names.entries()){
      const id=String(31+palette.length);
-     palette.push({id,name,dimension:'color',isArchived:false});ids.push(id);
+     palette.push({id,name,dimension:'color',swatch:data.colors.hexes?.[i],isArchived:false});ids.push(id);
     }
     m.colorTags=palette.filter(t=>ids.includes(t.id));
    }
@@ -138,10 +138,10 @@ const apiFetch=(async(input:RequestInfo|URL,init?:RequestInit)=>{
  if(u.pathname==='/api/v2/tags'&&u.searchParams.get('dimension')==='color')return Response.json({items:palette});
  if(u.pathname.endsWith('/color-tags')&&init?.method==='PUT'){
   const master=all.find(m=>m.id===u.pathname.split('/').at(-2))!;
-  const {tagIds,newColorTags}=JSON.parse(String(init.body));
-  for(const name of newColorTags){
+  const {tagIds,newColorTags,newColorHexes}=JSON.parse(String(init.body));
+  for(const [i,name] of newColorTags.entries()){
    const id=String(31+palette.length);
-   palette.push({id,name,dimension:'color',isArchived:false});tagIds.push(id);
+   palette.push({id,name,dimension:'color',swatch:newColorHexes?.[i],isArchived:false});tagIds.push(id);
   }
   master.colorTags=palette.filter(t=>tagIds.includes(t.id));
   return Response.json({tagIds});

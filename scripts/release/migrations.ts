@@ -1,3 +1,4 @@
+import {migrateColorSwatch,COLOR_SWATCH_PLAN_SHA256,verifyColorSwatchSchema} from '../../server/product-master/colorSwatchSchema';
 import {migrateSampleContactIdentity,SAMPLE_CONTACT_IDENTITY_PLAN_SHA256,verifySampleContactIdentitySchema} from '../../server/customer-samples/sessionContactIdentitySchema';
 import {migrateActiveSampleProductReference,ACTIVE_SAMPLE_PRODUCT_PLAN_SHA256} from '../../server/customer-samples/activeProductReferenceSchema';
 import {migrateMiniappSchema,MINIAPP_SCHEMA_PLAN_SHA256} from '../../server/miniapp/schemaMigration';
@@ -33,6 +34,7 @@ const registry={
  'sample-card-review':{sha256:SAMPLE_CARD_REVIEW_PLAN_SHA256,apply:(p:any,t:any,b:string)=>migrateSampleCardReview(p,t,b)},
  'model-gallery':{sha256:MODEL_GALLERY_PLAN_SHA256,apply:(p:any,t:any,b:string)=>migrateModelGallery(p,t,b)},
  'product-image-category-reuse':{sha256:PRODUCT_IMAGE_CATEGORY_REUSE_PLAN_SHA256,apply:(p:any,t:any,b:string)=>migrateProductImageCategoryReuse(p,t,b)},
+ 'color-swatch':{sha256:COLOR_SWATCH_PLAN_SHA256,apply:(p:any,t:any,b:string)=>migrateColorSwatch(p,t,b)},
  'pattern-dimensions':{sha256:PATTERN_DIMENSIONS_PLAN_SHA256,apply:(p:any,t:any,b:string)=>migratePatternDimensions(p,t,b)},
  'product-auto-cards':{sha256:PRODUCT_CARDS_PLAN_SHA256,apply:(p:any,t:any,b:string)=>migrateProductCards(p,t,b)},
  'business-simplification':{sha256:BUSINESS_SIMPLIFICATION_PLAN_SHA256,apply:(p:any,t:any,b:string)=>migrateBusinessSimplification(p,t,b)},
@@ -92,6 +94,7 @@ async function main(){
     }
     await verifyProductImageCategoryReuseSchema(pool);checks.push('product image asset uniqueness is scoped by category; migration idempotent');
    }
+   if(ids.includes('color-swatch')){await verifyColorSwatchSchema(pool);checks.push('nullable tag color verified');}
    if(ids.includes('pattern-dimensions')){
     const conn=await pool.getConnection();
     try{await conn.beginTransaction();const [before]:any=await conn.query('SELECT id,width_cm,height_cm FROM pattern_masters ORDER BY id LIMIT 1 FOR UPDATE');

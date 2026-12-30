@@ -26,6 +26,14 @@ def failure_response(error,state=None):
 
 def preserved_columns(before,after,migrations):
     if before==after:return True
+    if 'color-swatch' in migrations:
+        key=['shared_tags','color_hex']
+        if not any(line.split('\t')[:2]==key for line in before.splitlines()):
+            new=after.splitlines()
+            added=[line for line in new if line.split('\t')[:2]==key]
+            if len(added)!=1 or added[0].split('\t')[2:]!=['char(7)','YES','NULL','']:return False
+            after='\n'.join(line for line in new if line.split('\t')[:2]!=key)
+            if before==after:return True
     if 'active-sample-product-reference' in migrations:
         old=set(before.splitlines());new=after.splitlines()
         expected={

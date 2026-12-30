@@ -168,8 +168,8 @@ export async function savePatternEdit(pool:Pool,actor:AppPrincipal,identity:stri
    }
    for(const [kind,data] of [['master',topics],['masterColor',colors]] as const){
     if(data===undefined)continue;
-    const selection=editFields(data,['ids','names']);
-    await replaceTagsInEdit(db,kind,identity,selection.ids,selection.names);
+    const selection=editFields(data,kind==='masterColor'?['ids','names','hexes']:['ids','names']);
+    await replaceTagsInEdit(db,kind,identity,selection.ids,selection.names,selection.hexes);
    }
    const seen=new Set<string>();
    for(const change of changes){

@@ -39,7 +39,7 @@ import {createSharedTagsRouter} from './sharedTagsRoutes';
 
 const sales:AppPrincipal={userId:'2',sessionId:'9',username:'sales',displayName:'Sales',role:'sales',canManageOwnOrders:false,canManageProducts:true};
 const admin:AppPrincipal={...sales,userId:'1',sessionId:'8',role:'admin',username:'admin'};
-type TagRow={id:string;dimension:'topic'|'color';name:string;normalized_name:string;is_archived:number};
+type TagRow={color_hex?:string;id:string;dimension:'topic'|'color';name:string;normalized_name:string;is_archived:number};
 class Db {
  tags:TagRow[]=[];links={master:new Map<string,string[]>(),colorway:new Map<string,string[]>()};
  next=1;grant=true;active=true;session=true;denyAdmin=false;httpRole:'admin'|'sales'='sales';unavailable=false;masters=new Set(['10','11']);colorways=new Set(['20','21']);
@@ -60,7 +60,7 @@ class Db {
   if(q.startsWith('INSERT INTO shared_tags')){
    const [dimension,name,normalized_name]=args.map(String);
    if(!this.tags.some(x=>x.dimension===dimension&&x.normalized_name===normalized_name)){
-    this.tags.push({id:String(this.next++),dimension:dimension as TagRow['dimension'],name,normalized_name,is_archived:0});
+    this.tags.push({color_hex:args[3] as string|undefined,id:String(this.next++),dimension:dimension as TagRow['dimension'],name,normalized_name,is_archived:0});
    }
    return [{affectedRows:1},[]];
   }
@@ -79,7 +79,7 @@ class Db {
    return [tags,[]];
   }
 
-  if(q.startsWith('SELECT t.id,t.dimension,t.name,t.is_archived FROM shared_tags t JOIN')){
+  if(q.startsWith('SELECT t.id,t.dimension,t.name,t.is_archived,t.color_hex FROM shared_tags t JOIN')){
    const kind=q.includes('pattern_master_tag_links')?'master':'colorway';
    const ids=this.links[kind].get(String(args[0]))??[];
    return [ids.map(id=>this.tags.find(tag=>tag.id===id)).filter(Boolean),[]];
@@ -347,4 +347,16 @@ test('P3-1b HTTP guards malformed input, dimensions and untrusted database error
   db.unavailable=true;const response=await call(base,'/tags?dimension=topic');
   assert.equal(response.status,503);assert.equal((await response.text()).includes('PRIVATE DB ERROR'),false);
  });
+});
+
+test('master swatches persist by normalized name, never recolor other masters, and reject malformed input',async()=>{
+ const db=new Db();
+ const [id]=await replaceEntityTags(db,sales,'masterColor','10',[],[' 水漾蓝 '],['#4488cc']);
+ assert.equal((await listSharedTags(db,'color')).find(t=>t.id===id)?.swatch,'#4488cc');
+ assert.deepEqual(await replaceEntityTags(db,sales,'masterColor','10',[],['水漾蓝'],['#112233']),[id]);
+ assert.equal((await readEntityTags(db,'masterColor','10'))[0].swatch,'#4488cc');
+ for(const hexes of [[],['red'],['#123456','extra'],[123],['url(abc)']]){
+  await assert.rejects(replaceEntityTags(db,sales,'masterColor','10',[],['新色'],hexes),status(400));
+ }
+ assert.deepEqual(db.links.master.get('10'),[id]);
 });

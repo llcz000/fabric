@@ -14,6 +14,15 @@ def fixture_directory():
         shutil.rmtree(target)
 
 class ReleaseTests(unittest.TestCase):
+    def test_color_swatch_allows_only_the_nullable_hex_column(self):
+        before='shared_tags\tname\tvarchar(32)\tNO\tNULL\t'
+        column='shared_tags\tcolor_hex\tchar(7)\tYES\tNULL\t'
+        after=before+'\n'+column
+        self.assertTrue(remote.preserved_columns(before,after,['color-swatch']))
+        self.assertFalse(remote.preserved_columns(before,after,[]))
+        for bad in [after.replace('char(7)','char(8)'),after.replace('YES','NO'),after+'\n'+column,after.replace('varchar(32)','varchar(64)')]:
+            self.assertFalse(remote.preserved_columns(before,bad,['color-swatch']))
+
     def test_sample_reference_migration_allows_only_exact_new_columns(self):
         before='customer_sample_items\tid\tbigint unsigned\tNO\tNULL\tauto_increment'
         after='customer_sample_items\tactive_product_id\tbigint unsigned\tYES\tNULL\tSTORED GENERATED\n'+before+'\ncustomer_sample_items\tsession_deleted\ttinyint(1)\tNO\t0\t'

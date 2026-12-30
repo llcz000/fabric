@@ -292,7 +292,10 @@ const patternLibraryUnits=['server/product-master/patternImageImport.test.ts','s
 const patternWritePaths=['colorwayIdentity','patternMasters','sharedTags'].map(name=>'server/product-master/'+name+'.ts');
 const patternWriteUnits=['colorwayIdentity','colorwayEditorAtomic','patternMasters','patternDeletion','sharedTags']
  .map(name=>'server/product-master/'+name+'.test.ts');
-const patternLibraryPaths=[
+const swatchSchema='server/product-master/colorSwatchSchema.ts';
+const swatchTest='server/product-master/colorSwatchSchema.test.ts';
+const swatchControl='src/components/product-master-v2/ColorFilter.tsx';
+const patternLibraryPaths=[swatchSchema,swatchTest,swatchControl,'server/product-master/sharedTagsRoutes.ts','server/product-master/patternCatalog.ts',
  ...patternWritePaths,'src/components/product-master-v2/PatternDeleteDialog.tsx',
  ...['patternImageImport','patternMastersRoutes'].map(name=>'server/product-master/'+name+'.ts'),
  ...['PatternBulkImportDialog.tsx','PatternColorwayEditor.tsx','PatternImageGrid.tsx','PatternLibraryV2.tsx','PatternMasterRows.tsx',
@@ -302,7 +305,7 @@ const patternLibraryPaths=[
   .map(name=>'src/components/product-master-v2/'+name),
  'tools/ui-preview/internalPatternReview.tsx',...patternLibrarySpecs,...patternLibraryUnits
 ];
-const registeredPatternAdditions=['src/components/product-master-v2/PatternThumbnail.tsx',
+const registeredPatternAdditions=[swatchSchema,swatchTest,swatchControl,'src/components/product-master-v2/PatternThumbnail.tsx',
  'src/components/product-master-v2/ImageUploadField.tsx','src/components/product-master-v2/imageUploadField.css',
  'src/components/product-master-v2/PatternImageGrid.tsx','src/components/product-master-v2/patternWorkspace.css',
  'tests/ui/pattern-grid.spec.ts','tests/ui/pattern-visual-polish.spec.ts','tests/ui/pattern-workspace-review.spec.ts'];
@@ -730,7 +733,9 @@ export function selectBrowserValidation({root,previous,current,baselineReleaseId
  const imageAssets=code.some(p=>imageAssetPaths.includes(p));
  const imageMigration=productImages&&migrations.includes('product-image-category-reuse');
  const productDeletion=selected.some(profile=>profile.id==='product-deletion');
+ const colorMigration=code.includes(swatchSchema)&&next.has(swatchSchema)&&next.has(swatchTest)&&migrations.includes('color-swatch');
  const unmappedMigrations=migrations.filter(id=>
+  !(colorMigration&&id==='color-swatch')&&
   !(exhibitionOnly&&themeMigration&&id==='miniapp-schema')&&
   !(imageMigration&&imageScopeMigrations.includes(id))&&!(productDeletion&&id===productDeletionMigration));
  const hasSharedImageSchema=code.some(p=>sharedImageSchema.includes(p));
@@ -823,7 +828,7 @@ export function selectBrowserValidation({root,previous,current,baselineReleaseId
   ...(code.includes(dashboardPreview)?documentProductPickerWorkspaceSpecs:[])]);
  if(dashboard||query)base.requiredCases=[...(dashboard?dashboardCases:[]),...(query?queryCases:[])];
  const specs=applied.length||affectedSpecs.length?sortedUnique([...smoke,...affectedSpecs]):[];
- const unitFiles=sortedUnique([...contractUnitFiles,...(code.some(file=>patternWritePaths.includes(file))?patternWriteUnits:[]),...applied.flatMap(p=>p.unitFiles),...(imageAssets?imageAssetChecks:[]),
+ const unitFiles=sortedUnique([...contractUnitFiles,...(code.includes(swatchSchema)||code.includes(swatchTest)?[swatchTest,'server/product-master/sharedTags.test.ts']:[]),...(code.some(file=>patternWritePaths.includes(file))?patternWriteUnits:[]),...applied.flatMap(p=>p.unitFiles),...(imageAssets?imageAssetChecks:[]),
   ...(code.includes(customerWorkspace)?[customerWorkspaceUnit]:[]),...fabricChecks]);
  const postBuildScripts=sortedUnique(applied.flatMap(p=>p.postBuildScripts));
  const required=[...specs,...unitFiles,...postBuildScripts];

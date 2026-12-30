@@ -93,3 +93,29 @@ select.fu-control:enabled{cursor:pointer}
 }
 @keyframes fu-rotate{to{transform:rotate(360deg)}}
 @keyframes fu-fade{to{opacity:.46}}
+
+/* Fabric UI ColorFilter v3. Editors add drafts; the library filter only selects. */
+.fu-colors{display:grid;gap:12px;min-width:0;font:14px/1.45 var(--fu-font);color:var(--fu-ink)}
+.fu-color-list,.fu-color-add,.fu-color-status,.fu-color-chip{display:flex;align-items:center;gap:8px;min-width:0}
+.fu-color-list{flex-wrap:wrap}
+.fu-colors .fu-color-chip{min-height:38px;max-width:100%;padding:7px 12px;gap:6px;background:white;border:1px solid var(--fu-border);border-radius:22px;cursor:pointer;font:inherit;color:inherit;text-align:left}
+.fu-color-chip>span:last-child{overflow-wrap:anywhere}
+.fu-color-chip svg{flex:none}
+.fu-colors .fu-color-chip:hover:enabled{background:var(--fu-linen)}
+.fu-colors .fu-color-chip[aria-pressed=true]{background:var(--fu-selected);border-color:var(--fu-primary);color:var(--fu-primary)}
+.fu-colors .pattern-swatch{display:inline-block;width:15px;height:15px;border-radius:50%;box-shadow:inset 0 0 0 1px #0001;flex:none}
+.fu-colors button:disabled{opacity:.55;cursor:not-allowed}
+.fu-color-draft{position:relative;max-width:100%}
+.fu-color-draft .fu-color-chip{padding-right:34px}
+.fu-color-draft>button:last-child{position:absolute;right:5px;top:50%;transform:translateY(-50%);background:none;border:0;padding:5px;border-radius:50%;color:var(--fu-muted);cursor:pointer}
+.fu-color-draft>button:last-child:hover{color:var(--fu-danger);background:var(--fu-bg)}
+.fu-color-add{flex-wrap:wrap}
+.fu-color-add .fu-control{width:auto;flex:1 1 118px;min-width:0}
+.fu-color-add input[type=color]{flex:none;width:40px;height:40px;background:white;padding:4px;border:1px solid var(--fu-border);border-radius:8px;cursor:pointer}
+.fu-color-add input[type=color]::-webkit-color-swatch-wrapper{padding:0}
+.fu-color-add input[type=color]::-webkit-color-swatch{border:0;border-radius:5px}
+.fu-colors :is(button,input):focus-visible{outline:2px solid var(--fu-primary);outline-offset:2px}
+.fu-color-status,.fu-colors [role=status]{color:var(--fu-muted);font-size:13px}
+.fu-color-status{justify-content:space-between}
+.pattern-color-filter .fu-colors{padding:10px;overflow:auto;max-height:min(360px,48dvh)}
+@media(max-width:767px){.fu-colors .fu-color-chip{min-height:44px}}

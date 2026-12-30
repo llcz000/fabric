@@ -83,6 +83,8 @@ function migrationRequirements(changed,migrations,context){
   requirements.push('This candidate requires --migrations active-sample-product-reference and isolated restore rehearsal');
  if(changed.some(file=>['server/miniapp/schema.sql','server/miniapp/curationSchema.sql','server/miniapp/schemaMigration.ts'].includes(file))&&!migrations.includes('miniapp-schema'))
   requirements.push('This candidate requires --migrations miniapp-schema and isolated restore rehearsal');
+ if(changed.includes('server/product-master/colorSwatchSchema.ts')&&!migrations.includes('color-swatch'))
+  requirements.push('This candidate requires --migrations color-swatch and isolated restore rehearsal');
  return requirements;
 }
 function reuseGalleryBrowserReview(candidate,review,head){

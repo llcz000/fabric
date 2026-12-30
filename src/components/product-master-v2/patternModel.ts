@@ -213,11 +213,11 @@ export async function fetchMasterColorTags(apiFetch:typeof fetch,masterId:string
  if(!tags(result.items))throw Error('无效颜色标签');
  return result.items;
 }
-export async function saveMasterColorTags(apiFetch:typeof fetch,masterId:string,tagIds:string[],newColorTags:string[]=[]):Promise<string[]>{
+export async function saveMasterColorTags(apiFetch:typeof fetch,masterId:string,tagIds:string[],newColorTags:string[]=[],newColorHexes?:(string|null)[]):Promise<string[]>{
  if(!goodId(masterId))throw Error('无效花型');validColorTagIds(tagIds);
  validateCustomColorNames(newColorTags,tagIds);
  const result=obj(await responseJson(await apiFetch('/api/v2/pattern-masters/'+masterId+'/color-tags',{
-  method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({tagIds,newColorTags})
+  method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({tagIds,newColorTags,newColorHexes})
  })));
  validColorTagIds(result.tagIds as string[]);return result.tagIds as string[];
 }

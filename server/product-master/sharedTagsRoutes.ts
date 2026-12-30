@@ -88,9 +88,9 @@ export function createSharedTagsRouter(db:AccessDatabase,pool:Pool):Router{
   });
   router.put(target.prefix,principal,write,jsonRequired,parser,async(req,res)=>{
    try{
-    if(!bodyFields(req.body,target.kind==='masterColor'?['tagIds','newColorTags']:['tagIds'])||!Object.hasOwn(req.body,'tagIds'))throw new TagError('Invalid tag relation');
+    if(!bodyFields(req.body,target.kind==='masterColor'?['tagIds','newColorTags','newColorHexes']:['tagIds'])||!Object.hasOwn(req.body,'tagIds'))throw new TagError('Invalid tag relation');
     res.json({tagIds:await replaceEntityTags(pool,res.locals.principal as AppPrincipal,target.kind,
-     String(req.params.id),req.body.tagIds,req.body.newColorTags??[])});
+     String(req.params.id),req.body.tagIds,req.body.newColorTags??[],req.body.newColorHexes)});
    }catch(e){response(res,e);}
   });
  }

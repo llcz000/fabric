@@ -1299,3 +1299,12 @@ test('PERF-03 preserves adjacent image consumers and refuses changed shared code
  for(const side of [ctx.previous,ctx.current])side.files=side.files.filter(f=>f.path!=='server/image-assets/mysqlRepository.test.ts');
  assert.equal(selectBrowserValidation(ctx).reason,'missing-required-check');
 });
+
+test('color swatch migration requires its specific schema and test and retains tag checks',()=>{
+ const schema='server/product-master/colorSwatchSchema.ts',unit='server/product-master/colorSwatchSchema.test.ts';
+ const options={migrations:['color-swatch']};
+ const plan=selectBrowserValidation(context([schema,unit],options));
+ assert.ok(plan.profiles.includes('pattern-library'));
+ assert.ok(plan.unitFiles.includes(unit)&&plan.unitFiles.includes('server/product-master/sharedTags.test.ts'));
+ assert.equal(selectBrowserValidation(context([gallery],options)).reason,'unmapped-migrations');
+});

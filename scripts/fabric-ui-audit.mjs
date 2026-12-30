@@ -10,11 +10,13 @@ const base='src/components/ui/fabric';
 const business='src/components/product-master-v2/';
 const preview='tools/ui-preview/fabric-ui';
 const implementations={
+ ColorFilter:'ColorFilter',
  RankingTile:'RankingTile', GalleryTabs:'GalleryTabs',
  PatternTile:'PatternTile', SampleProductTile:'SampleProductTile', ProductPatternTile:'ProductPatternPreview',
  SamplePatternThumbnail:'SamplePatternThumbnail', ImageUploadField:'ImageUploadField', FabricSearchSelect:'FabricSearchSelect'
 };
 const scopes={
+ ColorFilter:'色系筛选、花型与列表编辑',
  RankingTile:'选样次数排行',GalleryTabs:'产品图片分类与原图浏览',
  PatternTile:'花型配色',SampleProductTile:'客户选样与单据选品',ProductPatternTile:'产品看图',
  SamplePatternThumbnail:'选样缩略图',ImageUploadField:'单图或多图上传',FabricSearchSelect:'选择底布'

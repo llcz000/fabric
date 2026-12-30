@@ -1,3 +1,4 @@
+import {ColorFilter} from './ColorFilter';
 import {Plus,Trash2} from 'lucide-react';
 import {ImageUploadField} from './ImageUploadField';
 import React,{useEffect,useRef,useState} from 'react';
@@ -6,7 +7,7 @@ import {useToast} from '../ui/Toast';
 import {PatternLibraryV2,type PatternLibraryV2Props} from './PatternLibraryV2';
 import {TopicTagPicker} from './TopicTagPicker';
 import {normalizePatternNumber,savePatternDraft,type PatternCreationProgress,type PatternColorDraft} from './patternCreateModel';
-import {PatternTopics,usePatternDesktop,TagDropdown,TagSelector,masterColorChoices,masterColorPayload} from './PatternTagControls';
+import {PatternTopics,usePatternDesktop,TagDropdown,masterColorChoices,masterColorPayload} from './PatternTagControls';
 import {loadCatalogTags,resolveImageUrls,type CatalogTag} from './catalogModel';
 import {uploadImageAsset} from '../../lib/imageAssets';
 import {parsePatternDimensionDraft} from '../../lib/patternDimensions';
@@ -54,6 +55,7 @@ export function CreatePattern({apiFetch,onCancel,onSaved,onUpload,resolveImages}
  const [drafts,setDrafts]=useState<Draft[]>([{key:'1',remark:''}]);
  const [step,setStep]=useState<UploadStep|null>(null);
  const [imageErrors,setImageErrors]=useState<Record<string,string>>({});
+ const [custom,setCustom]=useState<CatalogTag[]>([]);
  const [colors,setColors]=useState<CatalogTag[]>([]),[colorIds,setColorIds]=useState<string[]>([]);
  const [topics,setTopics]=useState<CatalogTag[]>([]),[topicIds,setTopicIds]=useState<string[]>([]);
  const [tagsLoading,setTagsLoading]=useState(true),[tagsError,setTagsError]=useState(''),[tagRevision,setTagRevision]=useState(0);
@@ -159,9 +161,9 @@ export function CreatePattern({apiFetch,onCancel,onSaved,onUpload,resolveImages}
         onTagCreated={tag=>setTopics(items=>[...items.filter(item=>item.id!==tag.id),tag])}
         disabled={busy||tagsLoading||!!tagsError||!!progress.current.topicSaved}/>
      </PatternTopics>
-     <TagDropdown label="花型色系" colors selected={colors.filter(t=>colorIds.includes(t.id))}
+     <TagDropdown label="花型色系" colors selected={[...colors,...custom].filter(t=>colorIds.includes(t.id))}
       disabled={busy||tagsLoading||!!tagsError||!!progress.current.colorSaved}>
-       <TagSelector ariaLabel="新增花型色系" options={colors} selected={colorIds} onChange={setColorIds}
+       <ColorFilter custom={custom} onCustom={setCustom} ariaLabel="新增花型色系" options={colors} selected={colorIds} onChange={setColorIds}
         disabled={busy||tagsLoading||!!tagsError||!!progress.current.colorSaved}/>
      </TagDropdown>
      {tagsLoading&&<p role="status" className="pattern-create-note">正在读取题材标签…</p>}
