@@ -1053,7 +1053,11 @@ test('the release runs short checks and verifies the build before starting brows
   steps.push(options.label);
   if(options.label==='uiBrowserTests')return reportFor(plan.specs,root);
  }});
- assert.deepEqual(steps,['uiFocusedUnit','build','uiBrowserTests']);
+ assert.deepEqual(steps,['uiFocusedUnit','build','uiFocusedBrowser','uiBrowserTests']);
+ assert.throws(()=>executeBrowserValidation(plan,{root,dir:root,run(_exe,_args,{label}){
+  if(label==='uiFocusedBrowser')throw Error('stale assertion');
+  assert.notEqual(label,'uiBrowserTests');
+ }}),/stale assertion/);
  assert.throws(()=>executeBrowserValidation(plan,{root,dir:root,buildCandidate(){throw Error('source drift after build');},
   run(_exe,_args,options){assert.equal(options.label,'uiFocusedUnit');}}),/source drift after build/);
 });
@@ -1340,4 +1344,73 @@ test('phone sampling and shared controls require real browser coverage and keep 
  assert.ok(plan.specs.includes(phone)&&plan.specs.includes('tests/ui/workspace-review.spec.ts'));
  ctx.current.files.push({path:'src/components/ui/fabric/unknown.tsx',sha256:'new'});
  assert.equal(selectBrowserValidation(ctx).mode,'review');
+});
+
+test('failed preparation resumes verified stages before Playwright, including migrations',t=>{
+ const root=mkdtempSync(path.join(tmpdir(),'release-stage-'));
+ t.after(()=>rmSync(root,{recursive:true,force:true}));
+ const script='scripts/release/targeted-fabric-ui.mjs';
+ const plan={...selectBrowserValidation(context([gallery])),migrations:['color-swatch'],postBuildScripts:[script],unitFiles:[],releaseChecks:[]};
+ const calls=[];
+ let fail=true,input='build-a',attempt=0,skip=false;
+ function prepare(){
+  const id='attempt-'+(++attempt),dir=path.join(root,id);
+  mkdirSync(dir);
+  const stages=packageScope.prepareStages({dir,cache:path.join(root,'private'),keyFor:name=>packageScope.candidateCheckKey(plan,{input,name})});
+  const run=(exe,args,opts)=>{
+   calls.push(opts.label);
+   if(fail&&opts.liveLog)throw Error('main failed');
+   const raw=opts.liveLog?reportFor(plan.specs,root):[390,1440].map(width=>JSON.stringify({width,result:'passed'})).join('\n');
+   if(skip&&opts.liveLog){
+    const report=JSON.parse(raw);
+    report.stats.skipped=1;
+    writeFileSync(opts.log,JSON.stringify(report));
+    return JSON.stringify(report);
+   }
+   writeFileSync(opts.log,raw);
+   return raw;
+  };
+  try{return packageScope.candidateChecks(plan,{root,dir,run,stages,buildCandidate:()=>calls.push('build')},{});}
+  finally{writeFileSync(path.join(dir,'prepare-progress.json'),JSON.stringify({id,status:'failed'}));}
+ }
+ assert.throws(prepare,/main failed/);
+ assert.deepEqual(calls.splice(0),['build','uiFocusedBrowser','uiBrowserTests']);
+ fail=false;
+ assert.equal(prepare().executed,true);
+ assert.deepEqual(calls.splice(0),['build','uiBrowserTests']);
+ assert.equal(prepare().reused,true);
+ assert.deepEqual(calls.splice(0),['build']);
+ writeFileSync(path.join(root,'attempt-2','ui-browser-tests.log'),'tampered');
+ assert.equal(prepare().executed,true);
+ assert.deepEqual(calls.splice(0),['build','uiBrowserTests']);
+ input='build-b';
+ prepare();
+ assert.deepEqual(calls.splice(0),['build','uiFocusedBrowser','uiBrowserTests']);
+ plan.baselineReleaseId='new-base';
+ skip=true;
+ assert.throws(prepare,/Incomplete release browser report/);
+ assert.deepEqual(calls.splice(0),['build','uiFocusedBrowser','uiBrowserTests']);
+ skip=false;
+ prepare();
+ assert.deepEqual(calls.splice(0),['build','uiBrowserTests']);
+ plan.migrations=[];
+ plan.specialistChanges=['fixture'];
+ prepare();
+ assert.deepEqual(calls.splice(0),['build','uiFocusedBrowser','uiBrowserTests']);
+});
+
+test('only a reviewed standalone QA entry can change without invalidating its peers',()=>{
+ const query='scripts/query-v2-browser-qa.mjs',batch='scripts/product-batch-limit-browser-qa.mjs';
+ const plan={postBuildScripts:[query,batch,'unknown']},inputs={[query]:'v1',[batch]:'v1',unknown:'v1',app:'v1'};
+ const key=name=>packageScope.candidateCheckKey(plan,packageScope.stageSourceInputs(plan,name,inputs));
+ const before=[query,batch,'playwright'].map(key);
+ inputs[query]='v2';
+ assert.notEqual(key(query),before[0]);
+ assert.equal(key(batch),before[1]);
+ assert.equal(key('playwright'),before[2]);
+ inputs.unknown='v2';
+ assert.notEqual(key('playwright'),before[2]);
+ inputs.unknown='v1';
+ inputs.app='v2';
+ assert.notEqual(key(batch),before[1]);
 });

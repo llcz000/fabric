@@ -10,7 +10,7 @@ import {fullUiReview,requireBrowserApproval,migrationIds,parseArgs,validateProfi
 import {reviewContext} from './ui-quality-gate.mjs';
 import {seal as sealUiWorkflow,verify as verifyUiWorkflow} from '../ui-workflow-gate.mjs';
 import {reviewedSourceDiff,syncVerifiedPointer} from './source-automation.mjs';
-import {selectBrowserValidation,candidateChecks,candidateCheckKey,runBrowserWithProgress,PACKAGE_INPUT_SNAPSHOT,packageSourceHash,readPackageEvidence} from './browser-validation.mjs';
+import {stageSourceInputs,prepareStages,selectBrowserValidation,candidateChecks,candidateCheckKey,runBrowserWithProgress,PACKAGE_INPUT_SNAPSHOT,packageSourceHash,readPackageEvidence} from './browser-validation.mjs';
 import {verifyPublishedWorkspace} from '../fabric-workspace.mjs';
 import {miniappManualPlan,miniappManualSource,requireMiniappManualReview} from './miniapp-manual-review.mjs';
 
@@ -128,7 +128,7 @@ function reuseGalleryBrowserReview(candidate,review,head){
 }
 function selfTestOptions(plan,source,selfTest=false){
  const cache=path.join(privateRoot,'candidate-checks');
- return {cache,selfTest,keyFor:()=>{
+ return {cache,selfTest,keyFor:(stage)=>{
   const inputs=snapshot(source);
   for(const file of source.files)if(inputs[file.path]!==file.sha256)throw Error('Self-test source drift: '+file.path);
   for(const file of ['playwright.ui.config.ts','scripts/serve-ui-ux-pilot.mjs','node_modules/.package-lock.json',
@@ -139,7 +139,7 @@ function selfTestOptions(plan,source,selfTest=false){
   const browser=fs.existsSync(edge)?fs.statSync(edge).mtimeMs:null;
   for(const name of ['NODE_OPTIONS','NODE_ENV','CI','TZ','PLAYWRIGHT_BROWSERS_PATH'])
    inputs[name]=hash(process.env[name]??'');
-  return candidateCheckKey(plan,{inputs,browser,node:process.version,platform:process.platform,arch:process.arch,
+  return candidateCheckKey(plan,{...(stage?{stage}:{}),inputs:stage?stageSourceInputs(plan,stage.name,inputs):inputs,browser,node:process.version,platform:process.platform,arch:process.arch,
    timezone:Intl.DateTimeFormat().resolvedOptions().timeZone,locale:Intl.DateTimeFormat().resolvedOptions().locale});
  }};
 }
@@ -221,7 +221,14 @@ function prepare(){
   }else browserValidation=plannedBrowser;
   write(path.join(dir,'browser-validation-plan.json'),browserValidation);
   console.log(JSON.stringify({stage:'browser-validation',mode:browserValidation.mode,reason:browserValidation.reason,profiles:browserValidation.profiles,priorities:browserValidation.priorities,specs:browserValidation.specs,unmappedFiles:browserValidation.unmappedFiles}));
-  const browserResult=candidateChecks(browserValidation,{root,dir,
+  const checks=selfTestOptions(browserValidation,source);
+  const stages=prepareStages({dir,cache:path.join(privateRoot,'prepare-stages'),keyFor:name=>{
+   const dist=path.join(root,'dist');
+   const assets=fs.readdirSync(dist,{recursive:true}).sort().filter(file=>fs.statSync(path.join(dist,file)).isFile())
+    .map(file=>[file,hash(fs.readFileSync(path.join(dist,file)))]);
+   return checks.keyFor({name,baseline,migrations:args.migrations,assets});
+  }});
+  const browserResult=candidateChecks(browserValidation,{root,dir,stages,
    run:(exe,argv,{label,...options})=>timed(label,()=>options.liveLog?runBrowserWithProgress(exe,argv,{root,...options}):processRun(exe,argv,options)),
    buildCandidate:()=>{
     localHttpContract=timed('httpContract',()=>checkHttpContract(dir));
@@ -229,8 +236,9 @@ function prepare(){
      process.platform==='win32'?['/d','/s','/c','npm run build']:['run','build'],{log:path.join(dir,'build.log')}));
     checkSource('source-after-build');
    }
-  },selfTestOptions(browserValidation,source));
-  if(browserResult.reused)console.log(JSON.stringify({stage:'self-test-reuse',...scopeAcceptance({...browserValidation,result:browserResult})}));
+  },checks);
+  if(browserResult.stages?.length)console.log(JSON.stringify({stage:'preparation-checks',checks:browserResult.stages}));
+  if(browserResult.selfTest&&browserResult.reused)console.log(JSON.stringify({stage:'self-test-reuse',...scopeAcceptance({...browserValidation,result:browserResult})}));
   browserValidation={...browserValidation,result:browserResult};
   write(path.join(dir,'browser-validation-result.json'),browserResult);
   if(uiReport)timed('uiEvidenceAfterBrowser',()=>{
@@ -247,11 +255,6 @@ function prepare(){
     JSON.stringify(fresh)!==JSON.stringify([...published.browserFiles].sort())||
     fresh.some(file=>hash(fs.readFileSync(file))!==published.files[file].sha256))throw Error('Customer history date hotfix changed browser assets');
   });
-  for(const [index,script] of browserValidation.postBuildScripts.entries()){
-   const args=script==='scripts/query-v2-browser-qa.mjs'?[script,'--release']:[script];
-   const log=path.join(dir,index?'ui-focused-browser-'+index+'.log':'ui-focused-browser.log');
-   timed('uiFocusedBrowser',()=>processRun(process.execPath,args,{log,timeout:60000}));
-  }
   checkSource('source-after-validation');}
  const appRoot=reuse?reuse.pkg:root;
  const pkg=path.join(dir,'package');fs.mkdirSync(pkg);const files={};const browserFiles=collectBrowserFiles(path.join(appRoot,'dist')).map(x=>'dist/'+x);

@@ -1063,7 +1063,7 @@ export function candidateChecks(plan,options,{selfTest=false,cache,keyFor}){
   return {...validated,executed:false,reused:true,selfTest:{key,sha256:proof.sha256,at:proof.at,
    durationMs:proof.durationMs,command:proof.command,units:plan.unitFiles.length}};
  }
- if(!selfTest)return {...result,reuseReason:'no-matching-self-test'};
+ if(!selfTest)return {reuseReason:'no-matching-self-test',...result};
  if(result.skipped||result.passed!==result.passedCases.length)throw Error('Incomplete self-test cannot be reused');
  const record={key,unitFiles:plan.unitFiles,at:new Date().toISOString(),durationMs:Date.now()-started,sha256:digestReport(raw),
   command:result.command,passedCases:result.passedCases,raw};
@@ -1075,7 +1075,66 @@ export function candidateChecks(plan,options,{selfTest=false,cache,keyFor}){
  return {...result,selfTest:{key,sha256:record.sha256,at:record.at,durationMs:record.durationMs}};
 }
 
-export function executeBrowserValidation(plan,{root,dir,execPath=process.execPath,run,buildCandidate=()=>{},selfTest=false,reuseUnits=false}){
+export function stageSourceInputs(plan,name,inputs){
+ // Only reviewed, standalone QA entry points may vary independently.
+ const keys={...inputs};
+ for(const file of [queryQa,productBatchQa,printQa,'scripts/release/targeted-fabric-ui.mjs'])
+  if(file!==name&&plan.postBuildScripts.includes(file))delete keys[file];
+ return keys;
+}
+
+// Each receipt points to the immutable original log. Never chain a replay as a fresh pass.
+export function prepareStages({dir,cache,keyFor}){
+ const id=path.basename(dir),receipts=[];
+ function open(name,log){
+  const key=keyFor(name),file=path.join(cache,key+'.json'),filename=path.basename(log);
+  let prior,raw;
+  try{
+   const {record,binding}=JSON.parse(fs.readFileSync(file,'utf8'));
+   if(binding===digestReport(JSON.stringify(record))&&record.key===key&&record.name===name&&
+      record.filename===filename&&record.status==='passed'&&/^[a-z0-9-]+$/.test(record.id)&&record.id!==id){
+    const from=path.join(path.dirname(dir),record.id);
+    const progress=JSON.parse(fs.readFileSync(path.join(from,'prepare-progress.json'),'utf8'));
+    if(progress.id===record.id&&progress.status==='failed'&&!fs.existsSync(path.join(from,'run.json'))){
+     const text=fs.readFileSync(path.join(from,filename),'utf8');
+     if(text&&digestReport(text)===record.sha256){prior=record;raw=text;}
+    }
+   }
+  }catch(error){
+   if(error.code!=='ENOENT'&&!(error instanceof SyntaxError||error instanceof TypeError))throw error;
+  }
+  const start=Date.now();
+  return {raw,finish(){
+   if(keyFor(name)!==key)throw Error('Release stage inputs changed: '+name);
+   if(prior)fs.writeFileSync(log,raw,{flag:'wx'});
+   const text=fs.readFileSync(log,'utf8');
+   const record=prior??{key,id,name,filename,status:'passed',sha256:digestReport(text),durationMs:Date.now()-start};
+   if(!text||digestReport(text)!==record.sha256)throw Error('Missing or changed release log: '+name);
+   if(!prior){
+    fs.mkdirSync(cache,{recursive:true});
+    const temp=file+'.'+id+'.next';
+    fs.writeFileSync(temp,JSON.stringify({record,binding:digestReport(JSON.stringify(record))}),{flag:'wx'});
+    fs.renameSync(temp,file);
+   }
+   receipts.push({...record,reused:Boolean(prior)});
+   fs.writeFileSync(path.join(dir,'stage-results.json'),JSON.stringify(receipts,null,2));
+   return record;
+  }};
+ }
+ return {open,receipts};
+}
+
+function validateFocusedLog(script,text){
+ const lines=text.split(/\r?\n/);
+ const reports=lines.flatMap(line=>{try{return [JSON.parse(line)];}catch{return [];}});
+ if(script===productBatchQa&&lines.filter(line=>line.startsWith('PASS ')).length>=9)return;
+ if(script===queryQa&&reports.some(r=>r?.checks>=30&&r.report&&r.screens?.length))return;
+ if(script===printQa&&reports.some(r=>r?.passed>0&&r.checks?.length===r.passed&&r.errors?.length===0))return;
+ if(script==='scripts/release/targeted-fabric-ui.mjs'&&[390,1440].every(w=>reports.some(r=>r?.width===w&&r.result==='passed')))return;
+ throw Error('Incomplete focused browser results: '+script);
+}
+
+export function executeBrowserValidation(plan,{root,dir,execPath=process.execPath,run,buildCandidate=()=>{},selfTest=false,reuseUnits=false,stages}){
  if(plan.missingChecks?.length)throw Error('Browser validation: missing required checks: '+plan.missingChecks.join(', '));
  if(plan.mode==='review')throw Error('Browser validation: unresolved change impact: '+plan.reason);
  if(!['full','scoped','none'].includes(plan.mode))throw Error('Browser validation: invalid mode');
@@ -1100,6 +1159,17 @@ export function executeBrowserValidation(plan,{root,dir,execPath=process.execPat
  if(plan.unitFiles.length&&!reuseUnits)run(execPath,['scripts/run-ts-tests.mjs',...plan.unitFiles],
   {log:path.join(dir,'ui-focused-unit.log'),label:'uiFocusedUnit'});
  buildCandidate();
+ const resumable=plan.mode==='scoped'&&!selfTest?stages:null;
+ if(!selfTest)for(const [index,script] of (plan.postBuildScripts??[]).entries()){
+  const argv=script===queryQa?[script,'--release']:[script];
+  const log=path.join(dir,index?'ui-focused-browser-'+index+'.log':'ui-focused-browser.log');
+  const stage=resumable?.open(script,log);
+  if(!stage?.raw)run(execPath,argv,{log,timeout:60000,label:'uiFocusedBrowser'});
+  if(stage){
+   validateFocusedLog(script,stage.raw??fs.readFileSync(log,'utf8'));
+   stage.finish();
+  }
+ }
  const completed={unitFiles:plan.unitFiles,releaseChecks:selfTest?[]:plan.releaseChecks??[]};
  if(plan.mode==='none')return {mode:'none',passed:0,skipped:0,executed:false,...completed};
  const runId=path.basename(dir);
@@ -1119,7 +1189,8 @@ export function executeBrowserValidation(plan,{root,dir,execPath=process.execPat
  const log=path.join(dir,'ui-browser-tests.log');
  const scopedMinutes=Math.min(25,Math.max(10,plan.specs.length));
  const timeout=(plan.mode==='full'?45:scopedMinutes)*60_000;
- const output=run(execPath,args,{log,liveLog:path.join(dir,'ui-browser-progress.log'),
+ const main=!reuseUnits&&resumable?.open('playwright',log);
+ const output=main?.raw??run(execPath,args,{log,liveLog:path.join(dir,'ui-browser-progress.log'),
   env:{PLAYWRIGHT_JSON_OUTPUT_FILE:log,FABRIC_UI_UX_RUN_ID:runId,FABRIC_UI_UX_PORT:String(port)},timeout,label:'uiBrowserTests'});
  let report;try{report=JSON.parse(output);}catch{throw Error('Browser validation: malformed Playwright JSON report');}
  if(!report.stats||!Number.isInteger(report.stats.expected)||report.stats.expected<=0||
@@ -1165,7 +1236,13 @@ export function executeBrowserValidation(plan,{root,dir,execPath=process.execPat
  if(plan.caseFilter&&(report.stats.skipped!==0||report.stats.expected!==passedCases.length||
     passedCases.length!==releaseBasics.length+plan.requiredCases.length))
   throw Error('Browser validation: case count mismatch or skipped cases');
- return {mode:plan.mode,executed:true,passedCases,passed:report.stats.expected,skipped:report.stats.skipped,...completed,
+ if(main&&(report.stats.skipped||passedCases.length!==report.stats.expected))
+  throw Error('Incomplete release browser report');
+ if(main&&!main.raw&&fs.readFileSync(log,'utf8')!==output)throw Error('Browser log drift');
+ const origin=main?main.finish():null;
+ return {mode:plan.mode,executed:!main?.raw,
+  ...(main?.raw?{reused:true,reuseReason:'verified-preparation',reusedFromRelease:origin.id}:{}),
+  ...(resumable?{stages:resumable.receipts}:{}),passedCases,passed:report.stats.expected,skipped:report.stats.skipped,...completed,
   passedByPriority:{p0:passedBasics.size,p1:report.stats.expected-passedBasics.size},
   command:{executable:execPath,args},passedFiles:[...passedFiles].map(p=>path.relative(root,p).replaceAll('\\','/')).sort()};
 }
