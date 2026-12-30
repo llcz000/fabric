@@ -1,6 +1,6 @@
 import React,{useEffect,useRef,useState,type ReactNode} from 'react';
-import {ArrowDown,ArrowUp,GripVertical,Check,Ellipsis,Expand,Minus,Plus,RotateCcw,X} from 'lucide-react';
-import {Badge,Button,Dialog,Empty,SearchInput,Select} from '../../src/components/ui/fabric';
+import {ArrowDown,ArrowUp,GripVertical,Trash2,Check,Ellipsis,Expand,Minus,Plus,RotateCcw,X} from 'lucide-react';
+import {Badge,Button,IconButton,Tooltip,Dialog,Empty,SearchInput,Select} from '../../src/components/ui/fabric';
 import {FabricSearchSelect} from '../../src/components/product-master-v2/FabricSearchSelect';
 import type {FabricCatalogItem} from '../../src/components/product-master-v2/fabricModel';
 import {ColorNames} from '../../src/components/product-master-v2/PatternTagControls';
@@ -183,7 +183,7 @@ export function ImageManager({batch=false}:{batch?:boolean}){
   onKeyDown={e=>{if(['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();move(i,i+(e.key==='ArrowLeft'?-1:1))}}}><GripVertical size={16}/>{i+1}</button>}
  <img draggable={batch} src={photo.url} alt={photo.name}/><div title={photo.name}>{photo.name}</div>
  <div className="wb-row">{!batch&&i===0&&<Badge tone="info">主图</Badge>}
- <button aria-label={'移除 '+photo.name} onClick={()=>update(photos.filter(x=>x!==photo))}>移除</button></div></div>)}</div>
+ <Tooltip text="移除图片"><IconButton variant="quiet" label={'移除 '+photo.name} onClick={()=>update(photos.filter(x=>x!==photo))}><Trash2 size={16}/></IconButton></Tooltip></div></div>)}</div>
  </div>;
 }
 export const workbenchExamples:Record<string,[string,ReactNode,string]>={

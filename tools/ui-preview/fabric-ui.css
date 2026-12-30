@@ -193,4 +193,10 @@ article pre:last-child{border-radius:0 0 13px 13px}
 .wb-gallery .wb-grip{cursor:grab;position:absolute;top:6px;left:6px;display:flex;align-items:center;background:#fffffff2;border-radius:6px;padding:4px 7px 4px 3px;gap:3px;font-size:12px;box-shadow:0 1px 4px #37202216}
 
 .wb-gallery [draggable=true] .wb-row{min-height:28px}
-.wb-gallery [draggable=true] .wb-row button{margin-left:auto}
+.wb-gallery .wb-row .fu-tip{margin-left:auto}
+.wb-gallery .fu-icon,.media-single .image-upload-tools button{width:36px;height:36px;min-height:36px;border-radius:8px;color:var(--fu-muted)}
+.wb-gallery .fu-icon:hover,.media-single .image-upload-tools button:last-child:hover{background:#fceeed;color:var(--fu-danger)}
+.media-single .image-upload-tools{margin-top:6px}
+.media-single [data-prd-tip]{position:relative}
+.media-single [data-prd-tip]:hover{background:var(--fu-linen)}
+.media-single [data-prd-tip]:is(:hover,:focus-visible)::after{content:attr(data-prd-tip);position:absolute;bottom:calc(100% + 4px);left:50%;transform:translateX(-50%);padding:5px 9px;background:var(--fu-ink);color:white;font-size:12px;white-space:nowrap;border-radius:6px}

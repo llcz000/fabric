@@ -74,7 +74,7 @@ if(mode==='--serve'||checking){
   if(req.url!=='/'&&req.url!=='/Fabric-UI.html'){res.writeHead(404);res.end();return;}
   try{
    const body=checking?html:await readFile(file);
-   res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Fabric-Preview':'desktop','X-Fabric-Reviews':'2'});res.end(body);
+   res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Fabric-Preview':'desktop','X-Fabric-Reviews':'3'});res.end(body);
   }catch{res.writeHead(503);res.end();}
  });
  try{
@@ -83,7 +83,7 @@ if(mode==='--serve'||checking){
   if(checking||error.code!=='EADDRINUSE')throw error;
   const address='http://127.0.0.1:52973/';
   const response=await fetch(address,{redirect:'error',signal:AbortSignal.timeout(3000)});
-  if(response.headers.get('X-Fabric-Reviews')!=='2'||response.headers.get('X-Fabric-Preview')!=='desktop'||await response.text()!==html)throw error;
+  if(response.headers.get('X-Fabric-Reviews')!=='3'||response.headers.get('X-Fabric-Preview')!=='desktop'||await response.text()!==html)throw error;
   console.log('Reused: '+address);
   process.exit(0);
  }
@@ -207,6 +207,7 @@ if(mode==='--serve'||checking){
    const upload=p.getByLabel('选择配色图片',{exact:true});
    await upload.setInputFiles('tools/ui-preview/assets/miniapp/fabric-a.webp');
    await p.locator('img[alt="本地预览"]').evaluate(img=>img.decode());
+   for(const label of ['更换图片','移除图片'])assert.equal(await button(label).innerText(),'');
    await button('移除图片').click();await p.locator('#ImageUploadField .image-upload-empty:visible').waitFor();
    await button('多图上传').click();
    const drop=p.locator('#ImageUploadField .wb-files .image-upload-field');
@@ -269,6 +270,8 @@ if(mode==='--serve'||checking){
    await button('调整顺序 面料图 B').press('ArrowLeft');
    await pics.first().getByText('主图').waitFor();
    assert.equal(await pics.first().locator('img').getAttribute('alt'),'面料图 B');
+   assert.equal(await button('移除 面料图 B').innerText(),'');
+   await button('移除 面料图 B').focus();await p.getByRole('tooltip').filter({hasText:'移除图片'}).waitFor();
    await button('移除 面料图 B').click();
    assert.equal(await pics.first().locator('img').getAttribute('alt'),'面料图 A');
    await pics.first().getByText('主图').waitFor();

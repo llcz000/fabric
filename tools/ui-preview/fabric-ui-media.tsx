@@ -101,7 +101,7 @@ function UploadModes(){
 function Upload(){
  const [url,set]=useState('');
  useEffect(()=>()=>{if(url)URL.revokeObjectURL(url)},[url]);
- return <ImageUploadField label="选择配色图片" prompt="添加配色图片" preview={url?<img src={url} alt="本地预览"/>:null}
+ return <ImageUploadField iconActions removeLabel="移除图片" label={url?"更换图片":"选择配色图片"} prompt="添加配色图片" preview={url?<img src={url} alt="本地预览"/>:null}
   onSelect={([file])=>set(URL.createObjectURL(file))} onRemove={()=>set('')}/>;
 }
 const usage=(name:string,props:string,file=name)=>'import { '+name+' } from "@/src/components/product-master-v2/'+file+'";\n\n<'+name+' '+props+'/>';
