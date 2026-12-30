@@ -77,10 +77,10 @@
 | 05 | 已接入 | 提交前拦截与验证 | [提交入口测试](../../scripts/fabric-workspace-local-helper.test.mjs)核实拒绝后 HEAD 和清单不变。[规则测试](../../scripts/fabric-ui-audit.test.mjs)覆盖复用、未验版本、精确例外、旧控件与无关改动 |
 | 06 | 已提取 | 公共组件 | 图块、图库、上传及色系见下。题材、筛选、表格、批量操作、视图切换、统计卡片、图片排序见 [Workspace](../../src/components/ui/fabric/Workspace.tsx) 与[组件测试](../../src/components/ui/fabric/Workspace.test.ts) |
 | 07 | 已入库，待验收 | 七类模板 | 标准列表、图片平铺、新增编辑、选择弹窗、详情抽屉、图片管理、统计展示。目录支持按名称检索，使用实际业务组件 |
-| 08 | 用户桌面验收通过（2c55597） | 客户选样 | CustomerPicker、SearchInput、Button、Select、FilterBar、BatchActions、Pagination、SegmentedControl 和共用图片控件。实际操作首页整行进入明细、切换排序、补选、联系人、导出核对、删除确认和小程序待办；核对每个控件的真实计算尺寸、字体、颜色、边框、hover、焦点和禁用状态，不能以组件名、类名或 API 测试代替样式验收 |
+| 08 | 用户桌面与手机预览验收通过，已上线 | 客户选样 | CustomerPicker、SearchInput、Button、Select、FilterBar、BatchActions、Pagination、SegmentedControl 和共用图片控件。实际操作首页整行进入明细、切换排序、补选、联系人、导出核对、删除确认和小程序待办；核对每个控件的真实计算尺寸、字体、颜色、边框、hover、焦点和禁用状态，不能以组件名、类名或 API 测试代替样式验收 |
 | 09 | 已接入，待验收 | 后台模块 | 单据查询与选品、花型、产品、面料、客户、经营大盘、色卡、模特图库、展厅、成员、公司资料。复用筛选、列表、图块或编辑模板，继续沿用各模块数据和权限逻辑 |
 | 10 | 已盘点，持续维护 | 使用范围与版本 | 同一套实现供组件库与页面使用。保留既有版本基准，页面布局和主题单独验收。未引入其他组件库或修改开源依赖。检查新增重复、仅示例及未使用项，保留存量业务专用控件 |
-| 11 | 分批适配，待手机验收 | 手机适配 | 客户选样已覆盖选样单、小程序待办、新建选样、明细、扫码、看图选样、备样汇总和导出核对，待用户手机验收。其他页面按各自桌面确认范围推进。 |
+| 11 | 客户选样手机预览已验收并上线，其余分批适配 | 手机适配 | 客户选样已覆盖选样单、小程序待办、新建选样、明细、扫码、看图选样、备样汇总和导出核对；真机相机、软键盘及微信内下载仍待实际设备验证。其他页面按各自桌面确认范围推进。 |
 
 **06 图块与图库**　RankingTile v1 与 GalleryTabs v1 已提取到 `src/components/product-master-v2/`，经营大盘排行、产品原图页签和桌面示例共用实现。保留旧布局、已加载原图和重试行为，无交互改版，沿用桌面验收版本。PatternTile、SampleProductTile、ProductPatternTile 和 ImageUploadField 已在共用，避免重复封装。桌面库、组件测试、排行筛选及产品弹窗定向浏览器测试通过，另以模拟图片验证切回不重取、失败重试和键盘切换。保留现有验收依据和回归用例。尚未上线。
 
@@ -98,9 +98,9 @@
 | 已选作品折叠 | Disclosure v1 已接入，保留原生 details/summary 的展开与键盘语义 |
 | 提交信息组 | DetailGroup v2 已接入，保留业务字段及缺省值规则 |
 
-2026-12-30 用户确认客户选样本地桌面验收通过（候选 2c55597，模拟数据预览），不代表其他模块、手机端或生产验收。组件库「选样与详情」已新增 RadioGroup v1、Disclosure v1，DetailGroup v2 已提取公共实现。保留原 40 项历史记录。2026-12-30 用户确认 e524708 的三项桌面组件通过。三个组件均从 `src/components/ui/fabric/Workspace` 导入。参考 [shadcn/ui 的折叠交互](https://ui.shadcn.com/docs/components/collapsible) 和 [Ant Design 的描述列表](https://ant.design/components/descriptions-cn/)，采用原生单选、折叠和描述列表，沿用 Fabric 变量，不增加依赖。桌面自测覆盖方向键、禁用、展开收起、空值与长备注。手机端通过组件库 #mobile-sampling 预览三项。完整客户选样从本地预览 /tools/ui-preview/entries/sampling-phone.html 进入，可切换 320、360、390、430px 和异常场景。用模拟数据检查上下分页、搜索、选择客户、联系人与地址、明细平铺和列表、原图、扫码重试、看图选样、移除与撤销、删除确认、批量汇总、Excel 导出核对和小程序待办关联。浏览器模拟相机权限和识别，真机相机、软键盘和微信内下载仍需实测。单选和折叠的触控区至少 44px，弹窗内滚动、底部操作固定。保留桌面记录与回归用例，手机端待用户验收，尚未发布。业务页审核必须先列出对应 ID 或缺口，并实际点击检查尺寸、字体、颜色与选中/禁用/焦点状态。
+2026-12-30 用户确认客户选样桌面与手机模拟预览验收通过（桌面候选 2c55597；手机候选 5160b2d）。完整后台用户另行授权发布并已上线，线上实际业务回归待确认，其他模块的逐页验收不得据此标为通过。组件库「选样与详情」已新增 RadioGroup v1、Disclosure v1，DetailGroup v2 已提取公共实现。保留原 40 项历史记录。2026-12-30 用户确认 e524708 的三项桌面组件通过。三个组件均从 `src/components/ui/fabric/Workspace` 导入。参考 [shadcn/ui 的折叠交互](https://ui.shadcn.com/docs/components/collapsible) 和 [Ant Design 的描述列表](https://ant.design/components/descriptions-cn/)，采用原生单选、折叠和描述列表，沿用 Fabric 变量，不增加依赖。桌面自测覆盖方向键、禁用、展开收起、空值与长备注。手机端通过组件库 #mobile-sampling 预览三项。完整客户选样从本地预览 /tools/ui-preview/entries/sampling-phone.html 进入，可切换 320、360、390、430px 和异常场景。用模拟数据检查上下分页、搜索、选择客户、联系人与地址、明细平铺和列表、原图、扫码重试、看图选样、移除与撤销、删除确认、批量汇总、Excel 导出核对和小程序待办关联。浏览器模拟相机权限和识别，真机相机、软键盘和微信内下载仍需实测。单选和折叠的触控区至少 44px，弹窗内滚动、底部操作固定。保留桌面、手机模型验收及回归用例，正式版本见[项目现状](../project/项目现状.md)；真机与线上业务回归单列。业务页审核必须先列出对应 ID 或缺口，并实际点击检查尺寸、字体、颜色与选中/禁用/焦点状态。
 
-**06 色系**　ColorFilter v3 已从示例提取，桌面库、筛选、花型新增与编辑、列表快捷修改共用同一实现。选项、选中 ID 与草稿由调用方维护，筛选不传草稿回调。保留 v3 桌面验收基准和色系回归测试，业务页待用户验收。正式环境需先通过统一工具演练并执行 `color-swatch` 迁移，新增可空的 `shared_tags.color_hex`，未执行生产变更。
+**06 色系**　ColorFilter v3 已从示例提取，桌面库、筛选、花型新增与编辑、列表快捷修改共用同一实现。选项、选中 ID 与草稿由调用方维护，筛选不传草稿回调。保留 v3 桌面验收基准和色系回归测试，业务页待用户验收。统一发布已完成 `color-swatch` 的备份、隔离恢复演练和正式迁移，新增可空的 `shared_tags.color_hex`；线上实际业务回归待确认。
 
 **提交检查**　暂存后可运行 `node scripts/fabric-ui-audit.mjs`，`workspace:commit` 自动执行。客户选样筛选栏手写搜索框会被拒绝，使用 `@/src/components/ui/fabric` 的 SearchInput 可通过。ColorFilter 已接入，须从 `@/src/components/product-master-v2/ColorFilter` 导入。获批例外须在脚本中登记文件、规则、精确片段及审批依据，当前无例外。
 
