@@ -153,11 +153,11 @@ for(const width of [1440,360])test('single colorway separates actions and shows 
  await expect(dialog.locator('footer button')).toHaveCount(2);
  await expect(dialog.getByRole('textbox',{name:'花型编号'})).toHaveCount(0);
  const trigger=dialog.getByRole('button',{name:/^花型色系/});
- const options=dialog.locator('.pattern-color-options button');
+ const options=dialog.getByRole('group',{name:'修改花型色系'}).locator('button.fu-color-chip');
  for(const count of [6,10]){
   await trigger.click();
   for(let i=count===6?0:6;i<count;i++)await options.nth(i).click();
-  const names=await dialog.locator('.pattern-color-options [aria-pressed=true]').allTextContents();
+  const names=await dialog.getByRole('group',{name:'修改花型色系'}).locator('button.fu-color-chip[aria-pressed=true]').allTextContents();
   await page.keyboard.press('Escape');
   const tags=trigger.locator('.pattern-color-names>span');
   await expect(tags).toHaveCount(count);

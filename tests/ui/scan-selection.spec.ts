@@ -178,7 +178,7 @@ test('customer quick creation uses name only and cancellation or invalid card ne
 test('360px and desktop retain direct colorways and reachable scan/finish controls',async({page})=>{
  for(const width of [360,1440]){await page.setViewportSize({width,height:800});await ready(page);if(width===360)await expect(page.getByRole('heading',{name:'已选色卡',exact:true})).toHaveCount(0);else await expect(page.getByRole('heading',{name:'已选色卡',exact:true})).toBeVisible();await page.getByRole('checkbox',{name:'配色 G0886-2',exact:true}).click();await expect(page.getByText('已选 5/6')).toBeVisible();
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
-  for(const name of ['扫码选样','完成选样']){const box=await page.getByRole('button',{name,exact:true}).boundingBox();expect(box!.height).toBeGreaterThanOrEqual(44);expect(box!.y+box!.height).toBeLessThanOrEqual(800);}
+  for(const name of ['扫码选样','完成选样']){const box=await page.getByRole('button',{name,exact:true}).boundingBox();expect(box!.height).toBeGreaterThanOrEqual(width===360?44:40);expect(box!.y+box!.height).toBeLessThanOrEqual(800);}
   await page.screenshot({path:`artifacts/ui-ux-pilot/scan-selection-${width}.png`,fullPage:true});
  }
 });

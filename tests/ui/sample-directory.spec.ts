@@ -581,7 +581,8 @@ test('directory shows the assigned contact separately and handles missing and lo
   const input=page.getByRole('searchbox',{name:'搜索选样单客户'});await input.fill(customerName.slice(0,1));
   const row=page.getByRole('article').first(),contacts=row.locator('[data-session-contacts]'),name=row.getByRole('button',{name:'选样明细 '+customerName+' '+contact,exact:true});
   await expect(contacts).toHaveText(contact);await expect(contacts).toHaveAttribute('title',contact);
-  await contacts.click();await expect(page.getByRole('region',{name:'客户选样明细'})).toHaveCount(0);
+  await contacts.click();await expect(page.getByRole('region',{name:'客户选样明细'})).toBeVisible();
+  await page.getByRole('button',{name:'返回列表',exact:true}).click();await expect(row).toBeVisible();
   const rowTarget=width===360?44:36;
   const nameBox=await name.boundingBox();expect(nameBox!.height).toBeGreaterThanOrEqual(rowTarget);expect(nameBox!.width).toBeGreaterThanOrEqual(44);
   for(const target of [row.getByRole('button',{name:/^导出 Excel/}),row.getByRole('button',{name:/^删除选样单/})]){const box=await target.boundingBox();expect(box!.height).toBeGreaterThanOrEqual(rowTarget);expect(box!.x+box!.width).toBeLessThanOrEqual(width);}

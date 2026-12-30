@@ -1,6 +1,6 @@
 import {test,expect} from '@playwright/test';
 const entries=[
- {name:'products',url:'/tools/ui-preview/entries/ui-ux-internal-fabrics.html?products=1',region:'产品列表，可左右滚动查看全部字段'},
+ {name:'products',url:'/tools/ui-preview/entries/ui-ux-internal-fabrics.html?products=1',region:'产品列表'},
  {name:'cards',url:'/tools/ui-preview/entries/ui-ux-internal-cards.html',region:'色卡列表，可横向滚动'}
 ];
 for(const entry of entries){
