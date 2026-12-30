@@ -422,8 +422,7 @@ const fabricProfiles=[
   'tests/ui/product-image-upload.spec.ts',
   'tests/ui/internal-card-search.spec.ts',
   'tests/ui/card-colorway-flow.spec.ts',
-  'tests/ui/miniapp-exhibition.spec.ts',
-  'tests/ui/sample-card-ux.spec.ts'],
+  'tests/ui/miniapp-exhibition.spec.ts'],
  unitFiles:[
   ],postBuildScripts:[]},
 {id:'fabric-previews',paths:[
@@ -847,7 +846,7 @@ export function selectBrowserValidation({root,previous,current,baselineReleaseId
  const useToolChecks=productImages||productDeletion||selected.some(profile=>profile.id==='pattern-library')||imageAssets||toolingOnly;
  const releaseChecks=[...(tooling.length?['node']:[]),...(tooling.some(p=>migrationToolPaths.includes(p))?['python']:[]),
   ...selectedGovernance.map(check=>check.id)];
- const base={version:1,rulesVersion:'fabric-browser-scope-v10',baselineReleaseId,candidateManifestSha256:sourceSha256,
+ const base={version:1,rulesVersion:'fabric-browser-scope-v11',baselineReleaseId,candidateManifestSha256:sourceSha256,
   changedFiles,migrations,profiles:[],specs:[],unitFiles:fabricChecks,postBuildScripts:[],releaseChecks,
   priorities:priorities(),specialistChanges,...(packageImpact?{packageImpact}:{})};
  const sampleExcelScope=Object.entries(sampleExcelSortFiles);
@@ -927,6 +926,8 @@ export function selectBrowserValidation({root,previous,current,baselineReleaseId
  const affectedSpecs=sortedUnique([...helperSpecs,...applied.flatMap(p=>p.specs),...imageNeighbors,...editedBrowserSpecs,
   ...(code.includes(dashboardPreview)?documentProductPickerWorkspaceSpecs:[])]);
  if(dashboard||query)base.requiredCases=[...(dashboard?dashboardCases:[]),...(query?queryCases:[])];
+ const conflicts=affectedSpecs.filter(file=>specialistSpecs.includes(file));
+ if(conflicts.length)throw Error('Browser validation: P2-only specialist registered as required P1: '+conflicts.join(', '));
  const specs=applied.length||affectedSpecs.length?sortedUnique([...smoke,...affectedSpecs]):[];
  const unitFiles=sortedUnique([...contractUnitFiles,...(code.includes(swatchSchema)||code.includes(swatchTest)?[swatchTest,'server/product-master/sharedTags.test.ts']:[]),...(code.some(file=>patternWritePaths.includes(file))?patternWriteUnits:[]),...applied.flatMap(p=>p.unitFiles),...(imageAssets?imageAssetChecks:[]),
   ...(code.includes(customerWorkspace)?[customerWorkspaceUnit]:[]),...fabricChecks]);

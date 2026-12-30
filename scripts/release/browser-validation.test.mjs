@@ -1095,6 +1095,24 @@ test('a local-only Excel or demo-only test update does not turn into release bro
  assert.equal(plan.reason,'browser-specialist-only');
 });
 
+test('media scope retains real P1 cases and never requires the P2 demo-only card spec',()=>{
+ const required=['tests/ui/acceptance-layout.spec.ts','tests/ui/product-image-grid.spec.ts',
+  'tests/ui/product-image-upload.spec.ts','tests/ui/internal-card-search.spec.ts',
+  'tests/ui/card-colorway-flow.spec.ts','tests/ui/miniapp-exhibition.spec.ts'];
+ const demo='tests/ui/sample-card-ux.spec.ts';
+ const ctx=context(['src/components/product-master-v2/CatalogExportButton.tsx']);
+ for(const m of [ctx.previous,ctx.current])for(const file of [...required,demo]){
+  if(!m.files.some(f=>f.path===file))m.files.push({path:file,sha256:'same'});
+ }
+ const plan=selectBrowserValidation(ctx);
+ assert.equal(plan.mode,'scoped',JSON.stringify(plan.missingChecks));
+ for(const file of required)assert.ok(plan.priorities.p1.includes(file),file);
+ assert.ok(!plan.priorities.p1.includes(demo));
+ assert.ok(!plan.specs.includes(demo));
+ const root=path.resolve('fixture-root');
+ assert.equal(executeBrowserValidation(plan,{root,dir:root,run(){return reportFor(plan.specs,root);}}).passed,plan.specs.length);
+});
+
 test('image-editor-only release opens the upload fixture without unrelated catalog or dimensions specs',()=>{
  const file='tests/ui/product-image-upload.spec.ts';
  const ctx=context(['src/components/product-master-v2/productEditorModel.ts',file]);
