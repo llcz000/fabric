@@ -1,4 +1,4 @@
-import {SearchInput} from '../ui/fabric';
+import {SearchInput,Button,Input} from '../ui/fabric';
 import {DetailDrawer,FilterBar,BatchActions} from '../ui/fabric/Workspace';
 import {DialogDismissButton} from '../ui/DialogDismissButton';
 import {useSampleCardExport} from './useSampleCardExport';
@@ -88,7 +88,7 @@ function SamplePeek({id,apiFetch,resolveImages,onClose,onDetails}:{
     <p>{[product.composition,product.weightValue!=null?product.weightValue+' '+(product.weightUnit??''):'',product.widthCm!=null?product.widthCm+' cm':''].filter(Boolean).join(' · ')}</p>
    </div></>:<p>暂无已选配色</p>}
    {page.total>page.items.length&&<p>仅预览前 {page.items.length} 款，完整清单见明细。</p>}
-   <button type="button" className="sample-review-button sample-review-primary" onClick={onDetails}>查看完整明细</button>
+   <Button className="sample-peek-details" onClick={onDetails}>查看完整明细</Button>
   </>}
  </>;
  return compact?<DetailDrawer ref={sheet} className="sample-peek" aria-label="选样速览" onCancel={e=>{e.preventDefault();onClose();}}>{body}</DetailDrawer>:
@@ -206,18 +206,18 @@ export function SampleSessionDirectory({apiFetch,onRegisterLeaveGuard,resolveIma
       <button ref={todoTrigger} type="button" aria-pressed={tab==='todo'} onClick={()=>setTab('todo')}>小程序待办{miniapp.status==='enabled'&&todoCount&&<span className="sample-directory-badge">{todoCount}</span>}</button>
      </nav>
     </div>
-    <button ref={start} type="button" className={primaryButton+' sample-directory-control sample-directory-create'} disabled={busy||enabled===null} onClick={()=>{setError('');setCreating(true);}}><ActionIcon name="add"/>新建选样单</button>
+    <Button ref={start} className="sample-directory-control sample-directory-create" disabled={busy||enabled===null} onClick={()=>{setError('');setCreating(true);}}><ActionIcon name="add"/>新建选样单</Button>
    </header>
    <div className="sample-directory-tools">
      <FilterBar as="form" role="search" onSubmit={e=>{e.preventDefault();applyQuery(draft.trim());}}>
-      <label className="sample-directory-search"><ActionIcon name="search"/><SearchInput embedded autoComplete="off" inputRef={searchInput} aria-label="搜索选样单客户、联系人或单号" placeholder="客户/联系人/单号" value={draft} maxLength={160} onChange={text=>setDraft(text)} onKeyDown={e=>{if(e.key==='Escape'&&draft){e.preventDefault();setDraft('');applyQuery('');}}}/></label>
+      <label className="fu-search sample-directory-search"><ActionIcon name="search"/><SearchInput embedded autoComplete="off" inputRef={searchInput} aria-label="搜索选样单客户、联系人或单号" placeholder="客户/联系人/单号" value={draft} maxLength={160} onChange={text=>setDraft(text)} onKeyDown={e=>{if(e.key==='Escape'&&draft){e.preventDefault();setDraft('');applyQuery('');}}}/></label>
      </FilterBar>
      {tab==='orders'&&(batchMode?<BatchActions className="sample-directory-batch" role="group" aria-label="批量操作">
       <span role="status" className="sample-directory-selected">已选 <strong>{batch.size}{batch.size===sampleBatchLimit&&'/'+sampleBatchLimit}</strong> 单{batch.size===sampleBatchLimit&&<span className="sr-only">，已达上限</span>}</span>
-      <button ref={summaryButton} type="button" className="v2-business-button-quiet sample-directory-control" disabled={busy||!batch.size} onClick={()=>{setBatchProblem(null);setError('');setSummaryIds([...batch.keys()]);}}>查看汇总</button>
-      <button type="button" className="v2-business-button sample-directory-control sample-directory-batch-export" disabled={busy||!batch.size} onClick={()=>void exportBatch()} aria-label="批量导出 Excel">导出 Excel</button>
-      <button ref={batchExit} type="button" className="v2-business-button-quiet sample-directory-control sample-directory-batch-exit" title="退出批量并清除勾选" disabled={busy} onClick={()=>{batchFocus.current='exit';resetBatch();}}>退出批量</button>
-     </BatchActions>:<button ref={batchToggle} className="v2-business-button sample-directory-control sample-directory-batch-start" type="button" disabled={busy} onClick={()=>{batchFocus.current='enter';setBatchMode(true);}}><ActionIcon name="checkAll"/>批量选择</button>)}
+      <Button ref={summaryButton} variant="secondary" className="sample-directory-control" disabled={busy||!batch.size} onClick={()=>{setBatchProblem(null);setError('');setSummaryIds([...batch.keys()]);}}>查看汇总</Button>
+      <Button variant="secondary" className="sample-directory-control" disabled={busy||!batch.size} onClick={()=>void exportBatch()} aria-label="批量导出 Excel">导出 Excel</Button>
+      <Button ref={batchExit} variant="quiet" className="sample-directory-control sample-directory-batch-exit" title="退出批量并清除勾选" disabled={busy} onClick={()=>{batchFocus.current='exit';resetBatch();}}>退出批量</Button>
+     </BatchActions>:<Button ref={batchToggle} variant="secondary" className="sample-directory-control sample-directory-batch-start" disabled={busy} onClick={()=>{batchFocus.current='enter';setBatchMode(true);}}><ActionIcon name="checkAll"/>批量选择</Button>)}
    </div>
    {miniapp.status==='enabled'?<MiniappTodo apiFetch={apiFetch} query={query} visible={tab==='todo'} onCount={setTodoCount} trigger={todoTrigger} onOpen={onOpenSession?openDetails:undefined}/>:tab==='todo'&&<div className="sample-directory-empty">
     {miniapp.status==='error'?<><p role="alert">小程序待办暂不可用</p><button className={touch+' mt-2'} type="button" onClick={()=>{todoTrigger.current?.focus();miniapp.retry();}}>重试</button></>:<p role="status">{miniapp.status==='loading'?'正在检查小程序待办…':'当前环境未启用小程序待办'}</p>}
@@ -246,7 +246,7 @@ export function SampleSessionDirectory({apiFetch,onRegisterLeaveGuard,resolveIma
       onClick={event=>{peekTrigger.current=event.currentTarget;setPeekId(peek?.id===item.id?undefined:item.id);}}>{item.selectedProductCount===undefined?'—':item.selectedProductCount} 款 / {item.selectedCardCount===undefined?'—':item.selectedCardCount} 张色卡</button>
     </div>
     <div className="sample-directory-row-actions">
-     <button type="button" aria-label={'导出 Excel '+item.customerReference} className="v2-business-button-quiet sample-directory-control sample-directory-row-export" disabled={busy||item.selectedProductCount===0} onClick={()=>void exportCards(item)}>导出</button>
+     <Button variant="quiet" aria-label={'导出 Excel '+item.customerReference} className="sample-directory-control sample-directory-row-export" disabled={busy||item.selectedProductCount===0} onClick={()=>void exportCards(item)}>导出</Button>
      {(item.canDelete??(item.canManage!==false))&&
       <button type="button" aria-label={'删除选样单 '+item.customerReference} className="v2-business-icon-button sample-directory-control sample-directory-row-delete" disabled={busy} onClick={()=>void remove(item)}><ActionIcon name="delete"/></button>}
    </div>
@@ -259,7 +259,7 @@ export function SampleSessionDirectory({apiFetch,onRegisterLeaveGuard,resolveIma
     }}>
      <button type="button" className={button} disabled={busy||offset===0} onClick={()=>setOffset(n=>Math.max(0,n-20))}>上一页</button>
      <button type="button" className={button} disabled={busy||offset+20>=data.total} onClick={()=>setOffset(n=>n+20)}>下一页</button>
-     <input name="page" type="number" inputMode="numeric" aria-label="选样单页码" min={1} max={Math.ceil(data.total/20)} required disabled={busy} defaultValue={offset/20+1}/>
+     <Input name="page" type="number" inputMode="numeric" aria-label="选样单页码" min={1} max={Math.ceil(data.total/20)} required disabled={busy} defaultValue={offset/20+1}/>
      <button className={button} disabled={busy} type="submit">跳转</button>
     </form>
    </footer>}</div>

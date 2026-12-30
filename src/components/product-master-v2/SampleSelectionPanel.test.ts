@@ -43,7 +43,7 @@ test('B3 selected items display the label and associated card without valid badg
  const html=renderToStaticMarkup(React.createElement(SampleSelectionPanel,props));
  assert(html.includes('0012-1'));assert(html.includes('已选配色平铺'));
  assert(html.includes('0012-F018'));assert(html.includes('已失效'));
- assert(html.includes('看图'));assert(html.includes('列表'));
+ assert(html.includes('平铺'));assert(html.includes('列表'));
  assert(html.includes('0012-1-F018'));assert(html.includes('最新丝绸'));
  assert(!html.includes('>有效<'));
  assert(html.includes('移除'));

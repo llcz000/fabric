@@ -64,6 +64,7 @@ test('sample tiles keep checks in the upper right, use regular product numbers a
  await detailTile.getByRole('img').click();
  await expect(removeChoice).toBeChecked();
  await expect(detailTile.locator('.fabric-tile-mark')).toHaveText('已选');
+ await expect(detailTile.locator('.fabric-tile-mark')).toHaveCSS('background-color','rgb(139, 52, 89)');await expect(detailTile.getByRole('img')).toHaveCSS('outline-color','rgb(139, 52, 89)');
  await expect(detailTile.getByRole('img')).toHaveCSS('outline-offset','-2px');
  const removeButton=page.getByRole('button',{name:'移除（1）'});
  await expect(removeButton).toHaveCSS('font-size','14px');
@@ -131,6 +132,7 @@ test('sample tiles keep checks in the upper right, use regular product numbers a
  await expect(picker.locator('footer')).toHaveText('待加入 1 个配色加入选样');
  await expect(picker.getByRole('button',{name:'关闭看图选样'}).locator('svg')).toBeVisible();
  await expect(candidate.locator('.fabric-tile-mark')).toHaveText('已选');
+ await expect(candidate.locator('.fabric-tile-mark')).toHaveCSS('background-color','rgb(139, 52, 89)');
  await expect(choiceTile).toHaveCSS('opacity','0');
  await candidate.getByRole('img').click();
  await expect(picker.getByText('待加入 0 个配色')).toBeVisible();

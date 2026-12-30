@@ -154,7 +154,7 @@ function ActionMenu(){
 }
 function ViewDemo(){
  const [view,set]=useState('平铺');
- return <div className="wb-stack"><SegmentedControl label="显示方式" className="wb-switch" items={['平铺','列表'].map(value=>({value,label:value}))} value={view} onChange={set}/>
+ return <div className="wb-stack"><SegmentedControl label="显示方式" items={['平铺','列表'].map(value=>({value,label:value}))} value={view} onChange={set}/>
  {view==='平铺'?<div className="wb-products" data-grid="true">{products.map(x=><div key={x.code}><img src={x.img} alt={x.code}/><span>{x.code}</span>{x.name}</div>)}</div>:
  <DataTable className="wb-table wb-product-list" aria-label="产品列表"><thead><tr>{['缩略图','货号','品名','色系','选样次数'].map(t=><th key={t}>{t}</th>)}</tr></thead>
  <tbody>{products.map(x=><tr key={x.code}><td><img src={x.img} alt={x.code}/></td><td>{x.code}</td><td>{x.name}</td>

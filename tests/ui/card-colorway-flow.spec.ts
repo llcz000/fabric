@@ -66,7 +66,7 @@ test('details default to image tiles and retain selection when switching to the 
  for(const width of [1440,360]){await page.setViewportSize({width,height:900});await page.goto(directory);await page.getByRole('button',{name:'选样明细 林女士',exact:true}).click();
   const views=page.getByRole('group',{name:'选样明细视图'});
   const choice=page.getByRole('checkbox',{name:'勾选配色 G0886-1，色卡 G0886-F018',exact:true});
-  await expect(views.getByRole('button',{name:'看图',exact:true})).toHaveAttribute('aria-pressed','true');
+  await expect(views.getByRole('button',{name:'平铺',exact:true})).toHaveAttribute('aria-pressed','true');
   await expect(page.locator(detailGrid+' li')).toHaveCount(6);
   const item=page.locator(detailGrid+' li').filter({hasText:'G0886-6-F018'});
   await expect(item.getByText('G0886-6-F018',{exact:true})).toBeVisible();

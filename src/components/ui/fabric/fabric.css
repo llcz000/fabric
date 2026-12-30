@@ -1,7 +1,7 @@
 :root{
   --fu-primary:#8b3459;--fu-hover:#692441;--fu-border:#cec1b8;--fu-control-border:1px solid var(--fu-border);--fu-selected:#f6e6eb;
   --fu-ring:0 0 0 2px #8b345929;--fu-ink:#34262c;--fu-muted:#6f6061;
-  --fu-danger:#b33924;--fu-line:#e8ded6;--fu-bg:#fffefa;--fu-linen:#f6f2eb;--fu-leaf:#356354;--fu-ochre:#c68836;--fu-height:40px;--fu-radius:8px;
+  --fu-danger:#b33924;--fu-line:#e8ded6;--fu-bg:#fffefa;--fu-linen:#f6f2eb;--fu-leaf:#356354;--fu-ochre:#c68836;--fu-height:40px;--fu-touch-height:44px;--fu-candidate-height:56px;--fu-radius:8px;
   --fu-font:"Microsoft YaHei UI","PingFang SC",system-ui,sans-serif;
 }
 .fu-button,.fu-control,.fu-search,.fu-tabs,.fu-layer,.fu-check,.fu-empty,.fu-tip,.fu-badge{
@@ -129,8 +129,10 @@ select.fu-control:enabled{cursor:pointer}
 [data-fu="table"] input[type=checkbox],[data-fu="batch"] input[type=checkbox]{accent-color:var(--fu-primary)}
 [data-fu="search"]{min-width:0;caret-color:var(--fu-primary)}
 [data-fu="stat"]{font-variant-numeric:tabular-nums;min-width:0;overflow-wrap:anywhere}
-[data-fu="segments"]{display:inline-flex;align-items:center}
-[data-fu="segments"] button[aria-pressed=true]{color:var(--fu-primary);background:var(--fu-selected);border-color:var(--fu-primary)}
+[data-fu="segments"]{display:inline-flex;align-items:center;gap:3px;padding:4px;border-radius:9px;background:var(--fu-linen);color:var(--fu-ink);font:400 14px/1.55 var(--fu-font);justify-self:start}
+[data-fu="segments"] button{font:inherit;color:inherit;min-width:0;background:transparent;border:0;padding:6px 18px;border-radius:6px;white-space:nowrap;cursor:pointer}
+[data-fu="segments"] button:hover:not(:disabled):not([aria-pressed=true]){background:var(--fu-bg)}
+[data-fu="segments"] button[aria-pressed=true]{color:var(--fu-primary);background:var(--fu-selected);box-shadow:0 1px 4px #49213522;font-weight:600}
 [data-fu="tiles"] .fabric-tile[data-selected=true] .fabric-tile-frame{outline-color:var(--fu-primary)}
 [data-fu="choice"],[data-fu="drawer"]{overscroll-behavior:contain;max-inline-size:100vw;max-block-size:100dvh}
 [data-fu] :is(button,a,select):focus-visible,.fu-tags button:focus-visible{outline:2px solid var(--fu-primary);outline-offset:2px}

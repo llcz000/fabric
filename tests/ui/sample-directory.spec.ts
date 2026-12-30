@@ -119,6 +119,7 @@ test('miniapp customer review compares candidates and requires an explicit conta
   const person=dialog.getByRole('radio',{name:/周女士.*推荐关联/});
   const confirm=dialog.getByRole('button',{name:'关联现有联系人'});
   await expect(dialog.getByRole('heading',{name:'本次提交'})).toBeVisible();
+  await expect(dialog.getByRole('button',{name:'关闭',exact:true}).locator('svg')).toBeVisible();await expect(search).toHaveCSS('font-size','14px');await expect(search).toHaveCSS('border-color','rgb(206, 193, 184)');
   await expect(dialog.getByText('收货地址',{exact:true})).toBeVisible();
   const items=dialog.getByText('已选作品 · 1 个配色');
   await expect(dialog.getByText('G0886-2 · 轻薄印花雪纺')).toBeHidden();
@@ -148,6 +149,7 @@ test('miniapp customer review compares candidates and requires an explicit conta
   await expect(dialog.getByRole('radio',{name:/新增联系人/})).not.toBeChecked();
   await expect(dialog.getByRole('button',{name:'确认关联'})).toBeDisabled();
   await person.check();
+  await expect(person).toHaveCSS('accent-color','rgb(139, 52, 89)');
   const bounds=await dialog.boundingBox();expect(bounds!.x).toBeGreaterThanOrEqual(0);expect(bounds!.x+bounds!.width).toBeLessThanOrEqual(width);
   const actionBounds=await confirm.boundingBox();expect(actionBounds!.y+actionBounds!.height).toBeLessThanOrEqual(900);
   await page.screenshot({path:`artifacts/miniapp-customer-review/dialog-${width}.png`});
@@ -299,6 +301,7 @@ test('one row action opens delete confirmation and cancel or failure preserves t
  expect(await download.getAttribute('title')).toBeNull();
  await deletion.click();
  await expect(dialog).toContainText('林女士 · 2026-10-25');
+ await expect(dialog.getByRole('button',{name:'确认删除'})).toHaveCSS('background-color','rgb(179, 57, 36)');await expect(dialog.getByRole('button',{name:'取消',exact:true})).toHaveCSS('border-color','rgb(206, 193, 184)');
  await page.keyboard.press('Escape');
  await expect(deletion).toBeFocused();
  await expect(row).toBeVisible();
@@ -365,12 +368,12 @@ test('compact directory keeps customer contacts and the search visible without a
 test('customer selection actions share the document-list button hierarchy at desktop and phone widths',async({page})=>{
  for(const width of [1440,360]){
   await page.setViewportSize({width,height:900});await page.goto(entry);
-  const minHeight=width===360?44:36;
+  const minHeight=width===360?44:40;
   const primary=page.getByRole('button',{name:'新建选样单',exact:true}),multi=page.getByRole('button',{name:'批量选择',exact:true}),search=page.getByRole('searchbox',{name:'搜索选样单客户'});
-  await expect(primary).toHaveClass(/v2-business-button-primary/);await expect(multi).toHaveClass(/v2-business-button/);await expect(search).toBeVisible();
+  await expect(primary).toHaveAttribute('data-variant','primary');await expect(multi).toHaveAttribute('data-variant','secondary');await expect(search).toBeVisible();
   await expect(primary).toHaveCSS('background-color','rgb(139, 52, 89)');await expect(multi).toHaveCSS('border-color','rgb(206, 193, 184)');await expect(multi).toHaveCSS('color','rgb(52, 38, 44)');
   const row=page.getByRole('article').first(),rowExport=row.getByRole('button',{name:/^导出 Excel/}),deletion=row.getByRole('button',{name:/^删除选样单/});
-  await expect(rowExport).toHaveClass(/v2-business-button/);await expect(deletion).toHaveClass(/v2-business-icon-button/);
+  await expect(rowExport).toHaveAttribute('data-variant','quiet');await expect(deletion).toHaveClass(/v2-business-icon-button/);
   for(const target of [primary,multi,search.locator('..'),rowExport,deletion]){const box=await target.boundingBox();expect(box!.height).toBeGreaterThanOrEqual(minHeight);}
   await multi.click();await expect(multi).toHaveCount(0);
   await expect(page.getByRole('group',{name:'批量操作'})).toBeVisible();
@@ -379,14 +382,19 @@ test('customer selection actions share the document-list button hierarchy at des
   await page.getByRole('button',{name:'选样明细 林女士',exact:true}).click();
   const panel=page.getByRole('region',{name:'客户选样明细'});
   const manual=panel.getByRole('button',{name:'看图选样',exact:true});
-  await expect(manual).toHaveClass(/sample-review-device-primary/);
-  await expect(panel.getByRole('button',{name:'导出 Excel'})).toHaveClass(/sample-review-button/);
+  await expect(manual).toHaveCSS('font-size','14px');await expect(manual).toHaveCSS('background-color','rgb(139, 52, 89)');
+  const views=panel.getByRole('group',{name:'选样明细视图'});const grid=views.getByRole('button',{name:'平铺',exact:true}),list=views.getByRole('button',{name:'列表',exact:true});
+  await expect(grid).toHaveCSS('font-size','14px');await expect(grid).toHaveCSS('font-weight','600');await expect(grid).toHaveCSS('background-color','rgb(246, 230, 235)');await expect(grid).toHaveCSS('color','rgb(139, 52, 89)');await expect(grid).toHaveCSS('border-radius','6px');await expect(list).toHaveCSS('font-weight','400');await expect(views).toHaveCSS('background-color','rgb(246, 242, 235)');await expect(views).toHaveCSS('padding','4px');
+  if(width===1440){expect((await grid.boundingBox())!.height).toBeCloseTo(33.6875,0);expect((await grid.boundingBox())!.width).toBeCloseTo(64,0);}
+  await list.click();await expect(list).toHaveAttribute('aria-pressed','true');await expect(list).toHaveCSS('background-color','rgb(246, 230, 235)');await grid.click();await expect(grid).toHaveAttribute('aria-pressed','true');await expect(grid).toHaveCSS('background-color','rgb(246, 230, 235)');
+  const sort=panel.getByRole('combobox',{name:'平铺排序'});await expect(sort).toHaveCSS('font-size','14px');await expect(sort).toHaveCSS('border-color','rgb(206, 193, 184)');await sort.selectOption('fabric');await sort.selectOption('pattern');
+  const exportButton=panel.getByRole('button',{name:'导出 Excel'});await expect(exportButton).toHaveCSS('font-size','14px');await expect(exportButton).toHaveCSS('border-color','rgb(206, 193, 184)');await expect(exportButton).toHaveCSS('background-color','rgb(255, 254, 250)');if(width===1440){expect((await sort.boundingBox())!.height).toBe(40);expect((await exportButton.boundingBox())!.height).toBe(40);}
   await expect(panel.getByRole('button',{name:'扫码选样'})).toHaveCount(0);
   await page.screenshot({path:'artifacts/sample-directory/button-hierarchy-details-'+width+'.png',fullPage:true});
   await manual.click();
   const dialog=page.getByRole('dialog',{name:'看图选样'}),add=dialog.getByRole('button',{name:'加入选样',exact:true});
   await expect(dialog.getByRole('combobox')).toHaveCount(0);
-  await expect(add).toHaveClass(/sample-review-primary/);
+  await expect(add).toHaveCSS('background-color','rgb(139, 52, 89)');await expect(add).toHaveCSS('font-size','14px');
   await page.screenshot({path:'artifacts/sample-directory/button-hierarchy-manual-'+width+'.png',fullPage:true});
   await page.keyboard.press('Escape');await expect(manual).toBeFocused();expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
  }

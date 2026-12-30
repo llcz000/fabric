@@ -1,3 +1,5 @@
+import {Button,Input,Textarea} from '../ui/fabric';
+import {DialogDismissButton} from '../ui/DialogDismissButton';
 import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {createCustomerClient,type CustomerContact,type CustomerDTO} from '../customers/customerModel';
 import './miniappCustomerReview.css';
@@ -5,7 +7,6 @@ import './miniappCustomerReview.css';
 const base='/api/v2/miniapp';
 const button='v2-business-button v2-business-touch';
 const primary='v2-business-button-primary v2-business-touch';
-const field='w-full min-h-10 rounded-lg border border-slate-300 px-3 py-2';
 const errors:Record<string,string>={
  cover_unavailable:'封面图片不可用，请重新从本地上传。',
  spotlight_unavailable:'请核对产品的上架状态、图片归属，以及对照组的花型、配色和底布。',
@@ -71,7 +72,7 @@ export function WorkspaceDialog({title,onClose,busy,children,footer,fallbackFocu
  },[fallbackFocus]);
  return <dialog ref={ref} aria-label={title} onCancel={event=>{event.preventDefault();if(!busy)onClose();}}
   className={footer?'miniapp-review-frame backdrop:bg-black/40':'m-auto max-h-[88dvh] w-[min(94vw,680px)] space-y-4 overflow-auto rounded-xl border border-slate-200 bg-white p-4 backdrop:bg-black/40 sm:p-6'}>
-  <header className={footer?'flex items-center justify-between gap-2':'flex items-start justify-between gap-2'}><h2 className="text-lg font-semibold">{title}</h2><button className={button} type="button" disabled={busy} onClick={onClose}>关闭</button></header>
+  <header className={footer?'flex items-center justify-between gap-2':'flex items-start justify-between gap-2'}><h2 className="text-lg font-semibold">{title}</h2><DialogDismissButton label="关闭" disabled={busy} onClick={onClose}/></header>
   {children}
   {footer}
  </dialog>;
@@ -275,11 +276,11 @@ export function MiniappTodo({apiFetch,onOpen,query,visible,onCount,trigger}:{
      <form className="miniapp-review-search space-y-1" onSubmit={event=>{event.preventDefault();if(!busy&&!searching)void search(keyword,active);}}>
       <label htmlFor="miniapp-customer-search" className="font-medium">搜索客户</label>
       <div className="flex items-center gap-2">
-       <input id="miniapp-customer-search" type="search" value={keyword} maxLength={160} disabled={busy}
+       <Input id="miniapp-customer-search" type="search" value={keyword} maxLength={160} disabled={busy}
         placeholder="公司名称、简称或手机号" aria-describedby="miniapp-search-status" aria-invalid={searchFailed||undefined}
         onChange={event=>{setKeyword(event.target.value);resetSearch();}}
         onKeyDown={event=>{if(event.key==='Escape'){event.preventDefault();if(!busy)closeOrder();}}}/>
-       <button type="submit" className={button+' shrink-0'} disabled={busy||searching||!keyword.trim()}>{searchFailed?'重试搜索':'搜索'}</button>
+       <Button type="submit" variant="secondary" className="shrink-0" disabled={busy||searching||!keyword.trim()}>{searchFailed?'重试搜索':'搜索'}</Button>
       </div>
       <div className="flex flex-wrap items-center justify-between gap-x-2">
        <p id="miniapp-search-status" role={searchFailed?'alert':'status'} className={searchFailed?'miniapp-review-error':'miniapp-review-muted'}>{searchFailed?'客户搜索失败，请重试。':searchMessage}</p>
@@ -364,8 +365,8 @@ export function MiniappShipping({apiFetch,id,readOnly}:{apiFetch:typeof fetch;id
    {!readOnly&&draft===null&&<button className={button} onClick={()=>setDraft(value.profile.address)}>修改本单地址</button>}</div>
   <p className="mt-2 break-words">{value.profile.contact} · {value.profile.phone}</p>
   {draft===null?<p className="break-words">{value.profile.address}</p>:<form onSubmit={event=>{event.preventDefault();void save();}}>
-   <textarea aria-label="本单收货地址" className={field} required maxLength={500} disabled={busy} value={draft} onChange={event=>setDraft(event.target.value)}/>
-   <div className="flex flex-wrap gap-2"><button className={primary} disabled={busy}>保存</button><button className={button} disabled={busy} type="button" onClick={()=>{setDraft(null);setError('');}}>取消</button></div>
+   <Textarea aria-label="本单收货地址" required maxLength={500} disabled={busy} value={draft} onChange={event=>setDraft(event.target.value)}/>
+   <div className="flex flex-wrap gap-2"><Button type="submit" disabled={busy}>保存</Button><Button variant="secondary" disabled={busy} onClick={()=>{setDraft(null);setError('');}}>取消</Button></div>
   </form>}
   <div className="mt-3 flex flex-wrap items-center gap-3 border-t border-slate-200 pt-3">
    <span>{value.prepared||value.started?'已备样':'已提交'}</span>

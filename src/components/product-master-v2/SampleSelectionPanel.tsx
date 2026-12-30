@@ -1,3 +1,4 @@
+import {Button,Select} from '../ui/fabric';
 import {SegmentedControl,TileGrid,DataTable} from '../ui/fabric/Workspace';
 import {groupSelectedCards,loadCompleteSelection,resolveSelectionThumbnails,type SelectedCardRow,type SelectedItem} from './selectedCardModel';
 import {SamplePatternThumbnail} from './SamplePatternThumbnail';
@@ -272,26 +273,25 @@ export function SampleSelectionPanel({sessionId,load,removeItems,undoRemoval,rea
  return <section aria-label="客户选样明细">
   <header className="sample-review-toolbar sample-review-detail-toolbar">
    <div className="flex items-center gap-2">
-    <SegmentedControl<'grid'|'list'> className="sample-review-views" label="选样明细视图" buttonClass="sample-review-button"
-     items={[{value:'grid',label:'看图'},{value:'list',label:'列表'}]} value={view} onChange={setView}/>
-    {view==='grid'&&page.total>0&&<select aria-label="平铺排序" className="sample-review-button" value={byFabric?'fabric':'pattern'}
+    <SegmentedControl<'grid'|'list'> label="选样明细视图"
+     items={[{value:'grid',label:'平铺'},{value:'list',label:'列表'}]} value={view} onChange={setView}/>
+    {view==='grid'&&page.total>0&&<Select aria-label="平铺排序" className="sample-review-sort" value={byFabric?'fabric':'pattern'}
      onChange={event=>setByFabric(event.target.value==='fabric')}>
      <option value="pattern">默认排序</option>
      <option value="fabric">按品名排序</option>
-    </select>}
+    </Select>}
    </div>
    <div className="sample-review-summary" data-removing={!closed&&removing}>
     <p className="sample-review-meta" aria-live="polite">已选 {page.selectedCardCount} 张色卡，{page.total} 个配色</p>
     {!closed&&removeItems&&removing&&<div className="flex items-center">
-     <button type="button" className="sample-review-button" disabled={busy} onClick={()=>{setSelectedItems([]);}}>取消</button>
-     <button type="button" disabled={busy||photoBusy||!selectedItems.length} className="sample-review-button sample-review-danger" onClick={()=>void removeSelected()}>移除（{selectedItems.length}）</button></div>}
+     <Button variant="secondary" disabled={busy} onClick={()=>{setSelectedItems([]);}}>取消</Button>
+     <Button variant="danger" disabled={busy||photoBusy||!selectedItems.length} onClick={()=>void removeSelected()}>移除（{selectedItems.length}）</Button></div>}
    </div>
    <div className="sample-review-actions">
     {!closed&&scanCard&&<div className="v2-sample-touch-scan"><CardPhotoInput compact label="扫码选样" disabled={busy} onBusyChange={setPhotoBusy} onDecoded={value=>void scan(value)}/></div>}
     {!closed&&!scanCard&&onRescan&&<button type="button" disabled={busy} onClick={()=>void rescan()} className={buttonClass+' v2-sample-touch-scan'}><ActionIcon name="scan"/>扫码选样</button>}
-    {!closed&&manualAction&&searchManual&&<button type="button" disabled={busy||photoBusy} onClick={()=>{setManualQuery('');setMessage('');}}
-     className="sample-review-button sample-review-device-primary">看图选样</button>}
-    {onExport&&<button type="button" aria-label="导出 Excel" disabled={busy||photoBusy||!page.total} onClick={()=>void exportExcel()} className="sample-review-button">导出 Excel</button>}
+    {!closed&&manualAction&&searchManual&&<Button variant="primary" disabled={busy||photoBusy} onClick={()=>{setManualQuery('');setMessage('');}} className="sample-review-device-primary">看图选样</Button>}
+    {onExport&&<Button variant="secondary" aria-label="导出 Excel" disabled={busy||photoBusy||!page.total} onClick={()=>void exportExcel()}>导出 Excel</Button>}
    </div>
   </header>
 

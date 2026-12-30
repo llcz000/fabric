@@ -1,3 +1,4 @@
+import {Button} from './fabric';
 import React,{createContext,useCallback,useContext,useEffect,useMemo,useRef,useState} from 'react';
 import {AlertTriangle,ShieldQuestion} from 'lucide-react';
 
@@ -54,13 +55,10 @@ function ConfirmModal({request,settle}:{request:ConfirmRequest;settle(value:bool
      </div>
     </div>
     <div className="mt-6 flex justify-end gap-2">
-     <button type="button" onClick={()=>settle(false)}
-      className="rounded-lg border border-[#dbe1e9] px-4 py-2 text-sm text-[#434655] hover:bg-[#f3f4fa]">{request.cancelText??'取消'}</button>
-     <button type="button" onClick={()=>settle(true)} autoFocus
-      className={'rounded-lg px-4 py-2 text-sm font-medium text-white '+
-       (request.danger?'bg-rose-700 hover:bg-rose-800':'bg-[#346ef6] hover:bg-[#275ee0]')}>
+     <Button variant="secondary" onClick={()=>settle(false)}>{request.cancelText??'取消'}</Button>
+     <Button variant={request.danger?'danger':'primary'} onClick={()=>settle(true)} autoFocus>
       {request.confirmText??'确认'}
-     </button>
+     </Button>
     </div>
  </dialog>;
 }

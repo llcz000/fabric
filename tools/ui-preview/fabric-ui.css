@@ -77,8 +77,6 @@ article pre:last-child{border-radius:0 0 13px 13px}
 .media-grid .pattern-grid-frame,.media-grid .v2-sample-thumb,.media-grid .pattern-grid-frame img{display:block;width:100%;aspect-ratio:1;height:auto;object-fit:contain;overflow:hidden;border-radius:8px}
 .media-grid .v2-sample-thumb-empty{display:grid;place-items:center;background:var(--fu-linen);border:1px dashed var(--fu-border);color:var(--fu-muted);font-size:13px}
 .media-grid button.v2-sample-thumb-empty,.media-bar strong,.media-grid .fabric-caption:has(.dw-zoom:hover) b{color:var(--fu-primary)}
-.media-grid .fabric-tile-mark:not(.is-existing){background:var(--fu-primary)}
-.media-grid .fabric-tile[data-selected] .sample-product-tile-image .v2-sample-thumb{outline-color:var(--fu-primary)}
 .media-grid .fabric-tile button.pattern-grid-frame:hover,.media-grid [data-selectable=true]:hover img{border-color:var(--fu-primary);cursor:pointer}
 .media-grid .media-select{position:absolute;top:0;left:0;width:100%;aspect-ratio:1;pointer-events:none;border-radius:8px}
 .media-bar{display:flex;align-items:center;justify-content:space-between;gap:4px}

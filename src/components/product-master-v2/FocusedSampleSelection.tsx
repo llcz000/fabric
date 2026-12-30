@@ -1,3 +1,4 @@
+import {Button} from '../ui/fabric';
 import {BatchActions} from '../ui/fabric/Workspace';
 import React,{useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import {useToast} from '../ui/Toast';
@@ -187,7 +188,7 @@ export function FocusedSampleSelection({session,prepared,apiFetch,initialCardTok
   <BatchActions className="sample-review-toolbar" role="group" aria-label="选样操作"><h3 className="sample-review-toolbar-title">已选色卡</h3>
    {!readOnly&&<div className="sample-review-actions">
    <div className="v2-sample-touch-scan"><CardPhotoInput compact label="扫码选样" disabled={busy||!!pendingWrite.current||!!saved.current&&!data} onBusyChange={setPhotoBusy} onDecoded={scan}/></div>
-   <button type="button" className="sample-review-button sample-review-device-primary" disabled={blocked} onClick={()=>setManualQuery('')}>看图选样</button>
+   <Button className="sample-review-device-primary" disabled={blocked} onClick={()=>setManualQuery('')}>看图选样</Button>
   </div>}</BatchActions>
   {error&&<div role="alert" className="flex items-center justify-between gap-2 rounded-lg bg-rose-50 p-3 text-sm text-rose-700"><span>{error}</span>
    {pendingWrite.current&&<button type="button" className={button} disabled={busy} onClick={()=>{const operation=pendingWrite.current;if(operation)void mutate(operation,true);}}>重试保存</button>}
@@ -199,7 +200,7 @@ export function FocusedSampleSelection({session,prepared,apiFetch,initialCardTok
    const count=card.products.filter(p=>selected.has(p.id)).length;
    return <article key={card.id} aria-label={'色卡 '+card.cardNo} className="sample-review-card">
     <header className="sample-review-card-top"><div><h3>{card.cardNo}</h3><div className="sample-review-meta text-sm"><span className="sample-count">已选 {count}/{card.products.length}</span>{[card.fabricName,card.composition,card.weightValue!=null?card.weightValue+' '+(card.weightUnit??''):'',card.widthCm!=null?card.widthCm+' cm':''].filter(Boolean).join(' · ')}</div></div>
-     {!readOnly&&card.products.length>1&&<button type="button" aria-label={'移除色卡 '+card.cardNo} disabled={blocked} onClick={()=>removeCard(card)} className="sample-review-button sample-review-danger">移除色卡</button>}
+     {!readOnly&&card.products.length>1&&<Button variant="danger" aria-label={'移除色卡 '+card.cardNo} disabled={blocked} onClick={()=>removeCard(card)}>移除色卡</Button>}
     </header>
 
     {card.retired&&<p className="mb-2 text-xs text-amber-800">色卡已失效，保留原选样。</p>}
@@ -230,10 +231,10 @@ export function FocusedSampleSelection({session,prepared,apiFetch,initialCardTok
   <footer className="sample-review-finish">
    <p className="sample-review-meta">已选 {cards.length} 张色卡，{selected.size} 个配色</p>
    <div className="sample-review-finish-actions">
-    <button type="button" className="sample-review-button sample-review-quiet" disabled={!canLeave()} onClick={()=>{
+    <Button variant="secondary" disabled={!canLeave()} onClick={()=>{
      if(saved.current){toast.success('已保存');onFinish(saved.current);}else onFinish();
-    }}>返回列表</button>
-    <button type="button" className="sample-review-button sample-review-primary" disabled={blocked||!selected.size} onClick={()=>{toast.success('已保存');onFinish(saved.current);}}>完成选样</button>
+    }}>返回列表</Button>
+    <Button disabled={blocked||!selected.size} onClick={()=>{toast.success('已保存');onFinish(saved.current);}}>完成选样</Button>
    </div>
   </footer>
  </section>;

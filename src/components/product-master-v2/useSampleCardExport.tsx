@@ -1,3 +1,5 @@
+import {Button} from '../ui/fabric';
+import {DialogDismissButton} from '../ui/DialogDismissButton';
 import React,{useEffect,useRef,useState} from 'react';
 import type {SampleCardReview} from '../../../server/customer-samples/sessionCardReview';
 import type {SampleSessionSummary} from './sampleOperationsModel';
@@ -57,7 +59,7 @@ function CardReviewDialog({reviewOnly,returnFocus,review,checked,setChecked,busy
  useEffect(()=>{const before=returnFocus;dialog.current?.showModal();close.current?.focus();return()=>{dialog.current?.close();requestAnimationFrame(()=>{if(before?.isConnected)before.focus();});};},[]);
  const eligible=review.issues.filter(i=>i.canUpdate&&review.canUpdate).map(i=>i.itemId),all=eligible.length>0&&eligible.every(id=>checked.includes(id));
  return <dialog ref={dialog} aria-label="核对导出色卡" onCancel={event=>{event.preventDefault();if(!busy)onCancel();}} className="m-auto max-h-[90dvh] w-[min(94vw,940px)] max-w-none overflow-auto rounded-xl border border-slate-200 bg-white p-4 text-slate-800 shadow-xl backdrop:bg-black/40 sm:p-5">
-  <header className="flex items-start justify-between gap-3"><div><h2 className="font-semibold">核对导出色卡</h2><p className="mt-1 text-sm text-slate-500">{review.totalProducts} 个已选产品 · {review.cardCount} 张当前色卡</p></div><button ref={close} type="button" aria-label="取消核对" disabled={busy} onClick={onCancel} className="min-h-11 min-w-11 rounded border">×</button></header>
+  <header className="flex items-start justify-between gap-3"><div><h2 className="font-semibold">核对导出色卡</h2><p className="mt-1 text-sm text-slate-500">{review.totalProducts} 个已选产品 · {review.cardCount} 张当前色卡</p></div><DialogDismissButton ref={close} label="取消核对" disabled={busy} onClick={onCancel}/></header>
   {error&&<p role="alert" className="mt-3 rounded bg-rose-50 p-3 text-sm text-rose-700">{error}</p>}
   {!review.canUpdate&&review.issues.length>0&&<p className="mt-3 text-sm text-amber-800">当前为只读选样，请联系有编辑权限的人员确认更新。</p>}
   {review.issues.length?<>
@@ -66,10 +68,10 @@ function CardReviewDialog({reviewOnly,returnFocus,review,checked,setChecked,busy
    <div className="max-h-[48dvh] overflow-y-auto rounded-lg border border-slate-200">{review.issues.map(issue=><article key={issue.itemId} className="grid min-w-0 gap-2 border-b border-slate-200 p-3 last:border-0 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)]">
     <label className="flex min-w-0 items-start gap-2"><input type="checkbox" className="mt-1 shrink-0" aria-label={'确认更新 '+issue.productNo} disabled={busy||!review.canUpdate||!issue.canUpdate} checked={checked.includes(issue.itemId)} onChange={event=>setChecked(before=>event.target.checked?[...new Set([...before,issue.itemId])]:before.filter(id=>id!==issue.itemId))}/><span className="min-w-0 break-words text-sm font-medium">{issue.productNo}</span></label>
     <div className="min-w-0 break-words text-sm"><span className="text-xs text-slate-500">原来源</span>{issue.oldCards.filter(c=>c.cardId!==issue.currentCard?.id||c.retired).map(c=><p key={c.cardId}>{c.cardNo}{c.retired?' · 已失效':''}</p>)}{!issue.oldCards.length&&<p>未记录</p>}</div>
-    <div className="min-w-0 break-words text-sm"><span className="text-xs text-slate-500">当前色卡</span><p className={issue.currentCard?'font-medium text-blue-700':'text-rose-700'}>{issue.currentCard?.cardNo??'暂无有效色卡'}</p>{issue.currentCard&&<p className="text-xs text-slate-500">{issue.currentCard.description}</p>}<p className="mt-1 text-xs text-amber-800">{issue.reason}</p></div>
+    <div className="min-w-0 break-words text-sm"><span className="text-xs text-slate-500">当前色卡</span><p className={issue.currentCard?'sample-review-accent font-medium':'text-rose-700'}>{issue.currentCard?.cardNo??'暂无有效色卡'}</p>{issue.currentCard&&<p className="text-xs text-slate-500">{issue.currentCard.description}</p>}<p className="mt-1 text-xs text-amber-800">{issue.reason}</p></div>
    </article>)}</div>
   </>:<p role="status" className="my-5 rounded bg-emerald-50 p-4 text-sm text-emerald-800">全部差异已确认</p>}
   {review.issues.some(i=>!i.currentCard)&&<p className="mt-3 text-sm text-rose-700">无有效替代卡的条目请返回选样明细处理，再重新导出。{onDetails&&<button type="button" disabled={busy} onClick={onDetails} className="ml-2 min-h-11 underline">返回明细处理</button>}</p>}
-  <footer className="mt-4 flex flex-wrap justify-end gap-2"><button type="button" disabled={busy} onClick={onCancel} className="min-h-11 rounded border px-3 text-sm">取消</button>{review.issues.length>0&&<button type="button" disabled={busy||!checked.length||!review.canUpdate} onClick={onUpdate} className="min-h-11 rounded border border-blue-600 px-3 text-sm text-blue-700 disabled:opacity-40">确认更新所选</button>}<button type="button" disabled={busy||!!review.issues.length||!review.totalProducts} onClick={onExport} className="min-h-11 rounded bg-blue-700 px-3 text-sm text-white disabled:opacity-40">{reviewOnly?'完成核对':'导出确认结果'}</button></footer>
+  <footer className="mt-4 flex flex-wrap justify-end gap-2"><Button variant="secondary" disabled={busy} onClick={onCancel}>取消</Button>{review.issues.length>0&&<Button variant="secondary" disabled={busy||!checked.length||!review.canUpdate} onClick={onUpdate}>确认更新所选</Button>}<Button disabled={busy||!!review.issues.length||!review.totalProducts} onClick={onExport}>{reviewOnly?'完成核对':'导出确认结果'}</Button></footer>
  </dialog>;
 }

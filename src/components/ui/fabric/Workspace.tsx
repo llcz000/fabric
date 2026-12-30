@@ -36,11 +36,11 @@ export function DetailDrawer(props:ComponentProps<'dialog'>){
 export function StatCard(props:ComponentProps<'article'>){
  return <article data-fu="stat" {...props}/>;
 }
-export function SegmentedControl<T extends string>({items,value,onChange,label,className,buttonClass}:{
- items:readonly {value:T;label:ReactNode}[];value:T;onChange:(value:T)=>void;label:string;className?:string;buttonClass?:string;
+export function SegmentedControl<T extends string>({items,value,onChange,label,className}:{
+ items:readonly {value:T;label:ReactNode}[];value:T;onChange:(value:T)=>void;label:string;className?:string;
 }){
  return <div role="group" aria-label={label} data-fu="segments" className={className}>
-  {items.map(item=><button type="button" key={item.value} className={buttonClass} aria-pressed={value===item.value}
+  {items.map(item=><button type="button" key={item.value} aria-pressed={value===item.value}
    onClick={()=>onChange(item.value)}>{item.label}</button>)}
  </div>;
 }

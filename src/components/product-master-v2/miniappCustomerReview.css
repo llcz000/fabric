@@ -1,13 +1,13 @@
 /* Hallmark: app dialog, Fabric selection workspace */
 .miniapp-review-frame {
-  --review-surface: var(--color-white);
-  --review-panel: var(--color-slate-50);
-  --review-line: var(--color-slate-200);
-  --review-field: var(--color-slate-500);
-  --review-ink: var(--color-slate-900);
-  --review-muted: var(--color-slate-600);
-  --review-accent: var(--color-blue-700);
-  --review-selected: var(--color-blue-50);
+  --review-surface: var(--fu-bg);
+  --review-panel: var(--fu-linen);
+  --review-line: var(--fu-line);
+  --review-field: var(--fu-linen0);
+  --review-ink: var(--fu-ink);
+  --review-muted: var(--fu-muted);
+  --review-accent: var(--fu-primary);
+  --review-selected: var(--fu-selected);
   --review-error: var(--color-rose-700);
   margin: auto;
   width: min(94vw, 880px);
@@ -48,15 +48,6 @@
 .miniapp-review-muted { color: var(--review-muted); }
 .miniapp-review-error { color: var(--review-error); }
 
-.miniapp-review-search input {
-  width: 100%;
-  min-width: 0;
-  min-height: 44px;
-  padding: .5rem .75rem;
-  border: 1px solid var(--review-field);
-  border-radius: 8px;
-  background: var(--review-surface);
-}
 
 .miniapp-review-search input:disabled { opacity: .55; cursor: not-allowed; }
 .miniapp-review-search input[aria-invalid=true] { border-color: var(--review-error); }

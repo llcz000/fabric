@@ -1,3 +1,4 @@
+import {Button,Input,SearchInput} from '../ui/fabric';
 import {sampleContactChoices,type SampleContactChoice} from '../../lib/sampleContactChoices';
 import {Search} from 'lucide-react';
 import React,{useEffect,useMemo,useRef,useState} from 'react';
@@ -6,7 +7,7 @@ import type {SampleSessionSummary} from './sampleOperationsModel';
 import type {RegisterSampleLeaveGuard} from './SampleBusinessWorkspaceV2';
 import {selectionAccessRevoked} from './sampleSelectionClient';
 import {useV2LeaveProtection} from './useV2LeaveProtection';
-const field='min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base focus-visible:outline-2 focus-visible:outline-blue-600';
+const field='';
 export interface SampleSelectionDraft{
  customerReference:string;
  contactName?:string;
@@ -81,17 +82,17 @@ export function SampleScanCustomerStep({apiFetch,disabled=false,onSelected,onPre
    {(error||needsRefresh)&&<p role="alert" className="rounded-lg bg-rose-50 p-3 text-sm text-rose-700">{error} {needsRefresh&&<button type="button" className="v2-business-button-quiet v2-business-touch" disabled={busy} onClick={()=>void refreshPicked()}>重新读取联系人</button>}</p>}
    {draft? <form className="space-y-3" onSubmit={e=>{e.preventDefault();if(canAdd&&draft.name.trim())void choose(picked,undefined,draft);}}>
     <fieldset disabled={busy||disabled} className="space-y-3">
-     <label className="grid gap-1 text-sm">姓名<input ref={contactName} className={field} required maxLength={100} value={draft.name} onChange={e=>changeContact('name',e.target.value)}/></label>
+     <label className="grid gap-1 text-sm">姓名<Input ref={contactName} className={field} required maxLength={100} value={draft.name} onChange={e=>changeContact('name',e.target.value)}/></label>
      <div className="grid grid-cols-2 gap-3">
-      <label className="grid min-w-0 gap-1 text-sm">电话<input className={field} type="tel" maxLength={100} value={draft.phone??''} onChange={e=>changeContact('phone',e.target.value)}/></label>
-      <label className="grid min-w-0 gap-1 text-sm">微信<input className={field} maxLength={100} value={draft.wechat??''} onChange={e=>changeContact('wechat',e.target.value)}/></label>
+      <label className="grid min-w-0 gap-1 text-sm">电话<Input className={field} type="tel" maxLength={100} value={draft.phone??''} onChange={e=>changeContact('phone',e.target.value)}/></label>
+      <label className="grid min-w-0 gap-1 text-sm">微信<Input className={field} maxLength={100} value={draft.wechat??''} onChange={e=>changeContact('wechat',e.target.value)}/></label>
      </div>
-     <details><summary className="w-fit cursor-pointer py-2 text-sm text-blue-700">专用地址（选填）</summary><label className="grid gap-1 text-sm">专用地址<input className={field} maxLength={100} placeholder="留空使用客户详细地址" value={draft.address??''} onChange={e=>changeContact('address',e.target.value)}/></label></details>
+     <details><summary className="w-fit cursor-pointer py-2 text-sm sample-review-accent">专用地址（选填）</summary><label className="grid gap-1 text-sm">专用地址<Input className={field} maxLength={100} placeholder="留空使用客户详细地址" value={draft.address??''} onChange={e=>changeContact('address',e.target.value)}/></label></details>
     </fieldset>
     {!canAdd&&<p className="text-sm text-slate-600">此客户已达到 20 位联系人上限。</p>}
     <button className="v2-business-button-primary v2-business-touch" disabled={busy||disabled||needsRefresh||!canAdd||!draft.name.trim()}>保存并选样</button>
    </form>:<>
-    {choices.length>0&&<ul className="divide-y rounded-xl border bg-white">{choices.map(({index,name},position)=><li key={index}><button ref={position===0?firstContact:undefined} type="button" className="min-h-11 w-full break-words px-3 py-2 text-left hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-blue-600 disabled:opacity-40" disabled={busy||disabled||needsRefresh} onClick={()=>void choose(picked,{index,customerVersion:picked.rowVersion})}>{name}</button></li>)}</ul>}
+    {choices.length>0&&<ul className="divide-y rounded-xl border bg-white">{choices.map(({index,name},position)=><li key={index}><Button variant="quiet" ref={position===0?firstContact:undefined} className="min-h-11 w-full break-words px-3 py-2 text-left sample-client-choice disabled:opacity-40" disabled={busy||disabled||needsRefresh} onClick={()=>void choose(picked,{index,customerVersion:picked.rowVersion})}>{name}</Button></li>)}</ul>}
     <div className="flex flex-wrap gap-2">
      {canAdd&&<button ref={addContact} type="button" className="v2-business-button v2-business-touch" disabled={busy||disabled||needsRefresh} onClick={()=>{setError('');setDraft({name:'',phone:null,wechat:null});}}>新增联系人</button>}
      {!choices.length&&<button type="button" className="v2-business-button-quiet v2-business-touch" disabled={busy||disabled||needsRefresh} onClick={()=>void choose(picked)}>暂不指定，继续选样</button>}
@@ -102,11 +103,11 @@ export function SampleScanCustomerStep({apiFetch,disabled=false,onSelected,onPre
  }
  return <section className="sample-client mx-auto max-w-xl space-y-3 p-3 sm:p-5" aria-label="扫码选样客户确认">
   <header className="flex items-center justify-between gap-3"><h2 className="text-base font-semibold">先选择客户</h2><button type="button" className="v2-business-button v2-business-touch" disabled={busy} onClick={onCancel}>取消</button></header>
-  <label className="sample-search-field"><Search aria-hidden="true" size={16}/><input autoComplete="off" ref={customerSearch} autoFocus type="search" aria-label="搜索选样客户" placeholder="搜索客户或输入新客户名称" className={field} maxLength={160} disabled={busy||disabled} value={query} onChange={e=>{setQuery(e.target.value);setOffset(0);}}/></label>
+  <label className="fu-search sample-search-field"><Search aria-hidden="true" size={16}/><SearchInput embedded inputRef={customerSearch} autoComplete="off" autoFocus searchType="search" aria-label="搜索选样客户" placeholder="搜索客户或输入新客户名称" className={field} maxLength={160} disabled={busy||disabled} value={query} onChange={text=>{setQuery(text);setOffset(0);}}/></label>
   {error&&<p role="alert" className="rounded-lg bg-rose-50 p-3 text-sm text-rose-700">{error} <button type="button" className="v2-business-button-quiet v2-business-touch" onClick={()=>setRetry(n=>n+1)}>重试</button></p>}
   {enabled===false&&<p role="alert">客户档案尚未启用，请先启用后再扫码选样。</p>}
   {(waiting||enabled===null)&&!error&&<p role="status" className="text-sm text-slate-500">正在读取客户…</p>}
-  {!waiting&&enabled&&!error&&<div className="overflow-hidden rounded-xl border border-slate-200 bg-white"><ul className="divide-y divide-slate-100">{customers.map(c=><li key={c.id}><button type="button" className="flex min-h-14 w-full items-center justify-between gap-3 px-3 py-2 text-left hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-blue-600 disabled:opacity-40" disabled={busy||disabled||!c.canEdit||c.archived||c.deleted} onClick={()=>{const choices=sampleContactChoices(c.profile.contacts);if(exactNameMatch||choices.length>1){setPicked(c);}else void choose(c,choices[0]?{index:choices[0].index,customerVersion:c.rowVersion}:undefined);}}><span className="min-w-0"><span className="block break-words font-medium">{c.profile.displayName}</span>{(c.profile.brands.length>0||c.profile.contacts.length>0)&&<span className="block truncate text-xs text-slate-500">{[...c.profile.brands,...c.profile.contacts.map(x=>x.name)].filter(Boolean).join(' · ')}</span>}</span><span className="shrink-0 text-sm text-blue-700">选择</span></button></li>)}</ul>
+  {!waiting&&enabled&&!error&&<div className="overflow-hidden rounded-xl border border-slate-200 bg-white"><ul className="divide-y divide-slate-100">{customers.map(c=><li key={c.id}><Button variant="quiet" className="flex min-h-14 w-full items-center justify-between gap-3 px-3 py-2 text-left sample-client-choice sample-client-customer-choice disabled:opacity-40" disabled={busy||disabled||!c.canEdit||c.archived||c.deleted} onClick={()=>{const choices=sampleContactChoices(c.profile.contacts);if(exactNameMatch||choices.length>1){setPicked(c);}else void choose(c,choices[0]?{index:choices[0].index,customerVersion:c.rowVersion}:undefined);}}><span className="min-w-0"><span className="block break-words font-medium">{c.profile.displayName}</span>{(c.profile.brands.length>0||c.profile.contacts.length>0)&&<span className="block truncate text-xs text-slate-500">{[...c.profile.brands,...c.profile.contacts.map(x=>x.name)].filter(Boolean).join(' · ')}</span>}</span><span className="shrink-0 text-sm sample-review-accent">选择</span></Button></li>)}</ul>
    {!customers.length&&!query.trim()&&<p className="p-3 text-sm text-slate-500">暂无客户，输入名称开始选样</p>}
    {!!query.trim()&&!exactNameMatch&&<button type="button" disabled={busy||disabled} onClick={()=>void choose()} className="v2-business-button-primary v2-business-touch w-full justify-start whitespace-normal break-words text-left">新建客户“{query.trim()}”并选样</button>}
   </div>}

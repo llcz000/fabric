@@ -1,3 +1,4 @@
+import {Button,Select} from '../ui/fabric';
 import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {createCustomerClient,customerError} from '../customers/customerModel';
 import type {SampleContactAssignment,SampleContactOptions} from '../../lib/sampleContactChoices';
@@ -43,15 +44,15 @@ export function SampleSessionContact({sessionId,apiFetch,onClose,onSaved,onBusyC
  return <dialog ref={dialog} aria-label="编辑本单联系人" className="m-auto w-[min(92vw,420px)] rounded-xl border border-slate-200 p-4 shadow-xl backdrop:bg-black/30" onCancel={e=>{e.preventDefault();if(!pending.current)onClose();}}>
   <form onSubmit={save} className="space-y-3">
    <h3 className="font-semibold">编辑本单联系人</h3>
-   {options?<label className="block text-sm">联系人<select aria-label="本单联系人" className="mt-1 block min-h-11 w-full rounded-lg border bg-white px-2 text-base" value={value} disabled={busy||stale} onChange={e=>setValue(e.target.value)}>
+   {options?<label className="block text-sm">联系人<Select aria-label="本单联系人" className="mt-1" value={value} disabled={busy||stale} onChange={e=>setValue(e.target.value)}>
     <option value="current">{options.contactName??'未指定'}</option>
     {options.contactName&&<option value="unassigned">未指定</option>}
     {options.choices.filter(choice=>options.selectedIndex===undefined?choice.name!==options.contactName:choice.index!==options.selectedIndex).map(choice=><option key={choice.index} value={choice.index}>{choice.name}</option>)}
-   </select></label>:!error&&<p role="status" className="text-sm text-slate-500">正在读取联系人…</p>}
-   {error&&<p role="alert" className="text-sm text-rose-700">{error} {(!options||stale)&&<button type="button" className="min-h-11 underline" onClick={()=>setRevision(n=>n+1)}>重新读取</button>}</p>}
+   </Select></label>:!error&&<p role="status" className="text-sm text-slate-500">正在读取联系人…</p>}
+   {error&&<p role="alert" className="text-sm text-rose-700">{error} {(!options||stale)&&<Button variant="quiet" onClick={()=>setRevision(n=>n+1)}>重新读取</Button>}</p>}
    <footer className="flex justify-end gap-2">
-    <button type="button" className="min-h-11 rounded-lg border px-3 text-sm" disabled={busy} onClick={onClose}>取消</button>
-    <button type="submit" className="min-h-11 rounded-lg bg-blue-700 px-3 text-sm text-white disabled:opacity-40" disabled={busy||stale||!options||value==='current'}>保存</button>
+    <Button variant="secondary" disabled={busy} onClick={onClose}>取消</Button>
+    <Button type="submit" disabled={busy||stale||!options||value==='current'}>保存</Button>
    </footer>
   </form>
  </dialog>;

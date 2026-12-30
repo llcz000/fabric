@@ -1,4 +1,4 @@
-import {SearchInput} from '../ui/fabric';
+import {SearchInput,Button} from '../ui/fabric';
 import {ChoiceDialog,FilterBar,TileGrid} from '../ui/fabric/Workspace';
 import './sampleReview.css';
 import {DialogDismissButton} from '../ui/DialogDismissButton';
@@ -123,9 +123,9 @@ export function ManualSelectionPane({sessionId,search,add,resolveImages,resolveT
    <DialogDismissButton ref={cancel} label="关闭看图选样" disabled={submitting} onClick={onClose}/>
   </header>
   <FilterBar className="sample-catalog-tools">
-   <label className="sample-search-field"><Search size={16} aria-hidden="true"/>
+   <label className="fu-search sample-search-field"><Search size={16} aria-hidden="true"/>
     <SearchInput embedded inputRef={firstInput} autoComplete="off" aria-label="搜索货号、花型号或品名" placeholder="货号、花型号或品名" maxLength={160}
-     value={query} disabled={submitting} onChange={text=>setQuery(text)} className="sample-review-search"/>
+     value={query} disabled={submitting} onChange={text=>setQuery(text)}/>
    </label>
   </FilterBar>
   {!submitting&&saveError&&<p role="alert" className="text-sm text-rose-700">{saveError}</p>}
@@ -155,7 +155,7 @@ export function ManualSelectionPane({sessionId,search,add,resolveImages,resolveT
   </div>
   <footer className="sample-review-catalog-foot">
    <span className="sample-review-meta" aria-live="polite">待加入 {choices.length} 个配色</span>
-   <button type="button" disabled={submitting||!choices.length} onClick={()=>void addSelected()} className="sample-review-button sample-review-primary">{saving?'正在加入…':'加入选样'}</button>
+   <Button disabled={submitting||!choices.length} onClick={()=>void addSelected()}>{saving?'正在加入…':'加入选样'}</Button>
   </footer>
  </ChoiceDialog>
  {preview&&resolveImages&&<ProductPatternDialog item={preview} resolveImages={resolveImages}
