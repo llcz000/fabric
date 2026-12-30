@@ -4,6 +4,7 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {spawnSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
+import {checkStagedUI} from './fabric-ui-audit.mjs';
 
 const canonical=path.resolve(fileURLToPath(new URL('..',import.meta.url)));
 const hash=file=>createHash('sha256').update(fs.readFileSync(file)).digest('hex');
@@ -149,6 +150,7 @@ export function commitWorkspace(root=canonical,{message}={}){
  if(typeof message!=='string'||!message.trim())throw Error('A commit message is required');
  const {active,pointer}=locations(root),status=git(active,['status','--porcelain=v1','-uall']);
  if(!status||status.split('\n').some(line=>line.startsWith('??')||line[1]!==' '))throw Error('Stage all intended changes first; unstaged/untracked files remain or nothing is staged');
+ checkStagedUI(active);
  const file=fs.realpathSync(path.resolve(active,pointer.sourceManifest));
  if(!inside(active,file))throw Error('Unsafe local manifest path');
  const original=fs.readFileSync(file),manifest=JSON.parse(original);

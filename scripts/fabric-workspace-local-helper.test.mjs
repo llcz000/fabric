@@ -27,6 +27,15 @@ function fixture(run){
  }finally{fs.rmSync(root,{recursive:true,force:true});}
 }
 
+test('workspace rejects a staged handwritten search before touching HEAD or manifest',()=>fixture(({root,git,put,manifestPath})=>{
+ const head=git('rev-parse','HEAD'),before=fs.readFileSync(path.join(root,manifestPath));
+ put('src/Samples.tsx','export const filter = <input type="search" />;');
+ git('add','src/Samples.tsx');
+ assert.throws(()=>commitWorkspace(root,{message:'invalid UI'}),/Samples\.tsx:1 .*SearchInput/);
+ assert.equal(git('rev-parse','HEAD'),head);
+ assert.deepEqual(fs.readFileSync(path.join(root,manifestPath)),before);
+}));
+
 test('local commit preserves the documented private helper and refreshes its verified HEAD',()=>fixture(({root,git,manifestPath,helper})=>{
  const result=commitWorkspace(root,{message:'reviewed docs'});
  assert.equal(result.sourceVerified,true);
