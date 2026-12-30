@@ -7,7 +7,7 @@ import {Images,ImagePlus,ScanSearch,Table2,Bell,PanelsTopLeft} from 'lucide-reac
 import {mediaExamples} from './fabric-ui-media';
 import './fabric-ui.css';
 
-import {normalize,revision,effective} from './fabric-ui-reviews.mjs';
+import {normalize,revision,effective,approvedVersion} from './fabric-ui-reviews.mjs';
 import {catalog} from './fabric-ui-catalog.mjs';
 const icons:Record<string,typeof Palette>={Images,ImagePlus,ScanSearch,Table2,Bell,PanelsTopLeft,MousePointer2,SlidersHorizontal,PanelRight,Layers3,UsersRound,Palette};
 const sections=catalog.map(group=>({...group,icon:icons[group.icon]}));
@@ -62,7 +62,7 @@ function Gallery(){
  useEffect(()=>{if(!message)return;const t=setTimeout(()=>setMessage(''),2100);return()=>clearTimeout(t)},[message]);
  function update(id:string,patch:Partial<Review>){
    if(blocked.current)return;
-   const previous=book[id]??{state:status(id)==='通过'?'通过':'',note:'',version:1};
+   const previous=book[id]??{state:status(id)==='通过'?'通过':'',note:'',version:approvedVersion(id)??1};
    const record={...previous,...patch,version:patch.state===undefined?previous.version:revision(id)};
    const next={...book,[id]:record};
    setBook(next);cache(next);

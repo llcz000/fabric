@@ -12,7 +12,7 @@ const [mode,query='']=process.argv.slice(2);
 if(mode==='--list'){
  const labels={p0:'P0',p1:'P1',project:'业务组件',component:'基础组件',example:'业务示例',tokens:'设计变量'};
  const rows=catalog.flatMap(group=>group.items.map(([id,name])=>
-   [labels[group.kind],group.title,id,name].join(' / ')));
+   [labels[group.kind],group.title,id,name,'v'+revision(id),'桌面基准：'+effective({},id),group.kind==='component'?'公共导出':'核对业务实现或示例'].join(' / ')));
  console.log(rows.filter(row=>row.toLowerCase().includes(query.trim().toLowerCase())).join('\n')||'未找到匹配项');
  process.exit(0);
 }
@@ -154,9 +154,13 @@ if(mode==='--serve'||checking){
    await button('更换客户').click();await p.getByRole('button',{name:/南风女装/}).click();await button('取消').click();
    assert((await p.locator('.customer strong').innerText())==='江南服饰');checks.push('客户搜索、整行选中、确认与撤销');
    await visit('设计变量');assert.equal(await p.locator('.tokens i').count(),12);await shot('palette');
-   assert.equal(ids.filter(id=>effective({},id)==='通过').length,19);
+   assert.equal(ids.filter(id=>effective({},id)==='通过').length,40);
    assert.equal(effective({},'Button',2),'修改后待复验');
-   assert.equal(effective({},'PatternTile',2),'新增待验收');
+   assert.equal(effective({},'PatternTile',2),'通过');
+   assert.equal(effective({},'PatternTile',3),'修改后待复验');
+   assert.equal(effective({},'ImageUploadField',3),'通过');
+   assert.equal(effective({},'UnreviewedExample'),'新增待验收');
+   assert.equal(effective({ColorFilter:{state:'需调整',version:3}},'ColorFilter'),'需调整');
    assert.equal(effective({PatternTile:{state:'通过',version:1}},'PatternTile',2),'修改后待复验');
    await p.getByText('已保存到本机项目').waitFor();
    await visit('状态与反馈');await p.locator('#Badge .rating').filter({hasText:'通过'}).click();await button('需调整').click();

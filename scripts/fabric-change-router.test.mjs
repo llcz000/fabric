@@ -36,6 +36,10 @@ test('internal UI plans surface the catalog without routing unrelated changes to
   const ui=plan('src/components/SampleList.tsx');
   assert.equal(ui.componentLibrary.query,'node tools/ui-preview/fabric-ui.mjs --list');
   assert.ok(formatPlan(ui).includes(ui.componentLibrary.preview));
+  assert.match(formatPlan(ui),/缺口先补库.*用户验收通过后再接业务页/);
+  for(const name of ['media.tsx','workbench.tsx','catalog.mjs','reviews.mjs']){
+    assert.ok(plan('tools/ui-preview/fabric-ui-'+name).componentLibrary,name);
+  }
   assert.ok(plan('src/components/form.css','style').componentLibrary);
   for(const file of ['miniprogram/pages/home/index.wxss','src/components/customer-share/PublicPatternPage.tsx',
     'src/components/SampleList.test.tsx','server/customers/model.ts']){

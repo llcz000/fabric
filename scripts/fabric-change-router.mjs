@@ -121,7 +121,7 @@ export function buildChangePlan(graph,selector,options={}) {
       ? ['Run only selected companion/AC-mapped tests','Review exact diff and affected user path','Run typecheck/build only if shared types, public API, or build inputs changed']
       : ['Run selected tests plus relevant security/data/transaction checks','Verify database/migration behavior in an authorized isolated environment when applicable','Review rollback and permission boundaries'];
   const internalUi=kind!=='release'&&effectiveFiles.some(file=>!isTest(file)&&
-    /^(?:src\/(?!components\/customer-share\/|.*\/Public).+\.(?:tsx|jsx|css|scss)|tools\/ui-preview\/fabric-ui\.(?:tsx|css|mjs))$/.test(file));
+    /^(?:src\/(?!components\/customer-share\/|.*\/Public).+\.(?:tsx|jsx|css|scss)|tools\/ui-preview\/fabric-ui(?:-[a-z-]+)?\.(?:tsx|css|mjs))$/.test(file));
   const componentLibrary=internalUi?{
     guide:'docs/ui-design/README.md#fabric-ui',
     query:'node tools/ui-preview/fabric-ui.mjs --list',
@@ -167,7 +167,7 @@ export function formatPlan(p) {
   return ['Fabric change plan','Tier: '+p.tier+' | Kind: '+p.kind,'Selector: '+p.selector,
     'Project skills (suggested, no authorization): '+p.skills.join(', '),
     ...(p.componentLibrary?[
-      'Fabric UI · 后台控件先查 '+p.componentLibrary.guide+'，确认验收范围再复用，未通过不替换。',
+      'Fabric UI · 后台控件先查 '+p.componentLibrary.guide+'，列出控件 ID、版本和复用路径。缺口先补库，参考 shadcn/ui、Ant Design，用户验收通过后再接业务页。',
       '查询 '+p.componentLibrary.query+' [关键词] · 预览 '+p.componentLibrary.preview
     ]:[]),
     'Requirements: '+(p.requirementIds.join(', ')||'unmapped'),'ACs: '+(p.acceptanceIds.join(', ')||'none mapped'),
