@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Fabric · 客户选样手机验收</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#eee8e0;color:#34262c;font:14px system-ui;display:flex;flex-direction:column;height:100dvh}
+header{display:flex;align-items:center;justify-content:center;gap:12px;padding:8px;background:#fffefa;border-bottom:1px solid #e8ded6}
+strong{color:#8b3459}select,button{font:inherit;color:inherit;padding:8px;background:#fffefa;border:1px solid #cec1b8;border-radius:8px;cursor:pointer;min-height:44px}
+main{flex:1;display:grid;place-items:center;min-height:0}
+iframe{display:block;border:0;width:100%;max-width:390px;height:min(100%,844px);background:#fffefa;box-shadow:0 4px 32px #34262c12}
+@media(max-width:700px){strong,small,#width{display:none}header{gap:8px}select{flex:1;min-width:0}iframe{max-width:100%!important;height:100%}}
+</style></head><body>
+<header><strong>Fabric · 客户选样</strong>
+<select id="scenario" aria-label="验收场景">
+<option value="batch&multiContacts&manyCandidates&miniappMatch">选样单与小程序待办</option>
+<option value="batch&reviewIssues&miniappMatch">导出前核对色卡</option>
+<option value="batch&paged&miniappMatch&miniappPaged">多页与加载重试</option>
+<option value="batch&manyCandidates&failNextCandidateBatch">看图选样续载重试</option>
+</select>
+<select id="width" aria-label="手机宽度"><option>320</option><option>360</option><option selected>390</option><option>430</option></select>
+<button type="button">重置样例</button><small>仅本地模拟数据</small></header>
+<main><iframe title="客户选样" allow="camera 'self'"></iframe></main>
+<script type="module">
+const frame=document.querySelector('iframe'),scenario=document.querySelector('#scenario'),size=document.querySelector('#width');
+// A desktop mouse would otherwise hide the phone scan action in this preview.
+frame.onload=()=>{
+ const style=frame.contentDocument.createElement('style');
+ style.textContent='@media(hover:hover) and (pointer:fine){body .v2-sample-touch-scan{display:block!important}.sample-review-mouse-guide{display:none}.sample-review-touch-guide{display:inline}.fu-button.sample-review-device-primary[data-variant=primary]{border-color:var(--fu-border);background:var(--fu-bg);color:var(--fu-ink)}}';
+ frame.contentDocument.head.append(style);
+};
+let revision=0;
+function reset(){frame.src='./ui-ux-scan-selection.html?directory&'+scenario.value+'&revision='+ ++revision}
+scenario.onchange=reset;
+document.querySelector('button').onclick=reset;
+size.onchange=()=>frame.style.maxWidth=size.value+'px';
+reset();
+</script></body></html>

@@ -4,10 +4,11 @@ import {readLiveCard} from './liveCardCamera';
 export function openInlineCardCamera(onDecoded:(token:string)=>void,onClosed:()=>void):()=>void{
  const previous=document.activeElement,dialog=document.createElement('dialog');
  dialog.setAttribute('aria-label','实时扫码色卡');
- dialog.style.cssText='position:fixed;inset:0;margin:auto;width:min(94vw,560px);max-height:94dvh;overflow:auto;border:1px solid #cbd5e1;border-radius:16px;padding:20px;background:white;color:#0f172a;box-sizing:border-box;';
- dialog.innerHTML='<h2 style="margin:0 0 12px;font-size:20px">对准色卡二维码</h2><video autoplay muted playsinline style="display:block;width:100%;height:min(52vh,440px);object-fit:cover;background:#0f172a;border-radius:10px"></video><p role="status" style="margin:14px 0">请允许使用相机，并对准完整的色卡二维码</p><div style="display:flex;gap:12px"><button type="button" data-camera-retry hidden>重新启动相机</button><button type="button" data-camera-cancel>取消扫码</button></div>';
+ dialog.className='sample-camera';
+ dialog.innerHTML='<h2>对准色卡二维码</h2><video autoplay muted playsinline></video><p role="status">请允许使用相机，并对准完整的色卡二维码</p><div><button type="button" data-camera-retry hidden>重新启动相机</button><button type="button" data-camera-cancel>取消扫码</button></div>';
  const video=dialog.querySelector('video')!,status=dialog.querySelector<HTMLElement>('[role="status"]')!,retry=dialog.querySelector<HTMLButtonElement>('[data-camera-retry]')!,cancel=dialog.querySelector<HTMLButtonElement>('[data-camera-cancel]')!;
- for(const button of [retry,cancel])button.style.cssText='border:1px solid #94a3b8;border-radius:8px;padding:10px 18px;background:white;color:#0f172a;font:inherit;';
+ retry.className=cancel.className='fu-button';
+ retry.dataset.variant='primary';cancel.dataset.variant='secondary';
  let controller:AbortController|null=null,done=false;
  const leave=()=>finish();
  const pause=()=>{if(document.hidden&&controller){controller.abort();controller=null;status.textContent='相机已暂停，返回后点击重新启动相机';retry.hidden=false;}};

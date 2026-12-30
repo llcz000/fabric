@@ -4,6 +4,8 @@
   --fu-danger:#b33924;--fu-line:#e8ded6;--fu-bg:#fffefa;--fu-linen:#f6f2eb;--fu-leaf:#356354;--fu-ochre:#c68836;--fu-height:40px;--fu-touch-height:44px;--fu-candidate-height:56px;--fu-radius:8px;
   --fu-space-1:4px;--fu-space-2:8px;--fu-space-3:12px;--fu-space-4:16px;
   --fu-row-gap:10px;--fu-dense-gap:3px;--fu-phone-input:16px;--fu-divider:1px solid var(--fu-line);
+  --fu-camera-width:35rem;--fu-camera-height:27rem;
+  --fu-caption:13px;--fu-scrim:#34262c66;
   --fu-font:"Microsoft YaHei UI","PingFang SC",system-ui,sans-serif;
 }
 .fu-button,.fu-control,.fu-search,.fu-tabs,.fu-layer,.fu-check,.fu-empty,.fu-tip,.fu-badge{
@@ -234,4 +236,12 @@ select.fu-control:enabled{cursor:pointer}
  .fu-details-heading{flex-wrap:wrap;gap:4px 8px;padding-bottom:6px}
  .fu-details dl>div{grid-template-columns:min(34%,6em) minmax(0,1fr);gap:10px}
  .fu-details dd{min-width:0;overflow-wrap:anywhere}
+}
+
+@media(max-width:767px){
+ :is(.fu-layer:has(.fu-customer-picker-list),dialog[aria-label="编辑本单联系人"],dialog[aria-label="核对导出色卡"],dialog[aria-label="删除选样单？"],.sample-client,.sample-review-frame,.sample-review-catalog,.v2-sample-picker) :is(.fu-button,.fu-search,.fu-control,[data-dialog-dismiss]){min-height:var(--fu-touch-height)}
+ .fu-layer:has(.fu-customer-picker-list){max-height:calc(100dvh - 24px);width:min(96vw,520px)}
+ .fu-layer:has(.fu-customer-picker-list) :is(header,footer,.fu-body){padding-inline:var(--fu-space-3)}
+ .fu-layer:has(.fu-customer-picker-list) .fu-body{min-height:0;overscroll-behavior:contain}
+ .fu-layer:has(.fu-customer-picker-list) .fu-search input,.sample-directory-search input,dialog[aria-label="编辑本单联系人"] select{font-size:var(--fu-phone-input)}
 }
