@@ -97,3 +97,71 @@ article pre:last-child{border-radius:0 0 13px 13px}
 #ImageUploadField [role=alert],#ImageUploadField .image-upload-tools button:last-child{color:var(--fu-danger)}
 
 @media(max-height:860px){.gallery aside h3{margin:14px 12px 6px}.gallery aside nav button{min-height:38px;margin-bottom:2px}}
+
+@source "../../src/components/product-master-v2/FabricSearchSelect.tsx";
+@source "../../src/components/product-master-v2/ProductChoiceDialog.tsx";
+.gallery aside h3{margin:13px 12px 5px}
+.gallery aside nav button{min-height:36px;margin-bottom:1px}
+.gallery aside nav{scrollbar-width:thin;scrollbar-color:var(--fu-border) transparent}
+@media(max-height:890px){.gallery aside h3{margin:9px 12px 3px}.gallery aside nav button{min-height:33px}.summary{padding:10px}.brand{height:62px}}
+.wb-stack{display:grid;gap:14px;min-width:0}
+.wb-row,.wb-original,.wb-chip,.wb-table th button,.wb-dropdown summary,.wb-notice,.wb-switch,.wb-search .prd-combo,.pattern-color-filter button,.pattern-color-names,.pattern-color-names>span{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.wb-row{gap:12px}
+.wb-original,.wb-dropdown summary,.wb-chip,.pattern-color-filter button{padding:7px 12px;min-height:38px;background:white;border:1px solid var(--fu-border);border-radius:8px;cursor:pointer}
+.wb-original img{width:80px;height:92px;object-fit:contain;border-radius:6px}
+.wb-photo{max-height:48vh;overflow:auto;background:var(--fu-linen);border-radius:8px;margin-bottom:10px}
+.wb-photo img{max-width:none;display:block}
+.wb-chip{border-radius:22px}
+.wb-chip[aria-pressed=true],.pattern-color-filter [aria-pressed=true]{color:var(--fu-primary);background:var(--fu-selected);border-color:var(--fu-primary)}
+.wb-search{width:min(100%,420px)}
+.wb-search .prd-combo{flex-wrap:nowrap;border-color:var(--fu-border);height:40px;font-size:14px}
+.wb-search .prd-combo input{font-size:14px}
+.wb-search .prd-combo:focus-within{box-shadow:0 0 0 3px var(--fu-ring);border-color:var(--fu-primary)}
+.wb-search [role=listbox]{z-index:6;border-color:var(--fu-border)}
+.wb-search [role=option]:is(:focus,:hover),.wb-search [aria-selected=true]{background:var(--fu-selected)}
+.wb-search .prd-combo button,.wb-dropdown [role=menuitem]:focus{color:var(--fu-primary)}
+.wb-dropdown,.pattern-color-filter{position:relative}
+.wb-dropdown>div,.pattern-color-filter .v2-topic-panel{position:absolute;z-index:5;top:calc(100% + 5px);background:white;padding:12px;border:1px solid var(--fu-line);border-radius:10px;box-shadow:0 8px 28px #3e242526;display:grid;gap:9px;min-width:154px}
+.pattern-color-filter ul{display:grid;grid-template-columns:repeat(4,115px);gap:6px}
+.pattern-color-filter li button{width:100%;border:1px solid transparent}
+.pattern-color-filter li button:hover,.wb-chip:hover,.wb-dropdown [role=menuitem]:hover{background:var(--fu-linen)}
+.pattern-swatch{display:inline-block;width:15px;height:15px;border:1px solid #0001;border-radius:50%}
+.pattern-color-names{gap:12px}
+.v2-topic-trigger-count{color:var(--fu-primary)}
+.wb-stack select{width:auto;max-width:170px;justify-self:start}
+.wb-stack .fu-search{max-width:235px}
+.wb-table{width:100%;text-align:left;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.wb-table :is(th,td){padding:11px 12px;border-bottom:1px solid var(--fu-line);white-space:nowrap}
+.wb-table th{font-size:13px;font-weight:500;color:var(--fu-muted);background:var(--fu-linen)}
+.wb-table input{height:16px;width:16px;accent-color:var(--fu-primary);vertical-align:middle}
+.wb-table tr[data-picked=true],.wb-batch{background:var(--fu-selected)}
+.wb-batch{padding:8px 12px;border-radius:8px;color:var(--fu-primary)}
+.wb-stack details{margin-left:auto}
+.wb-stack details>div{right:0}
+.wb-dropdown [role=menuitem]{text-align:left;padding:7px 10px;border-radius:6px}
+.wb-notice{position:fixed;right:28px;top:80px;border-radius:10px;border:1px solid var(--fu-line);box-shadow:0 8px 28px #3e242526;padding:15px 20px;background:white;color:var(--fu-leaf);z-index:20;gap:18px}
+.wb-notice[role=alert]{color:var(--fu-danger)}
+.wb-switch{padding:4px;border-radius:9px;background:var(--fu-linen);justify-self:start;gap:3px}
+.wb-switch button{padding:6px 18px;border-radius:6px}
+.wb-switch [aria-pressed=true]{background:white;color:var(--fu-primary);box-shadow:0 1px 4px #49213522;font-weight:600}
+.wb-products,.wb-gallery,.wb-stats,.wb-details{display:grid;gap:14px}
+.wb-products[data-grid=true],.wb-gallery{grid-template-columns:repeat(4,minmax(0,1fr))}
+.wb-products>div{display:flex;gap:10px;align-items:center;font-size:13px}
+.wb-products img{height:48px;width:48px;object-fit:contain;border-radius:6px}
+.wb-products span{font-weight:600}
+.wb-products[data-grid=true]>div{flex-direction:column;align-items:start;gap:4px}
+.wb-products[data-grid=true] img,.wb-gallery img{width:100%;height:155px;object-fit:contain;background:var(--fu-linen);border-radius:8px;margin-bottom:6px}
+.wb-stats,.wb-details{grid-template-columns:repeat(3,1fr)}
+.wb-stats>div{padding:16px 20px;border-radius:10px;background:var(--fu-linen);color:var(--fu-muted)}
+.wb-stats strong{display:block;font:600 28px/1.6 var(--fu-font);color:var(--fu-ink);font-variant-numeric:tabular-nums}
+.wb-stats small,.wb-details dt{font-size:13px;font-weight:400;color:var(--fu-muted)}
+.wb-details{grid-template-columns:repeat(2,1fr)}
+.wb-details>div{display:grid;grid-template-columns:75px auto;border-top:1px solid var(--fu-line);padding-top:12px}
+.wb-gallery>div>div[title]{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wb-gallery .wb-row{justify-content:space-between;color:var(--fu-primary);font-size:13px;margin-top:7px}
+.wb-files .image-upload-empty{display:grid;justify-items:center;width:100%;background:var(--fu-linen);border:1px dashed var(--fu-border);border-radius:10px;padding:24px;color:var(--fu-primary);gap:6px}
+.wb-files .image-upload-empty:hover,.wb-files [data-dragging=true] button{border-color:var(--fu-primary);background:var(--fu-selected)}
+.wb-files [role=alert]{color:var(--fu-danger);margin-top:8px}
+
+#ColorFilter .v2-topic-panel{top:auto;bottom:calc(100% + 6px)}
+.wb-row button:focus-visible,.wb-stack :focus-visible,.wb-dropdown summary:focus-visible{outline:2px solid var(--fu-primary);outline-offset:2px}

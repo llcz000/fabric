@@ -9,7 +9,7 @@ import {resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 const [mode,query='']=process.argv.slice(2);
 if(mode==='--list'){
- const labels={project:'业务组件',component:'基础组件',example:'业务示例',tokens:'设计变量'};
+ const labels={p0:'P0',p1:'P1',project:'业务组件',component:'基础组件',example:'业务示例',tokens:'设计变量'};
  const rows=catalog.flatMap(group=>group.items.map(([id,name])=>
    [labels[group.kind],group.title,id,name].join(' / ')));
  console.log(rows.filter(row=>row.toLowerCase().includes(query.trim().toLowerCase())).join('\n')||'未找到匹配项');
@@ -152,6 +152,47 @@ if(mode==='--serve'||checking){
    await p.locator('img[alt="本地预览"]').evaluate(img=>img.decode());
    await button('移除图片').click();await p.locator('.image-upload-empty').waitFor();
    checks.push('图块选择、取消、防重复、大图退出、图片切换、重试和本地上传移除');
+   await visit('预览与筛选');
+   await button('查看原图').click();await button('放大').click();await button('150%').click();
+   await button('下一张').click();await p.locator('.wb-photo img[alt=G0393]').waitFor();await p.keyboard.press('Escape');
+   await p.getByRole('combobox').fill('F002');await p.getByRole('option',{name:'选择面料 F002'}).click();
+   await button('清除面料').waitFor();await button('几何').click();await p.getByText('已选 3 项').waitFor();
+   await button('色系').click();await button('绿色').click();await p.keyboard.press('Escape');
+   await p.locator('#ColorFilter .pattern-color-names').getByText('绿色').waitFor();
+   await shot('selection');checks.push('缩放、原图切换、面料搜索、标签与色系多选');
+   await visit('表格与批量');
+   const demo=id=>p.locator('#'+id+' .play');
+   const table=demo('DataTable');
+   await table.getByRole('button',{name:'选样次数'}).click();assert.equal(await table.locator('tbody tr').first().locator('td').nth(1).innerText(),'G0609');
+   await table.getByLabel('筛选色系').selectOption('蓝色');await table.getByLabel('全选当前结果').check();
+   await table.getByText('已选 2 款').waitFor();await shot('workbench');
+   await table.getByText('批量移除').click();await table.getByText('没有符合条件的产品').waitFor();
+   await table.getByText('恢复已移除').click();assert.equal(await table.locator('tbody tr').count(),2);
+   await demo('FilterBar').getByLabel('筛选货号或品名').fill('G0315');assert.equal(await demo('FilterBar').locator('tbody tr').count(),1);
+   await demo('ColumnPicker').locator('summary').click();await demo('ColumnPicker').getByText('恢复全部').click();
+   await demo('ColumnPicker').locator('th').getByText('选样次数').waitFor();
+   await demo('BatchActions').getByText('批量移除').click();assert.equal(await demo('BatchActions').locator('tbody tr').count(),2);
+   checks.push('排序、筛选、限定全选、列恢复、批量移除与恢复');
+   await visit('操作与通知');
+   await button('移除面料').click();await button('取消').click();await button('移除面料').click();await button('确认移除').click();await button('撤销移除').click();
+   await button('模拟保存失败').click();await button('重试').click();await button('关闭通知').click();
+   await button('更多操作').click();
+   const focusedMenu=()=>p.locator('[role=menuitem]:focus').innerText();
+   assert.equal(await focusedMenu(),'置顶选样单');
+   await p.keyboard.press('ArrowDown');assert.equal(await focusedMenu(),'展开详情');
+   await p.keyboard.press('Enter');assert((await demo('ActionMenu').innerText()).includes('江南服饰'));
+   await button('列表').click();await p.locator('.wb-products[data-grid=false]').waitFor();
+   checks.push('确认取消、撤销、通知重试、菜单键盘操作、分段切换');
+   await visit('概览与图片');await p.getByLabel('统计周期').selectOption('30');await demo('StatCard').getByText(/249/).waitFor();
+   await demo('DetailGroup').getByText('128 cm').waitFor();await shot('overview');
+   await button('设为主图').first().click();assert.equal(await demo('ImageManager').locator('img').first().getAttribute('alt'),'面料图 B');
+   await button('移除 面料图 B').click();assert.equal(await demo('ImageManager').locator('img').first().getAttribute('alt'),'面料图 A');
+   const multi=demo('BatchUpload').locator('input[type=file]');
+   await multi.setInputFiles(['tools/ui-preview/assets/miniapp/detail.webp','tools/ui-preview/assets/miniapp/look.webp']);
+   await multi.setInputFiles([{name:'bad.txt',mimeType:'text/plain',buffer:Buffer.from('test')}]);
+   await demo('BatchUpload').getByRole('alert').waitFor();assert.equal(await demo('BatchUpload').locator('img').count(),2);
+   await button('清空图片').click();assert.equal(await demo('BatchUpload').locator('img').count(),0);
+   checks.push('周期、规格、主图顺序、批量上传与错误保留');
    for(const group of catalog){
     await visit(group.title);
     for(const [id] of group.items){
