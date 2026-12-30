@@ -1112,6 +1112,8 @@ export function executeBrowserValidation(plan,{root,dir,execPath=process.execPat
    affected.map(file=>tagPattern(file.replaceAll('.','[.]')));
   args.push('--grep',[tagPattern('@p0'),...matches].join('|'));
  }
+ // Each spec retains serial ordering and an isolated browser context. Only parallelize large scoped plans.
+ if(plan.mode==='scoped'&&plan.specs.length>=20)args.push('--workers=4');
  args.push('--reporter=line,json',...plan.specs);
  const log=path.join(dir,'ui-browser-tests.log');
  const scopedMinutes=Math.min(25,Math.max(10,plan.specs.length));

@@ -245,3 +245,7 @@ select.fu-control:enabled{cursor:pointer}
  .fu-layer:has(.fu-customer-picker-list) .fu-body{min-height:0;overscroll-behavior:contain}
  .fu-layer:has(.fu-customer-picker-list) .fu-search input,.sample-directory-search input,dialog[aria-label="编辑本单联系人"] select{font-size:var(--fu-phone-input)}
 }
+
+@media(max-width:767px){
+ .v2-stats-range .fu-button{min-height:var(--fu-touch-height)}
+}

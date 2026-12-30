@@ -984,6 +984,7 @@ test('execution streams browser progress separately from the machine-readable re
   executeBrowserValidation(wide,{root,dir,execPath:'node',run(exe,args,options){
    assert.equal(options.timeout,minutes*60_000);
    assert(args.includes('--max-failures=3'));
+   assert(args.includes('--workers=4'));
    assert(args.includes('--grep'));
    return reportFor(wide.specs,root);
   }});
