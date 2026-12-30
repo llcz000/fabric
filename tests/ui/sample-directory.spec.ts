@@ -119,7 +119,8 @@ test('miniapp customer review compares candidates and requires an explicit conta
   const person=dialog.getByRole('radio',{name:/周女士.*推荐关联/});
   const confirm=dialog.getByRole('button',{name:'关联现有联系人'});
   await expect(dialog.getByRole('heading',{name:'本次提交'})).toBeVisible();
-  await expect(dialog.getByRole('button',{name:'关闭',exact:true}).locator('svg')).toBeVisible();await expect(search).toHaveCSS('font-size','14px');await expect(search).toHaveCSS('border-color','rgb(206, 193, 184)');
+  await expect(search.locator('..')).toHaveClass(/fu-search/);await expect(search.locator('..').locator('svg').first()).toBeVisible();await expect(search.locator('..').getByRole('button',{name:'清空搜索'})).toBeVisible();
+  await expect(dialog).toHaveClass(/fu-layer/);await expect(dialog.locator('button:not([data-variant]):not([data-dialog-dismiss])')).toHaveCount(0);await expect(dialog.getByRole('button',{name:'关闭小程序选样单 111',exact:true}).locator('svg')).toBeVisible();await expect(search).toHaveCSS('font-size','14px');await expect(search.locator('..')).toHaveCSS('border-color','rgb(206, 193, 184)');await expect(dialog.getByRole('button',{name:'搜索',exact:true})).toHaveAttribute('data-variant','secondary');await expect(dialog.getByRole('button',{name:'确认关联'})).toHaveAttribute('data-variant','primary');
   await expect(dialog.getByText('收货地址',{exact:true})).toBeVisible();
   const items=dialog.getByText('已选作品 · 1 个配色');
   await expect(dialog.getByText('G0886-2 · 轻薄印花雪纺')).toBeHidden();
@@ -127,6 +128,7 @@ test('miniapp customer review compares candidates and requires an explicit conta
   await expect(dialog.getByText('G0886-2 · 轻薄印花雪纺')).toBeVisible();
   await items.click();
   await expect(search).toHaveValue('云间服饰');
+  await search.locator('..').getByRole('button',{name:'清空搜索'}).click();await expect(search).toHaveValue('');await expect(dialog.getByRole('button',{name:'搜索',exact:true})).toBeDisabled();await search.fill('云间服饰');await search.press('Enter');
   await expect(dialog.getByRole('status')).toContainText('找到 2 家匹配客户');
   await expect(dialog.getByRole('radio',{name:/宁波云间服饰有限公司/})).toBeVisible();
   await expect(company).not.toBeChecked();
@@ -149,7 +151,7 @@ test('miniapp customer review compares candidates and requires an explicit conta
   await expect(dialog.getByRole('radio',{name:/新增联系人/})).not.toBeChecked();
   await expect(dialog.getByRole('button',{name:'确认关联'})).toBeDisabled();
   await person.check();
-  await expect(person).toHaveCSS('accent-color','rgb(139, 52, 89)');
+  await expect(person).toHaveCSS('accent-color','rgb(139, 52, 89)');await expect(person.locator('..')).toHaveCSS('background-color','rgb(246, 230, 235)');await expect(dialog.getByText('推荐关联',{exact:true})).toHaveClass(/fu-badge/);
   const bounds=await dialog.boundingBox();expect(bounds!.x).toBeGreaterThanOrEqual(0);expect(bounds!.x+bounds!.width).toBeLessThanOrEqual(width);
   const actionBounds=await confirm.boundingBox();expect(actionBounds!.y+actionBounds!.height).toBeLessThanOrEqual(900);
   await page.screenshot({path:`artifacts/miniapp-customer-review/dialog-${width}.png`});

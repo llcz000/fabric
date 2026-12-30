@@ -184,8 +184,7 @@
 .sample-todo-contact,.sample-todo-date,.sample-todo-count { color: var(--sample-muted); font-size: 13px; }
 .sample-todo-contact { overflow-wrap: anywhere; }
 .sample-todo-date { display: flex; flex-wrap: wrap; column-gap: 8px; }
-.sample-todo-status { justify-self: start; padding-inline: 8px; border-radius: 6px; background: var(--sample-green-soft); color: var(--sample-green); font-size: 12px; }
-.sample-todo-status[data-review='true'] { background: var(--sample-amber-soft); color: var(--sample-amber); }
+.sample-todo-status {justify-self:start}
 .sample-todo-action { justify-self: end; padding-inline: 8px; white-space: nowrap; }
 
 @media (max-width: 767px) {

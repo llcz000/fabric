@@ -1,5 +1,5 @@
 /* Hallmark: app dialog, Fabric selection workspace */
-.miniapp-review-frame {
+.fu-layer.miniapp-review-frame {
   --review-surface: var(--fu-bg);
   --review-panel: var(--fu-linen);
   --review-line: var(--fu-line);
@@ -9,21 +9,11 @@
   --review-accent: var(--fu-primary);
   --review-selected: var(--fu-selected);
   --review-error: var(--color-rose-700);
-  margin: auto;
   width: min(94vw, 880px);
   max-height: 92dvh;
-  grid-template-rows: auto minmax(0, 1fr) auto;
-  overflow: clip;
-  border: 1px solid var(--review-line);
-  border-radius: 12px;
-  background: var(--review-surface);
-  color: var(--review-ink);
+  overflow: hidden;
 }
 
-.miniapp-review-frame[open] { display: grid; }
-.miniapp-review-frame > header,
-.miniapp-review-footer { padding: .75rem 1rem; }
-.miniapp-review-frame > header { border-bottom: 1px solid var(--review-line); }
 
 .miniapp-review-body {
   display: grid;
@@ -31,8 +21,6 @@
   align-items: start;
   gap: 1rem;
   min-height: 0;
-  overflow: auto;
-  padding: 1rem;
   font-size: .875rem;
   overflow-wrap: anywhere;
 }
@@ -49,8 +37,6 @@
 .miniapp-review-error { color: var(--review-error); }
 
 
-.miniapp-review-search input:disabled { opacity: .55; cursor: not-allowed; }
-.miniapp-review-search input[aria-invalid=true] { border-color: var(--review-error); }
 
 .miniapp-review-choice {
   display: flex;
@@ -78,7 +64,6 @@
 
 .miniapp-review-choice:has(:disabled) { opacity: .55; cursor: not-allowed; }
 .miniapp-review-choice:has(:focus-visible),
-.miniapp-review-search input:focus-visible,
 .miniapp-review-details summary:focus-visible {
   outline: 2px solid var(--review-accent);
   outline-offset: 2px;
@@ -89,7 +74,6 @@
 }
 
 .miniapp-review-choice:active:not(:has(:disabled)) { border-color: var(--review-accent); }
-.miniapp-review-tag { color: var(--review-accent); font-size: .75rem; font-weight: 600; }
 .miniapp-review-details {
   border-top: 1px solid var(--review-line);
   margin-top: .75rem;
@@ -101,21 +85,9 @@
   font-weight: 600;
 }
 
-.miniapp-review-footer {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-end;
-  gap: .5rem .75rem;
-  border-top: 1px solid var(--review-line);
-  background: var(--review-surface);
-  font-size: .875rem;
-  overflow-wrap: anywhere;
-}
+.miniapp-review-footer {flex-wrap:wrap;overflow-wrap:anywhere}
 .miniapp-review-footer-message { flex: 1 1 11rem; min-width: 0; }
 
 @media (min-width: 700px) {
-  .miniapp-review-body { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 1.25rem; padding: 1.25rem; }
-  .miniapp-review-frame > header,
-  .miniapp-review-footer { padding-inline: 1.25rem; }
+  .miniapp-review-body { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 1.25rem; }
 }

@@ -1,12 +1,10 @@
-import {Button,Input,Textarea} from '../ui/fabric';
+import {Button,SearchInput,FormField,Dialog,Badge,Empty,Textarea} from '../ui/fabric';
 import {DialogDismissButton} from '../ui/DialogDismissButton';
 import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {createCustomerClient,type CustomerContact,type CustomerDTO} from '../customers/customerModel';
 import './miniappCustomerReview.css';
 
 const base='/api/v2/miniapp';
-const button='v2-business-button v2-business-touch';
-const primary='v2-business-button-primary v2-business-touch';
 const errors:Record<string,string>={
  cover_unavailable:'封面图片不可用，请重新从本地上传。',
  spotlight_unavailable:'请核对产品的上架状态、图片归属，以及对照组的花型、配色和底布。',
@@ -108,7 +106,7 @@ export function MiniappTodo({apiFetch,onOpen,query,visible,onCount,trigger}:{
  const [customerId,setCustomerId]=useState(''),[contactId,setContactId]=useState('');
  const searchRequest=useRef<AbortController|null>(null);
  const todoRequest=useRef<AbortController|null>(null);
- const prepareButton=useRef<HTMLButtonElement>(null);
+ const prepareButton=useRef<HTMLButtonElement>(null),orderOpener=useRef<HTMLElement|null>(null);
  const [more,setMore]=useState(false),[page,setPage]=useState(1);
  const [loading,setLoading]=useState(true),[retryPage,setRetryPage]=useState(1);
 
@@ -161,6 +159,7 @@ export function MiniappTodo({apiFetch,onOpen,query,visible,onCount,trigger}:{
   }
  }
  function openOrder(order:Todo){
+  orderOpener.current=document.activeElement instanceof HTMLElement?document.activeElement:null;
   resetSearch();setAssociation(null);setActive(order);setKeyword(order.profile.company);
   if(order.needsMatch)void search(order.profile.company,order);
  }
@@ -221,7 +220,7 @@ export function MiniappTodo({apiFetch,onOpen,query,visible,onCount,trigger}:{
 
  return <>
   <div hidden={!visible} className="space-y-2" aria-label="小程序待办列表">
-   {error&&!active&&<div role="alert" className="flex items-center justify-between gap-2 rounded-lg bg-rose-50 px-3 text-sm text-rose-800">{error}<button className={button} onClick={()=>void refresh(retryPage)}>重试读取</button></div>}
+   {error&&!active&&<div role="alert" className="flex items-center justify-between gap-2 rounded-lg bg-rose-50 px-3 text-sm text-rose-800">{error}<Button variant="secondary" onClick={()=>void refresh(retryPage)}>重试读取</Button></div>}
    {loading&&<p role="status" className="px-3 py-2 text-sm text-slate-600">正在读取待办…</p>}
    {!!items.length&&<div className="sample-directory-list">
     <div aria-hidden="true" className="sample-todo-heading"><span>提交公司</span><span>联系人</span><span>单号 / 日期</span><span>配色</span><span>状态</span><span>操作</span></div>
@@ -230,31 +229,32 @@ export function MiniappTodo({apiFetch,onOpen,query,visible,onCount,trigger}:{
      <span className="sample-todo-contact">{order.profile.contact}</span>
      <span className="sample-todo-date"><span>#{order.id}</span>{order.date&&<time dateTime={order.date}>{order.date}</time>}</span>
      <span className="sample-todo-count">{order.items.length} 色</span>
-     <span className="sample-todo-status" data-review={order.needsMatch}>{order.needsMatch?'待核对客户':'待备样'}</span>
-     <button type="button" className="v2-business-button-quiet v2-business-touch sample-todo-action" aria-label={`${order.profile.company} ${order.needsMatch?'待核对客户':'待备样'} #${order.id}`} onClick={()=>openOrder(order)}>{order.needsMatch?'核对客户':'查看待办'}</button>
+     <span className="sample-todo-status"><Badge tone={order.needsMatch?'warning':'success'}>{order.needsMatch?'待核对客户':'待备样'}</Badge></span>
+     <Button variant="quiet" className="sample-todo-action" aria-label={`${order.profile.company} ${order.needsMatch?'待核对客户':'待备样'} #${order.id}`} onClick={()=>openOrder(order)}>{order.needsMatch?'核对客户':'查看待办'}</Button>
     </div>)}
    </div>}
-   {!loading&&!items.length&&!error?<p className="sample-directory-empty">{query?'没有匹配的小程序待办':'暂无待办'}</p>:null}
+   {!loading&&!items.length&&!error?<Empty title={query?'没有匹配的小程序待办':'暂无待办'}/>:null}
    {(page>1||more)&&<div className="flex justify-end gap-2">
-    <button className={button} disabled={loading||page===1} onClick={()=>void refresh(page-1)}>上一页</button>
-    <button className={button} disabled={loading||!more} onClick={()=>void refresh(page+1)}>下一页</button>
+    <Button variant="secondary" disabled={loading||page===1} onClick={()=>void refresh(page-1)}>上一页</Button>
+    <Button variant="secondary" disabled={loading||!more} onClick={()=>void refresh(page+1)}>下一页</Button>
    </div>}
   </div>
-  {active&&submitted&&<WorkspaceDialog title={'小程序选样单 '+active.id} onClose={closeOrder} busy={busy} fallbackFocus={trigger}
-   footer={<footer className="miniapp-review-footer">
+  {active&&submitted&&<Dialog title={'小程序选样单 '+active.id} open onOpenChange={open=>{if(!open&&!busy)closeOrder();}} dismissDisabled={busy} preventOutsideDismiss
+   onCloseAutoFocus={event=>{event.preventDefault();const target=orderOpener.current?.isConnected?orderOpener.current:trigger.current;target?.focus();}} contentClassName="miniapp-review-frame" footerClassName="miniapp-review-footer"
+   footer={<>
     <div className="miniapp-review-footer-message">
      {detailError?<p role="alert" className="miniapp-review-error">{detailError}</p>:active.needsMatch?<p className="miniapp-review-muted">
       {action?.summary??(customer?'请选择联系人':'请选择客户和联系人')}
      </p>:null}
-     {detailError&&<button className={button} type="button" disabled={busy} onClick={()=>void reloadOrder()}>重新读取待办</button>}
-     {detailError&&!active.needsMatch&&onOpen&&<button className={button} type="button" disabled={busy} onClick={()=>{closeOrder();onOpen(active.id);}}>查看选样明细</button>}
+     {detailError&&<Button variant="secondary" type="button" disabled={busy} onClick={()=>void reloadOrder()}>重新读取待办</Button>}
+     {detailError&&!active.needsMatch&&onOpen&&<Button variant="secondary" type="button" disabled={busy} onClick={()=>{closeOrder();onOpen(active.id);}}>查看选样明细</Button>}
     </div>
     {active.needsMatch
-     ?<button className={primary} type="button" disabled={busy||!action} onClick={()=>{if(action)void save('customer',action.payload);}}>
+     ?<Button type="button" disabled={busy||!action} onClick={()=>{if(action)void save('customer',action.payload);}}>
       {busy?'正在关联…':action?.label??'确认关联'}
-     </button>
-     :<button ref={prepareButton} className={primary} type="button" disabled={busy} onClick={()=>void save('start',{})}>{busy?'正在备样…':'备样'}</button>}
-   </footer>}>
+     </Button>
+     :<Button ref={prepareButton} type="button" disabled={busy} onClick={()=>void save('start',{})}>{busy?'正在备样…':'备样'}</Button>}
+   </>}>
    <div className="miniapp-review-body">
     <section className="miniapp-review-submission" aria-labelledby="miniapp-submission-heading">
      <h3 id="miniapp-submission-heading">本次提交</h3>
@@ -274,18 +274,16 @@ export function MiniappTodo({apiFetch,onOpen,query,visible,onCount,trigger}:{
     {active.needsMatch?<section aria-labelledby="miniapp-match-heading" className="min-w-0 space-y-3">
      <h3 id="miniapp-match-heading">客户档案匹配</h3>
      <form className="miniapp-review-search space-y-1" onSubmit={event=>{event.preventDefault();if(!busy&&!searching)void search(keyword,active);}}>
-      <label htmlFor="miniapp-customer-search" className="font-medium">搜索客户</label>
-      <div className="flex items-center gap-2">
-       <Input id="miniapp-customer-search" type="search" value={keyword} maxLength={160} disabled={busy}
+      <FormField label="搜索客户">{field=><div className="flex items-center gap-2">
+       <div className="min-w-0 flex-1"><SearchInput {...field} role="searchbox" aria-label="搜索客户" value={keyword} maxLength={160} disabled={busy}
         placeholder="公司名称、简称或手机号" aria-describedby="miniapp-search-status" aria-invalid={searchFailed||undefined}
-        onChange={event=>{setKeyword(event.target.value);resetSearch();}}
-        onKeyDown={event=>{if(event.key==='Escape'){event.preventDefault();if(!busy)closeOrder();}}}/>
+        onChange={value=>{setKeyword(value);resetSearch();}}/></div>
        <Button type="submit" variant="secondary" className="shrink-0" disabled={busy||searching||!keyword.trim()}>{searchFailed?'重试搜索':'搜索'}</Button>
-      </div>
+      </div>}</FormField>
       <div className="flex flex-wrap items-center justify-between gap-x-2">
        <p id="miniapp-search-status" role={searchFailed?'alert':'status'} className={searchFailed?'miniapp-review-error':'miniapp-review-muted'}>{searchFailed?'客户搜索失败，请重试。':searchMessage}</p>
-       {submitted.phone&&keyword!==submitted.phone&&<button type="button" className="v2-business-button-quiet v2-business-touch"
-        disabled={busy} onClick={()=>{setKeyword(submitted.phone);void search(submitted.phone,active);}}>按提交手机号查</button>}
+       {submitted.phone&&keyword!==submitted.phone&&<Button variant="quiet"
+        disabled={busy} onClick={()=>{setKeyword(submitted.phone);void search(submitted.phone,active);}}>按提交手机号查</Button>}
       </div>
      </form>
      {results&&results.items.length>0&&<fieldset className="min-w-0 space-y-2" disabled={busy}>
@@ -300,8 +298,8 @@ export function MiniappTodo({apiFetch,onOpen,query,visible,onCount,trigger}:{
          <span className="block font-medium">{displayName}</span>
          {(region||brands[0]||preview)&&<span className="miniapp-review-muted block">{[region,brands[0],preview?.name,preview?.phone].filter(Boolean).join(' / ')}</span>}
          <span className="flex flex-wrap gap-x-2">
-          {nameKey(displayName)===nameKey(submitted.company)&&<span className="miniapp-review-tag">公司名一致</span>}
-          {phoneMatch&&<span className="miniapp-review-tag">手机号一致</span>}
+          {nameKey(displayName)===nameKey(submitted.company)&&<Badge tone="info">公司名一致</Badge>}
+          {phoneMatch&&<Badge tone="info">手机号一致</Badge>}
          </span>
         </span>
        </label>;
@@ -311,8 +309,8 @@ export function MiniappTodo({apiFetch,onOpen,query,visible,onCount,trigger}:{
        <span>按提交资料新建客户</span>
       </label>}
      </fieldset>}
-     {results?.total===0&&results.nameStatus==='editable'&&<button className={button} type="button" disabled={busy}
-      onClick={()=>{setKeyword(submitted.company);void search(submitted.company,active);}}>查看同名客户</button>}
+     {results?.total===0&&results.nameStatus==='editable'&&<Button variant="secondary" type="button" disabled={busy}
+      onClick={()=>{setKeyword(submitted.company);void search(submitted.company,active);}}>查看同名客户</Button>}
      {results?.nameStatus==='restricted'&&<p className="miniapp-review-muted" role="note">提交的公司已有同名档案，当前账号无权关联。请联系管理员或客户负责人处理。</p>}
      {creatingCustomer&&<p className="miniapp-review-muted">{submitted.company} / {submitted.contact} / {submitted.phone}</p>}
      {customer&&<fieldset className="min-w-0 space-y-2" disabled={busy}>
@@ -322,8 +320,8 @@ export function MiniappTodo({apiFetch,onOpen,query,visible,onCount,trigger}:{
        <span className="min-w-0">
         <span className="font-medium">{person.name}</span>
         <span className="miniapp-review-muted ml-2 tabular-nums">{person.phone||'未登记手机号'}</span>
-        {recommended(person,submitted)?<span className="miniapp-review-tag ml-2">{exactContacts===1?'推荐关联':'姓名及手机号一致'}</span>
-         :samePhone(person,submitted.phone)&&<span className="miniapp-review-tag ml-2">手机号一致</span>}
+        {recommended(person,submitted)?<span className="ml-2"><Badge tone="info">{exactContacts===1?'推荐关联':'姓名及手机号一致'}</Badge></span>
+         :samePhone(person,submitted.phone)&&<span className="ml-2"><Badge tone="info">手机号一致</Badge></span>}
         {exactContacts>1&&person.address&&<span className="miniapp-review-muted block">{person.address}</span>}
        </span>
       </label>)}
@@ -338,7 +336,7 @@ export function MiniappTodo({apiFetch,onOpen,query,visible,onCount,trigger}:{
      <p className="miniapp-review-muted">点击备样后，客户看到「已备样」。</p>
     </section>}
    </div>
-  </WorkspaceDialog>}
+  </Dialog>}
  </>;
 }
 
@@ -362,7 +360,7 @@ export function MiniappShipping({apiFetch,id,readOnly}:{apiFetch:typeof fetch;id
  }
  return <section aria-label="小程序收货信息" className="rounded border border-slate-200 bg-white p-3 text-sm">
   <div className="flex items-center justify-between gap-2"><h3 className="font-semibold">小程序收货信息</h3>
-   {!readOnly&&draft===null&&<button className={button} onClick={()=>setDraft(value.profile.address)}>修改本单地址</button>}</div>
+   {!readOnly&&draft===null&&<Button variant="secondary" onClick={()=>setDraft(value.profile.address)}>修改本单地址</Button>}</div>
   <p className="mt-2 break-words">{value.profile.contact} · {value.profile.phone}</p>
   {draft===null?<p className="break-words">{value.profile.address}</p>:<form onSubmit={event=>{event.preventDefault();void save();}}>
    <Textarea aria-label="本单收货地址" required maxLength={500} disabled={busy} value={draft} onChange={event=>setDraft(event.target.value)}/>
