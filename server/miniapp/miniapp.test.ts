@@ -62,7 +62,7 @@ function fixture(){
   CREATE TABLE miniapp_themes(id INTEGER PRIMARY KEY,title TEXT,cover_asset_id TEXT,sort_order INTEGER,is_active INTEGER);
  CREATE TABLE miniapp_pattern_themes(master_id INTEGER PRIMARY KEY,theme_id INTEGER);
  CREATE TABLE miniapp_featured_products(product_id INTEGER PRIMARY KEY,featured_order INTEGER);
- CREATE TABLE shared_tags(id INTEGER PRIMARY KEY,name TEXT,dimension TEXT,is_archived INTEGER);
+ CREATE TABLE shared_tags(id INTEGER PRIMARY KEY,name TEXT,dimension TEXT,is_archived INTEGER,color_hex CHAR(7) NULL);
  CREATE TABLE pattern_master_tag_links(master_id INTEGER,tag_id INTEGER);
   CREATE TABLE miniapp_settings(id INTEGER PRIMARY KEY,featured_limit INTEGER);
   CREATE TABLE miniapp_theme_colors(theme_id INTEGER PRIMARY KEY,background_color TEXT NOT NULL);
@@ -96,7 +96,7 @@ function fixture(){
   INSERT INTO pattern_masters VALUES(1,'G0008',1);
   INSERT INTO miniapp_pattern_themes VALUES(1,1);
   INSERT INTO miniapp_featured_products VALUES(101,1);
-  INSERT INTO shared_tags VALUES(7,'条纹','topic',0),(8,'旧标签','topic',1);
+  INSERT INTO shared_tags(id,name,dimension,is_archived) VALUES(7,'条纹','topic',0),(8,'旧标签','topic',1);
   INSERT INTO pattern_master_tag_links VALUES(1,7),(1,8);
   INSERT INTO v2_fabrics VALUES(1,'F001','府绸',1,'全棉',145,120,'gsm'),(2,'F002','棉麻',1,NULL,148,NULL,NULL);
   INSERT INTO sample_cards VALUES(10,1,1,'G0008-F001',NULL,1),(11,1,2,'G0008-F002',NULL,1);
@@ -311,7 +311,7 @@ test('showcases group by card, preserve the library image order and revoke downg
   assert.deepEqual((await catalog.list({q:'G0008-F002',page:1})).items.map(item=>item.id),['11']);
   assert.deepEqual((await catalog.list({q:'',tag:'7',page:1})).items.map(item=>item.id),['10','11']);
   assert.deepEqual((await catalog.list({q:'棉麻',tag:'7',page:1})).items.map(item=>item.id),['11']);
-  f.db.exec("INSERT INTO shared_tags VALUES(21,'蓝色','color',0),(22,'粉色','color',0),(23,'旧色','color',1),(24,'未关联','color',0); INSERT INTO pattern_master_tag_links VALUES(1,21),(1,22),(1,23)");
+  f.db.exec("INSERT INTO shared_tags(id,name,dimension,is_archived) VALUES(21,'蓝色','color',0),(22,'粉色','color',0),(23,'旧色','color',1),(24,'未关联','color',0); INSERT INTO pattern_master_tag_links VALUES(1,21),(1,22),(1,23)");
   assert.deepEqual((await catalog.tags('color')).map(t=>t.id).sort(),['21','22']);
   for(const colors of ['21','22','21,22','21,999']){
    const result=await catalog.list(listInput.parse({tags:'7',colors,fabrics:'2'}));
@@ -1871,7 +1871,7 @@ test('AC-182 / AC-142 exact SKUs survive native filters, recent views, two submi
  try{
   f.db.exec(`
    ALTER TABLE pattern_colorways ADD COLUMN pattern_image_asset_id TEXT;
-   INSERT INTO shared_tags VALUES(21,'蓝色','color',0);
+   INSERT INTO shared_tags(id,name,dimension,is_archived) VALUES(21,'蓝色','color',0);
    INSERT INTO pattern_master_tag_links VALUES(1,21);
    INSERT INTO v2_products VALUES(104,2,2,1,1,'G0008-2-F002');
    INSERT INTO v2_product_image_assets VALUES(13,103,'a1','fabric_display',NULL,1),(14,102,'a2','fabric_display',NULL,1);

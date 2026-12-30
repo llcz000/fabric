@@ -582,7 +582,7 @@ profiles.push({
 const selectionContractUnitPaths=new Set([
  'src/components/customers/sampleCustomerIntegration.test.ts','src/lib/sampleCardScanLink.test.ts',
 ]);
-const standaloneUnits=new Set([...patternWriteUnits,...selectionContractUnitPaths,...dashboardUnits,...queryUnits,...queryApiUnits,
+const standaloneUnits=new Set(['server/miniapp/miniapp.test.ts',...patternWriteUnits,...selectionContractUnitPaths,...dashboardUnits,...queryUnits,...queryApiUnits,
  customerWorkspaceUnit,'server/product-master/v2CatalogAssembly.test.ts']);
 const sampleSelectionRoot='src/components/product-master-v2/';
 const sampleSelectionLeaves=[
