@@ -22,6 +22,13 @@ const swatches:Record<string,string>={primary:'桑葚红 · 主操作',hover:'�
 const storageKey='fabric-ui:desktop:0.1';
 type Review={state:string;note:string;version:number};
 type Book=Record<string,Review>;
+const isMist=()=>location.hash.startsWith('#mist-');
+const activeId=()=>location.hash.slice(isMist()?6:1);
+const mistColors:Record<string,string>={
+ nav:'浅灰蓝 · 导航',bg:'纯白 · 主视图',primary:'深海蓝 · 主操作',hover:'深蓝 · 悬停',
+ selected:'雾蓝 · 选中',linen:'浅雾蓝 · 表头与悬停',ink:'深蓝灰 · 正文',muted:'灰蓝 · 辅文',
+ border:'浅蓝灰 · 边框',line:'淡灰蓝 · 分隔',
+};
 const online=location.protocol==='http:';
 const initial=():Book=>{try{return normalize(JSON.parse(localStorage.getItem(storageKey)||'{}')) as Book}catch{return {}}};
 async function request(payload:unknown){
@@ -30,7 +37,10 @@ async function request(payload:unknown){
  return response.json();
 }
 function Gallery(){
- const [page,setPage]=useState(()=>Math.max(0,sections.findIndex(s=>s.items.some(([id])=>id===location.hash.slice(1))))),[query,setQuery]=useState(''),[book,setBook]=useState(initial);
+ const [mist,setMist]=useState(isMist);
+ const palette=mist?{...swatches,...mistColors}:swatches;
+ const tokenKeys=mist?[...Object.keys(mistColors),...keys.filter(k=>!(k in mistColors))]:keys;
+ const [page,setPage]=useState(()=>Math.max(0,sections.findIndex(s=>s.items.some(([id])=>id===activeId())))),[query,setQuery]=useState(''),[book,setBook]=useState(initial);
  const [panel,setPanel]=useState(false),[message,setMessage]=useState(''),[volatile,setVolatile]=useState(false);
  const [selected,setSelected]=useState(''),[filter,setFilter]=useState(''),[candidate,setCandidate]=useState('');
  const [open,setOpen]=useState(''),[busy,setBusy]=useState(false),[tab,setTab]=useState('active');
@@ -82,7 +92,9 @@ function Gallery(){
  }
  useEffect(()=>{
    const jump=()=>{
-     const key=location.hash.slice(1);
+     const key=activeId();
+     document.documentElement.toggleAttribute('data-mist',isMist());
+     setMist(isMist());
      const id=key==='BatchUpload'?'ImageUploadField':key==='ColumnPicker'?'DataTable':key;
      const index=sections.findIndex(s=>s.items.some(item=>item[0]===id));
      if(index>=0)visit(index,id);
@@ -92,7 +104,7 @@ function Gallery(){
    return ()=>window.removeEventListener('hashchange',jump);
  },[]);
  function visit(index:number,id?:string){
-   history.replaceState(null,'','#'+(id||sections[index].items[0][0]));
+   history.replaceState(null,'',(isMist()?'#mist-':'#')+(id||sections[index].items[0][0]));
    setPage(index);setQuery('');setCode('');setReview('');setPanel(false);
    requestAnimationFrame(()=>{window.scrollTo(0,0);if(id)document.getElementById(id)?.scrollIntoView({block:'start'})});
  }
@@ -140,14 +152,14 @@ function Gallery(){
     <div className="customer"><span className="face"><UserRound size={22}/></span><div><strong>{selected||'尚未选择客户'}</strong><p>{selected?clients.find(c=>c[0]===selected)?.slice(1).join(' · '):'选择后查看联系人和所在城市'}</p></div>
     <CustomerPicker trigger={<Button>{selected?'更换客户':'选择客户'}<ChevronRight size={16}/></Button>} open={open==='client'} onOpenChange={v=>{setOpen(v?'client':'');setFilter('');setCandidate(selected)}} query={filter} onQueryChange={setFilter} selectedId={candidate} onSelect={setCandidate} rows={list.map(([n,c,city])=>({id:n,name:n,detail:c+' · '+city}))} onConfirm={()=>{setSelected(candidate);setOpen('')}}/>
 </div>{selected&&<Button variant="quiet" onClick={()=>setSelected('')}>清除选择</Button>}</>,'<CustomerPicker rows={rows} selectedId={candidate} onSelect={setCandidate} onConfirm={confirm} />'],
-  Tokens:['花影织色 · 以暖麻白为底，桑葚红标记主操作，叶绿表示完成，花蕊金用于点缀。',<div className="tokens">{keys.map(k=>{const v=getComputedStyle(document.documentElement).getPropertyValue('--fu-'+k).trim();return <div key={k}>{v.startsWith('#')&&<i style={{background:v}}/>}<strong>{swatches[k]}</strong><code>--fu-{k}</code><span>{v}</span></div>})}</div>,'color: var(--fu-primary);\nborder: 1px solid var(--fu-border);'],
+  Tokens:[mist?'冷雾蓝 · 纯白主视图，浅灰蓝导航，深海蓝突出主操作。':'花影织色 · 以暖麻白为底，桑葚红标记主操作，叶绿表示完成，花蕊金用于点缀。',<div className="tokens">{tokenKeys.map(k=>{const v=getComputedStyle(document.documentElement).getPropertyValue('--fu-'+k).trim();return <div key={k}>{v.startsWith('#')&&<i style={{background:v}}/>}<strong>{palette[k]}</strong><code>--fu-{k}</code><span>{v}</span></div>})}</div>,'color: var(--fu-primary);\nborder: 1px solid var(--fu-border);'],
  };
  function card([id,title]:string[]){
   const [desc,example,snippet]=examples[id],entry=book[id];
   return <article key={id} id={id}>
     <header><h2>{title}</h2><code>{id}</code><div className="spacer"/>
       <button className="snippet" aria-expanded={code===id} onClick={()=>setCode(code===id?'':id)}><Code2 size={16}/>用法</button>
-      <button className="rating" data-state={status(id)} disabled={blocked.current||sync==='正在读取验收记录'} aria-expanded={review===id} onClick={()=>setReview(review===id?'':id)}><ClipboardList size={15}/>{status(id)}</button>
+      {!mist&&<button className="rating" data-state={status(id)} disabled={blocked.current||sync==='正在读取验收记录'} aria-expanded={review===id} onClick={()=>setReview(review===id?'':id)}><ClipboardList size={15}/>{status(id)}</button>}
     </header>
     <p>{desc}</p><div className="play">{example}</div>
     {code===id&&<pre>{section.kind==='component'?'import { '+id+' } from "@/src/components/ui/fabric";\n\n':''}{snippet}</pre>}
@@ -161,16 +173,17 @@ function Gallery(){
    <nav aria-label="组件目录">
     {query.trim()?matches.length?matches.map(([id,t])=><button key={id} onClick={()=>visit(sections.findIndex(s=>s.items.some(i=>i[0]===id)),id)}>{t}<small>{id}</small></button>):<p>未找到组件</p>:sections.map(({title,icon:Icon,items,kind},i)=><React.Fragment key={title}>{sections[i-1]?.kind!==kind&&<h3>{groups[kind]}</h3>}<button aria-current={i===page?'page':undefined} onClick={()=>visit(i)}><Icon size={17}/>{title}{items.length>1&&<small>{items.length}</small>}</button></React.Fragment>)}
    </nav>
-   <div className="summary"><div><b>验收进度</b><span>{reviewed.length} / {items.length}</span></div><progress max={items.length} value={reviewed.length}/><small>{accepted} 项通过　{reviewed.length-accepted} 项需调整</small><small className="review-count">新增 {items.filter(([id])=>status(id)==='新增待验收').length}　待复验 {rechecks}</small></div>
+   {mist?<div className="summary"><b>冷雾蓝 · 主题预览</b><a className="snippet" href="#mist-Tokens">查看配色与尺寸 <ArrowRight size={14}/></a></div>:<div className="summary"><div><b>验收进度</b><span>{reviewed.length} / {items.length}</span></div><progress max={items.length} value={reviewed.length}/><small>{accepted} 项通过　{reviewed.length-accepted} 项需调整</small><small className="review-count">新增 {items.filter(([id])=>status(id)==='新增待验收').length}　待复验 {rechecks}</small></div>}
   </aside>
-  <main><div className="top"><LayoutGrid size={16}/>组件库<ChevronRight size={14}/><strong>{section.title}</strong><div className="spacer"/><small role="status">{sync}</small>
+  <main><div className="top"><LayoutGrid size={16}/>组件库<ChevronRight size={14}/><strong>{section.title}</strong><div className="spacer"/><a className="snippet theme-link" href={(mist?'#':'#mist-')+(activeId()||section.items[0][0])}>{mist?'对比原暖色':'预览冷雾蓝'}</a>
+    {!mist&&<><small role="status">{sync}</small>
     {location.protocol==='http:'&&<a href="/Fabric-UI.html" download="Fabric-UI.html" className="snippet"><Download size={15}/>下载离线版</a>}
     <Drawer title="验收清单" open={panel} onOpenChange={setPanel} trigger={<Button variant="secondary"><ClipboardList size={16}/>验收清单</Button>} footer={<Button onClick={download}><Download size={16}/>导出记录</Button>}>
     <p className="secondary">仅保存在本机，可导出后反馈。不会自动替换后台组件。</p>
     {items.map(([id,t])=><button className="record" disabled={blocked.current||sync==='正在读取验收记录'} key={id} onClick={()=>{visit(sections.findIndex(s=>s.items.some(i=>i[0]===id)),id);setReview(id)}}>{t}<span title={book[id]?.note}>{status(id)}</span><ArrowRight size={14}/></button>)}
-    </Drawer>
+    </Drawer></>}
   </div>
-  <div className="content"><div className="heading"><h1>{section.title}</h1><Badge tone="info">桌面预览</Badge></div>
+  <div className="content"><div className="heading"><h1>{section.title}</h1><Badge tone="info">{mist?'冷雾蓝预览':'桌面预览'}</Badge></div>
   <p className="intro">{['确定操作层级，检查点击、悬停、聚焦和加载状态。','核对边框、聚焦反馈和不同输入状态。','体验弹层的打开、关闭、焦点返回与页面切换。','核对状态表达及有无数据时的反馈。','对照同一套图块在花型、客户选样、产品和排行榜中的用法。货号与配色为演示数据。','体验产品多图浏览、缩略图重试和单图或多图上传。','在本地样本中查看花型，按品号、品名、题材和色系查找。','第一张表可联动操作，下面两项可分别试用。数据仅供演示。','检查确认、消息提示、键盘操作和视图切换。','查看选样汇总与明细，拖动图片调整顺序，首张即主图。','在完整操作中检查多个组件是否配合一致。','集中维护颜色、圆角、尺寸和聚焦效果。'][page]}</p>
   <details><summary>页面模板 · 7 类</summary>{templates.map(t=><p key={t.id}>{t.title} · {t.source}　{t.hint}</p>)}</details>
   {section.items.map(card)}
@@ -199,4 +212,5 @@ function SamplingPhone(){
  </main>;
 }
 const phone=location.hash==='#mobile-sampling'||(matchMedia('(max-width:699px)').matches&&['RadioGroup','Disclosure','DetailGroup'].includes(location.hash.slice(1)));
+document.documentElement.toggleAttribute('data-mist',!phone&&isMist());
 createRoot(document.getElementById('root')!).render(phone?<PhonePreview/>:<Gallery/>);
