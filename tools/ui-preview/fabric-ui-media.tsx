@@ -1,3 +1,5 @@
+import {ChevronLeft,ChevronRight,X} from 'lucide-react';
+import {ImageManager} from './fabric-ui-workbench';
 import React,{useEffect,useRef,useState,type ReactNode} from 'react';
 import {PatternTile} from '../../src/components/product-master-v2/PatternTile';
 import {SampleProductTile} from '../../src/components/product-master-v2/SampleProductTile';
@@ -30,6 +32,13 @@ const rows=samples.map(([bg,flower,leaf,name,count],i)=>({
 function Tiles({mode}:{mode:'pattern'|'pick'|'product'|'rank'}){
  const [selected,setSelected]=useState([rows[1].code]);
  const [current,setCurrent]=useState(rows[0]);
+ const index=rows.indexOf(current);
+ const pattern=mode==='pattern';
+ const [composition,weight,width]=[
+  ['100% 人丝',63,128],['100% 桑蚕丝',82,114],['100% 人丝',63,130],
+  ['100% 人丝',63,128],['55% 人丝 45% 人棉',85,143]
+ ][index];
+ function step(delta:number){setCurrent(rows[(index+delta+rows.length)%rows.length])}
  const dialog=useRef<HTMLDialogElement>(null);
  return <>
  {mode==='pick'&&<div className="media-bar"><span aria-live="polite">本次已选 {selected.length} 款</span>
@@ -43,20 +52,51 @@ function Tiles({mode}:{mode:'pattern'|'pick'|'product'|'rank'}){
    selected={picked} showSelectionMark cornerLabel={locked?'本单已有':undefined} onPreview={open} onImageClick={locked?undefined:toggle}>
    <button className="media-select" disabled={locked} aria-label={'选择 '+code} aria-pressed={picked||locked} onClick={toggle}/>
   </SampleProductTile>;
-  if(mode==='product')return <ProductPatternTile key={code} productNo={code} fabricName={name} assetId={code} thumbnail={url} onOpen={open}/>;
+  if(mode==='product')return <ProductPatternTile key={code} productNo={code} fabricName={name} assetId={code} thumbnail={url} selected={picked} selectionLabel="已添加" onOpen={open}/>;
   if(mode==='rank')return <PatternTile key={code} code={code} image={<SamplePatternThumbnail label={code} url={url}/>}
    controls={<div className="media-bar"><span>{name}</span><strong>{count} 次</strong></div>}/>;
   return <PatternTile key={code} code={code} image={<button className="pattern-grid-frame" aria-label={'放大 '+code} onClick={open}><img src={url} alt={code}/></button>}/>;
  })}</div>
- <dialog ref={dialog} className="media-zoom" aria-label="花型大图">
- <div className="media-bar">{current.code} {mode!=='pattern'&&current.name}<Button variant="quiet" onClick={()=>dialog.current?.close()}>关闭</Button></div>
- <img src={current.url} alt={current.code}/></dialog>
+ {mode!=='rank'&&<dialog ref={dialog} className="media-zoom" aria-label="花型大图" data-details={!pattern}
+  onClick={e=>{if(e.target===e.currentTarget)e.currentTarget.close()}}
+  onKeyDown={e=>{if(pattern&&['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();step(e.key==='ArrowLeft'?-1:1)}}}>
+  <div className="media-view">
+   <div className="media-bar"><strong>{pattern?current.code+' · '+(index+1)+' / '+rows.length:'产品信息'}</strong>
+    <Button variant="quiet" aria-label="关闭大图" onClick={()=>dialog.current?.close()}><X size={18}/></Button></div>
+   <div className="media-body">
+    <div className="media-frame">
+     <img src={current.url} alt={current.code}/>
+     {pattern&&<><button aria-label="上一张配色" onClick={()=>step(-1)}><ChevronLeft/></button>
+       <button aria-label="下一张配色" onClick={()=>step(1)}><ChevronRight/></button></>}
+    </div>
+    {!pattern&&<div className="media-details">
+     <strong>{current.name}</strong>
+     <dl><dt>货号</dt><dd>{current.code}</dd><dt>成分</dt><dd>{composition}</dd>
+      <dt>克重</dt><dd>{weight} gsm</dd><dt>门幅</dt><dd>{width} cm</dd></dl>
+     {mode==='product'&&<Button variant={selected.includes(current.code)?'secondary':'primary'}
+      onClick={()=>setSelected(list=>list.includes(current.code)?list.filter(code=>code!==current.code):[...list,current.code])}>
+      {selected.includes(current.code)?'移除产品':'添加产品'}</Button>}
+    </div>}
+   </div>
+  </div>
+ </dialog>}
  </>;
 }
 function Photos(){
  const [value,set]=useState('fabric');
  const items=[['fabric','面料图',fabric],['detail','细节图',detail],['look','模特图',look]].map(([id,label,src])=>({id,label,panel:<img className="media-photo" alt={label} src={src}/>}));
  return <Tabs label="图片类型" items={items} value={value} onChange={set}/>;
+}
+function UploadModes(){
+ const [multi,set]=useState(false);
+ return <div className="wb-stack">
+  <div className="wb-switch" role="group" aria-label="上传方式">
+   <button aria-pressed={!multi} onClick={()=>set(false)}>配色单图</button>
+   <button aria-pressed={multi} onClick={()=>set(true)}>多图上传</button>
+  </div>
+  <div className="media-single" hidden={multi}><Upload/></div>
+  <div hidden={!multi}><ImageManager batch/></div>
+ </div>;
 }
 function Upload(){
  const [url,set]=useState('');
@@ -66,14 +106,14 @@ function Upload(){
 }
 const usage=(name:string,props:string,file=name)=>'import { '+name+' } from "@/src/components/product-master-v2/'+file+'";\n\n<'+name+' '+props+'/>';
 export const mediaExamples:Record<string,[string,ReactNode,string]>={
- PatternTile:['点击配色看大图，按 Esc 返回。母版下只显示配色编号。',<Tiles mode="pattern"/>,usage('PatternTile','code={code} image={thumbnail}')],
+ PatternTile:['点击配色看大图，使用左右箭头切换，点击窗口外或按 Esc 关闭。',<Tiles mode="pattern"/>,usage('PatternTile','code={code} image={thumbnail}')],
  SampleProductTile:['点图片选择或取消，点货号或品名看大图。本单已有的产品不可重复添加。',<Tiles mode="pick"/>,usage('SampleProductTile','productNo={code} patternNo={patternNo} assetId={id} url={url} fabricName={name} selected={selected} showSelectionMark onImageClick={toggle} onPreview={open}')],
- ProductPatternTile:['产品目录展示货号和品名，点图片可查看花型。',<Tiles mode="product"/>,usage('ProductPatternTile','productNo={code} fabricName={name} assetId={id} thumbnail={url} onOpen={open}','ProductPatternPreview')],
+ ProductPatternTile:['点图片查看原图与面料规格，可从右侧添加或移除演示产品。',<Tiles mode="product"/>,usage('ProductPatternTile','productNo={code} fabricName={name} assetId={id} thumbnail={url} onOpen={open}','ProductPatternPreview')],
  RankingTile:['按选样次数从高到低排列，次数与品名同行。',<Tiles mode="rank"/>,"// 组合示例 · SelectionRanking\n"+usage('PatternTile','code={code} image={thumbnail} controls={nameAndCount}')],
  GalleryTabs:['切换面料、细节和模特图，保留图片原比例。',<Photos/>,'import { Tabs } from "@/src/components/ui/fabric";\n<Tabs label="图片类型" items={items} value={value} onChange={setValue}/>'],
  SamplePatternThumbnail:['从左到右为正常、未上传、加载中、加载失败。点击重试可恢复最后一张。',<div className="media-grid">
   <SamplePatternThumbnail label="原样" url={fabric}/><SamplePatternThumbnail label="空"/>
   <SamplePatternThumbnail label="加载" assetId="pending" pending/><SamplePatternThumbnail label="示例" assetId="error" failed reload={async()=>detail}/>
  </div>,usage('SamplePatternThumbnail','label={code} assetId={id} url={url} pending={pending} failed={failed} reload={reload}')],
- ImageUploadField:['单张图片最大 20 MB，可拖入、更换或移除。仅在当前页面预览。',<Upload/>,usage('ImageUploadField','label="配色图片" prompt="添加图片" preview={preview} onSelect={select} onRemove={remove}')],
+ ImageUploadField:['配色限一张，多图模式支持批量拖入。每张最大 20 MB，支持 JPG、PNG、WebP、GIF。',<UploadModes/>,usage('ImageUploadField','multiple={allowMultiple} label="选择图片" prompt="添加图片" onSelect={select}')],
 };

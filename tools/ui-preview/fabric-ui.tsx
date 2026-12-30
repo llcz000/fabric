@@ -58,7 +58,7 @@ function Gallery(){
  const reviewed=items.filter(([id])=>['通过','需调整'].includes(status(id)));
  const rechecks=items.filter(([id])=>status(id)==='修改后待复验').length;
  const accepted=reviewed.filter(([id])=>status(id)==='通过').length;
- const matches=items.filter(([id,title])=>(id+title).toLowerCase().includes(query.trim().toLowerCase()));
+ const matches=items.filter(([id,title])=>(id+title+(id==='ImageUploadField'?'批量上传 多图上传 单图上传 BatchUpload':'')).toLowerCase().includes(query.trim().toLowerCase()));
  useEffect(()=>{if(!message)return;const t=setTimeout(()=>setMessage(''),2100);return()=>clearTimeout(t)},[message]);
  function update(id:string,patch:Partial<Review>){
    if(blocked.current)return;
@@ -80,7 +80,8 @@ function Gallery(){
  }
  useEffect(()=>{
    const jump=()=>{
-     const id=location.hash.slice(1);
+     const key=location.hash.slice(1);
+     const id=key==='BatchUpload'?'ImageUploadField':key==='ColumnPicker'?'DataTable':key;
      const index=sections.findIndex(s=>s.items.some(item=>item[0]===id));
      if(index>=0)visit(index,id);
    };
@@ -94,7 +95,7 @@ function Gallery(){
    requestAnimationFrame(()=>{window.scrollTo(0,0);if(id)document.getElementById(id)?.scrollIntoView({block:'start'})});
  }
  function download(){
-   const blob=new Blob(['\ufeffFabric UI 0.5 · 桌面验收\n\n'+items.map(([id,t])=>t+' / '+id+' v'+revision(id)+'　'+(status(id))+'\n'+(book[id]?.note||'')).join('\n\n')],{type:'text/plain;charset=utf-8'});
+   const blob=new Blob(['\ufeffFabric UI 0.6 · 桌面验收\n\n'+items.map(([id,t])=>t+' / '+id+' v'+revision(id)+'　'+(status(id))+'\n'+(book[id]?.note||'')).join('\n\n')],{type:'text/plain;charset=utf-8'});
    const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='Fabric-UI-桌面验收.txt';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
  }
  function row(...children:ReactNode[]){return <div className="row">{React.Children.toArray(children)}</div>}
@@ -155,7 +156,7 @@ function Gallery(){
  }
  return <div className="gallery">
   <aside>
-   <div className="brand"><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden><rect width="32" height="32" rx="9" fill="var(--fu-primary)"/><path d="M8 8H24L21 12H8ZM8 14H20L17 18H8ZM8 20H13V25H8Z" fill="white"/></svg>Fabric UI<small>0.5</small></div>
+   <div className="brand"><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden><rect width="32" height="32" rx="9" fill="var(--fu-primary)"/><path d="M8 8H24L21 12H8ZM8 14H20L17 18H8ZM8 20H13V25H8Z" fill="white"/></svg>Fabric UI<small>0.6</small></div>
    <SearchInput value={query} onChange={setQuery} aria-label="查找组件" placeholder="查找组件"/>
    <nav aria-label="组件目录">
     {query.trim()?matches.length?matches.map(([id,t])=><button key={id} onClick={()=>visit(sections.findIndex(s=>s.items.some(i=>i[0]===id)),id)}>{t}<small>{id}</small></button>):<p>未找到组件</p>:sections.map(({title,icon:Icon,items,kind},i)=><React.Fragment key={title}>{sections[i-1]?.kind!==kind&&<h3>{groups[kind]}</h3>}<button aria-current={i===page?'page':undefined} onClick={()=>visit(i)}><Icon size={17}/>{title}{items.length>1&&<small>{items.length}</small>}</button></React.Fragment>)}
@@ -170,7 +171,7 @@ function Gallery(){
     </Drawer>
   </div>
   <div className="content"><div className="heading"><h1>{section.title}</h1><Badge tone="info">桌面预览</Badge></div>
-  <p className="intro">{['确定操作层级，检查点击、悬停、聚焦和加载状态。','核对边框、聚焦反馈和不同输入状态。','体验弹层的打开、关闭、焦点返回与页面切换。','核对状态表达及有无数据时的反馈。','对照同一套图块在花型、客户选样、产品和排行榜中的用法。货号与配色为演示数据。','体验产品多图浏览、缩略图重试和本地换图。','在本地样本中查看花型，按品号、品名、题材和色系查找。','第一张表可联动操作，下面三项可分别试用。数据仅供演示。','检查确认、撤销、键盘操作和视图切换。','查看选样汇总与明细，试用主图管理和多图上传。图片仅保留在当前预览。','在完整操作中检查多个组件是否配合一致。','集中维护颜色、圆角、尺寸和聚焦效果。'][page]}</p>
+  <p className="intro">{['确定操作层级，检查点击、悬停、聚焦和加载状态。','核对边框、聚焦反馈和不同输入状态。','体验弹层的打开、关闭、焦点返回与页面切换。','核对状态表达及有无数据时的反馈。','对照同一套图块在花型、客户选样、产品和排行榜中的用法。货号与配色为演示数据。','体验产品多图浏览、缩略图重试和单图或多图上传。','在本地样本中查看花型，按品号、品名、题材和色系查找。','第一张表可联动操作，下面两项可分别试用。数据仅供演示。','检查确认、消息提示、键盘操作和视图切换。','查看选样汇总与明细，拖动图片调整顺序，首张即主图。','在完整操作中检查多个组件是否配合一致。','集中维护颜色、圆角、尺寸和聚焦效果。'][page]}</p>
   {section.items.map(card)}
   <div className="bottom">{page<sections.length-1&&<Button variant="quiet" onClick={()=>visit(page+1)}>{sections[page+1].title}<ArrowRight size={16}/></Button>}</div></div></main>
   {(volatile||message)&&<div className="message" role="status">{volatile?'浏览器缓存不可用，请留意项目保存状态并导出记录':message}</div>}

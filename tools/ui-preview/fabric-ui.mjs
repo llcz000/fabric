@@ -74,7 +74,7 @@ if(mode==='--serve'||checking){
   if(req.url!=='/'&&req.url!=='/Fabric-UI.html'){res.writeHead(404);res.end();return;}
   try{
    const body=checking?html:await readFile(file);
-   res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Fabric-Preview':'desktop','X-Fabric-Reviews':'1'});res.end(body);
+   res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Fabric-Preview':'desktop','X-Fabric-Reviews':'2'});res.end(body);
   }catch{res.writeHead(503);res.end();}
  });
  try{
@@ -83,7 +83,7 @@ if(mode==='--serve'||checking){
   if(checking||error.code!=='EADDRINUSE')throw error;
   const address='http://127.0.0.1:52973/';
   const response=await fetch(address,{redirect:'error',signal:AbortSignal.timeout(3000)});
-  if(response.headers.get('X-Fabric-Reviews')!=='1'||response.headers.get('X-Fabric-Preview')!=='desktop'||await response.text()!==html)throw error;
+  if(response.headers.get('X-Fabric-Reviews')!=='2'||response.headers.get('X-Fabric-Preview')!=='desktop'||await response.text()!==html)throw error;
   console.log('Reused: '+address);
   process.exit(0);
  }
@@ -183,11 +183,19 @@ if(mode==='--serve'||checking){
    await p.getByLabel('输入框意见').waitFor();
    await p.evaluate(()=>{location.hash='PatternTile'});
    await p.locator('#PatternTile').waitFor();
+   const outside=async()=>{await p.mouse.click(8,8);await p.getByRole('dialog').waitFor({state:'hidden'})};
+   await button('放大 G1206-01').click();await button('下一张配色').click();
+   await p.getByRole('dialog').getByAltText('G1206-02').waitFor();
+   await p.keyboard.press('ArrowLeft');await button('上一张配色').click();
+   await p.getByRole('dialog').getByAltText('G1206-05').waitFor();await outside();
    const tiles=p.locator('#SampleProductTile');
    await tiles.locator('.sample-product-tile-image img').first().click();
    await tiles.getByText('本次已选 2 款').waitFor();
    await button('查看原图 G1206-01').click();await p.getByRole('dialog').waitFor();
-   await p.keyboard.press('Escape');await tiles.locator('.sample-product-tile-image img').first().click();
+   await p.getByRole('dialog').getByText('100% 人丝').waitFor();await outside();
+   await button('查看产品花型 G1206-01').click();await shot('product-info');
+   await button('添加产品').click();await button('移除产品').click();await outside();
+   await tiles.locator('.sample-product-tile-image img').first().click();
    await tiles.locator('.sample-product-tile-image img').last().click();await tiles.getByText('本次已选 1 款').waitFor();
    await p.locator('#PatternTile img').first().evaluate(img=>img.decode());
    await p.evaluate(()=>window.scrollTo(0,0));await shot('tiles');
@@ -196,18 +204,32 @@ if(mode==='--serve'||checking){
    await p.locator('img.media-photo[alt="细节图"]').evaluate(img=>img.decode());
    await button('重试花型 示例 缩略图').click();
    await p.locator('img[alt="花型 示例 缩略图"]').evaluate(img=>img.decode());
-   const upload=p.locator('#ImageUploadField input[type=file]');
+   const upload=p.getByLabel('选择配色图片',{exact:true});
    await upload.setInputFiles('tools/ui-preview/assets/miniapp/fabric-a.webp');
    await p.locator('img[alt="本地预览"]').evaluate(img=>img.decode());
-   await button('移除图片').click();await p.locator('.image-upload-empty').waitFor();
+   await button('移除图片').click();await p.locator('#ImageUploadField .image-upload-empty:visible').waitFor();
+   await button('多图上传').click();
+   const drop=p.locator('#ImageUploadField .wb-files .image-upload-field');
+   await drop.evaluate(el=>{
+    const transfer=new DataTransfer();
+    for(const name of ['a.gif','b.gif'])transfer.items.add(new File([Uint8Array.from(atob('R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw=='),c=>c.charCodeAt(0))],name,{type:'image/gif'}));
+    el.dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer:transfer}));
+   });
+   await p.locator('#ImageUploadField').getByText('共 2 张').waitFor();
+   await button('清空图片').click();
+   const multi=p.locator('#ImageUploadField .wb-files').locator('input[type=file]');
+   await multi.setInputFiles(['tools/ui-preview/assets/miniapp/detail.webp','tools/ui-preview/assets/miniapp/look.webp']);
+   await multi.setInputFiles([{name:'bad.txt',mimeType:'text/plain',buffer:Buffer.from('test')}]);
+   await p.locator('#ImageUploadField .wb-files').getByRole('alert').waitFor();assert.equal(await p.locator('#ImageUploadField .wb-files').locator('img').count(),2);
+   await button('清空图片').click();assert.equal(await p.locator('#ImageUploadField .wb-files').locator('img').count(),0);
    checks.push('图块选择、取消、防重复、大图退出、图片切换、重试和本地上传移除');
    await visit('预览与筛选');
    await button('查看原图').click();await button('放大').click();await button('150%').click();
    await button('下一张').click();await p.locator('.wb-photo img[alt=G0393]').waitFor();await p.keyboard.press('Escape');
    await p.getByRole('combobox').fill('F002');await p.getByRole('option',{name:'选择面料 F002'}).click();
    await button('清除面料').waitFor();await button('几何').click();await p.getByText('已选 3 项').waitFor();
-   await button('色系').click();await button('绿色').click();await p.keyboard.press('Escape');
-   await p.locator('#ColorFilter .pattern-color-names').getByText('绿色').waitFor();
+   await button('绿色').click();assert.equal(await button('绿色').getAttribute('aria-pressed'),'true');
+   await button('清空色系').click();assert.equal(await button('绿色').getAttribute('aria-pressed'),'false');
    await shot('selection');checks.push('缩放、原图切换、面料搜索、标签与色系多选');
    await visit('表格与批量');
    const demo=id=>p.locator('#'+id+' .play');
@@ -218,29 +240,39 @@ if(mode==='--serve'||checking){
    await table.getByText('批量移除').click();await table.getByText('没有符合条件的产品').waitFor();
    await table.getByText('恢复已移除').click();assert.equal(await table.locator('tbody tr').count(),2);
    await demo('FilterBar').getByLabel('筛选货号或品名').fill('G0315');assert.equal(await demo('FilterBar').locator('tbody tr').count(),1);
-   await demo('ColumnPicker').locator('summary').click();await demo('ColumnPicker').getByText('恢复全部').click();
-   await demo('ColumnPicker').locator('th').getByText('选样次数').waitFor();
+   assert.equal(await p.getByText('显示列').count(),0);
+   for(const id of ['DataTable','FilterBar']){
+    for(const selector of ['.fu-search input','select']){
+     const control=demo(id).locator(selector);await control.focus();
+     assert.equal(await control.evaluate(el=>getComputedStyle(el).outlineStyle),'none');
+    }
+   }
    await demo('BatchActions').getByText('批量移除').click();assert.equal(await demo('BatchActions').locator('tbody tr').count(),2);
-   checks.push('排序、筛选、限定全选、列恢复、批量移除与恢复');
+   checks.push('排序、筛选、限定全选、单层聚焦边框、批量移除与恢复');
    await visit('操作与通知');
-   await button('移除面料').click();await button('取消').click();await button('移除面料').click();await button('确认移除').click();await button('撤销移除').click();
+   await button('移除面料').click();await button('取消').click();await button('移除面料').click();await button('确认移除').click();await demo('ConfirmDialog').getByText('已移除 G0315').waitFor();assert.equal(await button('撤销移除').count(),0);
    await button('模拟保存失败').click();await button('重试').click();await button('关闭通知').click();
-   await button('更多操作').click();
+   assert.equal(await button('更多操作').innerText(),'');await button('更多操作').click();
    const focusedMenu=()=>p.locator('[role=menuitem]:focus').innerText();
    assert.equal(await focusedMenu(),'置顶选样单');
    await p.keyboard.press('ArrowDown');assert.equal(await focusedMenu(),'展开详情');
    await p.keyboard.press('Enter');assert((await demo('ActionMenu').innerText()).includes('江南服饰'));
-   await button('列表').click();await p.locator('.wb-products[data-grid=false]').waitFor();
-   checks.push('确认取消、撤销、通知重试、菜单键盘操作、分段切换');
+   await button('列表').click();await p.getByRole('table',{name:'产品列表'}).waitFor();assert.equal(await p.locator('.wb-product-list tbody tr').count(),4);await shot('list');
+   checks.push('确认与取消、通知重试、菜单键盘操作、分段切换');
    await visit('概览与图片');await p.getByLabel('统计周期').selectOption('30');await demo('StatCard').getByText(/249/).waitFor();
    await demo('DetailGroup').getByText('128 cm').waitFor();await shot('overview');
-   await button('设为主图').first().click();assert.equal(await demo('ImageManager').locator('img').first().getAttribute('alt'),'面料图 B');
-   await button('移除 面料图 B').click();assert.equal(await demo('ImageManager').locator('img').first().getAttribute('alt'),'面料图 A');
-   const multi=demo('BatchUpload').locator('input[type=file]');
-   await multi.setInputFiles(['tools/ui-preview/assets/miniapp/detail.webp','tools/ui-preview/assets/miniapp/look.webp']);
-   await multi.setInputFiles([{name:'bad.txt',mimeType:'text/plain',buffer:Buffer.from('test')}]);
-   await demo('BatchUpload').getByRole('alert').waitFor();assert.equal(await demo('BatchUpload').locator('img').count(),2);
-   await button('清空图片').click();assert.equal(await demo('BatchUpload').locator('img').count(),0);
+   const pics=demo('ImageManager').locator('.wb-gallery>div');
+   await pics.nth(2).dragTo(pics.first());
+   assert.equal(await pics.first().locator('img').getAttribute('alt'),'细节图');
+   await button('恢复默认图片').click();
+   assert.equal(await button('设为主图').count(),0);
+   await button('调整顺序 面料图 B').press('ArrowLeft');
+   await pics.first().getByText('主图').waitFor();
+   assert.equal(await pics.first().locator('img').getAttribute('alt'),'面料图 B');
+   await button('移除 面料图 B').click();
+   assert.equal(await pics.first().locator('img').getAttribute('alt'),'面料图 A');
+   await pics.first().getByText('主图').waitFor();
+   await shot('image-manager');
    checks.push('周期、规格、主图顺序、批量上传与错误保留');
    for(const group of catalog){
     await visit(group.title);
