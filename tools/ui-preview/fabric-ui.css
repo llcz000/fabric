@@ -200,3 +200,14 @@ article pre:last-child{border-radius:0 0 13px 13px}
 .media-single [data-prd-tip]{position:relative}
 .media-single [data-prd-tip]:hover{background:var(--fu-linen)}
 .media-single [data-prd-tip]:is(:hover,:focus-visible)::after{content:attr(data-prd-tip);position:absolute;bottom:calc(100% + 4px);left:50%;transform:translateX(-50%);padding:5px 9px;background:var(--fu-ink);color:white;font-size:12px;white-space:nowrap;border-radius:6px}
+
+.wb-tags form .fu-control{width:230px}
+.wb-tags input[type=color]{width:40px;height:40px;background:white;padding:4px;border:1px solid var(--fu-border);border-radius:8px;cursor:pointer}
+.wb-tags input[type=color]::-webkit-color-swatch-wrapper{padding:0}
+.wb-tags input[type=color]::-webkit-color-swatch{border:0;border-radius:5px}
+.wb-tags input[type=color]:focus-visible{outline:2px solid var(--fu-primary);outline-offset:2px}
+.wb-tags .wb-chip:disabled{opacity:.55}
+.wb-custom{position:relative;max-width:100%}
+.wb-custom .wb-chip{padding-right:34px;overflow-wrap:anywhere}
+.wb-custom>button:last-child{position:absolute;right:5px;top:50%;transform:translateY(-50%);padding:5px;border-radius:50%;color:var(--fu-muted)}
+.wb-custom>button:last-child:hover{background:var(--fu-bg);color:var(--fu-danger)}

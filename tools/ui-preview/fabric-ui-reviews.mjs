@@ -5,7 +5,7 @@ const approved=new Set('Button IconButton Tooltip Input SearchInput Select Check
 // Bump only affected entries on a visible or behavioral change, including shared dependencies.
 const revisions=new Map([
  ['PatternTile',2],['SampleProductTile',2],['ProductPatternTile',2],['ImageUploadField',3],
- ['ColorFilter',2],['DataTable',2],['FilterBar',2],['ConfirmDialog',2],
+ ['TagMultiSelect',2],['ColorFilter',3],['DataTable',2],['FilterBar',2],['ConfirmDialog',2],
  ['ActionMenu',2],['SegmentedControl',2],['ImageManager',3],
 ]);
 export const revision=id=>revisions.get(id)??1;

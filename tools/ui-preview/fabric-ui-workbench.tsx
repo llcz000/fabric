@@ -1,6 +1,6 @@
 import React,{useEffect,useRef,useState,type ReactNode} from 'react';
 import {ArrowDown,ArrowUp,GripVertical,Trash2,Check,Ellipsis,Expand,Minus,Plus,RotateCcw,X} from 'lucide-react';
-import {Badge,Button,IconButton,Tooltip,Dialog,Empty,SearchInput,Select} from '../../src/components/ui/fabric';
+import {Badge,Button,Input,IconButton,Tooltip,Dialog,Empty,SearchInput,Select} from '../../src/components/ui/fabric';
 import {FabricSearchSelect} from '../../src/components/product-master-v2/FabricSearchSelect';
 import type {FabricCatalogItem} from '../../src/components/product-master-v2/fabricModel';
 import {ColorNames} from '../../src/components/product-master-v2/PatternTagControls';
@@ -48,19 +48,62 @@ function FabricChoice(){
  return <div className="wb-search"><FabricSearchSelect fabric={item} apiFetch={localSearch} onSelect={set}/>
  {item&&<div className="wb-row">{item.composition} · {item.weightValue} gsm · {item.widthValue} cm<Button variant="quiet" onClick={()=>set(null)}>清除面料</Button></div>}</div>;
 }
-function TagMultiSelect(){
- const [values,set]=useState(['花卉','枝叶']);
- return <div className="wb-stack"><div className="wb-row">{['花卉','枝叶','几何','条纹','波点','动物','抽象','水彩'].map(name=>
-  <button key={name} className="wb-chip" aria-pressed={values.includes(name)} onClick={()=>set(toggle(values,name))}>{values.includes(name)&&<Check size={14}/>}{name}</button>)}</div>
- <div className="wb-row"><span aria-live="polite">已选 {values.length} 项</span><Button variant="quiet" disabled={!values.length} onClick={()=>set([])}>清空标签</Button></div></div>;
-}
-function Colors(){
- const [values,set]=useState(['蓝色']);
- return <div className="wb-stack"><div className="wb-row">{tags.map(tag=>
-  <button key={tag.id} className="wb-chip" aria-pressed={values.includes(tag.id)} onClick={()=>set(toggle(values,tag.id))}>
-   {values.includes(tag.id)&&<Check size={14}/>}<ColorNames tags={[tag]}/></button>)}</div>
-  <div className="wb-row"><span aria-live="polite">已选 {values.length} 项</span>
-   <Button variant="quiet" disabled={!values.length} onClick={()=>set([])}>清空色系</Button></div></div>;
+type CustomTag={name:string;swatch?:string};
+const topics=['花卉','枝叶','几何','条纹','波点','动物','抽象','水彩'];
+const tagKey=(name:string)=>name.trim().normalize('NFKC').toLowerCase();
+function TagMultiSelect({color=false}:{color?:boolean}){
+ const label=color?'颜色':'题材';
+ const key='fabric-ui:demo:'+label;
+ const presets=color?tags.map(t=>t.name):topics;
+ const [custom,setCustom]=useState<CustomTag[]>(()=>{
+  try{
+   const saved=JSON.parse(sessionStorage.getItem(key)||'[]');
+   return Array.isArray(saved)?saved.filter(t=>typeof t?.name==='string'&&t.name.trim()&&(!color||/^#[0-9a-f]{6}$/i.test(t.swatch))):[];
+  }catch{return []}
+ });
+ const [values,set]=useState(color?['蓝色']:['花卉','枝叶']);
+ const [name,setName]=useState(''),[swatch,setSwatch]=useState('#779db4');
+ const [notice,tell]=useState('');
+ const input=useRef<HTMLInputElement>(null);
+ const full=values.length>=10;
+ function save(next:CustomTag[]){
+  setCustom(next);
+  try{sessionStorage.setItem(key,JSON.stringify(next))}catch{tell('浏览器无法暂存，切换页面后自定义项将清空')}
+ }
+ function add(){
+  const text=name.trim();
+  if(!text)return;
+  const match=[...presets,...custom.map(t=>t.name)].find(v=>tagKey(v)===tagKey(text));
+  if(match&&values.includes(match)){tell('“'+match+'”已选中');input.current?.select();return}
+  if(full){tell('已选满 10 项，请先取消一项');return}
+  tell(match?'已选中已有标签“'+match+'”':'');
+  if(!match)save([...custom,{name:text,swatch:color?swatch:undefined}]);
+  set([...values,match||text]);setName('');input.current?.focus();
+ }
+ function chip(text:string,content:ReactNode){
+  const selected=values.includes(text);
+  return <button type="button" key={text} className="wb-chip" disabled={full&&!selected} aria-pressed={selected}
+   onClick={()=>{tell('');set(toggle(values,text))}}>{selected&&<Check size={14}/>}{content}</button>;
+ }
+ return <div className="wb-stack wb-tags">
+  <div className="wb-row">
+   {color?tags.map(t=>chip(t.name,<ColorNames tags={[t]}/>)):topics.map(t=>chip(t,t))}
+   {custom.map(t=><div key={t.name} className="wb-custom">
+    {chip(t.name,<>{color&&<span aria-hidden className="pattern-swatch" style={{backgroundColor:t.swatch}}/>}{t.name}</>)}
+    <button type="button" aria-label={'移除自定义'+label+' '+t.name} title="移除自定义标签"
+     onClick={()=>{tell('');save(custom.filter(x=>x!==t));set(values.filter(v=>v!==t.name))}}><X size={14}/></button>
+   </div>)}
+  </div>
+  <form className="wb-row" onSubmit={e=>{e.preventDefault();add()}}>
+   {color&&<input type="color" aria-label="选择自定义色值" title="选择颜色" value={swatch} onChange={e=>setSwatch(e.target.value)}/>}
+   <Input ref={input} aria-label={'自定义'+label} placeholder={color?'输入颜色名称，如水漾蓝':'输入题材，如山茶花'} value={name} maxLength={32}
+    onChange={e=>{setName(e.target.value);tell('')}} onKeyDown={e=>{if(e.key==='Enter'&&e.nativeEvent.isComposing)e.preventDefault()}}/>
+   <Button type="submit" variant="secondary" disabled={!name.trim()}><Plus size={15}/>添加{label}</Button>
+   <span aria-live="polite" className="secondary">已选 {values.length} 项</span>
+   <Button type="button" variant="quiet" disabled={!values.length} onClick={()=>{tell('');set([])}}>{color?'清空色系':'清空标签'}</Button>
+  </form>
+  {(notice||full)&&<span role="status" className="secondary">{notice||'已选满 10 项，请先取消一项'}</span>}
+ </div>;
 }
 
 const columns=['品名','色系','选样次数'];
@@ -189,8 +232,8 @@ export function ImageManager({batch=false}:{batch?:boolean}){
 export const workbenchExamples:Record<string,[string,ReactNode,string]>={
  PatternPreview:['使用演示素材查看大图，支持缩放、还原与前后切换。',<PatternPreview/>,'<PatternPreview />  // 演示组合：Dialog + 可滚动图片 + 缩放控制'],
  FabricSearchSelect:['输入 F002 或品名，点击匹配项查看规格。',<FabricChoice/>,'<FabricSearchSelect apiFetch={apiFetch} fabric={fabric} onSelect={setFabric}/>'],
- TagMultiSelect:['可勾选多个题材，再次点击取消。',<TagMultiSelect/>,'<TagMultiSelect />  // 题材按钮使用 aria-pressed 表示选中'],
- ColorFilter:['按标签多选色系，再次点击取消。',<Colors/>,'<Colors />'],
+ TagMultiSelect:['输入新题材后按回车添加。最多选 10 项，自定义标签在当前标签页暂存。',<TagMultiSelect/>,'<TagMultiSelect />  // 题材按钮使用 aria-pressed 表示选中'],
+ ColorFilter:['点击色块选色并输入名称，添加后自动选中。最多选 10 项，自定义颜色在当前标签页暂存。',<TagMultiSelect color/>,'<TagMultiSelect color />'],
  DataTable:['按选样次数排序。筛选和批量移除可组合使用。',<DataTable/>,'<DataTable />'],
  FilterBar:['组合搜索货号、品名和色系。重置后恢复所有结果。',<DataTable mode="filters"/>,'<DataTable mode="filters" />'],
  BatchActions:['支持逐条勾选、全选、部分选中和恢复本次移除的产品。',<DataTable mode="batch"/>,'<DataTable mode="batch" />'],

@@ -74,7 +74,7 @@ if(mode==='--serve'||checking){
   if(req.url!=='/'&&req.url!=='/Fabric-UI.html'){res.writeHead(404);res.end();return;}
   try{
    const body=checking?html:await readFile(file);
-   res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Fabric-Preview':'desktop','X-Fabric-Reviews':'3'});res.end(body);
+   res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Fabric-Preview':'desktop','X-Fabric-Reviews':'4'});res.end(body);
   }catch{res.writeHead(503);res.end();}
  });
  try{
@@ -83,7 +83,7 @@ if(mode==='--serve'||checking){
   if(checking||error.code!=='EADDRINUSE')throw error;
   const address='http://127.0.0.1:52973/';
   const response=await fetch(address,{redirect:'error',signal:AbortSignal.timeout(3000)});
-  if(response.headers.get('X-Fabric-Reviews')!=='3'||response.headers.get('X-Fabric-Preview')!=='desktop'||await response.text()!==html)throw error;
+  if(response.headers.get('X-Fabric-Reviews')!=='4'||response.headers.get('X-Fabric-Preview')!=='desktop'||await response.text()!==html)throw error;
   console.log('Reused: '+address);
   process.exit(0);
  }
@@ -231,6 +231,21 @@ if(mode==='--serve'||checking){
    await button('清除面料').waitFor();await button('几何').click();await p.getByText('已选 3 项').waitFor();
    await button('绿色').click();assert.equal(await button('绿色').getAttribute('aria-pressed'),'true');
    await button('清空色系').click();assert.equal(await button('绿色').getAttribute('aria-pressed'),'false');
+   for(const [label,value] of [['题材','山茶花'],['颜色','水漾蓝']]){
+    const field=p.getByLabel('自定义'+label,{exact:true});
+    if(label==='颜色')await p.getByLabel('选择自定义色值').fill('#4488cc');
+    await field.fill(' '+value+' ');await field.press('Enter');
+    assert.equal(await button(value).getAttribute('aria-pressed'),'true');
+    if(label==='颜色')assert.equal(await button(value).locator('.pattern-swatch').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(68, 136, 204)');
+    await button(value).click();await field.fill(value);await button('添加'+label).click();
+    assert.equal(await button(value).count(),1);assert.equal(await button(value).getAttribute('aria-pressed'),'true');
+   }
+   await shot('custom-tags');
+   await visit('表格与批量');await visit('预览与筛选');
+   for(const [label,value] of [['题材','山茶花'],['颜色','水漾蓝']]){
+    await button(value).click();await button('移除自定义'+label+' '+value).click();assert.equal(await button(value).count(),0);
+   }
+   checks.push('自定义题材与颜色、色值、回车、重名复用、切页保留与删除');
    await shot('selection');checks.push('缩放、原图切换、面料搜索、标签与色系多选');
    await visit('表格与批量');
    const demo=id=>p.locator('#'+id+' .play');
