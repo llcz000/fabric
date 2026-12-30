@@ -1,5 +1,6 @@
+import {GalleryTabs} from './GalleryTabs';
 import {ActionIcon} from './ActionIcon';
-import React,{useEffect,useId,useRef,useState} from 'react';
+import React,{useEffect,useRef,useState} from 'react';
 import type {CatalogProductImages} from './catalogModel';
 
 export type CatalogImageResolver=(ids:string[],variant:'thumbnail'|'display'|'original',signal?:AbortSignal,options?:import('./catalogModel').ImageResolveOptions)=>Promise<Map<string,string>>;
@@ -8,7 +9,7 @@ type Role=typeof roles[number][0];
 
 /** Session-only cache: mounted originals survive tab switches, and close clears everything. */
 export function ProductImageTabs({images,resolveImages}:{images:CatalogProductImages['images'];resolveImages:CatalogImageResolver}){
- const prefix=useId(),[role,setRole]=useState<Role>('fabricDisplay');
+ const [role,setRole]=useState<Role>('fabricDisplay');
  const cache=useRef(new Map<string,string>());
  const [urls,setUrls]=useState(new Map<string,string>()),[loading,setLoading]=useState(false);
  const [error,setError]=useState(''),[retry,setRetry]=useState(0);
@@ -32,22 +33,8 @@ export function ProductImageTabs({images,resolveImages}:{images:CatalogProductIm
   setUrls(new Map(cache.current));setRetry(value=>value+1);
  };
  const loadFailed=images[role].some(id=>failed.has(id));
- return <div>
-  <div role="tablist" aria-label="产品图片分类" className="mb-4 flex gap-1 overflow-x-auto border-b">
-   {roles.map(([key,label],index)=><button key={key} type="button" role="tab" data-image-role={key}
-    id={prefix+'-tab-'+key} aria-selected={role===key} aria-controls={prefix+'-panel-'+key} tabIndex={role===key?0:-1}
-    onClick={()=>setRole(key)} onKeyDown={event=>{
-     let next:number|undefined;
-     if(event.key==='ArrowRight')next=(index+1)%roles.length;
-     if(event.key==='ArrowLeft')next=(index+roles.length-1)%roles.length;
-     if(event.key==='Home')next=0;if(event.key==='End')next=roles.length-1;
-     if(next!==undefined){event.preventDefault();setRole(roles[next][0]);document.getElementById(prefix+'-tab-'+roles[next][0])?.focus();}
-    }} className={'whitespace-nowrap border-b-2 px-3 py-2 text-sm '+(role===key?'border-[#346ef6] font-semibold text-[#0053da]':'border-transparent text-slate-500')}>
-    {label}（{images[key].length}）
-   </button>)}
-  </div>
-  {roles.map(([key,label])=><section key={key} role="tabpanel" id={prefix+'-panel-'+key}
-   aria-labelledby={prefix+'-tab-'+key} hidden={role!==key} tabIndex={0}>
+ return <GalleryTabs<Role> variant="originals" label="产品图片分类" value={role} onChange={setRole}
+  items={roles.map(([key,label])=>({id:key,label:label+"（"+images[key].length+"）",panel:<>
    {role===key&&loading?<p role="status" className="mb-3 text-sm text-slate-500">正在加载原图…</p>:null}
    {role===key&&(error||loadFailed)?<p role="alert" className="mb-3 text-sm text-rose-700">{error||'原图加载失败，请重试。'}
     <button type="button" onClick={reload} className="ml-2 underline"><ActionIcon name="refresh"/>重试原图</button></p>:null}
@@ -59,6 +46,5 @@ export function ProductImageTabs({images,resolveImages}:{images:CatalogProductIm
        className="mx-auto max-h-[75vh] max-w-full rounded object-contain"/>}
      <figcaption className="mt-1 text-center text-xs text-slate-500">{index+1} / {images[key].length}</figcaption>
     </figure>:null)}</div>}
-  </section>)}
- </div>;
+  </>}))}/>;
 }

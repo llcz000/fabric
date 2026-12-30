@@ -10,16 +10,18 @@ const base='src/components/ui/fabric';
 const business='src/components/product-master-v2/';
 const preview='tools/ui-preview/fabric-ui';
 const implementations={
+ RankingTile:'RankingTile', GalleryTabs:'GalleryTabs',
  PatternTile:'PatternTile', SampleProductTile:'SampleProductTile', ProductPatternTile:'ProductPatternPreview',
  SamplePatternThumbnail:'SamplePatternThumbnail', ImageUploadField:'ImageUploadField', FabricSearchSelect:'FabricSearchSelect'
 };
 const scopes={
+ RankingTile:'选样次数排行',GalleryTabs:'产品图片分类与原图浏览',
  PatternTile:'花型配色',SampleProductTile:'客户选样与单据选品',ProductPatternTile:'产品看图',
  SamplePatternThumbnail:'选样缩略图',ImageUploadField:'单图或多图上传',FabricSearchSelect:'选择底布'
 };
 export const registry=new Map(catalog.flatMap(({title,kind,items})=>items.map(([id,name])=>{
  const module=kind==='component'?base:implementations[id]?business+implementations[id]:null;
- const demo=['RankingTile','GalleryTabs'].includes(id)?'-media':id==='CustomerPicker'?'':'-workbench';
+ const demo=id==='CustomerPicker'?'':'-workbench';
  const source=module?module+(module===base?'/index':'')+'.tsx':id==='Tokens'?base+'/fabric.css':preview+demo+'.tsx';
  return [id,{id,name,scope:scopes[id]??title,source,module,version:revision(id),approved:approvedVersion(id),
   kind:module===base?'公共':module?'业务':id==='Tokens'?'设计变量':'仅示例'}];

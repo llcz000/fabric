@@ -1,3 +1,4 @@
+import {GalleryTabs,type TabProps} from '../../product-master-v2/GalleryTabs';
 import React, {useId, useRef, useState, type ComponentProps, type ReactNode} from 'react';
 import * as Modal from '@radix-ui/react-dialog';
 import {CalendarDays, ChevronLeft, ChevronRight, Check, Inbox, LoaderCircle, Search, X} from 'lucide-react';
@@ -121,22 +122,7 @@ function Layer({title,description,open,onOpenChange,children,footer,trigger,draw
 }
 export function Dialog(props:LayerProps){return <Layer {...props}/>;}
 export function Drawer(props:LayerProps){return <Layer {...props} drawer/>;}
-type TabItem={id:string;label:ReactNode;panel:ReactNode};
-export function Tabs({items,value,onChange,label}:{items:TabItem[];value:string;onChange:(id:string)=>void;label:string}){
-  const uid=useId();
-  return <div className="fu-tabs">
-    <div role="tablist" aria-label={label}>
-      {items.map(({id,label},i)=><button key={id} type="button" role="tab" id={uid+'t'+id} aria-selected={id===value}
-        tabIndex={id===value?0:-1} aria-controls={uid+'p'+id} onClick={()=>onChange(id)}
-        onKeyDown={e=>{
-          const next=({ArrowRight:(i+1)%items.length,ArrowLeft:(i+items.length-1)%items.length,Home:0,End:items.length-1} as Record<string,number>)[e.key];
-          if(typeof next!=='number')return;
-          e.preventDefault();onChange(items[next].id);document.getElementById(uid+'t'+items[next].id)?.focus();
-        }}>{label}</button>)}
-    </div>
-    {items.map(({id,panel})=><div key={id} role="tabpanel" tabIndex={0} id={uid+'p'+id} aria-labelledby={uid+'t'+id} hidden={id!==value}>{id===value&&panel}</div>)}
-  </div>;
-}
+export function Tabs(props:TabProps){return <GalleryTabs {...props}/>;}
 export function Tooltip({text,children}:{text:string;children:ReactNode}){
   const id=useId(),[visible,setVisible]=useState(false);
   return <span className="fu-tip" onMouseEnter={()=>setVisible(true)} onMouseLeave={()=>setVisible(false)}

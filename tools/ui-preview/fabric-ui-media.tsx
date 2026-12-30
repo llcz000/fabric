@@ -1,3 +1,4 @@
+/// <reference types="vite/client" />
 import {ChevronLeft,ChevronRight,X} from 'lucide-react';
 import {ImageManager} from './fabric-ui-workbench';
 import React,{useEffect,useRef,useState,type ReactNode} from 'react';
@@ -6,7 +7,9 @@ import {SampleProductTile} from '../../src/components/product-master-v2/SamplePr
 import {ProductPatternTile} from '../../src/components/product-master-v2/ProductPatternPreview';
 import {SamplePatternThumbnail} from '../../src/components/product-master-v2/SamplePatternThumbnail';
 import {ImageUploadField} from '../../src/components/product-master-v2/ImageUploadField';
-import {Button,Tabs} from '../../src/components/ui/fabric';
+import {RankingTile} from '../../src/components/product-master-v2/RankingTile';
+import {GalleryTabs} from '../../src/components/product-master-v2/GalleryTabs';
+import {Button} from '../../src/components/ui/fabric';
 import fabric from './assets/miniapp/fabric-a.webp?inline';
 import detail from './assets/miniapp/detail.webp?inline';
 import look from './assets/miniapp/look.webp?inline';
@@ -53,8 +56,8 @@ function Tiles({mode}:{mode:'pattern'|'pick'|'product'|'rank'}){
    <button className="media-select" disabled={locked} aria-label={'选择 '+code} aria-pressed={picked||locked} onClick={toggle}/>
   </SampleProductTile>;
   if(mode==='product')return <ProductPatternTile key={code} productNo={code} fabricName={name} assetId={code} thumbnail={url} selected={picked} selectionLabel="已添加" onOpen={open}/>;
-  if(mode==='rank')return <PatternTile key={code} code={code} image={<SamplePatternThumbnail label={code} url={url}/>}
-   controls={<div className="media-bar"><span>{name}</span><strong>{count} 次</strong></div>}/>;
+  if(mode==='rank')return <RankingTile key={code} code={code} fabricName={name} selectionCount={count}
+   image={<SamplePatternThumbnail label={code} url={url}/>}/>;
   return <PatternTile key={code} code={code} image={<button className="pattern-grid-frame" aria-label={'放大 '+code} onClick={open}><img src={url} alt={code}/></button>}/>;
  })}</div>
  {mode!=='rank'&&<dialog ref={dialog} className="media-zoom" aria-label="花型大图" data-details={!pattern}
@@ -85,7 +88,7 @@ function Tiles({mode}:{mode:'pattern'|'pick'|'product'|'rank'}){
 function Photos(){
  const [value,set]=useState('fabric');
  const items=[['fabric','面料图',fabric],['detail','细节图',detail],['look','模特图',look]].map(([id,label,src])=>({id,label,panel:<img className="media-photo" alt={label} src={src}/>}));
- return <Tabs label="图片类型" items={items} value={value} onChange={set}/>;
+ return <GalleryTabs label="图片类型" items={items} value={value} onChange={set}/>;
 }
 function UploadModes(){
  const [multi,set]=useState(false);
@@ -109,8 +112,8 @@ export const mediaExamples:Record<string,[string,ReactNode,string]>={
  PatternTile:['点击配色看大图，使用左右箭头切换，点击窗口外或按 Esc 关闭。',<Tiles mode="pattern"/>,usage('PatternTile','code={code} image={thumbnail}')],
  SampleProductTile:['点图片选择或取消，点货号或品名看大图。本单已有的产品不可重复添加。',<Tiles mode="pick"/>,usage('SampleProductTile','productNo={code} patternNo={patternNo} assetId={id} url={url} fabricName={name} selected={selected} showSelectionMark onImageClick={toggle} onPreview={open}')],
  ProductPatternTile:['点图片查看原图与面料规格，可从右侧添加或移除演示产品。',<Tiles mode="product"/>,usage('ProductPatternTile','productNo={code} fabricName={name} assetId={id} thumbnail={url} onOpen={open}','ProductPatternPreview')],
- RankingTile:['按选样次数从高到低排列，次数与品名同行。',<Tiles mode="rank"/>,"// 组合示例 · SelectionRanking\n"+usage('PatternTile','code={code} image={thumbnail} controls={nameAndCount}')],
- GalleryTabs:['切换面料、细节和模特图，保留图片原比例。',<Photos/>,'import { Tabs } from "@/src/components/ui/fabric";\n<Tabs label="图片类型" items={items} value={value} onChange={setValue}/>'],
+ RankingTile:['按选样次数从高到低排列，次数与品名同行。',<Tiles mode="rank"/>,usage('RankingTile','code={code} fabricName={name} selectionCount={count} image={thumbnail}')],
+ GalleryTabs:['切换面料、细节和模特图，保留图片原比例。',<Photos/>,usage('GalleryTabs','label="图片类型" items={items} value={value} onChange={setValue}')],
  SamplePatternThumbnail:['从左到右为正常、未上传、加载中、加载失败。点击重试可恢复最后一张。',<div className="media-grid">
   <SamplePatternThumbnail label="原样" url={fabric}/><SamplePatternThumbnail label="空"/>
   <SamplePatternThumbnail label="加载" assetId="pending" pending/><SamplePatternThumbnail label="示例" assetId="error" failed reload={async()=>detail}/>
