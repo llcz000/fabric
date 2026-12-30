@@ -1414,3 +1414,24 @@ test('only a reviewed standalone QA entry can change without invalidating its pe
  inputs.app='v2';
  assert.notEqual(key(batch),before[1]);
 });
+
+test('desktop shell palette requires the reviewed baseline, stylesheet and shared tokens',()=>{
+ const shell='src/components/product-master-v2/v2Experience.css',palette='src/components/ui/fabric/fabric.css';
+ const ctx=context([shell,palette,'tests/ui/sample-directory.spec.ts'],{baselineReleaseId:'20261230t123426289-9904cb12'});
+ const file=(manifest,name)=>manifest.files.find(f=>f.path===name);
+ file(ctx.previous,shell).sha256='d55f04aaf467fe3e103ca0729072c337b749622a7f41afbec191f6a05a4d6b15';
+ file(ctx.current,shell).sha256='8d4b2f64c6721cf4e16a47d9f12e32b1b50aa13c43dda57ee2951ddccc1451d0';
+ file(ctx.current,palette).sha256='724697ad57d01532f5efc9873ddd8dc61b7cfa11133c9a526b138c2783b505fc';
+ for(const path of selectBrowserValidation(ctx).missingChecks??[]){
+  for(const manifest of [ctx.previous,ctx.current])manifest.files.push({path,sha256:'unchanged'});
+ }
+ const plan=selectBrowserValidation(ctx);
+ assert.equal(plan.mode,'scoped',JSON.stringify(plan.missingChecks));
+ assert.ok(plan.profiles.includes('fabric-desktop-colors'));
+ assert.equal(selectBrowserValidation({...ctx,baselineReleaseId:'other'}).mode,'review');
+ for(const name of [shell,palette]){
+  const changed=structuredClone(ctx);
+  file(changed.current,name).sha256='drift';
+  assert.equal(selectBrowserValidation(changed).mode,'review');
+ }
+});

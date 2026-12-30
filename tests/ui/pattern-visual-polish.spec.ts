@@ -1,4 +1,4 @@
-import {checkFieldBaseline} from './control-baseline';
+import {checkFieldBaseline,themeColor} from './control-baseline';
 import {expect,test} from '@playwright/test';
 
 const entry='/tools/ui-preview/entries/ui-ux-internal-patterns.html?dimensions=1&create-upload-review=1&image-variants=1';
@@ -102,8 +102,8 @@ for(const width of [1440,360])test('rendered control baseline across pattern vie
  await expect(panel.getByRole('button',{name:'多彩',exact:true}).locator('.pattern-swatch')).toHaveCSS('background-image',/conic-gradient/);
  const blue=panel.getByRole('button',{name:'蓝色',exact:true});
  await blue.click();await expect(blue).toHaveAttribute('aria-pressed','true');
- await expect(blue).toHaveCSS('border-top-color','rgb(139, 52, 89)');
- await page.mouse.move(0,0);await expect(blue).toHaveCSS('background-color','rgb(246, 230, 235)');
+ await expect(blue).toHaveCSS('border-top-color',await themeColor(page,'primary'));
+ await page.mouse.move(0,0);await expect(blue).toHaveCSS('background-color',await themeColor(page,'selected'));
  await expect(blue.locator('svg')).toBeVisible();
  await expect(panel.getByText(/清空色系|完成/)).toHaveCount(0);
  await page.keyboard.press('Escape');
@@ -261,10 +261,10 @@ for(const width of [1440,360])test('stable tag popovers, checkmarks, keyboard an
    await option.click();
    await expect(option).toHaveAttribute('aria-pressed','true');
    await expect(option.locator('svg')).toBeVisible();
-   await expect(option).toHaveCSS('border-top-color','rgb(139, 52, 89)');
+   await expect(option).toHaveCSS('border-top-color',await themeColor(page,'primary'));
    await page.mouse.move(0,0);
-   await expect(option).toHaveCSS('background-color','rgb(246, 230, 235)');
-   await expect(option).toHaveCSS('color','rgb(139, 52, 89)');
+   await expect(option).toHaveCSS('background-color',await themeColor(page,'selected'));
+   await expect(option).toHaveCSS('color',await themeColor(page,'primary'));
    await expect(option).toHaveCSS('font-size','14px');
    await expect(option).toHaveCSS('font-weight','500');
    await expect(trigger.locator('span').first()).toHaveCSS('font-size','13px');

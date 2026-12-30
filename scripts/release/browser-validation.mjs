@@ -813,6 +813,15 @@ export function selectBrowserValidation({root,previous,current,baselineReleaseId
     readPaths.every(file=>old.has(file)&&next.get(file)===reviewedImageReads[file])){
   selected.push({id:'image-read-performance',paths:readPaths,specs:imageReadSpecs,unitFiles:imageReadUnits,postBuildScripts:[]});
  }
+ // Reviewed shell migration: reversing the colour aliases exactly restores the published stylesheet.
+ // Bind both files so a changed layout or fallback cannot inherit this decision.
+ const desktopStyle='src/components/product-master-v2/v2Experience.css';
+ const palette='src/components/ui/fabric/fabric.css';
+ if(baselineReleaseId==='20261230t123426289-9904cb12'&&
+    old.get(desktopStyle)==='d55f04aaf467fe3e103ca0729072c337b749622a7f41afbec191f6a05a4d6b15'&&
+    next.get(desktopStyle)==='8d4b2f64c6721cf4e16a47d9f12e32b1b50aa13c43dda57ee2951ddccc1451d0'&&
+    next.get(palette)==='724697ad57d01532f5efc9873ddd8dc61b7cfa11133c9a526b138c2783b505fc'&&code.includes(palette))
+  selected.push({...fabricProfiles[0],id:'fabric-desktop-colors',paths:[desktopStyle]});
  // Limit runtime and commit-hook review to the audited changes against the verified release.
  if(baselineReleaseId==='20261229t102739164-3f0e7d0e'){
   const sharedStyle='src/components/product-master-v2/v2Experience.css';

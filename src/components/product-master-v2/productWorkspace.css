@@ -1,7 +1,7 @@
 /* Product workspace only. Shared catalogue widgets keep their other hosts' sizing. */
 :is(.prd-library,.prd-form,.prd-choice){
- --prd-line:#c3cddd;--prd-focus:#0053da;--prd-wash:#eaf2ff;--prd-rule:#e0e6ee;
- --prd-ink:#17263a;--prd-muted:#56667b;--prd-ring:0 0 0 2px #0053da18;
+ --prd-line:var(--fu-field-border);--prd-focus:var(--fu-field-action);--prd-wash:var(--fu-editor-selected);--prd-rule:var(--fu-product-line);
+ --prd-ink:var(--fu-product-ink);--prd-muted:var(--fu-product-muted);--prd-ring:var(--fu-field-ring);
 }
 @media(min-width:768px){
  .prd-library.v2-catalog .v2-catalog-filters{padding:12px!important;gap:10px!important}
@@ -50,7 +50,7 @@
 .prd-form .prd-outline{border:1px solid var(--prd-line);color:var(--prd-focus);background:white}
 .prd-form .prd-outline:hover:not(:disabled){background:var(--prd-wash)}
 .prd-form .prd-primary:not(:disabled){background:var(--prd-focus);color:white}
-.prd-form .prd-primary:hover:not(:disabled){background:#0043b0}
+.prd-form .prd-primary:hover:not(:disabled){background:var(--fu-product-hover)}
 .prd-pair{display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}
 .prd-panel,.prd-pair>section,.prd-form .prd-media,.prd-footer{padding:18px 20px;border:1px solid var(--prd-rule);border-radius:12px;background:white;min-width:0;overflow-wrap:anywhere}
 .prd-form .prd-media{padding:4px}

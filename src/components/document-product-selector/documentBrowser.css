@@ -1,10 +1,10 @@
-.dq,.dq-drawer{color:#191b24;font-size:14px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.dq,.dq-drawer{color:var(--fu-query-ink);font-size:14px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 .dq{padding:16px 20px;background:white;border-radius:12px;min-width:0}
 .dq button,.dq-drawer button{cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:5px}
 .dq button:disabled{opacity:.45;cursor:default}
-.dq button:focus-visible,.dq select:focus-visible,.dq-drawer button:focus-visible{outline:2px solid #0053da;outline-offset:2px}
-.dq .dq-primary{background:#0053da;color:white;padding:0 14px;min-height:36px;border-radius:8px}
-.dq-stats{margin:14px 0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;padding:14px 0;border-block:1px solid #e7eaf0;font-size:12px;color:#536077;position:relative}
+.dq button:focus-visible,.dq select:focus-visible,.dq-drawer button:focus-visible{outline:2px solid var(--fu-field-action);outline-offset:2px}
+.dq .dq-primary{background:var(--fu-field-action);color:white;padding:0 14px;min-height:36px;border-radius:8px}
+.dq-stats{margin:14px 0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;padding:14px 0;border-block:var(--fu-query-divider);font-size:12px;color:#536077;position:relative}
 .dq-stats strong{font-size:clamp(18px,1.55vw,24px);font-weight:600;color:#161e30;margin-right:6px}
 .dq-stats div>span{display:flex;align-items:center;gap:4px}
 .dq-stats small{font-size:12px}
@@ -12,11 +12,11 @@
 .dq [role=tooltip]{position:absolute;right:0;top:42px;background:#182238;color:white;padding:12px 14px;border-radius:8px;width:min(100%,310px);z-index:6;line-height:1.7}
 .dq-tabs{display:inline-flex;padding:3px;background:#f3f5f9;border-radius:9px;font-size:13px}
 .dq-tabs button{min-height:31px;border-radius:6px;padding:0 14px;color:#49566b}
-.dq-tabs button[aria-pressed=true]{color:#004dc9;background:white;box-shadow:0 1px 4px #142f531a;font-weight:600}
+.dq-tabs button[aria-pressed=true]{color:var(--fu-query-hover);background:white;box-shadow:0 1px 4px #142f531a;font-weight:600}
 .dq-tools,.dq-chips{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
 .dq-tools>:not(dialog){background:#f5f7fa;border-radius:8px;min-height:36px;padding:0 10px;font-size:13px;color:#34435b;min-width:0}
-.dq-tools .dq-search{border:1px solid #cbd3df;background:white;display:flex;align-items:center;gap:6px;flex:1 1 128px}
-.dq-tools .dq-search:focus-within{border-color:#0053da;box-shadow:0 0 0 2px #0053da20}
+.dq-tools .dq-search{border:var(--fu-query-outline);background:white;display:flex;align-items:center;gap:6px;flex:1 1 128px}
+.dq-tools .dq-search:focus-within{border-color:var(--fu-field-action);box-shadow:var(--fu-query-ring)}
 .dq .dq-search input[type=search]{min-width:0;width:100%;height:100%;padding:0;border:none;border-radius:0;box-shadow:none;outline:none;background:transparent;font:inherit}
 .dq-search svg{flex:none;color:#69778d}
 .dq select.dq-settlement{width:auto;min-height:32px;font:inherit;font-size:12px;border:1px solid transparent;cursor:pointer;padding:0 4px 0 8px}
@@ -35,8 +35,8 @@
 .dq-days span{color:#69778d;font-size:12px}
 .dq-days .dq-between{background:#eaf1ff;border-radius:0;color:#114eac}
 .dq-days [aria-current]{text-decoration:underline;text-underline-offset:4px}
-.dq .dq-calendar button[aria-pressed=true]{background:#0053da;color:white}
-.dq-calendar footer{border-top:1px solid #e7eaf0;padding-top:12px;font-size:12px}
+.dq .dq-calendar button[aria-pressed=true]{background:var(--fu-field-action);color:white}
+.dq-calendar footer{border-top:var(--fu-query-divider);padding-top:12px;font-size:12px}
 .dq-calendar footer button{flex:none}
 .dq-actions>div>button svg,.dq-actions .relative>button svg{display:none}
 .dq .dq-actions>div>button,.dq .dq-actions .relative>button{color:var(--fu-primary)}
@@ -55,7 +55,7 @@
 .dq td:nth-child(8),.dq th:nth-child(n+8){text-align:center;white-space:nowrap}
 .dq td small{display:block;font-size:11px;font-weight:400;color:#59657b}
 .dq tbody tr{cursor:pointer}
-.dq tbody tr:hover,.dq-active{background:#f1f6ff}
+.dq tbody tr:hover{background:var(--fu-query-rollover)}.dq-active{background:var(--fu-query-selected)}
 .dq-no{color:#174595;text-align:left;max-width:100%;user-select:text}
 .dq-type{display:inline-flex;align-items:center;padding:3px 7px;border-radius:5px;font-size:12px;line-height:18px;font-weight:500;white-space:nowrap}
 .dq-type-sample{background:#f1edff;color:#6334a6}
@@ -76,10 +76,10 @@
 .dq-drawer{position:fixed;inset:0 0 0 auto;margin:0;padding:0;border:0;width:min(510px,100vw);max-width:100vw;height:100dvh;max-height:100dvh;background:white;box-shadow:-10px 0 40px #15294d18}
 .dq-drawer[open]{display:flex;flex-direction:column}
 .dq-drawer::backdrop{background:#1120364d}
-.dq-drawer>header,.dq-drawer>footer{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 20px;border-bottom:1px solid #e7eaf0}
-.dq-drawer>footer{justify-content:flex-end;border-top:1px solid #e7eaf0;padding-bottom:max(14px,env(safe-area-inset-bottom))}
+.dq-drawer>header,.dq-drawer>footer{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 20px;border-bottom:var(--fu-query-divider)}
+.dq-drawer>footer{justify-content:flex-end;border-top:var(--fu-query-divider);padding-bottom:max(14px,env(safe-area-inset-bottom))}
 .dq-body{padding:20px;overflow:auto;flex:1;overscroll-behavior:contain}
-.dq-line{display:grid;align-items:center;grid-template-columns:64px 1fr minmax(0,42%);gap:12px;padding:14px 0;border-bottom:1px solid #e7eaf0}
+.dq-line{display:grid;align-items:center;grid-template-columns:64px 1fr minmax(0,42%);gap:12px;padding:14px 0;border-bottom:var(--fu-query-divider)}
 .dq-line p{color:#58647a;font-size:12px;margin-top:4px}
 .dq-thumb{background:#f1f4f9;display:grid;place-items:center;aspect-ratio:1;border-radius:8px;color:#5a667c;font-size:11px;overflow:hidden}
 .dq-thumb img{width:100%;height:100%;object-fit:cover}
@@ -120,7 +120,7 @@
 }
 
 /* Document entry and its two selection dialogs. Keep these rules local to the workspace. */
-.dw{--ink:#18253b;--line:#e3e8f0;--blue:#0053da;--muted:#607089;color:var(--ink);background:white;border-radius:14px;padding:0 24px;min-width:0;font-size:14px;font-variant-numeric:tabular-nums}
+.dw{--ink:var(--fu-entry-ink);--line:var(--fu-entry-line);--blue:var(--fu-field-action);--muted:var(--fu-entry-muted);color:var(--ink);background:white;border-radius:14px;padding:0 24px;min-width:0;font-size:14px;font-variant-numeric:tabular-nums}
 .dw button:enabled{cursor:pointer}
 .dw button:disabled:not([data-dialog-dismiss]){opacity:.48;cursor:default}
 .dw :is(button:not([aria-haspopup=dialog],[data-dialog-dismiss]),summary,input[type=checkbox]):focus-visible{outline:2px solid var(--blue);outline-offset:2px}
@@ -131,7 +131,7 @@
 .dw-basic{padding:4px 0 20px;border-bottom:1px solid var(--line)}
 .dw-fields{display:grid;grid-template-columns:minmax(146px,1fr) minmax(190px,1.6fr) minmax(158px,1fr) minmax(182px,1.35fr);gap:14px;align-items:end}
 .dw-fields>label:not(.dw-settled),.dw-customer>[role=group]{display:grid;gap:7px;color:#4b5b73;min-width:0;font-size:13px;font-weight:500}
-.dw-fields>label>:is(select,input:not([type=checkbox])),.dw-customer button[aria-haspopup=dialog],.dw-contact :is(input,textarea){font-weight:400;font-size:14px;min-width:0;width:100%;border:1px solid #c3cddd;border-radius:8px;background:white;color:var(--ink)}
+.dw-fields>label>:is(select,input:not([type=checkbox])),.dw-customer button[aria-haspopup=dialog],.dw-contact :is(input,textarea){font-weight:400;font-size:14px;min-width:0;width:100%;border:var(--fu-field-outline);border-radius:8px;background:white;color:var(--ink)}
 .dw-fields>label>:is(select,input:not([type=checkbox])),.dw-customer button[aria-haspopup=dialog]{height:42px;margin:0}
 .dw-customer>[role=group]>span{margin:0}
 .dw[data-kind=sample] .dw-settled{grid-column:1/-1}
@@ -143,7 +143,7 @@
 .dw-clear{color:var(--muted);font-size:13px;padding:0 8px;min-height:40px}
 .dw-clear:hover{color:#be123c}
 .dw-add,.dw-save,.dw-done,.dw-find button[type=submit],.dw-customer dialog>footer button:last-child,.dw-picker [aria-label^="选用产品"]{background:var(--blue);color:white;border-radius:8px;padding:0 16px;min-height:40px;font-weight:500;font-size:14px;white-space:nowrap}
-.dw :is(.dw-add,.dw-save,.dw-done,.dw-find button[type=submit]):enabled:hover{background:#0045bd}
+.dw :is(.dw-add,.dw-save,.dw-done,.dw-find button[type=submit]):enabled:hover{background:var(--fu-entry-hover)}
 .dw-empty{display:grid;justify-items:center;align-content:center;gap:7px;min-height:clamp(150px,23vh,270px);padding:20px;background:#f8fafe;border:1px dashed #ccd7e7;border-radius:10px;color:var(--muted);font-size:13px;text-align:center}
 .dw-empty svg{color:#728fb9;margin-bottom:4px}
 .dw-empty strong{font-size:15px;font-weight:600;color:var(--ink)}
@@ -169,7 +169,7 @@
 .dw-customer fieldset>label input{height:42px;border-radius:8px;color:var(--ink)}
 .dw-customer fieldset>ul{max-height:40dvh;overflow:auto}
 .dw-customer fieldset>ul li{padding:0;border-color:var(--line);font-size:14px;overflow-wrap:anywhere}
-.dw-customer fieldset>ul li:has([aria-pressed=true]){background:#eff5ff;color:var(--blue)}
+.dw-customer fieldset>ul li:has([aria-pressed=true]){background:var(--fu-entry-selected);color:var(--blue)}
 .dw-customer li button[aria-pressed]{border:0;color:var(--blue)}
 .dw-customer li button[aria-pressed=true]{background:#dae9ff}
 .dw-customer fieldset>p[role=status]{font-size:13px;color:var(--blue)}
@@ -177,23 +177,23 @@
 .dw-picker>div>header{padding-block:14px}
 .dw-picker .dw-filter button,.dw-picker .dw-picker-foot button{min-height:44px;font-weight:500;font-size:14px}
 .dw-filter{display:grid;grid-template-columns:1fr 1fr auto auto;align-items:center;padding:12px 24px;gap:10px;border-bottom:1px solid var(--line)}
-.dw-filter label{border:1px solid #c3cddd;border-radius:8px;min-width:0;padding:0 12px;gap:6px;color:var(--muted)}
+.dw-filter label{border:var(--fu-field-outline);border-radius:8px;min-width:0;padding:0 12px;gap:6px;color:var(--muted)}
 /* A search wrapper owns its border; every other field owns its own. */
 .dw :is(input:not([type=checkbox],[type=radio],[type=file]),select,textarea,button[aria-haspopup=dialog]):not(.dw-filter input){
- border:1px solid #c3cddd;border-radius:8px;outline:none;box-shadow:none;min-width:0
+ border:var(--fu-field-outline);border-radius:8px;outline:none;box-shadow:none;min-width:0
 }
 .dw :is(input:not([type=checkbox],[type=radio],[type=file]),select,textarea,button[aria-haspopup=dialog]):not(.dw-filter input):focus,
-.dw .dw-filter label:focus-within{border-color:var(--blue);outline:0;box-shadow:0 0 0 2px #0053da18}
+.dw .dw-filter label:focus-within{border-color:var(--blue);outline:0;box-shadow:var(--fu-field-ring)}
 .dw input[aria-invalid=true]:not(.dw-filter input){border-color:#be123c}
 .dw :is(select,input){accent-color:var(--blue)}
-.dw select option:checked{color:var(--blue);background:#eaf2ff}
+.dw select option:checked{color:var(--blue);background:var(--fu-editor-selected)}
 @supports (appearance:base-select){
  .dw select,.dw select::picker(select){appearance:base-select}
  .dw select{align-items:center}
  .dw select::picker(select){padding:4px;margin-top:4px;border:1px solid var(--line);border-radius:10px;background:white;box-shadow:0 8px 24px #1830521f}
  .dw select option{padding:9px 12px;font-size:14px;border-radius:6px}
  .dw select option:hover{background:#f2f6fc}
- .dw select option:checked{background:#eaf2ff;color:var(--blue)}
+ .dw select option:checked{background:var(--fu-editor-selected);color:var(--blue)}
 }
 .dw-customer dialog[open]{display:flex;flex-direction:column;height:min(84dvh,640px);overflow:hidden}
 .dw-customer dialog>div{flex:1;overflow-y:auto;overscroll-behavior:contain}

@@ -1,11 +1,11 @@
 :root {
   --sample-line: var(--fu-line);
   --sample-field-line: var(--fu-border);
-  --sample-muted: #526179;
+  --sample-muted: var(--fu-sample-muted);
   --sample-surface: #fff;
   --sample-background: #f5f7fa;
   --sample-blue: var(--fu-primary);
-  --sample-blue-soft: #edf2ff;
+  --sample-blue-soft: var(--fu-shell-selected);
   --sample-danger-ink: #a92332;
   --sample-danger-hover: #fff1f3;
   --sample-amber: #854d0e;
@@ -128,7 +128,7 @@
 }
 .sample-directory-row { min-height: 46px; padding-block: 4px; }
 .sample-directory-row:not([data-disabled=true]){cursor:pointer}
-.sample-directory-row:not([data-disabled=true],[data-selected=true],[data-recent=true]):hover{background:var(--fu-linen)}
+.sample-directory-row:not([data-disabled=true],[data-selected=true],[data-recent=true]):hover{background:var(--fu-row-hover,var(--fu-linen))}
 .sample-directory-row:has([data-row-open]:focus-visible){outline:2px solid var(--fu-primary);outline-offset:-2px}
 .sample-directory-row-actions,.sample-directory-row>label{cursor:default}
 .sample-todo-row { min-height: 56px; padding-block: 4px; }

@@ -26,7 +26,7 @@ const isMist=()=>location.hash.startsWith('#mist-');
 const activeId=()=>location.hash.slice(isMist()?6:1);
 const mistColors:Record<string,string>={
  nav:'浅灰蓝 · 导航',bg:'纯白 · 主视图',primary:'深海蓝 · 主操作',hover:'深蓝 · 悬停',
- selected:'雾蓝 · 选中',linen:'浅雾蓝 · 表头与悬停',ink:'深蓝灰 · 正文',muted:'灰蓝 · 辅文',
+ selected:'雾蓝 · 选中',linen:'浅雾蓝 · 辅助底色',page:'主视图', 'table-head':'表头底色','row-hover':'行悬停',ink:'深蓝灰 · 正文',muted:'灰蓝 · 辅文',
  border:'浅蓝灰 · 边框',line:'淡灰蓝 · 分隔',
 };
 const online=location.protocol==='http:';
@@ -94,6 +94,7 @@ function Gallery(){
    const jump=()=>{
      const key=activeId();
      document.documentElement.toggleAttribute('data-mist',isMist());
+     document.documentElement.toggleAttribute('data-fu-warm',!isMist());
      setMist(isMist());
      const id=key==='BatchUpload'?'ImageUploadField':key==='ColumnPicker'?'DataTable':key;
      const index=sections.findIndex(s=>s.items.some(item=>item[0]===id));
@@ -213,4 +214,5 @@ function SamplingPhone(){
 }
 const phone=location.hash==='#mobile-sampling'||(matchMedia('(max-width:699px)').matches&&['RadioGroup','Disclosure','DetailGroup'].includes(location.hash.slice(1)));
 document.documentElement.toggleAttribute('data-mist',!phone&&isMist());
+document.documentElement.toggleAttribute('data-fu-warm',phone||!isMist());
 createRoot(document.getElementById('root')!).render(phone?<PhonePreview/>:<Gallery/>);

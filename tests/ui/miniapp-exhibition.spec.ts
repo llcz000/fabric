@@ -1,3 +1,4 @@
+import {themeColor} from './control-baseline';
 import {expect,test,type Locator} from '@playwright/test';
 
 const preview='/tools/ui-preview/entries/ui-ux-internal-cards.html?exhibition=1';
@@ -517,9 +518,9 @@ test('桌面展示组和看图共用展厅关闭按钮，搜索取消保存遵�
  for(const name of ['搜索','取消','保存展示组']){
   await expect(action(name)).toHaveCSS('height','40px');
   await expect(action(name)).toHaveCSS('border-radius','8px');
-  if(name!=='保存展示组')await expect(action(name)).toHaveCSS('border','1px solid rgb(206, 193, 184)');
+  if(name!=='保存展示组')await expect(action(name)).toHaveCSS('border','1px solid '+await themeColor(page,'border'));
  }
- await expect(action('保存展示组')).toHaveCSS('background-color','rgb(139, 52, 89)');
+ await expect(action('保存展示组')).toHaveCSS('background-color',await themeColor(page,'primary'));
  await page.screenshot({path:'artifacts/miniapp-exhibition-review/spotlight-editor.png'});
  const pick=action('产品 A 细节图 1');
  const zoom=action('放大 细节图 1');

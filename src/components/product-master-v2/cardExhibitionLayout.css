@@ -1,19 +1,19 @@
 /* Hallmark: modern-minimal | scope: app | Fabric 色卡库与展厅 */
 /* 让缩略图成为操作对象，筛选、排序和导出分别只在需要时占用空间。 */
 :root {
- --card-selection-edge: #64748b;
+ --card-selection-edge: var(--fu-customer-muted);
  --expo-photo-surface: #f8fafc;
  --expo-live: #09664e;
  --expo-placeholder: #e9edf2;
- --card-ink: #1f2937;
- --card-muted: #526176;
+ --card-ink: var(--fu-card-ink);
+ --card-muted: var(--fu-shell-muted);
  --card-surface: #fff;
  --card-canvas: #f4f6f8;
- --card-edge: #dce3eb;
+ --card-edge: var(--fu-card-line);
  --card-control-edge: #79889c;
  --card-accent: var(--fu-primary);
  --card-accent-soft: var(--fu-selected);
- --card-focus: #346ef6;
+ --card-focus: var(--fu-shell-action);
  --card-warn: #835000;
  --card-warn-soft: #fff3da;
 }
