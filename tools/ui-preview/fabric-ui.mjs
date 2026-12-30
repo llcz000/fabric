@@ -9,7 +9,7 @@ import {resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 const [mode,query='']=process.argv.slice(2);
 if(mode==='--list'){
- const labels={component:'基础组件',example:'业务示例',tokens:'设计变量'};
+ const labels={project:'业务组件',component:'基础组件',example:'业务示例',tokens:'设计变量'};
  const rows=catalog.flatMap(group=>group.items.map(([id,name])=>
    [labels[group.kind],group.title,id,name].join(' / ')));
  console.log(rows.filter(row=>row.toLowerCase().includes(query.trim().toLowerCase())).join('\n')||'未找到匹配项');
@@ -132,10 +132,31 @@ if(mode==='--serve'||checking){
    await button('验收清单').click();
    await p.locator('.record').filter({hasText:'输入框'}).click();
    await p.getByLabel('输入框意见').waitFor();
+   await p.evaluate(()=>{location.hash='PatternTile'});
+   await p.locator('#PatternTile').waitFor();
+   const tiles=p.locator('#SampleProductTile');
+   await tiles.locator('.sample-product-tile-image img').first().click();
+   await tiles.getByText('本次已选 2 款').waitFor();
+   await button('查看原图 G1206-01').click();await p.getByRole('dialog').waitFor();
+   await p.keyboard.press('Escape');await tiles.locator('.sample-product-tile-image img').first().click();
+   await tiles.locator('.sample-product-tile-image img').last().click();await tiles.getByText('本次已选 1 款').waitFor();
+   await p.locator('#PatternTile img').first().evaluate(img=>img.decode());
+   await p.evaluate(()=>window.scrollTo(0,0));await shot('tiles');
+   await visit('图片与上传');
+   await p.getByRole('tab',{name:'细节图'}).click();
+   await p.locator('img.media-photo[alt="细节图"]').evaluate(img=>img.decode());
+   await button('重试花型 示例 缩略图').click();
+   await p.locator('img[alt="花型 示例 缩略图"]').evaluate(img=>img.decode());
+   const upload=p.locator('#ImageUploadField input[type=file]');
+   await upload.setInputFiles('tools/ui-preview/assets/miniapp/fabric-a.webp');
+   await p.locator('img[alt="本地预览"]').evaluate(img=>img.decode());
+   await button('移除图片').click();await p.locator('.image-upload-empty').waitFor();
+   checks.push('图块选择、取消、防重复、大图退出、图片切换、重试和本地上传移除');
    for(const group of catalog){
     await visit(group.title);
     for(const [id] of group.items){
      const card=p.locator('article#'+id);
+     assert(await card.evaluate(el=>el.scrollWidth<=el.clientWidth+1),id);
      assert(await card.locator('.play').isVisible(),id);
      const usage=card.getByText('用法',{exact:true});
      if(await usage.getAttribute('aria-expanded')!=='true')await usage.click();
