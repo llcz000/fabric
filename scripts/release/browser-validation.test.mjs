@@ -1308,3 +1308,17 @@ test('color swatch migration requires its specific schema and test and retains t
  assert.ok(plan.unitFiles.includes(unit)&&plan.unitFiles.includes('server/product-master/sharedTags.test.ts'));
  assert.equal(selectBrowserValidation(context([gallery],options)).reason,'unmapped-migrations');
 });
+
+test('phone sampling and shared controls require real browser coverage and keep unknown additions blocked',()=>{
+ const style='src/components/ui/fabric/fabric.css',phone='tests/ui/sample-mobile.spec.ts';
+ const ctx=context([style,phone,'src/components/product-master-v2/inlineCardCamera.ts']);
+ ctx.previous.files=ctx.previous.files.filter(x=>x.path!==style&&x.path!==phone);
+ for(const file of ['workspace-review','internal-table-chrome','acceptance-layout','sample-directory','customer-delete-address','pattern-grid','product-image-grid','document-product-picker','miniapp-exhibition','mobile-library-actions','scan-selection','sample-card-review'].map(x=>'tests/ui/'+x+'.spec.ts').concat(['ui/fabric/Workspace','ui/fabric/index','product-master-v2/nineUiGaps','product-master-v2/selectionManagement','product-master-v2/useV2Company'].map(x=>'src/components/'+x+'.test.ts'))){
+  if(!ctx.current.files.some(x=>x.path===file))for(const m of [ctx.previous,ctx.current])m.files.push({path:file,sha256:'same'});
+ }
+ const plan=selectBrowserValidation(ctx);
+ assert.equal(plan.mode,'scoped',JSON.stringify(plan.missingChecks));
+ assert.ok(plan.specs.includes(phone)&&plan.specs.includes('tests/ui/workspace-review.spec.ts'));
+ ctx.current.files.push({path:'src/components/ui/fabric/unknown.tsx',sha256:'new'});
+ assert.equal(selectBrowserValidation(ctx).mode,'review');
+});

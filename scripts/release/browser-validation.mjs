@@ -256,6 +256,8 @@ const fabricSchemaUnits=['server/product-master/fabricNumberSchema.test.ts','ser
  'server/product-master/fabricExcelPreview.test.ts','server/product-master/fabricExcelImport.test.ts'];
 // Exact development-only files. Unknown siblings, deletions and runtime tooling stay fail-closed.
 const governanceChecks=[
+ {id:'fabric-ui-audit',paths:['scripts/fabric-ui-audit.mjs','scripts/fabric-ui-audit.test.mjs'],
+  commands:[['--test','scripts/fabric-ui-audit.test.mjs','scripts/fabric-workspace-local-helper.test.mjs']]},
  {id:'change-router',paths:['scripts/fabric-change-router.mjs','scripts/fabric-change-router.test.mjs'],
   commands:[['--test','scripts/fabric-change-router.test.mjs']]},
  {id:'dev-feedback',paths:['scripts/fabric-dev-feedback.mjs','scripts/fabric-dev-feedback.test.mjs'],
@@ -362,7 +364,92 @@ const queryChecks={specs:[dashboardSpec,deleteSpec],unitFiles:queryUnits,postBui
 const controlHelper='tests/ui/control-baseline.ts';
 const controlSpec='tests/ui/pattern-visual-polish.spec.ts';
 const exhibitionSpec='tests/ui/miniapp-exhibition.spec.ts';
-const profiles=[{
+const fabricProfiles=[
+{id:'fabric-controls',paths:[
+  'src/components/ui/ConfirmDialog.tsx',
+  'src/components/ui/fabric/Workspace.test.ts',
+  'src/components/ui/fabric/Workspace.tsx',
+  'src/components/ui/fabric/fabric.css',
+  'src/components/ui/fabric/index.test.ts',
+  'src/components/ui/fabric/index.tsx',
+  'src/components/CompanyProfileEditor.tsx',
+  'src/components/product-master-v2/V2Shell.tsx',
+  'src/components/product-master-v2/V2MemberManager.tsx'],
+ specs:[
+  'tests/ui/workspace-review.spec.ts',
+  'tests/ui/internal-table-chrome.spec.ts',
+  'tests/ui/acceptance-layout.spec.ts',
+  'tests/ui/sample-directory.spec.ts',
+  'tests/ui/customer-delete-address.spec.ts',
+  'tests/ui/pattern-grid.spec.ts',
+  'tests/ui/product-image-grid.spec.ts',
+  'tests/ui/document-product-picker.spec.ts',
+  'tests/ui/miniapp-exhibition.spec.ts',
+  'tests/ui/mobile-library-actions.spec.ts'],
+ unitFiles:[
+  'src/components/ui/fabric/Workspace.test.ts',
+  'src/components/ui/fabric/index.test.ts',
+  'src/components/product-master-v2/nineUiGaps.test.ts',
+  'src/components/product-master-v2/selectionManagement.test.ts',
+  'src/components/product-master-v2/useV2Company.test.ts'],postBuildScripts:[]},
+{id:'fabric-sampling',paths:[
+  'src/components/customers/customerWorkspace.css',
+  'src/components/product-master-v2/MiniappWorkspace.tsx',
+  'src/components/product-master-v2/SampleSessionContact.tsx',
+  'src/components/product-master-v2/inlineCardCamera.ts',
+  'src/components/product-master-v2/miniappCustomerReview.css',
+  'src/components/product-master-v2/useSampleCardExport.tsx'],
+ specs:[
+  'tests/ui/customer-delete-address.spec.ts',
+  'tests/ui/sample-mobile.spec.ts',
+  'tests/ui/sample-directory.spec.ts',
+  'tests/ui/scan-selection.spec.ts',
+  'tests/ui/sample-card-review.spec.ts',
+  'tests/ui/miniapp-exhibition.spec.ts'],
+ unitFiles:[
+  ],postBuildScripts:[]},
+{id:'fabric-media',paths:[
+  'src/components/product-master-v2/CatalogExportButton.tsx',
+  'src/components/product-master-v2/GalleryTabs.tsx',
+  'src/components/product-master-v2/ProductImageTabs.tsx',
+  'src/components/product-master-v2/RankingTile.tsx',
+  'src/components/product-master-v2/SampleCardLibraryV2.tsx',
+  'src/components/product-master-v2/SampleCardTable.tsx',
+  'src/components/product-master-v2/cardExhibitionLayout.css'],
+ specs:[
+  'tests/ui/acceptance-layout.spec.ts',
+  'tests/ui/product-image-grid.spec.ts',
+  'tests/ui/product-image-upload.spec.ts',
+  'tests/ui/internal-card-search.spec.ts',
+  'tests/ui/card-colorway-flow.spec.ts',
+  'tests/ui/miniapp-exhibition.spec.ts',
+  'tests/ui/sample-card-ux.spec.ts'],
+ unitFiles:[
+  ],postBuildScripts:[]},
+{id:'fabric-previews',paths:[
+  'tests/ui/sample-mobile.spec.ts',
+  'tests/ui/workspace-review.spec.ts',
+  'tools/ui-preview/entries/fabric-ui.html',
+  'tools/ui-preview/entries/sampling-phone.html',
+  'tools/ui-preview/entries/workspace-images.js',
+  'tools/ui-preview/entries/workspaces.html',
+  'tools/ui-preview/fabric-ui-catalog.mjs',
+  'tools/ui-preview/fabric-ui-media.tsx',
+  'tools/ui-preview/fabric-ui-reviews.mjs',
+  'tools/ui-preview/fabric-ui-workbench.tsx',
+  'tools/ui-preview/fabric-ui.css',
+  'tools/ui-preview/fabric-ui.mjs',
+  'tools/ui-preview/fabric-ui.tsx',
+  'tools/ui-preview/workspace-templates.mjs'],
+ specs:[
+  'tests/ui/workspace-review.spec.ts',
+  'tests/ui/sample-mobile.spec.ts'],
+ unitFiles:[
+  'src/components/ui/fabric/Workspace.test.ts',
+  'src/components/ui/fabric/index.test.ts'],postBuildScripts:[]},
+];
+const fabricAdditions=new Set(fabricProfiles.flatMap(profile=>profile.paths));
+const profiles=[...fabricProfiles,{
  id:'pattern-control-check',paths:[controlHelper],specs:[controlSpec],unitFiles:[],postBuildScripts:[],
 },{
  id:'exhibition-browser',paths:[exhibitionSpec],specs:[exhibitionSpec],unitFiles:[],postBuildScripts:[],
@@ -727,6 +814,19 @@ export function selectBrowserValidation({root,previous,current,baselineReleaseId
     readPaths.every(file=>old.has(file)&&next.get(file)===reviewedImageReads[file])){
   selected.push({id:'image-read-performance',paths:readPaths,specs:imageReadSpecs,unitFiles:imageReadUnits,postBuildScripts:[]});
  }
+ // Limit runtime and commit-hook review to the audited changes against the verified release.
+ if(baselineReleaseId==='20261229t102739164-3f0e7d0e'){
+  const sharedStyle='src/components/product-master-v2/v2Experience.css';
+  if(code.includes(sharedStyle)&&next.get(sharedStyle)==='d55f04aaf467fe3e103ca0729072c337b749622a7f41afbec191f6a05a4d6b15')
+   selected.push({...fabricProfiles[0],id:'fabric-shared-style',paths:[sharedStyle]});
+  const runtime='server/product-master/v2ProductionRuntime.ts';
+  if(code.includes(runtime)&&code.includes(swatchSchema)&&migrations.includes('color-swatch')&&next.get(runtime)==='f712913c68412d599a2e0ded9f88da53f5f9cb6c6bdd12c7236378a73b33f37b')
+   selected.push({id:'swatch-startup',paths:[runtime],specs:[controlSpec],unitFiles:[swatchTest],postBuildScripts:[]});
+  const hooks=['scripts/fabric-workspace.mjs','scripts/fabric-workspace-local-helper.test.mjs'];
+  if(hooks.every((file,i)=>code.includes(file)&&next.get(file)===['34b98a9a2b4234c8e5f4bcd0f7167132c5886d87a02afa1116a599b58a3fe3a2','a93ff7694bbd2cd7c16602f3f953944c192b7fe243aa234853d12b455e98c746'][i])&&selectedGovernance.some(c=>c.id==='fabric-ui-audit')){
+   selected.push({id:'workspace-ui-hook',paths:hooks,specs:[],unitFiles:[],postBuildScripts:[]});
+  }
+ }
  const applied=selected.some(profile=>profile.id==='sample-selection-ui')
   ?selected.filter(profile=>!sampleSelectionLeafIds.has(profile.id)):selected;
  const productImages=selected.some(profile=>profile.id==='product-image-upload');
@@ -808,7 +908,7 @@ export function selectBrowserValidation({root,previous,current,baselineReleaseId
  const unmappedFiles=impact.filter(entry=>!entry.areas.length).map(entry=>entry.file);
  base.impact=impact;
  if(importReview.length)base.importReview=importReview;
- const knownAddition=p=>(p===exhibitionAsset&&exhibitionOnly&&code.includes(exhibitionPages[1]))||helperFiles.has(p)||(p===controlHelper&&code.includes(controlSpec)&&old.has(controlSpec))||
+ const knownAddition=p=>fabricAdditions.has(p)||(p===exhibitionAsset&&exhibitionOnly&&code.includes(exhibitionPages[1]))||helperFiles.has(p)||(p===controlHelper&&code.includes(controlSpec)&&old.has(controlSpec))||
   (p===queryStyle&&code.includes(queryView)&&old.has(queryView))||governancePaths.has(p)||dashboardAddition(p)||productImagePaths.includes(p)||registeredPatternAdditions.includes(p)||registeredProductWorkspaceAdditions.includes(p)||p===productGridComponent||p===productGridSpec||[sampleReviewStyles,sampleTile,sampleTileSpec].includes(p);
  const unscopedChanges=code.filter(p=>!next.has(p)||!old.has(p)&&!knownAddition(p)&&p!==productDeletionSchema);
  const stylesheetOnly=runtimeCode.length>0&&runtimeCode.every(p=>/^src\/.*\.(?:css|scss|sass|less)$/i.test(p)&&old.has(p)&&next.has(p));
