@@ -988,6 +988,12 @@ export function selectBrowserValidation({root,previous,current,baselineReleaseId
     next.get(desktopStyle)==='8d4b2f64c6721cf4e16a47d9f12e32b1b50aa13c43dda57ee2951ddccc1451d0'&&
     ['724697ad57d01532f5efc9873ddd8dc61b7cfa11133c9a526b138c2783b505fc','16a22a63909dfb83a4d3587cdde9ef187d7389c03c56c314c14c59678c551c06'].includes(next.get(palette))&&code.includes(palette))
   selected.push({...fabricProfiles[0],id:'fabric-desktop-colors',paths:[desktopStyle]});
+ // Reviewed shared catalog style: exactly the legacy cell button padding exclusion.
+ // Preserve the complete shared-control browser and unit scope; never narrow the existing plan.
+ if(baselineReleaseId==='20261231t094432007-0ed08727'&&code.includes(desktopStyle)&&
+    old.get(desktopStyle)==='c8be468ac68a3a34011f7d53ac35de0ab54bb75f58fa2f284a1e268fd0bb55db'&&
+    next.get(desktopStyle)==='d807c0d1e5f882b362d49face201be46f431804c1482216923b74089963b8d07')
+  selected.push({...fabricProfiles[0],id:'fabric-catalog-control-padding',paths:[desktopStyle]});
  // Inventory manager changed only the desktop ledger filter/refresh presentation.
  const inventory='src/components/InventoryManager.tsx';
  if(baselineReleaseId==='20261230t123426289-9904cb12'&&code.includes(inventory)&&

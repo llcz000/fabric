@@ -1,6 +1,9 @@
 import {ColorNames} from './PatternTagControls';
-import {useEffect,useRef,useState} from 'react';
-import {ArrowDown,ArrowUp,ArrowUpDown,Edit3,MoreHorizontal,Pencil,Trash2} from 'lucide-react';
+import {RowActions,type RowAction} from '../ui/fabric/RowActions';
+import {useSyncExternalStore} from 'react';
+const phoneMedia='(max-width:767px)';
+const subscribePhone=(change:()=>void)=>{const media=window.matchMedia(phoneMedia);media.addEventListener('change',change);return()=>media.removeEventListener('change',change);};
+import {ArrowDown,ArrowUp,ArrowUpDown,Pencil} from 'lucide-react';
 import {formatPatternDimensions} from '../../lib/patternDimensions';
 import {formatPatternTags} from './patternPresentation';
 import {PatternThumbnail} from './PatternThumbnail';
@@ -20,22 +23,7 @@ export function PatternMasterRows({items,thumbnailUrls,onPreview,onEdit,onDelete
  themeOptions?:ExhibitionSettings['themes'];
  themeEditor?:{drafts:ReadonlyMap<string,{themeId:string|null}>;onChange(master:PatternMasterItem,value:string):void;saving:boolean};
 }){
- const [menu,setMenu]=useState<string|null>(null);
- const menuRef=useRef<HTMLDivElement>(null);
- useEffect(()=>{
-  if(!menu)return;
-  const outside=(event:PointerEvent)=>{
-   if(event.target instanceof HTMLElement&&!menuRef.current?.contains(event.target)&&!event.target.closest('dialog,[role="alertdialog"]'))setMenu(null);
-  };
-  const escape=(event:KeyboardEvent)=>{
-   if(event.key!=='Escape'||event.defaultPrevented||!menuRef.current?.contains(document.activeElement))return;
-   setMenu(null);
-   menuRef.current.querySelector('button')?.focus();
-  };
-  document.addEventListener('pointerdown',outside);
-  document.addEventListener('keydown',escape);
-  return()=>{document.removeEventListener('pointerdown',outside);document.removeEventListener('keydown',escape);};
- },[menu]);
+ const phone=useSyncExternalStore(subscribePhone,()=>typeof window!=='undefined'&&window.matchMedia(phoneMedia).matches,()=>false);
  const SortIcon=sort==='numberAsc'?ArrowUp:sort==='numberDesc'?ArrowDown:ArrowUpDown;
  return <div role="table" aria-label="花型母版列表" className={'pattern-master-table'+(showExhibition?' pattern-master-table-exhibition':'')}>
   <div role="row" className="pattern-master-head">
@@ -107,22 +95,14 @@ export function PatternMasterRows({items,thumbnailUrls,onPreview,onEdit,onDelete
       className="min-h-10 rounded px-2 text-blue-800 hover:underline focus-visible:outline-2 max-md:min-h-11"><span className="md:hidden">关联产品 </span>{master.productCount}</button>:<span>{master.productCount}</span>}
    </div>
    <div role="cell" className="pattern-master-actions">
-    <button type="button" aria-label={'编辑花型及配色 '+master.masterNo}
-     title={canManage?'编辑花型及配色':'查看花型及配色'} onClick={()=>onEdit(master)}
-     className="inline-grid min-h-10 min-w-10 place-items-center rounded text-blue-800 hover:bg-blue-50 focus-visible:outline-2 max-md:min-h-11 max-md:min-w-11"><Edit3 size={16}/></button>
-    {(canManage&&onDelete||onCreateProduct)&&<div ref={menu===master.id?menuRef:undefined} className="pattern-master-more">
-     <button type="button" aria-label={'更多操作 '+master.masterNo} aria-expanded={menu===master.id}
-      onClick={()=>setMenu(menu===master.id?null:master.id)}
-      className="pattern-master-more-toggle size-11 place-items-center rounded text-slate-700 focus-visible:outline-2"><MoreHorizontal size={18}/></button>
-     <div className="pattern-master-more-items" data-expanded={menu===master.id}>
-      {canManage&&onDelete?<button type="button" aria-label={'删除花型 '+master.masterNo} title="删除整个花型" onClick={()=>onDelete(master)}
-       className="inline-flex min-h-10 min-w-10 items-center justify-center gap-1 rounded px-2 text-rose-700 hover:bg-rose-50 focus-visible:outline-2 max-md:min-h-11">
-       <Trash2 size={15}/><span className="md:hidden">删除花型</span></button>:null}
-      {onCreateProduct&&<button type="button" className="min-h-10 rounded px-2 text-xs text-blue-800 focus-visible:outline-2 max-md:min-h-11"
-       aria-label={'使用花型 '+master.masterNo+' 的全部配色创建产品'} disabled={!master.isActive||!master.versions.some(v=>v.isActive)}
-       onClick={()=>onCreateProduct(master)}>创建产品</button>}
-     </div>
-    </div>}
+    <RowActions label={'花型操作 '+master.masterNo} moreLabel={'更多操作 '+master.masterNo} actions={[
+     {label:canManage?'编辑':'详情',ariaLabel:'编辑花型及配色 '+master.masterNo,tooltip:canManage?'编辑花型及配色':'查看花型及配色',onSelect:()=>onEdit(master)},
+     ...(!phone&&onCreateProduct?[{label:'创建产品',ariaLabel:'使用花型 '+master.masterNo+' 的全部配色创建产品',tooltip:'使用全部配色创建产品',disabled:!master.isActive||!master.versions.some(v=>v.isActive),onSelect:()=>onCreateProduct(master)} as RowAction]:[]),
+     ...(!phone&&canManage&&onDelete?[{label:'删除',ariaLabel:'删除花型 '+master.masterNo,tooltip:'删除整个花型',danger:true,onSelect:()=>onDelete(master)} as RowAction]:[])
+    ]} more={phone?[
+     ...(onCreateProduct?[{label:'创建产品',icon:'创建产品' as const,tooltip:'使用全部配色创建产品',ariaLabel:'使用花型 '+master.masterNo+' 的全部配色创建产品',disabled:!master.isActive||!master.versions.some(v=>v.isActive),onSelect:()=>onCreateProduct(master)}]:[]),
+     ...(canManage&&onDelete?[{label:'删除花型',icon:'删除' as const,ariaLabel:'删除花型 '+master.masterNo,tooltip:'删除整个花型',danger:true,onSelect:()=>onDelete(master)}]:[])
+    ]:[]}/>
    </div>
   </div>)}
   {!items.length?<p className="py-16 text-center text-sm text-slate-600">没有匹配的花型，可调整或清空筛选条件。</p>:null}

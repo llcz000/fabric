@@ -1,9 +1,10 @@
 import {SearchInput,Select} from '../ui/fabric';
-import {ActionMenu,useDesktopControls,DataTable,DetailDrawer,FilterBar} from '../ui/fabric/Workspace';
+import {useDesktopControls,DataTable,DetailDrawer,FilterBar} from '../ui/fabric/Workspace';
 import {LibraryPagination} from '../product-master-v2/LibraryPagination';
 import {ActionIcon} from '../product-master-v2/ActionIcon';
 import React,{useEffect,useRef,useState} from 'react';
-import {CalendarDays,ChevronLeft,ChevronRight,Ellipsis,Plus,Info,X,Search,Pencil,FileSearch} from 'lucide-react';
+import {CalendarDays,ChevronLeft,ChevronRight,Plus,Info,X,Search} from 'lucide-react';
+import {RowActions} from '../ui/fabric/RowActions';
 import {resolveImageUrls} from '../product-master-v2/catalogModel';
 import {resolveSelectionThumbnails} from '../product-master-v2/selectedCardModel';
 import type {DocumentSummary} from './documentSearchModel';
@@ -86,9 +87,6 @@ function QueryDates({value,onApply}:{value:DateSpan;onApply:(range:DateSpan)=>vo
 }
 const input='mt-1 w-full rounded-lg border border-[#c3c6d7] bg-white px-3 py-2 text-sm text-[#191b24] focus:outline-[#346ef6]';
 const button='min-h-10 rounded-lg border border-[#c3c6d7] px-3 py-2 text-sm disabled:opacity-40 max-md:min-h-11';
-function PreviewButton({onClick}:{onClick():void}){
- return <button type="button" className="dq-preview" aria-label="预览 / Excel" title="预览 / Excel" onClick={onClick}><FileSearch size={16}/><span>预览</span></button>;
-}
 function DocumentTypeLabel({type}:{type:DocumentSummary['type']}){
  return <span className={'dq-type dq-type-'+type}>{names[type]}</span>;
 }
@@ -130,8 +128,6 @@ export function DocumentSearchResults({state,settlement,expanded,onToggle,onEdit
  onCopy?:(id:string,no:string)=>void;onDelete?:(id:string,no:string)=>void;
  renderDetails?:(id:string)=>React.ReactNode;filtered?:boolean;reset?:()=>void;
 }){
- const desktop=useDesktopControls();
- const [menu,setMenu]=useState<string|null>(null);
  if(state.loading)return <p role="status" className="dq-loading">正在查询单据…</p>;
  if(state.error)return <p role="alert" className="p-4 text-rose-800">{state.error}</p>;
  if(!state.page||!state.totals)return null;
@@ -151,22 +147,13 @@ export function DocumentSearchResults({state,settlement,expanded,onToggle,onEdit
     <td data-label={filtered?'命中匹数':'匹数'}><Figure item={item} field="pieces"/></td>
     <td data-label={filtered?'命中金额':'金额'}><Figure item={item} field="amount"/></td>
     <td><Settlement item={item} edit={settlement}/></td>
-    <td className="dq-actions"><div>
-     <PreviewButton onClick={()=>onPreview(item.id)}/>
-     <button aria-label="编辑单据" onClick={()=>onEdit(item.id)}><Pencil size={17}/><span>编辑</span></button>
-     {(onCopy||onDelete)&&desktop&&<ActionMenu menuClassName="dq-menu" actions={[
-      ...(onCopy?[{label:'复制为新单',onSelect:()=>onCopy(item.id,item.orderNo)}]:[]),
-      ...(onDelete?[{label:'删除',ariaLabel:'确认删除',danger:true,onSelect:()=>onDelete(item.id,item.orderNo)}]:[])
-     ]}/>}
-     {(onCopy||onDelete)&&!desktop&&<div className="relative" onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))setMenu(null);}}
-      onKeyDown={e=>{if(e.key==='Escape'){setMenu(null);e.currentTarget.querySelector('button')?.focus();}}}>
-      <button aria-expanded={menu===item.id} aria-label="更多操作" onClick={()=>setMenu(menu===item.id?null:item.id)}><Ellipsis size={18}/><span>更多</span></button>
-      {menu===item.id&&<div className="dq-menu">
-       {onCopy&&<button aria-label="复制为新单" onClick={e=>{e.currentTarget.closest('.dq-actions')?.querySelector<HTMLButtonElement>('[aria-expanded]')?.focus();setMenu(null);onCopy(item.id,item.orderNo);}}>复制为新单</button>}
-       {onDelete&&<button className="text-red-700" aria-label="确认删除" onClick={e=>{e.currentTarget.closest('.dq-actions')?.querySelector<HTMLButtonElement>('[aria-expanded]')?.focus();setMenu(null);onDelete(item.id,item.orderNo);}}>删除</button>}
-      </div>}
-     </div>}
-    </div></td>
+    <td className="dq-actions"><RowActions label={'单据操作 '+item.orderNo} moreLabel="更多操作" actions={[
+     {label:'预览',ariaLabel:'预览 / Excel',tooltip:'预览 / Excel',onSelect:()=>onPreview(item.id)},
+     {label:'编辑',ariaLabel:'编辑单据',tooltip:'编辑单据',onSelect:()=>onEdit(item.id)}
+    ]} more={[
+     ...(onCopy?[{label:'复制为新单',icon:'复制为新单' as const,onSelect:()=>onCopy(item.id,item.orderNo)}]:[]),
+     ...(onDelete?[{label:'删除',icon:'删除' as const,ariaLabel:'确认删除',danger:true,onSelect:()=>onDelete(item.id,item.orderNo)}]:[])
+    ]}/></td>
    </tr>)}</tbody>
   </DataTable></div>
   {current&&renderDetails?.(current.id)}

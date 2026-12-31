@@ -72,3 +72,13 @@ test('QUERY-02 order numbers open details without a clipboard action, and each t
   assert(!html.includes('复制单号'));
  }
 });
+
+test('one permitted secondary row action is offered directly and two remain in more',()=>{
+ const props={state:ready,expanded:null,onToggle:noop,onEdit:noop,onPreview:noop};
+ for(const [extra,name] of [[{onCopy:noop},'复制为新单'],[{onDelete:noop},'确认删除']] as const){
+  const html=renderToStaticMarkup(React.createElement(DocumentSearchResults,{...props,...extra}));
+  assert(html.includes('aria-label="'+name+'"'));assert(!html.includes('aria-haspopup="menu"'));
+ }
+ const both=renderToStaticMarkup(React.createElement(DocumentSearchResults,{...props,onCopy:noop,onDelete:noop}));
+ assert(both.includes('aria-haspopup="menu"'));
+});

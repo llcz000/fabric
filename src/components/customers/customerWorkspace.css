@@ -8,9 +8,8 @@
 .customer-table{width:100%;min-width:800px;table-layout:fixed;text-align:left;font-size:13px}
 .customer-table th{padding:8px 12px;background:#f1f5f9;font-size:12px;font-weight:600;color:#475569}
 .customer-table td{padding:8px 12px;border-top:1px solid #e9edf3;vertical-align:middle;overflow-wrap:anywhere;line-height:1.5}
-.customer-table th:nth-child(1){width:21%}.customer-table th:nth-child(2){width:27%}.customer-table th:nth-child(3){width:13%}.customer-table th:nth-child(5){width:154px}
+.customer-table th:nth-child(1){width:21%}.customer-table th:nth-child(2){width:27%}.customer-table th:nth-child(3){width:13%}.customer-table th:nth-child(5){width:calc(3 * var(--fu-touch-height) + 2 * var(--fu-space-1) + 2 * var(--fu-space-3))}
 .customer-table tbody tr:hover{background:#f8fbff}.customer-table time{font-variant-numeric:tabular-nums;white-space:nowrap}
-.customer-row-actions{display:flex;align-items:center;gap:3px;white-space:nowrap}.customer-row-actions .customer-add{min-height:30px;padding:3px 6px}
 .customer-name-link{font-weight:600;text-align:left;cursor:pointer}.customer-name-link:hover{color:var(--fu-customer-link-action);text-decoration:underline}
 .customer-important-badge{display:inline-block;margin-left:6px;padding:0 4px;border-radius:3px;font-size:11px;background:#fff7df;color:#92400e;white-space:nowrap}
 .customer-followup-note{color:var(--fu-customer-muted);font-size:12px;margin-top:2px;line-height:1.4}

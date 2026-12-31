@@ -1488,3 +1488,24 @@ test('fabric price migration maps only the additive schema and scoped fabric che
  const wrong=context([gallery],{migrations:['fabric-price']});
  assert.equal(selectBrowserValidation(wrong).reason,'unmapped-migrations');
 });
+
+test('reviewed catalog button padding change retains all shared control checks; drift requires review',()=>{
+ const shell='src/components/product-master-v2/v2Experience.css';
+ const palette='src/components/ui/fabric/fabric.css';
+ const ctx=context([shell,palette,'src/components/product-master-v2/ProductCatalogV2.tsx'],{baselineReleaseId:'20261231t094432007-0ed08727'});
+ const file=(manifest,name)=>manifest.files.find(f=>f.path===name);
+ file(ctx.previous,shell).sha256='c8be468ac68a3a34011f7d53ac35de0ab54bb75f58fa2f284a1e268fd0bb55db';
+ file(ctx.current,shell).sha256='d807c0d1e5f882b362d49face201be46f431804c1482216923b74089963b8d07';
+ for(const p of selectBrowserValidation(ctx).missingChecks??[])for(const m of [ctx.previous,ctx.current])if(!file(m,p))m.files.push({path:p,sha256:'unchanged'});
+ const plan=selectBrowserValidation(ctx);
+ assert.equal(plan.mode,'scoped');
+ assert(plan.profiles.includes('fabric-catalog-control-padding'));
+ assert(plan.specs.includes('tests/ui/mobile-library-actions.spec.ts'));
+ const reference=structuredClone(ctx);
+ file(reference.current,shell).sha256=file(reference.previous,shell).sha256;
+ const other=selectBrowserValidation(reference);
+ for(const spec of other.specs)assert(plan.specs.includes(spec),spec);
+ for(const unit of other.unitFiles)assert(plan.unitFiles.includes(unit),unit);
+ file(ctx.current,shell).sha256='drift';
+ assert.equal(selectBrowserValidation(ctx).mode,'review');
+});

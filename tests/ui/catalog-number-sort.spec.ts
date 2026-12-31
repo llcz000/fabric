@@ -16,6 +16,7 @@ test('product deletion links active samples and preserves order protection',asyn
  const ordered=rows.filter({hasText:'G0076-1-F018'});
  const unordered=rows.filter({hasText:'G0075-1-F018'});
  const deleteButton=(row:typeof ordered)=>row.getByRole('button',{name:'删除',exact:true});
+ const restriction=(row:typeof ordered)=>row.getByRole('button',{name:'查看删除限制',exact:true});
  const linkedCell=ordered.getByRole('cell').filter({has:page.getByRole('button',{name:'查看关联色卡 G0076-F018'})});
  const linkedQuery=linkedCell.getByRole('link',{name:'查询关联单据 G0076-1-F018'});
  await expect(rows).toHaveCount(5);
@@ -25,8 +26,9 @@ test('product deletion links active samples and preserves order protection',asyn
  await expect(linkedCell.getByRole('button',{name:'查看关联色卡 G0076-F018'})).toBeVisible();
  await expect(linkedQuery).toHaveCount(0);
  await expect(page.getByRole('link',{name:/^查询关联单据/})).toHaveCount(0);
+ await expect(ordered.getByRole('button',{name:/^更多操作 /})).toHaveCount(0);
  await expect(deleteButton(ordered)).toHaveCount(0);
- await ordered.getByRole('button',{name:'查看删除限制'}).click();
+ await restriction(ordered).click();
  const blocked=page.getByRole('alertdialog',{name:'产品删除限制'});
  await expect(blocked.getByRole('link',{name:'查看关联单据'})).toHaveAttribute('href',/#\/documents\?productId=1&refNo=/);
  await expect(blocked.getByRole('button',{name:'确认删除'})).toHaveCount(0);
@@ -66,11 +68,11 @@ test('product deletion links active samples and preserves order protection',asyn
  await expect(blocked.getByRole('link',{name:'查看关联单据'})).toHaveAttribute('href',/#\/documents\?productId=2&refNo=/);
  await blocked.getByRole('button',{name:'关闭'}).click();
  await expect(deleteButton(unordered)).toHaveCount(0);
- await expect(unordered.getByRole('button',{name:'查看删除限制'})).toBeEnabled();
+ await expect(restriction(unordered)).toBeEnabled();
  await page.goto(url+'&sales=1#/products');
  await expect(ordered).toBeVisible();
  await expect(page.getByRole('link',{name:/^查询关联单据/})).toHaveCount(0);
- await ordered.getByRole('button',{name:'查看删除限制'}).click();
+ await restriction(ordered).click();
  await expect(blocked).toContainText('请联系管理员核对关联单据。');
  await expect(blocked.getByRole('link',{name:'查看关联单据'})).toHaveCount(0);
  await page.screenshot({path:'artifacts/product-document-query/delete-sales-mobile.png'});

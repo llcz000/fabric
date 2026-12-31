@@ -16,28 +16,29 @@ function fixture(fn){
  for(const p of desktopPages)for(const t of [...p.cases,p.cross])put(t.file,'');
  put(pager,'export const LibraryPagination=()=>null;');
  put(base,'export const SearchInput=()=>null;');
+ put('src/components/ui/fabric/RowActions.tsx','export const RowActions=()=>null;');
  put('src/components/ui/fabric/Workspace.tsx','export const FilterBar=()=>null; export const DataTable=()=>null;');
- put(doc,"import {LibraryPagination as P} from '../product-master-v2/LibraryPagination'; import {SearchInput as Search} from '../ui/fabric'; import {FilterBar,DataTable} from '../ui/fabric/Workspace'; export const D=()=> <><P/><Search/><FilterBar/><DataTable/></>;");
- put(fabric,"import {LibraryPagination} from './LibraryPagination'; import {FilterBar,DataTable} from '../ui/fabric/Workspace'; export const F=()=> <><LibraryPagination/><FilterBar/><DataTable/></>;");
+ put(doc,"import {LibraryPagination as P} from '../product-master-v2/LibraryPagination'; import {SearchInput as Search} from '../ui/fabric'; import {FilterBar,DataTable} from '../ui/fabric/Workspace'; import {RowActions} from '../ui/fabric/RowActions'; export const D=()=> <><P/><Search/><FilterBar/><DataTable/><RowActions/></>;");
+ put(fabric,"import {LibraryPagination} from './LibraryPagination'; import {FilterBar,DataTable} from '../ui/fabric/Workspace'; import {RowActions} from '../ui/fabric/RowActions'; export const F=()=> <><LibraryPagination/><FilterBar/><DataTable/><RowActions/></>;");
  try{fn(root,put)}finally{fs.rmSync(root,{recursive:true,force:true})}
 }
 test('page change discovers actual aliased component uses, required placement and one cross-page baseline',()=>fixture(root=>{
  const p=buildUiSelfcheckPlan(root,[doc]);
- assert.deepEqual(p.componentIds,['DataTable','FilterBar','Pagination','SearchInput']);
+ assert.deepEqual(p.componentIds,['DataTable','FilterBar','Pagination','RowActions','SearchInput']);
  assert.deepEqual(p.affectedPages.map(p=>p.id),['documents']);
- assert.equal(p.pageCases.length,1);assert.equal(p.crossCases.length,1);
+ assert.equal(p.pageCases.length,2);assert.equal(p.crossCases.length,1);
  assert.deepEqual(p.gaps,[]);assert.equal(p.fullSuite,false);
 }));
 test('shared pagination change finds both callers but not unrelated pages or other components',()=>fixture(root=>{
  const p=buildUiSelfcheckPlan(root,[pager]);
  assert.deepEqual(p.componentIds,['Pagination']);
  assert.deepEqual(p.affectedPages.map(p=>p.id),['fabrics','documents']);
- assert.equal(p.pageCases.length,2);assert.equal(p.crossCases.length,2);assert.deepEqual(p.gaps,[]);
+ assert.equal(p.pageCases.length,3);assert.equal(p.crossCases.length,2);assert.deepEqual(p.gaps,[]);
 }));
 test('missing required control cannot remove its placement case; unknown page blocks instead of widening',()=>fixture((root,put)=>{
- put(doc,"import {SearchInput} from '../ui/fabric'; import {FilterBar,DataTable} from '../ui/fabric/Workspace'; export const D=()=> <><SearchInput/><FilterBar/><DataTable/></>;");
+ put(doc,"import {SearchInput} from '../ui/fabric'; import {FilterBar,DataTable} from '../ui/fabric/Workspace'; import {RowActions} from '../ui/fabric/RowActions'; export const D=()=> <><SearchInput/><FilterBar/><DataTable/><RowActions/></>;");
  const p=buildUiSelfcheckPlan(root,[doc]);
- assert.equal(p.pageCases.length,1);assert(p.componentIds.includes('Pagination'));
+ assert.equal(p.pageCases.length,2);assert(p.componentIds.includes('Pagination'));
  assert(p.gaps.some(g=>g.includes('缺少标准 Pagination')));
  assert.throws(()=>runUiSelfcheck(root,p),/范围未闭合/);
  const unknown='src/components/product-master-v2/NewPage.tsx';put(unknown,'export const P=()=>null');
@@ -46,8 +47,8 @@ test('missing required control cannot remove its placement case; unknown page bl
 test('a nested page helper is linked to the page and not a separate unknown',()=>fixture((root,put)=>{
  const helper='src/components/document-product-selector/Nested.tsx';
  put(helper,"import * as UI from '../ui/fabric'; export const N=()=> <UI.SearchInput/>;");
- put(doc,"import {LibraryPagination as P} from '../product-master-v2/LibraryPagination'; import {N} from './Nested'; import {FilterBar,DataTable} from '../ui/fabric/Workspace'; export const D=()=> <><P/><N/><FilterBar/><DataTable/></>;");
- const p=buildUiSelfcheckPlan(root,[helper]);assert.deepEqual(p.componentIds,['DataTable','FilterBar','Pagination','SearchInput']);
+ put(doc,"import {LibraryPagination as P} from '../product-master-v2/LibraryPagination'; import {N} from './Nested'; import {FilterBar,DataTable} from '../ui/fabric/Workspace'; import {RowActions} from '../ui/fabric/RowActions'; export const D=()=> <><P/><N/><FilterBar/><DataTable/><RowActions/></>;");
+ const p=buildUiSelfcheckPlan(root,[helper]);assert.deepEqual(p.componentIds,['DataTable','FilterBar','Pagination','RowActions','SearchInput']);
  assert.deepEqual(p.affectedPages.map(p=>p.id),['documents']);assert.deepEqual(p.gaps,[]);
 }));
 test('unrelated server change selects no UI work',()=>fixture(root=>{
@@ -58,8 +59,8 @@ test('execution uses exactly selected component group and browser titles; missin
  const p=buildUiSelfcheckPlan(root,[doc]),calls=[];
  const browser={stats:{unexpected:0,skipped:0,flaky:0},errors:[],suites:[{specs:[...p.pageCases,...p.crossCases].map(c=>({file:c.file.replace('tests/ui/',''),title:c.title,tests:[{status:'expected',results:[{status:'passed'}]}]}))}]};
  const run=argv=>{calls.push(argv);return {status:0,stdout:JSON.stringify(browser)}};
- assert.equal(runUiSelfcheck(root,p,{run}).checked.length,6);
- assert.deepEqual(calls[0],['tools/ui-preview/fabric-ui.mjs','--check','DataTable,FilterBar,Pagination,SearchInput']);
+ assert.equal(runUiSelfcheck(root,p,{run}).checked.length,8);
+ assert.deepEqual(calls[0],['tools/ui-preview/fabric-ui.mjs','--check','DataTable,FilterBar,Pagination,RowActions,SearchInput']);
  assert(calls[1].includes(p.pageCases[0].file));assert(calls[1].includes(p.crossCases[0].file));assert.equal(calls.length,2);
  browser.suites[0].specs.pop();
  assert.throws(()=>runUiSelfcheck(root,p,{run}),/范围与计划不一致/);
@@ -87,7 +88,7 @@ test('same candidate reuses exact evidence; changed source invalidates and gate 
 test('pattern entry covers both new pattern fields and nested library with targeted desktop checks',()=>fixture((root,put)=>{
  const prefix='src/components/product-master-v2/';
  put(prefix+'PatternWorkspaceV2.tsx',"import {PatternLibraryV2} from './PatternLibraryV2';export const W=()=> <PatternLibraryV2/>;");
- put(prefix+'PatternLibraryV2.tsx',"import {LibraryPagination} from './LibraryPagination';import {FilterBar} from '../ui/fabric/Workspace';export const PatternLibraryV2=()=> <><FilterBar/><LibraryPagination/></>;");
+ put(prefix+'PatternLibraryV2.tsx',"import {LibraryPagination} from './LibraryPagination';import {FilterBar} from '../ui/fabric/Workspace'; import {RowActions} from '../ui/fabric/RowActions';export const PatternLibraryV2=()=> <><FilterBar/><LibraryPagination/><RowActions/></>;");
  put('tests/ui/pattern-visual-polish.spec.ts','');
  for(const file of ['PatternWorkspaceV2.tsx','PatternLibraryV2.tsx']){
   const plan=buildUiSelfcheckPlan(root,[prefix+file]);
@@ -96,4 +97,20 @@ test('pattern entry covers both new pattern fields and nested library with targe
   const titles=plan.pageCases.filter(t=>t.file.endsWith('pattern-visual-polish.spec.ts')).map(t=>t.title);
   assert.deepEqual(titles,file==='PatternWorkspaceV2.tsx'?['rendered control baseline across pattern views and dialogs 1440','stable tag popovers, checkmarks, keyboard and pending drafts 1440']:['filter custom color management at 1440px','production color dictionary displays all fifteen swatches at 1440px']);
  }
+}));
+
+test('missing actual row actions blocks page acceptance even when the component example exists',()=>fixture((root,put)=>{
+ put(doc,fs.readFileSync(path.join(root,doc),'utf8').replace('<RowActions/>',''));
+ const plan=buildUiSelfcheckPlan(root,[doc]);
+ assert(plan.gaps.some(g=>g.includes('缺少标准 RowActions')));
+ assert(plan.pageCases.some(c=>c.title.includes('actual business row actions')));
+ assert.throws(()=>runUiSelfcheck(root,plan),/范围未闭合/);
+}));
+
+test('application-imported document styles still select their actual page and row action case',()=>fixture((root,put)=>{
+ const style='src/components/document-product-selector/documentBrowser.css';put(style,'.dq-actions{}');
+ const plan=buildUiSelfcheckPlan(root,[style]);
+ assert.deepEqual(plan.gaps,[]);
+ assert.deepEqual(plan.affectedPages.map(p=>p.id),['documents']);
+ assert(plan.pageCases.some(c=>c.title.includes('actual business row actions')));
 }));

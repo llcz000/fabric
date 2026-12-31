@@ -316,7 +316,7 @@ test('one row action opens delete confirmation and cancel or failure preserves t
  const dialog=page.getByRole('alertdialog',{name:'删除选样单？'});
  const writes=()=>page.evaluate(()=>(window as any).scanSelectionFixture.state.writes.length);
  await download.hover();
- expect(await download.getAttribute('title')).toBeNull();
+ await expect(download).not.toHaveAttribute('title',/.+/);await expect(row.getByRole('tooltip',{name:'导出 Excel'})).toBeVisible();
  await deletion.click();
  await expect(dialog).toContainText('林女士 · 2026-10-25');
  await expect(dialog.getByRole('button',{name:'确认删除'})).toHaveCSS('background-color','rgb(179, 57, 36)');await expect(dialog.getByRole('button',{name:'取消',exact:true})).toHaveCSS('border-color',await themeColor(page,'border'));

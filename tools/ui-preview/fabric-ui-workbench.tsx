@@ -138,11 +138,11 @@ function RowActionsDemo(){
  const [notice,setNotice]=useState('');
  const [limited,setLimited]=useState(false);
  const rows=[
-  ['单据列表','销售单 XS-026',['预览','编辑'],['复制为新单','删除']],
+  ['单据列表','销售单 XS-026',['预览','编辑'],limited?['复制为新单']:['复制为新单','删除']],
   ['客户选样','选样单 SY-026',['导出','删除'],[]],
   ['客户档案','江南服饰',['详情','编辑','删除'],[]],
   ['面料库','F002 · 人丝顺纡绉',['编辑','删除'],[]],
-  ['产品库','G0315-1 · 水漾蓝',['看图','换装','编辑'],['分享',limited?'查看删除限制':'删除']]
+  ['产品库','G0315-1 · 水漾蓝',['看图','换装','编辑','分享','删除'],[]]
  ] as const;
  return <div className="wb-row-actions">
   <div className="wb-row"><SegmentedControl label="操作状态" value={limited?'limited':'normal'}
@@ -154,9 +154,10 @@ function RowActionsDemo(){
      label==='查看删除限制'?'该产品已有开单记录，不能删除。':record+' · '+(label==='删除'?'删除前需确认':label)
     )});
     return <tr key={module}><td>{module}</td><td>{record}</td><td>
-     <RowActions label={module} actions={actions.map(label=>({...item(label),label,
+     <RowActions label={module} actions={actions.map(label=>({...item(limited&&module==='产品库'&&label==='删除'?'查看删除限制':label),label,
+      ariaLabel:limited&&module==='产品库'&&label==='删除'?'查看删除限制':undefined,tooltip:limited&&module==='产品库'&&label==='删除'?'查看删除限制':undefined,
       disabledReason:limited&&module==='面料库'&&label==='删除'?'已有产品引用，不能删除':undefined
-     }))} more={more.map(item)}/>
+     }))} more={more.map(label=>({...item(label),icon:label}))}/>
     </td></tr>;
    })}</tbody></DataTable>
    <small role="status">{notice||'点击操作可查看反馈，示例不会修改数据。'}</small>
@@ -246,7 +247,7 @@ export const workbenchExamples:Record<string,[string,ReactNode,string]>={
  BatchActions:['支持逐条勾选、全选、部分选中和恢复本次移除的产品。',<TableDemo mode="batch"/>,'<BatchActions>{actions}</BatchActions>'],
  ConfirmDialog:['取消或按 Esc 保留原内容，确认后直接移除。',<ConfirmDialog/>,'<ConfirmDialog />'],
  Toast:['消息在 4 秒后关闭。失败时可立即重试。',<Toast/>,'<Toast />'],
- RowActions:['常用操作使用无边框图标按钮，悬停或键盘聚焦查看名称。低频操作收进更多。切换到「存在引用」可查看删除限制。',<RowActionsDemo/>,'<RowActions label="单据列表" actions={primary} more={secondary} />'],
+ RowActions:['常用操作使用无边框图标按钮，悬停或键盘聚焦查看名称。低频操作至少两项才收进更多；单一动作直接展示图标。切换到「存在引用」可查看删除限制。',<RowActionsDemo/>,'<RowActions label="单据列表" actions={primary} more={secondary} />'],
  ActionMenu:['点击或使用上下方向键选操作，Esc 关闭。',<MenuDemo/>,'<ActionMenu actions={actions} />'],
  SegmentedControl:['同一批产品切换平铺和列表视图。',<ViewDemo/>,'<SegmentedControl label="视图" items={views} value={view} onChange={setView}/>'],
  StatCard:['切换统计周期，对比选样单、客户和选样次数。数值为演示数据。',<StatDemo/>,'<StatCard />'],

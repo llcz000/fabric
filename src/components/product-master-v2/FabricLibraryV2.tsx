@@ -1,3 +1,4 @@
+import {RowActions,type RowAction} from '../ui/fabric/RowActions';
 import {SearchInput,Input,Select,Button,Dialog,FormField} from '../ui/fabric';
 import {DataTable,FilterBar,useDesktopControls} from '../ui/fabric/Workspace';
 import {useV2LeaveProtection} from './useV2LeaveProtection';
@@ -199,12 +200,10 @@ export function FabricV2Table({
      {item.productCount}</button>:
      <span title="关联产品数量由服务器统计">{item.productCount}</span>}</td>;
    case 'actions':return <td className="col-actions px-3 py-3 text-right">
-    {canManage?<div className="inline-flex gap-2">
-     {onEdit?<button type="button" className="v2-icon-button" aria-label="编辑" title="编辑面料" onClick={()=>onEdit(item)}><ActionIcon name="edit"/></button>:null}
-     {onDelete?<button type="button" className="v2-icon-button v2-icon-danger" aria-label="删除"
-      title={item.productCount>0?'已有产品引用，不可删除':'删除面料'}
-      disabled={item.productCount>0} onClick={()=>onDelete(item)}><ActionIcon name="delete"/></button>:null}
-    </div>:<span className="text-slate-400">只读</span>}
+    {canManage?<RowActions label={'面料操作 '+item.fabricNo} actions={[
+     ...(onEdit?[{label:'编辑',tooltip:'编辑面料',onSelect:()=>onEdit(item)} as RowAction]:[]),
+     ...(onDelete?[{label:'删除',tooltip:'删除面料',danger:true,disabledReason:item.productCount>0?'已有产品引用，不可删除':undefined,onSelect:()=>onDelete(item)} as RowAction]:[])
+    ]}/>:<span className="text-slate-400">只读</span>}
    </td>;
    default:return null;
   }

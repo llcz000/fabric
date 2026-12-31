@@ -1,3 +1,4 @@
+import {RowActions,type RowAction} from '../ui/fabric/RowActions';
 import {DataTable,TileGrid,useDesktopControls} from '../ui/fabric/Workspace';
 import {SamplePatternThumbnail} from './SamplePatternThumbnail';
 import { ActionIcon } from './ActionIcon';
@@ -25,7 +26,7 @@ const cardColumns:LibraryColumn<SampleCard>[]=[
 ];
 const CARD_COLUMN_KEY='fabric.v2.library.columns.sampleCard';
 const cardColumnWidths:Record<string,string|undefined>={
- cardNo:'160px',colorways:'360px',description:'166px',composition:undefined,weight:'100px',width:'96px',actions:'160px'
+ cardNo:'160px',colorways:'360px',description:'166px',composition:undefined,weight:'100px',width:'96px',actions:'172px'
 };
 
 function CardQrZoom({card,QrRenderer,onClose}:{card:SampleCard;QrRenderer:SampleCardQrRenderer;onClose():void}){
@@ -77,11 +78,11 @@ export function SampleCardTable({page,selectedIds,onToggle,onPageAll,onPage,onCo
   </div>
   {!c.colorways?.length&&<span className="card-text-muted">暂无关联配色</span>}
  </>;
- const actions=(c:SampleCard)=><div className="card-entry-actions" aria-label={'色卡操作 '+c.cardNo}>
-    <button type="button" aria-label={'放大色卡二维码 '+c.cardNo} onClick={()=>setQrCard(c)} className="v2-icon-button" title="查看二维码"><ActionIcon name="qr"/></button>
-    {onShare&&<button type="button" disabled={busy||!c.isActive} className="v2-icon-button" title="分享花型产品" aria-label={'分享花型产品 '+c.cardNo} onClick={()=>onShare(c)}><ActionIcon name="share"/></button>}
-    {onRetire&&<button type="button" disabled={busy} className="v2-icon-button v2-icon-danger" title="删除色卡" aria-label={'删除色卡 '+c.cardNo} onClick={()=>onRetire(c)}><ActionIcon name="delete"/></button>}
- </div>;
+ const actions=(c:SampleCard)=><div className="card-entry-actions"><RowActions label={'色卡操作 '+c.cardNo} actions={[
+  {label:'二维码',ariaLabel:'放大色卡二维码 '+c.cardNo,tooltip:'查看二维码',onSelect:()=>setQrCard(c)},
+  ...(onShare?[{label:'分享',ariaLabel:'分享花型产品 '+c.cardNo,tooltip:'分享花型产品',disabled:busy||!c.isActive,onSelect:()=>onShare(c)} as RowAction]:[]),
+  ...(onRetire?[{label:'删除',ariaLabel:'删除色卡 '+c.cardNo,tooltip:'删除色卡',danger:true,disabled:busy,onSelect:()=>onRetire(c)} as RowAction]:[])
+ ]}/></div>;
  const selection=(c:SampleCard,productNo?:string)=><input type="checkbox" aria-label={'选择色卡 '+c.cardNo+(productNo?' 整卡 · '+productNo:'')} checked={selectedIds.includes(c.id)}
   disabled={busy} onChange={event=>onToggle(c.id,event.target.checked)}/>;
  const renderCell=(c:SampleCard,key:string)=>{

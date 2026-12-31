@@ -47,36 +47,60 @@ export function useDesktopControls(){
  return React.useSyncExternalStore(subscribeDesktop,()=>typeof window!=='undefined'&&!!window.matchMedia?.(desktopQuery).matches,()=>false);
 }
 
-type MenuAction={label:string;ariaLabel?:string;danger?:boolean;onSelect:(trigger:HTMLButtonElement)=>void};
-export function ActionMenu({actions,menuClassName,label="更多操作",disabled,alignEnd,iconTrigger=false,iconVariant='secondary'}:{
- actions:MenuAction[];menuClassName?:string;label?:string;disabled?:boolean;alignEnd?:boolean;iconTrigger?:boolean;iconVariant?:'secondary'|'quiet';
+export type MenuAction={label:string;ariaLabel?:string;danger?:boolean;disabled?:boolean;disabledReason?:string;onSelect:(trigger:HTMLButtonElement)=>void};
+export function ActionMenu({actions,menuClassName,label="更多操作",disabled,alignEnd,iconTrigger=false,iconVariant='secondary',viewportPopover=false}:{
+ actions:MenuAction[];menuClassName?:string;label?:string;disabled?:boolean;alignEnd?:boolean;iconTrigger?:boolean;iconVariant?:'secondary'|'quiet';viewportPopover?:boolean;
 }){
  const [open,setOpen]=useState(false);
- const root=useRef<HTMLDivElement>(null);
- function close(){
-  root.current?.querySelector('button')?.focus();
+ const root=useRef<HTMLDivElement>(null),menu=useRef<HTMLDivElement>(null);
+ const trigger=()=>root.current?.querySelector<HTMLButtonElement>('button[aria-haspopup=menu]');
+ function close(restore=true){
+  if(restore)trigger()?.focus({preventScroll:true});
   setOpen(false);
  }
- React.useEffect(()=>{
-  if(open)root.current?.querySelector<HTMLButtonElement>('[role=menuitem]')?.focus();
- },[open]);
+ React.useLayoutEffect(()=>{
+  if(!open||disabled)return;
+  const panel=menu.current,button=trigger();if(!panel||!button)return;
+  if(!viewportPopover){panel.querySelector<HTMLButtonElement>('[role=menuitem]:not([disabled])')?.focus();return;}
+  if(!panel.matches(':popover-open'))panel.showPopover();
+  const place=()=>{
+   const rect=button.getBoundingClientRect(),margin=8,gap=5;
+   const width=window.visualViewport?.width??window.innerWidth,height=window.visualViewport?.height??window.innerHeight;
+   panel.style.maxWidth=Math.max(0,width-margin*2)+'px';panel.style.maxHeight=Math.max(44,height-margin*2)+'px';
+   const below=height-rect.bottom-gap-margin,above=rect.top-gap-margin;
+   const up=below<panel.offsetHeight&&above>below;
+   panel.style.maxHeight=Math.max(44,up?above:below)+'px';
+   const left=alignEnd?rect.right-panel.offsetWidth:rect.left;
+   panel.style.left=Math.max(margin,Math.min(left,width-panel.offsetWidth-margin))+'px';
+   panel.style.top=Math.max(margin,up?rect.top-gap-panel.offsetHeight:rect.bottom+gap)+'px';
+  };
+  place();
+  const observer=new ResizeObserver(place);observer.observe(button);observer.observe(panel);
+  const outside=(event:Event)=>{if(event.target instanceof Node&&!root.current?.contains(event.target))close(false);};
+  document.addEventListener('pointerdown',outside,true);
+  window.addEventListener('resize',place);window.addEventListener('scroll',place,true);window.visualViewport?.addEventListener('resize',place);
+  panel.querySelector<HTMLButtonElement>('[role=menuitem]:not([disabled])')?.focus({preventScroll:true});
+  return()=>{observer.disconnect();document.removeEventListener('pointerdown',outside,true);window.removeEventListener('resize',place);window.removeEventListener('scroll',place,true);window.visualViewport?.removeEventListener('resize',place);if(panel.matches(':popover-open'))panel.hidePopover();};
+ },[open,disabled,viewportPopover,alignEnd]);
  return <div className="fu-action-menu" ref={root}
-  onBlur={event=>{if(!event.currentTarget.contains(event.relatedTarget))setOpen(false)}}
+  onBlur={event=>{if(!event.currentTarget.contains(event.relatedTarget))close(false)}}
   onKeyDown={event=>{
    if(!open)return;
-   if(event.key==='Escape'){event.stopPropagation();close();return;}
-   if(event.key!=='ArrowUp'&&event.key!=='ArrowDown')return;
+   if(event.key==='Escape'){event.preventDefault();event.stopPropagation();close();return;}
+   if(event.key!=='ArrowUp'&&event.key!=='ArrowDown'&&event.key!=='Home'&&event.key!=='End')return;
    event.preventDefault();
-   const list=Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('[role=menuitem]'));
+   const list=Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('[role=menuitem]:not([disabled])'));
+   if(!list.length)return;
    const index=list.indexOf(document.activeElement as HTMLButtonElement);
-   list[(index+(event.key==='ArrowDown'?1:-1)+list.length)%list.length]?.focus();
+   list[event.key==='Home'?0:event.key==='End'?list.length-1:(index+(event.key==='ArrowDown'?1:-1)+list.length)%list.length]?.focus({preventScroll:true});
   }}>
   {iconTrigger?<Tooltip text="更多操作"><IconButton variant={iconVariant} disabled={disabled} label={label} aria-expanded={open}
    aria-haspopup="menu" onClick={()=>setOpen(!open)}><Ellipsis size={17}/></IconButton></Tooltip>:
    <Button variant="secondary" disabled={disabled} aria-label={label} aria-expanded={open} aria-haspopup="menu" onClick={()=>setOpen(!open)}><Ellipsis size={18}/></Button>}
-  {open&&!disabled&&<div style={alignEnd?{left:'auto',right:0}:undefined} className={menuClassName} role="menu" aria-label="更多操作">
+  {open&&!disabled&&<div ref={menu} popover={viewportPopover?'manual':undefined} style={!viewportPopover&&alignEnd?{left:'auto',right:0}:undefined} className={menuClassName} role="menu" aria-label="更多操作">
    {actions.map(action=><button key={action.label} type="button" role="menuitem" aria-label={action.ariaLabel}
-    data-danger={action.danger} onClick={event=>{close();action.onSelect(event.currentTarget)}}>{action.label}</button>)}
+    title={action.disabledReason??action.label} disabled={action.disabled||!!action.disabledReason} data-danger={action.danger}
+    onClick={event=>{const from=viewportPopover?trigger()??event.currentTarget:event.currentTarget;close();action.onSelect(from)}}>{action.label}</button>)}
   </div>}
  </div>;
 }

@@ -23,8 +23,10 @@ const fake:CatalogProduct={
 test('product row has an opt-in share current product action',()=>{
  const props={page:{items:[fake],total:1,limit:50,offset:0},patternUrls:new Map<string,string>(),onPatternPreview:()=>{},onProductImages:()=>{},onPage:()=>{}};
  const html=renderToStaticMarkup(React.createElement(CatalogV2Table,{...props,onShare:()=>{}}));
- assert(html.includes('分享花型产品 '+fake.productNo));
- assert(!renderToStaticMarkup(React.createElement(CatalogV2Table,props)).includes('分享花型产品'));
+ assert(html.includes('aria-label="分享花型产品 '+fake.productNo+'"'));
+ assert(!html.includes('aria-haspopup="menu"'));
+ const absent=renderToStaticMarkup(React.createElement(CatalogV2Table,props));
+ assert(!absent.includes('aria-label="分享花型产品')&&!absent.includes('aria-haspopup="menu"'));
 });
 test('AC-97 legacy sampling flags do not reintroduce sampling or activation badges',()=>{
  const noSamples={...fake,isAvailableForSampling:false,isSelectable:true,isActive:true};
@@ -40,7 +42,7 @@ test('product table fits its container without column settings and wraps long na
  }));
  assert(!html.includes('min-w-[1220px]')&&!html.includes('列设置'));
  assert(html.includes('prd-table-wrap')&&html.includes('clamp(80px,10%,156px)'));
- assert(html.includes('data-prd-tip="查看产品图"'));
+ assert(!html.includes('title="查看产品图"')&&html.includes('class="fu-button fu-icon"')&&html.includes('aria-label="查看产品图'));
  assert(!html.includes('data-prd-tip="'+composition+'"')&&!html.includes('title="'+composition+'"'));
  assert(!html.includes('data-prd-tip="'+row.fabricName+'"')&&!html.includes('title="'+row.fabricName+'"'));
  assert(!html.includes('data-prd-full'));
@@ -270,4 +272,14 @@ test('PERF-03 preview reuse is scoped to session and size, failed reads are not 
  await assert.rejects(readSessionPreview(b,'thumbnail',async()=>{throw Error('offline');}));
  await readSessionPreview(b,'thumbnail',load);
  assert.equal(reads,4);
+});
+
+test('product delete is directly reachable; order protection keeps the same trash icon and share never occupies a single action menu',()=>{
+ const props={page:{items:[fake,{...fake,id:'54',productNo:'G018-1-F018',hasOrderReference:true}],total:2,limit:50,offset:0},patternUrls:new Map<string,string>(),onPatternPreview:()=>{},onProductImages:()=>{},onPage:()=>{},onDeleteRequest:()=>{},onShare:()=>{}};
+ const html=renderToStaticMarkup(React.createElement(CatalogV2Table,{...props,canManage:true}));
+ assert(html.includes('aria-label="删除"')&&html.includes('aria-label="查看删除限制"'));
+ assert.equal(html.match(/lucide-trash-2/g)?.length,2);
+ assert(!html.includes('aria-haspopup="menu"'));
+ const readOnly=renderToStaticMarkup(React.createElement(CatalogV2Table,{...props,canManage:false}));
+ assert(!readOnly.includes('aria-label="删除"')&&!readOnly.includes('aria-label="查看删除限制"'));
 });

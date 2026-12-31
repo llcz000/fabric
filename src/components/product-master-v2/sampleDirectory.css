@@ -154,23 +154,7 @@
 .sample-directory-contact { overflow-wrap: anywhere; padding-right: 8px; }
 .sample-directory-number,.sample-directory-date,.sample-todo-date { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .sample-directory-row-heading>span:last-child { padding-left: 8px; }
-.sample-directory-row-actions { justify-content: flex-end; gap: 4px; }
-.sample-directory .sample-directory-row-actions button.sample-directory-control { min-height: var(--sample-row-control-height); padding-inline: 6px; }
-.sample-directory .sample-directory-row-actions .sample-directory-row-export { min-width: var(--sample-row-control-height); }
-.sample-directory .sample-directory-row-actions .sample-directory-row-delete {
-  flex-shrink: 0;
-  width: var(--sample-row-control-height);
-  min-width: var(--sample-row-control-height);
-  height: var(--sample-row-control-height);
-  border-color: transparent;
-  background: transparent;
-  color: var(--sample-muted);
-}
-.sample-directory .sample-directory-row-delete:hover:not(:disabled),
-.sample-directory .sample-directory-row-delete:active:not(:disabled) {
-  background: var(--sample-danger-hover);
-  color: var(--sample-danger-ink);
-}
+.sample-directory-row-actions { justify-content: flex-end; }
 .sample-directory-empty { padding: 28px 12px; text-align: center; color: var(--sample-muted); }
 .sample-directory-batch { gap: 4px; }
 .sample-directory-selected { margin-inline-end: 4px; color: var(--sample-muted); font-size: 13px; white-space: nowrap; font-variant-numeric: tabular-nums; }
@@ -196,7 +180,7 @@
   .sample-directory .sample-directory-create { padding-inline: 8px; }
   .sample-directory .sample-directory-tabs button { padding-inline: 4px; }
   .sample-directory-row-heading,.sample-todo-heading { display: none; }
-  .sample-directory-row { grid-template-columns: var(--sample-check-column,) minmax(0, 1fr) 88px; column-gap: 4px; padding-inline: 8px; }
+  .sample-directory-row { grid-template-columns: var(--sample-check-column,) minmax(0, 1fr) calc(2 * var(--fu-touch-height) + var(--fu-space-1)); column-gap: 4px; padding-inline: 8px; }
   .sample-directory-fields {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(22px, auto) auto;
@@ -217,7 +201,6 @@
   .sample-directory-date { grid-area: date; justify-self: end; }
   .sample-directory-number { grid-area: number; justify-self: end; max-width: 7ch; }
   .sample-directory-quantity { grid-area: count; }
-  .sample-directory-row-actions { gap: 0; }
   .sample-directory-batch {
     position: fixed;
     z-index: 1;

@@ -1,3 +1,4 @@
+import {RowActions,type RowAction} from '../ui/fabric/RowActions';
 import {SearchInput,Button,Pagination,Checkbox} from '../ui/fabric';
 import {FilterBar,BatchActions} from '../ui/fabric/Workspace';
 import {useSampleCardExport} from './useSampleCardExport';
@@ -137,10 +138,11 @@ export function SampleSessionDirectory({apiFetch,onRegisterLeaveGuard,resolveIma
      <span className="sample-directory-quantity">{item.selectedProductCount===undefined?'—':item.selectedProductCount} 款 / {item.selectedCardCount===undefined?'—':item.selectedCardCount} 张色卡</span>
     </div>
     <div className="sample-directory-row-actions" data-row-actions>
-     <Button variant="quiet" aria-label={'导出 Excel '+item.customerReference} className="sample-directory-control sample-directory-row-export" disabled={busy||item.selectedProductCount===0} onClick={()=>void exportCards(item)}>导出</Button>
-     {(item.canDelete??(item.canManage!==false))&&
-      <Button variant="quiet" aria-label={'删除选样单 '+item.customerReference} className="fu-icon sample-directory-control sample-directory-row-delete" disabled={busy} onClick={()=>void remove(item)}><ActionIcon name="delete"/></Button>}
-   </div>
+     <RowActions label={'选样单操作 '+item.customerReference} busy={busy} actions={[
+      {label:'导出',ariaLabel:'导出 Excel '+item.customerReference,tooltip:'导出 Excel',disabled:item.selectedProductCount===0,onSelect:()=>void exportCards(item)},
+      ...((item.canDelete??(item.canManage!==false))?[{label:'删除',ariaLabel:'删除选样单 '+item.customerReference,tooltip:'删除选样单',danger:true,onSelect:()=>void remove(item)} as RowAction]:[])
+     ]}/>
+    </div>
    </article>)}</div>}{!data.items.length&&<p className="sample-directory-empty">{query?<>没有匹配的选样单 <Button variant="quiet" onClick={()=>{setDraft('');applyQuery('');searchInput.current?.focus();}}>清除搜索</Button></>:'暂无选样单，点击新建开始选样'}</p>}</>:null;
   return <><section aria-label="客户选样" className="sample-directory">
    <header className="sample-directory-header">

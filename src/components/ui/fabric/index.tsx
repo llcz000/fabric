@@ -1,5 +1,5 @@
 import {GalleryTabs,type TabProps} from '../../product-master-v2/GalleryTabs';
-import React, {useId, useRef, useState, type ComponentProps, type ReactNode} from 'react';
+import React, {useEffect, useId, useRef, useState, type ComponentProps, type ReactNode} from 'react';
 import * as Modal from '@radix-ui/react-dialog';
 import {CalendarDays, ChevronLeft, ChevronRight, Check, Inbox, LoaderCircle, Search, X} from 'lucide-react';
 import {DialogDismissButton} from '../DialogDismissButton';
@@ -124,12 +124,55 @@ function Layer({title,description,open,onOpenChange,children,footer,trigger,draw
 export function Dialog(props:LayerProps){return <Layer {...props}/>;}
 export function Drawer(props:LayerProps){return <Layer {...props} drawer/>;}
 export function Tabs(props:TabProps){return <GalleryTabs {...props}/>;}
+// One accessible, viewport-positioned tooltip at a time, including inside sticky/scrolling tables.
+let activeTooltip:((visible:boolean)=>void)|undefined;
 export function Tooltip({text,children}:{text:string;children:ReactNode}){
   const id=useId(),[visible,setVisible]=useState(false);
-  return <span className="fu-tip" onMouseEnter={()=>setVisible(true)} onMouseLeave={()=>setVisible(false)}
-    onFocus={()=>setVisible(true)} onBlur={()=>setVisible(false)} onKeyDown={e=>{if(visible&&e.key==='Escape'){e.stopPropagation();setVisible(false);}}}>
-    {React.isValidElement<{'aria-describedby'?:string}>(children)?React.cloneElement(children,{'aria-describedby':id}):children}
-    <span id={id} role="tooltip" hidden={!visible}>{text}</span>
+  const anchor=useRef<HTMLSpanElement>(null),tip=useRef<HTMLSpanElement>(null);
+  function show(){
+    if(activeTooltip!==setVisible)activeTooltip?.(false);
+    activeTooltip=setVisible;setVisible(true);
+  }
+  function hide(){
+    if(activeTooltip===setVisible)activeTooltip=undefined;
+    setVisible(false);
+  }
+  useEffect(()=>()=>{if(activeTooltip===setVisible)activeTooltip=undefined;},[]);
+  useEffect(()=>{
+    const target=anchor.current,panel=tip.current;
+    if(!visible||!target||!panel)return;
+    if(typeof panel.showPopover==='function'&&!panel.matches(':popover-open'))panel.showPopover();
+    const place=()=>{
+      const r=target.getBoundingClientRect(),v=window.visualViewport;
+      const left=v?.offsetLeft??0,top=v?.offsetTop??0,width=v?.width??document.documentElement.clientWidth,height=v?.height??document.documentElement.clientHeight;
+      const gap=8;
+      const w=panel.offsetWidth,h=panel.offsetHeight;
+      const x=Math.min(left+width-w-gap,Math.max(left+gap,r.left+(r.width-w)/2));
+      const y=r.top-h-gap>=top+gap?r.top-h-gap:r.bottom+gap;
+      panel.style.left=Math.max(left+gap,x)+'px';
+      panel.style.top=Math.max(top+gap,Math.min(top+height-h-gap,y))+'px';
+    };
+    const dismiss=()=>{if(activeTooltip===setVisible)activeTooltip=undefined;setVisible(false);};
+    const onScroll=()=>{
+      const r=target.getBoundingClientRect();
+      // Keyboard focus may itself scroll a row into view. Keep that tip attached,
+      // but dismiss a mouse tip or a target that was scrolled out of the viewport.
+      if(target.contains(document.activeElement)&&r.bottom>0&&r.top<window.innerHeight&&r.right>0&&r.left<window.innerWidth)place();
+      else dismiss();
+    };
+    place();window.addEventListener('resize',place);window.addEventListener('scroll',onScroll,true);
+    window.visualViewport?.addEventListener('resize',place);
+    window.visualViewport?.addEventListener('scroll',onScroll);
+    return()=>{
+      window.removeEventListener('resize',place);window.removeEventListener('scroll',onScroll,true);
+      window.visualViewport?.removeEventListener('resize',place);window.visualViewport?.removeEventListener('scroll',onScroll);
+      if(typeof panel.hidePopover==='function'&&panel.matches(':popover-open'))panel.hidePopover();
+    };
+  },[visible,text]);
+  return <span ref={anchor} className="fu-tip" onMouseEnter={show} onMouseLeave={hide}
+    onFocus={show} onBlur={hide} onClick={hide} onKeyDown={e=>{if(visible&&e.key==='Escape'){e.stopPropagation();hide();}}}>
+    {React.isValidElement<{'aria-describedby'?:string;title?:string}>(children)?React.cloneElement(children,{'aria-describedby':[children.props['aria-describedby'],id].filter(Boolean).join(' '),title:undefined}):children}
+    <span ref={tip} id={id} role="tooltip" popover="manual" hidden={!visible}>{text}</span>
   </span>;
 }
 export function Badge({tone='neutral',children}:{tone?:'neutral'|'info'|'success'|'warning'|'danger';children:ReactNode}){

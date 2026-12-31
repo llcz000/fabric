@@ -137,9 +137,19 @@ if(mode==='--serve'||checking){
    await shot('buttons');
    assert.equal(await p.locator('button:disabled').count()>=3,true);
    await button('保存').click();assert(await button('保存中').isDisabled());
-   await button('查看统计规则').focus();await p.getByRole('tooltip').waitFor();
+   const info=button('查看统计规则');
+   await info.evaluate(el=>{el.closest('.fu-tip').style.overflow='hidden';});
+   await info.focus();const tip=p.getByRole('tooltip');await tip.waitFor();
+   assert.equal(await info.getAttribute('title'),null);
+   assert.equal(await p.locator('.fu-tip [role=tooltip]:popover-open').count(),1);
+   assert(await tip.evaluate(el=>{
+    const r=el.getBoundingClientRect();el.style.pointerEvents='auto';
+    try{return document.elementFromPoint(r.x+r.width/2,r.y+6)===el&&document.elementFromPoint(r.x+r.width/2,r.bottom-6)===el;}
+    finally{el.style.pointerEvents='';}
+   }));
    await p.keyboard.press('Escape');assert.equal(await p.getByRole('tooltip').count(),0);
-   checks.push('操作、加载锁定、键盘提示');
+   await info.evaluate(el=>{el.closest('.fu-tip').style.overflow='';});
+   checks.push('操作、加载锁定、键盘提示、独立浮层无裁切与重复 title');
    }
    if(want('输入与选择')){
    await visit('输入与选择');const search=p.getByLabel('搜索面料');
@@ -367,6 +377,11 @@ if(mode==='--serve'||checking){
    assert.equal(await button('更多操作').innerText(),'');await button('更多操作').click();
    const focusedMenu=()=>p.locator('[role=menuitem]:focus').innerText();
    assert.equal(await focusedMenu(),'置顶选样单');
+   const menuWidths=await p.getByRole('menu').evaluate(el=>{
+    const css=getComputedStyle(el),width=el.clientWidth-parseFloat(css.paddingLeft)-parseFloat(css.paddingRight);
+    return Array.from(el.querySelectorAll('[role=menuitem]')).every(b=>Math.abs(b.getBoundingClientRect().width-width)<=1);
+   });
+   assert(menuWidths,'menu option fills the entire content width');
    await p.keyboard.press('ArrowDown');assert.equal(await focusedMenu(),'展开详情');
    await p.keyboard.press('Enter');assert((await demo('ActionMenu').innerText()).includes('江南服饰'));
    await button('列表').click();await p.getByRole('table',{name:'产品列表'}).waitFor();assert.equal(await p.locator('.wb-product-list tbody tr').count(),4);await shot('list');
@@ -374,7 +389,7 @@ if(mode==='--serve'||checking){
    const row=name=>rows.getByRole('group',{name,exact:true});
    assert.equal(await rows.locator('tbody tr').count(),5);
    const controls=rows.locator('.fu-row-actions button');
-   assert.equal(await controls.count(),14);
+   assert.equal(await controls.count(),15);
    assert(await controls.evaluateAll(nodes=>nodes.every(b=>b.matches('.fu-button.fu-icon')&&b.getAttribute('aria-label')&&b.querySelector('svg')&&b.offsetWidth===40&&b.offsetHeight===40)));
    assert(await controls.evaluateAll(nodes=>nodes.every(b=>b.getAttribute('data-variant')==='quiet'&&getComputedStyle(b).borderTopColor==='rgba(0, 0, 0, 0)')),'row icon buttons are visually borderless');
    await rows.getByRole('button',{name:'编辑',exact:true}).first().hover();
@@ -389,31 +404,35 @@ if(mode==='--serve'||checking){
    await p.keyboard.press('Escape');
    await exportAction.click();
    await rows.getByText('选样单 SY-026 · 导出').waitFor();
+   await button('单据列表更多操作').click();
+   await p.keyboard.press('Escape');assert(await button('单据列表更多操作').evaluate(el=>document.activeElement===el));
    await rows.getByText('存在引用',{exact:true}).click();
+   assert.equal(await row('单据列表').getByRole('button',{name:'单据列表更多操作'}).count(),0);
+   await row('单据列表').getByRole('button',{name:'复制为新单'}).click();
+   await rows.getByText('销售单 XS-026 · 复制为新单').waitFor();
    const locked=row('面料库').getByRole('button',{name:'删除'});
    assert(await locked.isDisabled());
    await locked.hover();
    await rows.getByRole('tooltip',{name:'已有产品引用，不能删除'}).waitFor();
-   await button('产品库更多操作').click();
-   await p.keyboard.press('Escape');assert(await button('产品库更多操作').evaluate(el=>document.activeElement===el));
-   await button('产品库更多操作').click();
-   await rows.getByRole('menuitem',{name:'查看删除限制'}).click();
+   assert.equal(await button('产品库更多操作').count(),0);
+   await rows.getByRole('button',{name:'查看删除限制'}).click();
    await rows.getByText('该产品已有开单记录，不能删除。').waitFor();
    await rows.getByText('常规',{exact:true}).click();
    await rows.screenshot({path:dir+'/row-actions.png'});
-   checks.push('五页行操作同款、受限状态、菜单键盘与焦点恢复');
+   checks.push('五页行操作同款、受限状态、唯一菜单项直出及焦点恢复');
    for(const width of [360,390]){
     const phone=await browser.newPage({viewport:{width,height:844},hasTouch:true,isMobile:true});
     try{await phone.goto(url+'#mobile-row-actions');
      const area=phone.locator('#RowActions');await area.getByRole('group',{name:'面料库',exact:true}).waitFor();
-     assert(await area.locator('.fu-row-actions button').evaluateAll(nodes=>nodes.length===14&&nodes.every(b=>b.offsetWidth>=44&&b.offsetHeight>=44&&getComputedStyle(b).borderTopColor==='rgba(0, 0, 0, 0)')));
+     assert(await area.locator('.fu-row-actions button').evaluateAll(nodes=>nodes.length===15&&nodes.every(b=>b.offsetWidth>=44&&b.offsetHeight>=44&&getComputedStyle(b).borderTopColor==='rgba(0, 0, 0, 0)')));
      assert(await phone.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
      await area.getByRole('group',{name:'面料库',exact:true}).getByRole('button',{name:'编辑',exact:true}).tap();
      await area.getByText('F002 · 人丝顺纡绉 · 编辑').waitFor();
-     await area.getByRole('button',{name:'产品库更多操作',exact:true}).tap();
+     await area.getByRole('button',{name:'单据列表更多操作',exact:true}).tap();
      const menu=area.getByRole('menu');await menu.waitFor();
      assert(await menu.evaluate(el=>{const b=el.getBoundingClientRect();return b.left>=0&&b.right<=innerWidth+1;}));
-     await menu.getByRole('menuitem',{name:'分享'}).tap();await area.getByText('G0315-1 · 水漾蓝 · 分享').waitFor();
+     await menu.getByRole('menuitem',{name:'复制为新单'}).tap();
+     await area.getByRole('group',{name:'产品库',exact:true}).getByRole('button',{name:'分享',exact:true}).tap();await area.getByText('G0315-1 · 水漾蓝 · 分享').waitFor();
      await phone.screenshot({path:dir+'/row-actions-phone-'+width+'.png',fullPage:true});
     }finally{await phone.close();}
    }

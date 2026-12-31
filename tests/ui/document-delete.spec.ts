@@ -6,7 +6,7 @@ test('document deletion needs one confirmation without retyping the number, at d
  for(const width of [1440,360]){
   await page.setViewportSize({width,height:900});await page.goto(entry);
   const more=page.getByRole('button',{name:'更多操作',exact:true});
-  if(width===1440){
+  {
    await expect(more).toHaveAttribute('aria-haspopup','menu');
    await expect(more).toHaveText('');
    await expect(more.locator('svg')).toBeVisible();
@@ -15,7 +15,7 @@ test('document deletion needs one confirmation without retyping the number, at d
    await expect(page.getByRole('menu')).toBeInViewport({ratio:1});
    await page.keyboard.press('Escape');await expect(more).toBeFocused();
   }
-  const remove=page.getByRole(width===1440?'menuitem':'button',{name:'确认删除',exact:true});await more.click();await remove.click();
+  const remove=page.getByRole('menuitem',{name:'确认删除',exact:true});await more.click();await remove.click();
   const dialog=page.getByRole('dialog',{name:'确认删除单据'});
   await expect(dialog).toBeVisible();await expect(dialog).toContainText('XS20261029-047');
   await expect(dialog.getByRole('textbox')).toHaveCount(0);

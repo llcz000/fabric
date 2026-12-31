@@ -140,7 +140,7 @@ body:has(.prd-media-dialog[open]){overflow:hidden}
 .prd-library .prd-table :is(th,td):is(:first-child,:nth-child(7),:last-child){text-align:center}
 .prd-library .prd-table td:nth-child(2){overflow-wrap:anywhere}
 .prd-library .prd-table td.col-actions>div{gap:4px;align-items:center}
-.prd-library .prd-table td.col-actions button{min-width:40px;width:40px;padding-inline:0}
+.prd-library .prd-table td.col-actions button.fu-icon{min-width:40px;width:40px;padding-inline:0}
 .prd-counts i{font-style:normal}
 .prd-counts span{white-space:nowrap}
 @container (max-width:1200px){
@@ -161,7 +161,7 @@ body:has(.prd-media-dialog[open]){overflow:hidden}
  .prd-library .prd-table col:nth-child(2){width:120px!important}
  .prd-library .prd-table col:nth-child(3){width:140px!important}
  .prd-library .prd-table col:last-child{width:248px!important}
- .prd-library .prd-table td.col-actions button{min-width:44px;min-height:44px;width:44px}
+ .prd-library .prd-table td.col-actions button.fu-icon{min-width:44px;min-height:44px;width:44px}
  .prd-form{min-width:0;gap:12px}
  .prd-panel,.prd-pair>section{padding:12px}
  .prd-form .prd-pair{gap:12px}

@@ -12,7 +12,9 @@ const ts=createRequire(import.meta.url)('typescript');
 const pm='src/components/product-master-v2/',docs='src/components/document-product-selector/';
 const pagination='tests/ui/library-pagination.spec.ts',cross='tests/ui/card-colorway-flow.spec.ts';
 const tablePages=new Set(['cards','products','fabrics','customers','documents','samples']);
-const page=(id,source,pager)=>({id,source,required:['FilterBar',...(tablePages.has(id)?['DataTable']:[]),...(pager?['Pagination']:[])],
+const rowActionPages=new Set(['models','cards','patterns','products','fabrics','customers','documents','samples','members']);
+const rowActionActualCase={file:'tests/ui/mobile-library-actions.spec.ts',title:'actual business row actions use the approved borderless icon component 1440px'};
+const page=(id,source,pager)=>({id,source,required:['FilterBar',...(tablePages.has(id)?['DataTable']:[]),...(pager?['Pagination']:[]),...(rowActionPages.has(id)?['RowActions']:[])],
  cases:pager?[{file:id==='patterns'?'tests/ui/pattern-pagination.spec.ts':id==='samples'?'tests/ui/sample-directory.spec.ts':pagination,title:pager}]:[{file:cross,title:'桌面统一控件 '+id}],
  cross:{file:cross,title:'桌面统一控件 '+id}});
 export const desktopPages=[
@@ -26,12 +28,16 @@ export const desktopPages=[
  page('documents',docs+'V2DocumentBrowser.tsx','单据查询桌面双分页同步，跳转保留已查询条件，调整条数回到首页'),
  page('stats',docs+'V2DocumentStats.tsx'),
  page('samples',pm+'SampleBusinessWorkspaceV2.tsx','选样单上下分页同步、直接跳转、搜索回首页 1440'),
+ {id:'members',source:pm+'V2MemberManager.tsx',required:['RowActions'],cases:[rowActionActualCase],cross:rowActionActualCase},
 ];
 // Upstream assembly and common style are real consumers, not descendants of a leaf page.
 const pageAssemblySources=new Map([
  [pm+'FabricImportV2.tsx',['fabrics']],
  [pm+'V2App.tsx',desktopPages.map(p=>p.id)],
- [pm+'v2Experience.css',desktopPages.map(p=>p.id)]
+ [pm+'v2Experience.css',desktopPages.map(p=>p.id)],
+ ['src/components/customers/customerWorkspace.css',['customers']],
+ [docs+'documentBrowser.css',['documents']],
+ [pm+'sampleDirectory.css',['samples']]
 ]);
 const aliases=new Map([
  [pm+'LibraryPagination.tsx',new Map([['LibraryPagination','Pagination']])],
@@ -138,6 +144,7 @@ export function buildUiSelfcheckPlan(root,files,{pages=desktopPages}={}){
   const knownInternal=/^src\/components\/(?:product-master-v2|document-product-selector|customers|ui\/fabric)\//.test(file);
   if(knownInternal||analyzeUi(root,file,cache).uses.size)gaps.push('页面影响未登记: '+file+'；先补准确契约，禁止全量兜底');
  }
+ if(affectedPages.some(p=>rowActionPages.has(p.id))&&!pageCases.some(c=>c.file===rowActionActualCase.file&&c.title===rowActionActualCase.title))pageCases.push({...rowActionActualCase,reason:'已验收行操作必须在实际页面逐一调用'});
  for(const c of [...pageCases,...crossCases])if(!fs.existsSync(path.join(root,c.file)))gaps.push('用例文件缺失: '+c.file);
  const componentIds=sorted(componentReasons.keys());
  return {componentIds,componentReasons:Object.fromEntries([...componentReasons].map(([id,reasons])=>[id,[...reasons]])),

@@ -1,3 +1,4 @@
+import {RowActions,type RowAction} from '../ui/fabric/RowActions';
 import {Button,SearchInput} from '../ui/fabric';
 import {SegmentedControl,useDesktopControls,viewModeItems,DataTable,FilterBar} from '../ui/fabric/Workspace';
 import './patternWorkspace.css';
@@ -90,8 +91,8 @@ export function CatalogV2Table({
  };
  const rows=sortRows(page.items,sort,productColumns);
  const headerSort=sort??(numberSort?{key:'productNo',direction:numberSort==='numberAsc'?'asc' as const:'desc' as const}:null);
- const actionCount=1+Number(!!onShare)+Number(canManage&&!!onTryOn)+Number(canManage&&!!onEdit)+Number(canManage&&!!onDeleteRequest);
- const actionsWidth=Math.max(64,actionCount*44+8);
+ const actionCount=1+Number(canManage&&!!onTryOn)+Number(canManage&&!!onEdit)+Number(!!onShare)+Number(canManage&&!!onDeleteRequest);
+ const actionsWidth=Math.max(64,actionCount*48+20);
  const toggleSort=(key:string)=>{
   if(key==='productNo'){setSort(null);onNumberSort?.(numberSort==='numberDesc'?'numberAsc':numberSort==='numberAsc'?undefined:defaultPatternNumberSort);}
   else setSort(current=>nextSortState(current,key));
@@ -135,18 +136,15 @@ export function CatalogV2Table({
       </>:<span className="text-slate-500">{product.sampleCard===null?'色卡待补齐':'关联待读取'}</span>}
     </div>
    </td>;
-   case 'actions':return <td className="col-actions px-3 py-2 text-center"><div className="inline-flex items-center gap-2 whitespace-nowrap">
-    <button type="button" disabled={updating} className="v2-icon-button" data-prd-tip="查看产品图"
-     onClick={()=>onProductImages(product)} aria-label={'查看产品图 '+product.productNo}><Images size={17} aria-hidden="true"/></button>
-    {onShare&&<button type="button" disabled={updating} className="v2-icon-button" data-prd-tip="分享花型产品" aria-label={'分享花型产品 '+product.productNo} onClick={()=>onShare(product)}><ActionIcon name="share"/></button>}
-    {canManage&&onTryOn?<button type="button" disabled={updating} className="rounded border border-[#c3c6d7] px-2 py-1 text-[11px] text-[#0053da]" data-prd-tip="选择模特并准备换装素材" onClick={()=>onTryOn(product)}>换装</button>:null}
-    {canManage&&onEdit?<button type="button" disabled={updating} onClick={()=>onEdit(product)}
-     className="v2-icon-button" aria-label="编辑" data-prd-tip="编辑产品"><ActionIcon name="edit"/></button>:null}
-    {canManage&&onDeleteRequest?<button type="button" disabled={updating} onClick={()=>onDeleteRequest(product)}
-     className={'v2-icon-button'+(product.hasOrderReference?' text-slate-500':' v2-icon-danger')}
-     aria-label={product.hasOrderReference?'查看删除限制':'删除'}
-     data-prd-tip={product.hasOrderReference?'已开单，查看删除限制':'删除产品'}><ActionIcon name="delete"/></button>:null}
-   </div></td>;
+   case 'actions':return <td className="col-actions px-3 py-2 text-center">
+    <RowActions label={'产品操作 '+product.productNo} busy={updating} actions={[
+     {label:'看图',ariaLabel:'查看产品图 '+product.productNo,tooltip:'查看产品图',onSelect:()=>onProductImages(product)},
+     ...(canManage&&onTryOn?[{label:'换装',tooltip:'选择模特并准备换装素材',onSelect:()=>onTryOn(product)} as RowAction]:[]),
+     ...(canManage&&onEdit?[{label:'编辑',tooltip:'编辑产品',onSelect:()=>onEdit(product)} as RowAction]:[]),
+     ...(onShare?[{label:'分享',ariaLabel:'分享花型产品 '+product.productNo,tooltip:'分享花型产品',onSelect:()=>onShare(product)} as RowAction]:[]),
+     ...(canManage&&onDeleteRequest?[{label:'删除',ariaLabel:product.hasOrderReference?'查看删除限制':'删除',tooltip:product.hasOrderReference?'查看删除限制':'删除产品',danger:!product.hasOrderReference,onSelect:()=>onDeleteRequest(product)} as RowAction]:[])
+    ]}/>
+   </td>;
    default:return null;
   }
  };

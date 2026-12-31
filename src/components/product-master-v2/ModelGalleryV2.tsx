@@ -1,3 +1,4 @@
+import {RowActions} from '../ui/fabric/RowActions';
 import {Button,Select} from '../ui/fabric';
 import {ImageWall,FilterBar,useDesktopControls} from '../ui/fabric/Workspace';
 import {useEffect,useRef,useState} from 'react';
@@ -142,8 +143,10 @@ export function ModelGalleryV2({apiFetch,canManage=true}:{apiFetch:typeof fetch;
     </div>
     <div className="space-y-1 p-2 text-xs"><strong>{item.modelNo}</strong><p>{categories[item.category]} · {angles[item.angle]}</p>
     <p className="h-4 truncate" title={item.note}>{item.note}</p>
-    {canManage&&<div className="flex gap-3 pt-1"><Button variant="quiet" type="button" disabled={busy} onClick={()=>{setEditing(item);setEditCategory(item.category);setEditAngle(item.angle);setEditNote(item.note);setEditReference(item.referenceCm?.toString()??'');setEditImage(null);setEditError('');}}>编辑</Button>
-    <button type="button" disabled={busy} className="inline-flex items-center gap-1 text-rose-700" onClick={()=>setDeleting(item)}><Trash2 size={12}/>删除</button></div>}
+    {canManage&&<RowActions label={'模特操作 '+item.modelNo} busy={busy} actions={[
+      {label:'编辑',onSelect:()=>{setEditing(item);setEditCategory(item.category);setEditAngle(item.angle);setEditNote(item.note);setEditReference(item.referenceCm?.toString()??'');setEditImage(null);setEditError('');}},
+      {label:'删除',danger:true,onSelect:()=>setDeleting(item)}
+    ]}/>}
     </div>
    </article>)}
   </ImageWall>

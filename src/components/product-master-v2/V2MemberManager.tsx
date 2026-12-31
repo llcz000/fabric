@@ -1,3 +1,4 @@
+import {RowActions} from '../ui/fabric/RowActions';
 import {Button} from '../ui/fabric';
 import {EditForm} from '../ui/fabric/Workspace';
 import {ActionIcon} from './ActionIcon';
@@ -36,11 +37,11 @@ export default function V2MemberManager({apiFetch,onProfileChanged}:{apiFetch:ty
    <td className="px-3 py-2 font-semibold text-[#003ea7]">{m.username}</td><td className="px-3 py-2">{m.display_name}</td>
    <td className="px-3 py-2"><select aria-label={m.username+'角色'} disabled={busy} value={m.role} onChange={e=>void save('/api/v2/access/members/'+m.id,'PATCH',{role:e.target.value})}><option value="sales">业务员</option><option value="admin">管理员</option></select></td>
    <td className="px-3 py-2"><span className={'rounded-full px-2 py-0.5 text-[11px] '+(m.is_active?'bg-emerald-50 text-emerald-700':'bg-slate-100 text-slate-600')}>{m.is_active?'已启用':'已停用'}</span></td>
-   <td className="px-3 py-2"><div className="v2-row-actions">
-    <button className="v2-icon-button" aria-label="编辑资料" title="编辑成员资料" disabled={busy} onClick={()=>{setEditing(m);setError('');setNotice('');}}><ActionIcon name="edit"/></button>
-    <button className="v2-row-action" disabled={busy} onClick={()=>void save('/api/v2/access/members/'+m.id,'PATCH',{isActive:!m.is_active})}><ActionIcon name="power"/><span>{m.is_active?'停用':'启用'}</span></button>
-    <button className="v2-icon-button" aria-label="重设密码" title="重设密码" disabled={busy} onClick={()=>{setResetId(m.id);}}><ActionIcon name="password"/></button>
-   </div></td>
+   <td className="px-3 py-2"><RowActions label={'成员操作 '+m.username} busy={busy} actions={[
+     {label:'编辑',ariaLabel:'编辑资料',tooltip:'编辑成员资料',onSelect:()=>{setEditing(m);setError('');setNotice('');}},
+     {label:m.is_active?'停用':'启用',danger:!!m.is_active,onSelect:()=>void save('/api/v2/access/members/'+m.id,'PATCH',{isActive:!m.is_active})},
+     {label:'重设密码',onSelect:()=>setResetId(m.id)}
+    ]}/></td>
   </tr>)}</tbody></table>
    {!members.length?<p className="py-12 text-center text-sm text-slate-500">还没有成员账号，请在上方新增。</p>:null}
   </div>

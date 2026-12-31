@@ -2,8 +2,7 @@
 /* Hallmark · app screen · Fabric catalog · scoped polish */
 .pattern-master-head,.pattern-master-row{display:grid;grid-template-columns:7rem minmax(5rem,.8fr) minmax(5rem,.75fr) minmax(0,2fr) 5.5rem 10rem;gap:.65rem;align-items:center}
 .pattern-master-head>:nth-last-child(-n+2),.pattern-master-linked{text-align:center}
-.pattern-master-actions,.pattern-master-more,.pattern-master-more-items{display:flex;align-items:center;justify-content:center}
-.pattern-master-more-toggle{display:none}
+.pattern-master-actions{display:flex;align-items:center;justify-content:center}
 @media(max-width:767px){
  .pattern-master-head,.pattern-master-row{grid-template-columns:minmax(0,1fr) auto auto;gap:.25rem .45rem}
  .pattern-master-head>:not(:first-child){position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
@@ -14,10 +13,6 @@
  .pattern-master-colors{grid-area:colors}
  .pattern-master-linked{grid-area:linked}
  .pattern-master-actions{grid-area:actions}
- .pattern-master-more{position:relative}
- .pattern-master-more-toggle{display:grid}
- .pattern-master-more-items{display:none}
- .pattern-master-more-items[data-expanded=true]{position:absolute;top:100%;right:0;z-index:2;display:grid;min-width:7rem;padding:.25rem;background:var(--pattern-surface);border:1px solid var(--pattern-menu-line);border-radius:.5rem;box-shadow:0 4px 12px var(--pattern-menu-shadow)}
  .v2-pattern .v2-topic-select button{min-height:44px}
 }
 
@@ -230,7 +225,6 @@
 .pattern-create-fields .pattern-create-number{align-self:end}
 .pattern-create-fields .pattern-create-number input{margin-top:4px}
 .pattern-create-fields fieldset input{width:96px}
-.pattern-master-more-items button{white-space:nowrap}
 .pattern-color-options{display:flex;flex-wrap:wrap;gap:6px;max-width:100%}
 .pattern-color-options button{min-height:34px;padding:4px 10px;border:1px solid var(--pattern-control);border-radius:6px;font-size:13px;line-height:1.35;overflow-wrap:anywhere}
 .pattern-master-colors>button{min-height:34px}

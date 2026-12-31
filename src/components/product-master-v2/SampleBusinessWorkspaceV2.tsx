@@ -1,3 +1,4 @@
+import {RowActions,type RowAction} from '../ui/fabric/RowActions';
 import {SampleSessionContact} from './SampleSessionContact';
 import {SampleSessionDirectory as Directory} from './SampleSessionDirectory';
 
@@ -74,6 +75,9 @@ function SessionDetails({session,apiFetch,onBack,onRegisterLeaveGuard,readOnly=f
 }
 
 export function SampleSessionActions({busy,onView,onEdit,onDelete,canManage=true}:{busy:boolean;canManage?:boolean;onView():void;onEdit():void;onDelete():void}){
- return <div className="flex gap-3"><button className="v2-icon-button" aria-label="查看" title="查看选样单" disabled={busy} onClick={onView}><ActionIcon name="view"/></button>{canManage&&<><button className="v2-icon-button" aria-label="编辑" title="编辑选样单" disabled={busy} onClick={onEdit}><ActionIcon name="edit"/></button><button className="v2-icon-button v2-icon-danger" aria-label="删除" title="删除选样单" disabled={busy} onClick={onDelete}><ActionIcon name="delete"/></button></>}</div>;
+ return <RowActions label="选样单操作" busy={busy} actions={[
+  {label:'详情',ariaLabel:'查看',tooltip:'查看选样单',onSelect:onView},
+  ...(canManage?[{label:'编辑',tooltip:'编辑选样单',onSelect:onEdit},{label:'删除',tooltip:'删除选样单',danger:true,onSelect:onDelete}] as RowAction[]:[])
+ ]}/>;
 }
 
