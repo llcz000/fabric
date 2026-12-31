@@ -66,6 +66,17 @@ const apiFetch=(async(input,init)=>{
    selectionCount:42-i*2
   }))});
  }
+ if(new URLSearchParams(location.search).has('pagination')){
+  const query=new URL(url,location.href).searchParams;
+  const limit=Number(query.get('limit')||20),offset=Number(query.get('offset')||0);
+  const rows=Array.from({length:43},(_,i)=>({
+   id:String(47+i),orderNo:'XS20261029-'+String(47+i).padStart(3,'0'),date:'2026-10-29',
+   receivingUnit:i%2?'示例客户':'测试客户',type,totalMeters:10,totalPieces:1,totalAmount:200,settled:qa.settled
+  })).filter(row=>row.receivingUnit.includes(query.get('customer')||'')&&(!qa.deleted||row.id!=='47'));
+  const total=rows.length;
+  if(url.includes('matching-totals'))return json({matchingLineCount:total,metersTotal:10*total,piecesTotal:total,amountTotal:200*total});
+  return json({total,limit,offset,items:rows.slice(offset,offset+limit)});
+ }
  if(url.includes('matching-totals'))return json({matchingLineCount:qa.deleted?0:1,metersTotal:10,piecesTotal:1,amountTotal:200});
  return json({total:qa.deleted?0:1,limit:20,offset:0,items:qa.deleted?[]:[{id:'47',orderNo:'XS20261029-047',date:'2026-10-29',receivingUnit:'测试客户',type,totalMeters:10,totalPieces:1,totalAmount:200,settled:qa.settled}]});
 }) as typeof fetch;

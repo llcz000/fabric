@@ -53,3 +53,39 @@ for(const library of cases){
   expect(errors).toEqual([]);
  });
 }
+
+test('单据查询桌面双分页同步，跳转保留已查询条件，调整条数回到首页',async({page})=>{
+ await page.goto(entries+'ui-ux-internal-chrome.html?documents&pagination=1');
+ const top=page.getByRole('navigation',{name:'单据列表顶部分页',exact:true});
+ const bottom=page.getByRole('navigation',{name:'单据分页',exact:true});
+ const rows=page.locator('.dq tbody tr');
+ const jump=top.getByLabel('目标页码');
+ await expect(rows).toHaveCount(20);
+ await expect(top).toContainText('第 1 / 3 页');
+ expect(await top.evaluate(el=>el.getBoundingClientRect().bottom<=document.querySelector('.dq-scroll')!.getBoundingClientRect().top)).toBe(true);
+ await jump.fill('4');
+ await jump.press('Enter');
+ await expect(top.getByRole('alert')).toContainText('1–3');
+ await jump.fill('3');
+ await top.getByRole('button',{name:'跳转'}).click();
+ await expect(bottom).toContainText('第 3 / 3 页');
+ await expect(rows).toHaveCount(3);
+ await page.getByRole('searchbox',{name:'客户',exact:true}).fill('测试');
+ await page.getByRole('button',{name:'查询',exact:true}).click();
+ await expect(top).toContainText('第 1 / 2 页');
+ await page.getByRole('searchbox',{name:'客户',exact:true}).fill('尚未查询');
+ await bottom.getByLabel('目标页码').fill('2');
+ await bottom.getByLabel('目标页码').press('Enter');
+ await expect(top).toContainText('第 2 / 2 页');
+ await expect(rows).toHaveCount(2);
+ await expect(rows.first()).toContainText('测试客户');
+ await top.getByLabel('每页单据数').selectOption('50');
+ await expect(rows).toHaveCount(22);
+ await expect(bottom.getByLabel('每页单据数')).toHaveValue('50');
+ await expect(bottom).toContainText('第 1 / 1 页');
+ await expect(jump).toBeDisabled();
+ await expect(bottom.getByRole('button',{name:'跳转'})).toBeDisabled();
+ await page.setViewportSize({width:390,height:840});
+ await expect(top).toHaveCount(0);
+ await expect(bottom).toBeVisible();
+});

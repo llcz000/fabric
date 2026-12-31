@@ -65,11 +65,12 @@ if(process.argv.includes('--serve-only')||process.argv.includes('--serve-built')
  await check("document.querySelector('.dq-chips').textContent.includes('2026-09-30 至 2026-10-16')",'escape discards unfinished range');
  await page.locator('.dq-chips button').first().click();await ready();
  await check("document.querySelectorAll('.dq-chips button').length===0",'remove both boundaries together');
- const jump=page.getByLabel('目标页码');
- await jump.fill('3');await click('跳转');await page.getByText('请输入 1–2 之间的整数页码').waitFor();
+ const topPager=page.getByRole('navigation',{name:'单据列表顶部分页',exact:true});
+ const jump=topPager.getByLabel('目标页码');
+ await jump.fill('3');await topPager.getByRole('button',{name:'跳转'}).click();await page.getByText('请输入 1–2 之间的整数页码').waitFor();
  await jump.fill('2');await jump.press('Enter');await ready();
  await check("document.querySelector('.dq>footer').textContent.includes('第 2 / 2 页')",'page jump by enter');
- await jump.fill('1');await click('跳转');await ready();
+ await jump.fill('1');await topPager.getByRole('button',{name:'跳转'}).click();await ready();
  await check("document.querySelector('.dq>footer').textContent.includes('第 1 / 2 页')",'page jump by button');
  await click('下一页');await ready();await check(`document.querySelector('section[aria-label="V2单据查询工作区"] > footer').textContent.includes('第 2 / 2 页')`,'server next page');
  await fill('productNo','P001');await fill('productName','轻薄雪纺');await click('查询');await ready();

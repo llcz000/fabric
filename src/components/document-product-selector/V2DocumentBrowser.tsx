@@ -1,4 +1,4 @@
-import {SearchInput} from '../ui/fabric';
+import {SearchInput,Select} from '../ui/fabric';
 import {ActionMenu,useDesktopControls,DataTable,DetailDrawer,FilterBar} from '../ui/fabric/Workspace';
 import {LibraryPagination} from '../product-master-v2/LibraryPagination';
 import {ActionIcon} from '../product-master-v2/ActionIcon';
@@ -252,6 +252,7 @@ function MatchingDetails({apiFetch,orderId,filters,onDenied}:{apiFetch:typeof fe
 export function V2DocumentBrowser({apiFetch,role,companyProfile,initialFilters,referenceNo,onCreate}:{apiFetch:typeof fetch;role:'admin'|'sales';companyProfile:CompanyProfile;initialFilters?:Partial<DocumentSearchFilters>;referenceNo?:string;onCreate?:()=>void}){
  const [filters,setFilters]=useState<DocumentSearchFilters>(()=>({...emptySearchFilters(),...initialFilters})),[applied,setApplied]=useState<DocumentSearchFilters>(()=>({...emptySearchFilters(),...initialFilters}));
  const [state,setState]=useState<DocumentSearchState>({loading:true,error:'',page:null,totals:null});
+ const desktop=useDesktopControls();
  const [expanded,setExpanded]=useState<string|null>(null),[limit,setLimit]=useState(20),[offset,setOffset]=useState(0);
  const [selected,setSelected]=useState<{id:string;mode:'edit'|'preview'}|null>(null);
  const [action,setAction]=useState<{id:string;orderNo:string;kind:'copy'|'delete'}|null>(null);
@@ -351,6 +352,16 @@ export function V2DocumentBrowser({apiFetch,role,companyProfile,initialFilters,r
  const reset=()=>apply({...emptySearchFilters(),productId:initialFilters?.productId});
  const update=(key:keyof DocumentSearchFilters,value:string)=>setFilters({...filters,[key]:value});
  const open=(id:string,mode:'edit'|'preview')=>{setExpanded(null);setSelected({id,mode});};
+ const PageSize=desktop?Select:'select';
+ const pager=(label:string,className?:string)=>state.page&&(
+   <LibraryPagination label={label} className={className} page={{offset,limit,total:state.page.total}} disabled={state.loading}
+    summary={<span className="flex items-center gap-3">共 {state.page.total} 张单据 <label className={desktop?'inline-flex items-center gap-2 whitespace-nowrap':undefined}>每页 <PageSize
+     aria-label="每页单据数" className={desktop?'!w-auto':'rounded border bg-white p-2'} value={limit}
+     onChange={e=>search(applied,0,Number(e.target.value))}>
+     <option value={20}>20 张</option><option value={50}>50 张</option>
+    </PageSize></label></span>}
+    onPage={next=>search(applied,next)}/>
+ );
  return <section aria-label="V2单据查询工作区" className="dq">
   <header className="flex flex-wrap items-center justify-between gap-2">
    <div className="flex items-baseline gap-3"><h2 className="text-lg font-semibold">单据查询</h2>
@@ -395,6 +406,7 @@ export function V2DocumentBrowser({apiFetch,role,companyProfile,initialFilters,r
     <button className={button} type="button" data-delete-cancel={action.kind==='delete'?'':undefined} disabled={actionBusy} onClick={()=>{setAction(null);setActionError('');}}><ActionIcon name="close"/>取消</button></div>
   </dialog>}
   {settleError&&<div role="alert" className="text-sm text-rose-800">{settleError} <button type="button" onClick={()=>setSettleError('')}>关闭</button></div>}
+  {desktop&&pager("单据列表顶部分页","mb-2")}
   <DocumentSearchResults settlement={{busy:saving,save:saveSettlement}} state={state} filtered={hasLines(applied)} reset={reset} expanded={expanded} onToggle={setExpanded}
    onEdit={id=>open(id,'edit')} onPreview={id=>open(id,'preview')}
    onCopy={(id,orderNo)=>{setAction({id,orderNo,kind:'copy'});setNewOrderNo('');setActionError('');}} onDelete={(id,orderNo)=>{setAction({id,orderNo,kind:'delete'});setActionError('');}}
@@ -402,10 +414,6 @@ export function V2DocumentBrowser({apiFetch,role,companyProfile,initialFilters,r
     onDenied={onDenied} close={()=>setExpanded(null)} edit={()=>open(id,'edit')} preview={()=>open(id,'preview')}/>}/>
   {!action&&actionError&&<p role="alert">{actionError}</p>}
   {state.error&&<button type="button" className={button} onClick={()=>search(applied,offset)}><ActionIcon name="refresh"/>重试查询</button>}
-  {state.page&&<footer>
-   <LibraryPagination label="单据分页" page={{offset,limit,total:state.page.total}} disabled={state.loading}
-    summary={<span className="flex items-center gap-3">共 {state.page.total} 张单据 <label>每页 <select aria-label="每页单据数" className="rounded border bg-white p-2" value={limit} onChange={e=>search(applied,0,Number(e.target.value))}><option value={20}>20 张</option><option value={50}>50 张</option></select></label></span>}
-    onPage={next=>search(applied,next)}/>
-  </footer>}
+  {state.page&&<footer>{pager("单据分页")}</footer>}
  </section>;
 }
