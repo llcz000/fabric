@@ -101,7 +101,9 @@ for(const width of [1440,360])test(`master dimensions create edit clear cancel a
  await create.getByLabel('选择自定义色值').fill('#5e8764');
  await create.getByLabel('自定义颜色',{exact:true}).fill('山林绿');
  await create.getByLabel('自定义颜色',{exact:true}).press('Enter');
- await page.keyboard.press('Escape');
+ // Desktop fields are inline; Escape there closes the entire create dialog. Only the phone popover needs dismissal.
+ if(width<1024)await page.keyboard.press('Escape');
+ await expect(create).toBeVisible();
  await create.getByRole('button',{name:'添加配色',exact:true}).click();
  await create.getByLabel('配色 1 花型图',{exact:true}).setInputFiles({name:'G9001-1.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jCpkAAAAASUVORK5CYII=','base64')});
  await expect(create.getByLabel('花型宽度（cm）',{exact:true})).toHaveCount(1);

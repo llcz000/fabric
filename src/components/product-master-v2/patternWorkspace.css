@@ -449,7 +449,8 @@
  border:var(--fu-field-outline);border-radius:8px;background:white;text-align:left;white-space:nowrap;
  color:var(--fu-pattern-ink);outline:none;box-shadow:none
 }
-.pattern-tag-field .pattern-tag-trigger:focus{border-color:var(--fu-field-action);outline:none;box-shadow:var(--fu-field-ring)}
+.pattern-tag-field .pattern-tag-trigger.fu-button:enabled:hover:not(:focus){border-color:var(--fu-field-border);background:var(--fu-bg);color:var(--fu-pattern-ink)}
+.pattern-tag-field .pattern-tag-trigger.fu-button:focus{border-color:var(--fu-field-action);outline:none;box-shadow:var(--fu-field-ring);background:var(--fu-bg);color:var(--fu-pattern-ink)}
 .pattern-tag-trigger>span:first-child{font-size:13px;font-weight:500}
 .pattern-tag-trigger>svg{flex:none;margin-left:auto}
 .pattern-tag-trigger[aria-expanded=true]>svg{transform:rotate(180deg)}
