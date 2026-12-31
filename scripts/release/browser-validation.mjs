@@ -531,7 +531,8 @@ const fabricProfiles=[
   'src/components/ui/fabric/index.tsx',
   'src/components/CompanyProfileEditor.tsx',
   'src/components/product-master-v2/V2Shell.tsx',
-  'src/components/product-master-v2/V2MemberManager.tsx'],
+  'src/components/product-master-v2/V2MemberManager.tsx',
+  'src/components/product-master-v2/selectionManagement.test.ts'],
  specs:[
   'tests/ui/workspace-review.spec.ts',
   'tests/ui/internal-table-chrome.spec.ts',

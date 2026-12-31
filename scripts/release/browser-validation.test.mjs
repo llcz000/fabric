@@ -1509,3 +1509,11 @@ test('reviewed catalog button padding change retains all shared control checks; 
  file(ctx.current,shell).sha256='drift';
  assert.equal(selectBrowserValidation(ctx).mode,'review');
 });
+
+test('selection action unit companion is registered with the existing shared controls and never drops its unit contract',()=>{
+ const testFile='src/components/product-master-v2/selectionManagement.test.ts';
+ const ctx=context([testFile,'src/components/ui/fabric/index.tsx']);
+ for(const p of selectBrowserValidation(ctx).missingChecks??[])for(const m of [ctx.previous,ctx.current])if(!m.files.some(f=>f.path===p))m.files.push({path:p,sha256:'unchanged'});
+ const plan=selectBrowserValidation(ctx);
+ assert.equal(plan.mode,'scoped');assert(plan.profiles.includes('fabric-controls'));assert(plan.unitFiles.includes(testFile));
+});
