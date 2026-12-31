@@ -1,5 +1,5 @@
 import {SearchInput} from '../ui/fabric';
-import {DataTable,FilterBar} from '../ui/fabric/Workspace';
+import {DataTable,FilterBar,useDesktopControls} from '../ui/fabric/Workspace';
 import {useV2LeaveProtection} from './useV2LeaveProtection';
 import {CatalogExportButton} from './CatalogExportButton';
 import {ActionIcon} from './ActionIcon';
@@ -123,9 +123,10 @@ export function FabricV2Table({
  editingId=null,creating=false,onCancelDraft,onSaveDraft
 }:FabricV2TableProps){
  const [sort,setSort]=useState<SortState|null>(null);
+ const desktop=useDesktopControls();
  const [visibility,setVisibility]=useState(()=>readColumnVisibility(fabricColumns,FABRIC_COLUMN_KEY));
  const editing=creating||editingId!==null;
- const shown=editing?fabricColumns:visibleColumns(fabricColumns,visibility);
+ const shown=desktop||editing?fabricColumns:visibleColumns(fabricColumns,visibility);
  const rows=sortRows(page.items,sort,fabricColumns);
  const widthOf=(key:string)=>{
   const index=fabricColumns.findIndex(c=>c.key===key);
@@ -170,11 +171,11 @@ export function FabricV2Table({
   }
  };
  return <div className={border+' flex min-w-0 flex-1 flex-col overflow-hidden'}>
-  <div className="v2-library-toolbar">
+  {!desktop&&<div className="v2-library-toolbar">
    {editing?<span className="v2-library-toolbar-hint">编辑时临时显示全部字段</span>:null}
    {!editing&&<ColumnSettingsMenu columns={fabricColumns} visibility={visibility}
     onToggle={toggleVisibility} onReset={resetVisibility}/>}
-  </div>
+  </div>}
   <LibraryPagination label="面料列表顶部分页" page={page} onPage={onPage} summary={<>共 {page.total} 条面料 · 每页 {page.limit} 条</>} className="border-b border-slate-200 px-3 py-2"/>
   <p className="v2-table-scroll-hint">左右滑动查看全部字段</p>
   <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="面料列表，可左右滚动查看全部字段">

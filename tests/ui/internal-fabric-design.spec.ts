@@ -13,17 +13,13 @@ test('fabric library actual V2 component removes redundant intro, filters by nam
  await expect(page.getByRole('button',{name:'清空筛选'})).toHaveCount(0);
  await page.screenshot({path:'artifacts/ui-ux-pilot/fabric-library-design-desktop.png',fullPage:true});
 });
-test('fabric manager inline edit, delete confirm and column visibility remain functional',async({page})=>{
+test('桌面面料库固定全部字段，保留行内编辑和删除确认',async({page})=>{
+ await page.addInitScript(()=>localStorage.setItem('fabric.v2.library.columns.fabric',JSON.stringify({remark:false})));
  await page.goto('/tools/ui-preview/entries/ui-ux-internal-fabrics.html',{waitUntil:'domcontentloaded'});
  await expect(page.locator('tbody tr')).toHaveCount(3);
- const menu=page.getByRole('button',{name:'列设置'});
- await menu.click();
- const panel=page.getByRole('group',{name:'列显示设置'});
- await expect(panel).toBeVisible();
- await panel.getByRole('checkbox',{name:'备注'}).uncheck();
- await expect(page.getByRole('columnheader',{name:'备注'})).toHaveCount(0);
- await page.keyboard.press('Escape');
- await expect(menu).toBeFocused();
+ await expect(page.getByRole('button',{name:'列设置'})).toHaveCount(0);
+ await expect(page.locator('.v2-library-toolbar')).toHaveCount(0);
+ await expect(page.getByRole('columnheader',{name:'备注'})).toBeVisible();
  const edit=page.getByRole('button',{name:'编辑'}).first();
  await edit.click();
  await expect(page.getByRole('button',{name:'保存',exact:true})).toBeVisible();

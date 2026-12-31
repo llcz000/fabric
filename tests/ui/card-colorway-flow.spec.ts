@@ -333,6 +333,8 @@ test('桌面后台筛选区与色卡列表共用组件库样式',async({page})=>
   await expect(field,name).toHaveCSS('border-radius','8px');
   await expect(field,name).toHaveCSS('background-color',await themeColor(page,'bg'));
   expect(await page.evaluate(()=>document.documentElement.scrollWidth),name).toBeLessThanOrEqual(1440);
+  if(name==='products'||name==='patterns')await bar.getByRole('button',{name:'列表',exact:true}).click();
+  await expect(page.getByRole('button',{name:'列设置',exact:true}),name).toHaveCount(0);
   if(name!=='cards')continue;
   const query=bar.getByRole('searchbox',{name:'查找色卡'});
   await query.fill('G');

@@ -13,7 +13,7 @@ import {ProductPatternDialog,ProductPatternTile,type ProductPatternInfo} from '.
 import type {CatalogImageResolver} from './ProductImageTabs';
 import './cardExhibitionLayout.css';
 
-/** 编号由服务端全库排序后分页；保留操作者的列显示偏好。 */
+/** 编号由服务端全库排序后分页；桌面固定展示全部业务列，窄屏保留原有偏好。 */
 const cardColumns:LibraryColumn<SampleCard>[]=[
  {key:'cardNo',label:'色卡编号',sortable:true},
  {key:'colorways',label:'花型配色',locked:true},
@@ -50,7 +50,7 @@ export function SampleCardTable({page,selectedIds,onToggle,onPageAll,onPage,onCo
  const [visibility,setVisibility]=useState(()=>readColumnVisibility(cardColumns,CARD_COLUMN_KEY));
  const columns=cardColumns;
  const widths=cardColumnWidths;
- const shown=visibleColumns(columns,visibility);
+ const shown=desktop?columns:visibleColumns(columns,visibility);
  const rows=page.items;
  const toggleVisibility=(key:string)=>setVisibility(current=>{
   const next=toggleColumnVisibility(columns,current,key);
@@ -111,7 +111,7 @@ export function SampleCardTable({page,selectedIds,onToggle,onPageAll,onPage,onCo
       onClick={()=>onShare(pattern.card)}>分享色卡</button>}
     </>}/>}
   {qrCard&&<CardQrZoom card={qrCard} QrRenderer={QrRenderer} onClose={()=>setQrCard(null)}/>}
-  {view==='list'&&<div className="v2-library-toolbar card-column-toolbar">
+  {!desktop&&view==='list'&&<div className="v2-library-toolbar card-column-toolbar">
    <ColumnSettingsMenu columns={columns} visibility={visibility}
     onToggle={toggleVisibility} onReset={resetVisibility}/>
   </div>}

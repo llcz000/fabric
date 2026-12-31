@@ -378,10 +378,8 @@ select.fu-control:enabled{cursor:pointer}
   & tbody tr:not(:hover,:focus-within,[data-picked=true],[aria-selected=true],.dq-active) td.col-actions{background:var(--fu-bg);box-shadow:none}
  }
  :root:not([data-fu-warm]) .card-library-results:has([data-fu="table"]){
-  border:0;border-radius:0;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;
-  &>*{grid-column:1/-1;min-width:0}
-  & .card-column-toolbar{grid-column:2;grid-row:1;padding:0;border:0}
-  & .card-results-summary{grid-column:1;grid-row:1;padding:var(--fu-space-2) var(--fu-space-3) var(--fu-space-2) 0;border:0}
+  border:0;border-radius:0;
+  & .card-results-summary{padding:var(--fu-space-2) 0;border:0}
   & .v2-sample-tile{width:5rem;gap:var(--fu-space-1);border:0;padding:0;background:transparent;font-size:var(--fu-caption)}
   & .v2-sample-thumb{width:3.5rem;height:3.5rem;object-fit:contain}
   & .card-table-code{font-weight:500;color:var(--fu-ink)}

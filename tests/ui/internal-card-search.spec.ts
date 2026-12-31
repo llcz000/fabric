@@ -24,7 +24,7 @@ test('real internal card list search supports clear button and Escape without lo
  await expect(sortHeader).toHaveAttribute('aria-sort','descending');
  await sortButton.click();
  await expect(sortHeader).toHaveAttribute('aria-sort','ascending');
- await expect(page.getByRole('button',{name:'列设置'})).toBeVisible();
+ await expect(page.getByRole('button',{name:'列设置'})).toHaveCount(0);
  await expect(page.getByRole('button',{name:'分享花型产品 G0886-F018'})).toBeVisible();
 });
 test('real color-card table keeps modest fabric name width, 3 actions separated and only card-number header sorting',async({page})=>{
@@ -33,7 +33,7 @@ test('real color-card table keeps modest fabric name width, 3 actions separated 
   await page.goto('/tools/ui-preview/entries/ui-ux-internal-cards.html',{waitUntil:'domcontentloaded'});
   const row=page.locator('table tbody tr').first();
   await expect(row).toBeVisible();
-  await expect(page.getByRole('button',{name:'列设置'})).toBeVisible();
+  await expect(page.getByRole('button',{name:'列设置'})).toHaveCount(viewport>=1024?0:1);
   await expect(page.locator('table thead button')).toHaveCount(1);
   await expect(page.getByRole('columnheader',{name:'色卡编号',exact:true}).getByRole('button')).toBeVisible();
   const nameCell=row.locator('[data-card-field="description"]');
@@ -61,25 +61,19 @@ test('real color-card table keeps modest fabric name width, 3 actions separated 
   }
  }
 });
-test('actual color-card column settings keep original interaction and preserve mandatory actions',async({page})=>{
- await page.goto('/tools/ui-preview/entries/ui-ux-internal-cards.html',{waitUntil:'domcontentloaded'});
- const trigger=page.getByRole('button',{name:'列设置'});
- await trigger.click();
- const panel=page.getByRole('group',{name:'列显示设置'});
- await expect(panel).toBeVisible();
- const toggle=panel.getByRole('checkbox',{name:'成分'});
- await toggle.uncheck();
- await expect(page.getByRole('columnheader',{name:'成分'})).toHaveCount(0);
- await expect(page.getByRole('columnheader',{name:'操作'})).toBeVisible();
+test('桌面色卡忽略旧隐藏列设置，窄屏偏好不被覆盖',async({page})=>{
+ await page.addInitScript(()=>localStorage.setItem('fabric.v2.library.columns.sampleCard',JSON.stringify({composition:false})));
+ await page.goto('/tools/ui-preview/entries/ui-ux-internal-cards.html');
+ const composition=page.getByRole('columnheader',{name:'成分'});
+ await expect(composition).toBeVisible();
+ await expect(page.locator('.card-column-toolbar')).toHaveCount(0);
  await expect(page.locator('td.col-actions button').first()).toBeVisible();
- await toggle.focus();await page.keyboard.press('Escape');
- await expect(trigger).toBeFocused();
- await page.reload({waitUntil:'domcontentloaded'});
- await expect(page.getByRole('columnheader',{name:'成分'})).toHaveCount(0);
- await trigger.click();
- await panel.getByRole('button',{name:'恢复默认列'}).click();
- await expect(page.getByRole('columnheader',{name:'成分'})).toBeVisible();
- await expect(trigger).toBeFocused();
+ await page.setViewportSize({width:800,height:850});
+ await expect(page.getByRole('button',{name:'列设置'})).toBeVisible();
+ await expect(composition).toHaveCount(0);
+ await page.setViewportSize({width:1024,height:850});
+ await expect(composition).toBeVisible();
+ await expect(page.getByRole('button',{name:'列设置'})).toHaveCount(0);
 });
 
 test('page and modal visual review: remove redundant copy and use compact accessible dismiss buttons',async({page})=>{
