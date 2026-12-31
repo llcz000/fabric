@@ -8,7 +8,7 @@ import {useToast} from '../ui/Toast';
 import {PatternLibraryV2,type PatternLibraryV2Props} from './PatternLibraryV2';
 import {TopicTagPicker} from './TopicTagPicker';
 import {normalizePatternNumber,savePatternDraft,type PatternCreationProgress,type PatternColorDraft} from './patternCreateModel';
-import {PatternTopics,usePatternDesktop,TagDropdown,masterColorChoices,masterColorPayload} from './PatternTagControls';
+import {PatternTagField,usePatternDesktop,masterColorChoices,masterColorPayload} from './PatternTagControls';
 import {loadCatalogTags,resolveImageUrls,type CatalogTag} from './catalogModel';
 import {uploadImageAsset} from '../../lib/imageAssets';
 import {parsePatternDimensionDraft} from '../../lib/patternDimensions';
@@ -156,17 +156,17 @@ export function CreatePattern({apiFetch,onCancel,onSaved,onUpload,resolveImages}
       <PatternDimensionFields width={width} height={height} disabled={busy||!!progress.current.master}
        onChange={(w,h)=>{setWidth(w);setHeight(h);}}/>
      </div>
-     <PatternTopics desktop={desktop} label="题材标签" selected={topics.filter(t=>topicIds.includes(t.id))}
+     <PatternTagField desktop={desktop} label="题材标签" selected={topics.filter(t=>topicIds.includes(t.id))}
       disabled={busy||tagsLoading||!!tagsError||!!progress.current.topicSaved}>
-       <TopicTagPicker apiFetch={apiFetch} ariaLabel="新增花型题材标签" options={topics} selected={topicIds} onChange={setTopicIds}
+       <TopicTagPicker desktop={desktop} apiFetch={apiFetch} ariaLabel="新增花型题材标签" options={topics} selected={topicIds} onChange={setTopicIds}
         onTagCreated={tag=>setTopics(items=>[...items.filter(item=>item.id!==tag.id),tag])}
         disabled={busy||tagsLoading||!!tagsError||!!progress.current.topicSaved}/>
-     </PatternTopics>
-     <TagDropdown label="花型色系" colors selected={[...colors,...custom].filter(t=>colorIds.includes(t.id))}
+     </PatternTagField>
+     <PatternTagField desktop={desktop} label="花型色系" colors selected={[...colors,...custom].filter(t=>colorIds.includes(t.id))}
       disabled={busy||tagsLoading||!!tagsError||!!progress.current.colorSaved}>
-       <ColorFilter custom={custom} onCustom={setCustom} ariaLabel="新增花型色系" options={colors} selected={colorIds} onChange={setColorIds}
+       <ColorFilter tagLayout={desktop} custom={custom} onCustom={setCustom} ariaLabel="新增花型色系" options={colors} selected={colorIds} onChange={setColorIds}
         disabled={busy||tagsLoading||!!tagsError||!!progress.current.colorSaved}/>
-     </TagDropdown>
+     </PatternTagField>
      {tagsLoading&&<p role="status" className="pattern-create-note">正在读取题材标签…</p>}
      {tagsError&&<p role="alert" className="pattern-create-error">{tagsError} <button type="button" className="pattern-text-action"
       onClick={()=>setTagRevision(n=>n+1)}>重试</button></p>}

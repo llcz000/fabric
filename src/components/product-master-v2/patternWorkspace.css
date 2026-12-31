@@ -506,17 +506,9 @@
  .pattern-edit-size fieldset label{flex:1}
  .pattern-edit-size fieldset input{width:100%;min-width:0}
  .pattern-edit-size fieldset>span{padding-bottom:0}
- .pattern-inline-topics{display:grid;gap:8px;font-size:13px;font-weight:500}
- .pattern-inline-topics .pattern-topic-choices{grid-template-columns:repeat(4,minmax(0,1fr))}
- .pattern-inline-topics .pattern-topic-option{
-  display:flex;align-items:center;justify-content:center;gap:4px;font-size:14px;font-weight:400;
-  min-height:40px;padding:4px;border:var(--fu-pattern-divider);border-radius:8px;background:white;color:var(--fu-pattern-ink);overflow-wrap:anywhere
- }
- .pattern-inline-topics .pattern-topic-option[aria-pressed=true]{background:var(--fu-editor-selected);color:var(--fu-field-action);border-color:var(--fu-field-action);font-weight:500}
- .pattern-inline-topics button:hover:enabled{border-color:var(--fu-field-action)}
- .pattern-inline-topics button:disabled{opacity:.55}
- .pattern-inline-topics input[aria-label]{flex:1;min-width:0;width:auto}
- .pattern-inline-topics button{min-height:40px;font-size:14px}
+ .pattern-create-base .fu-tags,.pattern-edit-base .fu-tags{min-width:0}
+ .pattern-color-dialog{width:var(--fu-tag-dialog-width)}
+ .pattern-library-filterbar .v2-topic-panel:has(.fu-tags){width:var(--fu-tag-panel-width);max-height:var(--fu-tag-panel-height);overflow:auto}
  .pattern-edit-gallery-area,.pattern-create-colors{min-width:0;border-left:var(--fu-shell-divider);padding-left:22px}
  .pattern-gallery,.pattern-create-drafts{
   display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:start;gap:12px;--upload-height:168px

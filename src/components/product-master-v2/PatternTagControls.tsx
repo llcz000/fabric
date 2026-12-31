@@ -23,15 +23,8 @@ export function usePatternDesktop(){
  return desktop;
 }
 
-export function PatternTopics({desktop,...props}:React.ComponentProps<typeof TagDropdown>&{desktop:boolean}){
- if(!desktop)return <TagDropdown {...props}/>;
- return <section className="pattern-inline-topics">
-  <div className="flex items-center gap-2"><span>{props.label}</span>
-   {props.pending&&<small className="text-amber-800">未保存</small>}
-   <span className="ml-auto text-slate-500">{props.selected.length} / 10</span>
-  </div>
-  {props.children}
- </section>;
+export function PatternTagField({desktop,...props}:React.ComponentProps<typeof TagDropdown>&{desktop:boolean}){
+ return desktop?<>{props.children}</>:<TagDropdown {...props}/>;
 }
 
 export function TagDropdown({label,selected,colors=false,disabled=false,pending=false,children,actions}:{
@@ -117,6 +110,7 @@ export function masterColorPayload(ids:string[]){
 }
 
 export function MasterColorMenu({options,selected,onChange}:{options:CatalogTag[];selected:string[];onChange:(ids:string[])=>void}){
+ const desktop=usePatternDesktop();
  const [open,setOpen]=useState(false);
  const root=useRef<HTMLDivElement>(null),trigger=useRef<HTMLButtonElement>(null),panel=useId();
  const close=()=>{setOpen(false);trigger.current?.focus({preventScroll:true});};
@@ -134,7 +128,7 @@ export function MasterColorMenu({options,selected,onChange}:{options:CatalogTag[
    色系<span className="v2-topic-trigger-count">{selected.length}</span><ChevronDown size={16} aria-hidden="true" className={open?"v2-topic-caret v2-topic-caret-open":"v2-topic-caret"}/>
   </button>
   {open&&<div id={panel} className="v2-topic-panel v2-topic-panel-open" role="group" aria-label="筛选花型色系">
-   <ColorFilter ariaLabel="可选色系" options={options} selected={selected} onChange={onChange}/>
+   <ColorFilter tagLayout={desktop} ariaLabel="可选色系" options={options} selected={selected} onChange={onChange}/>
   </div>}
  </div>;
 }
@@ -142,6 +136,7 @@ export function MasterColorMenu({options,selected,onChange}:{options:CatalogTag[
 export function ColorQuickEdit({number,options,assigned,onSave,onClose}:{
  number:string;options:CatalogTag[];assigned:CatalogTag[];onSave:(ids:string[])=>Promise<void>;onClose:()=>void;
 }){
+ const desktop=usePatternDesktop();
  const dialog=useRef<HTMLDialogElement>(null);
  const [custom,setCustom]=useState<CatalogTag[]>([]);
  const [draft,setDraft]=useState(()=>assigned.map(tag=>tag.id));
@@ -156,7 +151,7 @@ export function ColorQuickEdit({number,options,assigned,onSave,onClose}:{
  return <dialog ref={dialog} aria-label={'修改色系 '+number} className="pattern-color-dialog"
   onCancel={e=>{e.preventDefault();if(!busy)onClose();}}>
   <header><h2>修改色系 · {number}</h2><DialogDismissButton label="关闭色系编辑" disabled={busy} onClick={onClose}/></header>
-  <ColorFilter custom={custom} onCustom={setCustom} ariaLabel="修改花型色系" options={choices} selected={draft} onChange={setDraft} disabled={busy}/>
+  <ColorFilter tagLayout={desktop} custom={custom} onCustom={setCustom} ariaLabel="修改花型色系" options={choices} selected={draft} onChange={setDraft} disabled={busy}/>
   {error&&<p role="alert">{error}</p>}
   <footer><button type="button" disabled={busy} className="pattern-action pattern-action-secondary" onClick={onClose}>取消</button>
    <button type="button" disabled={busy} className="pattern-action pattern-action-primary" onClick={save}>{busy?'保存中…':'保存色系'}</button></footer>

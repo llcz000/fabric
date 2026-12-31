@@ -36,7 +36,8 @@ for(const width of [1440,360,390]){
   await dialog.getByText('题材标签',{exact:true}).click();
   if(width===1440)await expect(dialog.getByRole('button',{name:'油画花卉',exact:true})).toHaveAttribute('aria-pressed','true');
   else await expect(dialog.locator('.pattern-tag-trigger').filter({hasText:'题材标签'})).toContainText('油画花卉');
-  await expect(dialog.locator('.pattern-tag-trigger').filter({hasText:'花型色系'})).toContainText('选填');
+  if(width===1440)await expect(dialog.locator('[data-field=color] .fu-tag-heading')).toContainText('0 / 10');
+  else await expect(dialog.locator('.pattern-tag-trigger').filter({hasText:'花型色系'})).toContainText('选填');
   await dialog.getByRole('button',{name:'添加配色'}).click();
   await dialog.getByRole('button',{name:'添加配色'}).click();
   await expect(save).toBeInViewport();
@@ -126,8 +127,18 @@ for(const width of [1440,360])test('rendered control baseline across pattern vie
  const create=page.getByRole('dialog',{name:'新增花型',exact:true});
  await checkFieldBaseline(create);
  await create.getByText('花型色系',{exact:true}).click();
- const colors=create.getByRole('group',{name:'花型色系选项',exact:true});
+ const colors=create.getByRole('group',{name:width>=1024?'新增花型色系':'花型色系选项',exact:true});
  await expect(colors.locator('.pattern-swatch')).toHaveCount(12);
+ if(width>=1024){
+  for(const field of [colors,create.locator('[data-field=topic]')]){
+   const tag=field.locator('.fu-tag').first();
+   await expect(tag).toHaveCSS('border-radius','8px');
+   await expect(tag).toHaveCSS('height','34px');
+  }
+  const swatch=colors.locator('.pattern-swatch').first();
+  await expect(swatch).toHaveCSS('width','15px');
+  await expect(swatch).toHaveCSS('border-radius','50%');
+ }
  await expect(colors.getByLabel('选择自定义色值')).toHaveAttribute('type','color');
  await create.getByRole('button',{name:'取消',exact:true}).click();
  await expect(create).toHaveCount(0);
@@ -153,10 +164,17 @@ for(const width of [1440,360])test('single colorway separates actions and shows 
  await expect(dialog.locator('footer button')).toHaveCount(2);
  await expect(dialog.getByRole('textbox',{name:'花型编号'})).toHaveCount(0);
  const trigger=dialog.getByRole('button',{name:/^花型色系/});
- const options=dialog.getByRole('group',{name:'修改花型色系'}).locator('button.fu-color-chip');
+ const group=dialog.getByRole('group',{name:'修改花型色系'});
+ const options=group.locator(width>=1024?'button.fu-tag':'button.fu-color-chip');
  for(const count of [6,10]){
-  await trigger.click();
+  if(width<1024)await trigger.click();
   for(let i=count===6?0:6;i<count;i++)await options.nth(i).click();
+  if(width>=1024){
+   await expect(group.locator('.fu-tag[aria-pressed=true] .pattern-swatch')).toHaveCount(count);
+   await expect(group.locator('.fu-tag-heading')).toContainText(count+' / 10');
+   expect(await group.evaluate(e=>e.scrollWidth<=e.clientWidth+1)).toBe(true);
+   await page.screenshot({path:proof+'palette-'+count+'-'+width+'.png'});continue;
+  }
   const names=await dialog.getByRole('group',{name:'修改花型色系'}).locator('button.fu-color-chip[aria-pressed=true]').allTextContents();
   await page.keyboard.press('Escape');
   const tags=trigger.locator('.pattern-color-names>span');
@@ -177,8 +195,13 @@ for(const width of [1440,360])test('single colorway separates actions and shows 
  await save.click();
  await expect(dialog).toHaveCount(0);
  await page.getByRole('button',{name:'编辑花型及配色 G0074',exact:true}).click();
- await expect(trigger.locator('.pattern-swatch')).toHaveCount(10);
- await expect(trigger).not.toContainText('未保存');
+ if(width>=1024){
+  await expect(group.locator('.fu-tag[aria-pressed=true] .pattern-swatch')).toHaveCount(10);
+  await expect(group).not.toContainText('未保存');
+ }else{
+  await expect(trigger.locator('.pattern-swatch')).toHaveCount(10);
+  await expect(trigger).not.toContainText('未保存');
+ }
 });
 
 for(const width of [1440,360])test('drop multiple images, preview and keep sibling drafts '+width,async({page})=>{
@@ -244,12 +267,15 @@ for(const width of [1440,360])test('stable tag popovers, checkmarks, keyboard an
    nodes.map(n=>{const r=n.getBoundingClientRect();return [r.x,r.y,r.width,r.height];}));
   const before=await positions();
   for(const [label,choice] of [['题材标签','油画花卉'],['花型色系','蓝色']]){
-   if(width>=1024&&label==='题材标签'){
+   if(width>=1024){
     const option=dialog.getByRole('button',{name:choice,exact:true});
     await option.click();
     await expect(option).toHaveAttribute('aria-pressed','true');
     await expect(option.locator('svg')).toBeVisible();
     await expect(option).toHaveCSS('font-size','14px');
+    await expect(option).toHaveClass('fu-tag');
+    await expect(option).toHaveCSS('border-top-color',await themeColor(page,'primary'));
+    if(edit)await expect(dialog.locator(label==='题材标签'?'[data-field=topic]':'[data-field=color]')).toContainText('未保存');
     expect(await positions()).toEqual(before);
     continue;
    }
@@ -300,7 +326,7 @@ test('unified gallery batches two pictures and saves tags, dimensions and remova
  await dialog.getByLabel('花型宽度（cm）').fill('42');
  await dialog.getByLabel('花型高度（cm）').fill('33');
  await dialog.getByLabel('自定义题材').fill('新题材');
- await dialog.getByText('添加题材',{exact:true}).click();
+ await dialog.locator('[data-field=topic]').getByRole('button',{name:'添加',exact:true}).click();
  const remove=dialog.getByRole('menuitem',{name:'删除配色 G0074-1'});
  const more=dialog.getByLabel('更多操作 G0074-1');
  await expect(more).toHaveAttribute('aria-haspopup','menu');
@@ -341,11 +367,11 @@ for(const create of [true,false])test('desktop gallery counts '+(create?'create'
  const w=await dialog.getByLabel('花型宽度（cm）').boundingBox(),h=await dialog.getByLabel('花型高度（cm）').boundingBox();
  expect(Math.abs(w!.y-h!.y)).toBeLessThan(1);
  expect(w!.width).toBeGreaterThan(80);
- const topics=dialog.locator('.pattern-inline-topics .pattern-topic-option');
+ const topics=dialog.locator('[data-field=topic] .fu-tag');
  await expect(topics.nth(15)).toBeInViewport();
  if(create)await dialog.getByRole('textbox',{name:'花型编号'}).fill('G9056');
  for(let i=0;i<6;i++)await topics.nth(i).click();
- await expect(dialog.locator('.pattern-inline-topics [aria-pressed=true]')).toHaveCount(6);
+ await expect(dialog.locator('[data-field=topic] [aria-pressed=true]')).toHaveCount(6);
  const cards=dialog.locator(create?'.pattern-create-draft':'.pattern-gallery article');
  for(let count=1;count<=6;count++){
   if(count>1)await dialog.getByRole('button',{name:create?'添加配色':'添加空白配色',exact:true}).click();

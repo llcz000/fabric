@@ -16,7 +16,7 @@ export function Swatch({name,swatch}:{name:string;swatch?:string}){
 }
 const normalize=(name:string)=>name.trim().normalize('NFKC').toLowerCase().trim();
 type Props={
- tagLayout?:boolean;
+ tagLayout?:boolean;pending?:boolean;
  options:CatalogTag[];
  selected:string[];
  onChange:(ids:string[])=>void;
@@ -28,15 +28,26 @@ type Props={
 
 // Only drafts may be removed. A saved shared tag can be deselected, never deleted here.
 export function ColorFilter(props:Props){
- const {options,selected,onChange,ariaLabel,disabled}=props;
- if(!props.tagLayout||props.onCustom||props.custom?.length)return <LegacyColors {...props}/>;
- return <TagMultiSelect field="color" selectOnly label={ariaLabel} disabled={disabled}
-  items={options.map(t=>({name:t.name,selected:selected.includes(t.id),archived:t.isArchived,icon:<Swatch {...t}/>}))}
-  onToggle={name=>{
-   const tag=options.find(t=>t.name===name);
-   if(!tag)return false;
-   onChange(selected.includes(tag.id)?selected.filter(id=>id!==tag.id):[...selected,tag.id]);
+ if(!props.tagLayout)return <LegacyColors {...props}/>;
+ const {options,selected,onChange,ariaLabel,disabled,custom=[],onCustom,pending}=props;
+ const choices=[...options,...custom];
+ return <TagMultiSelect field="color" selectOnly={!onCustom} label={ariaLabel} heading={onCustom?'花型色系':'色系'}
+  disabled={disabled} pending={pending} items={choices.map(t=>({
+   name:t.name,selected:selected.includes(t.id),archived:t.isArchived,icon:<Swatch {...t}/>,removable:custom.includes(t)
+  }))}
+  onToggle={(name,swatch)=>{
+   const existing=choices.find(t=>t.name===name);
+   if(existing){
+    onChange(selected.includes(existing.id)?selected.filter(id=>id!==existing.id):[...selected,existing.id]);
+   }else{
+    if(!onCustom||!swatch)return false;
+    const tag={id:'custom:'+swatch+':'+name,name,swatch,isArchived:false};
+    onCustom([...custom,tag]);onChange([...selected,tag.id]);
+   }
    return true;
+  }} onRemove={name=>{
+   const tag=custom.find(t=>t.name===name);if(!tag||!onCustom)return;
+   onCustom(custom.filter(t=>t!==tag));onChange(selected.filter(id=>id!==tag.id));
   }} onClear={()=>onChange([])}/>;
 }
 

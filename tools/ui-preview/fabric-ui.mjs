@@ -195,8 +195,8 @@ if(mode==='--serve'||checking){
    await shot('palette');
    assert.equal(await p.locator('.theme-link').count(),0);
    assert.deepEqual(await theme(),baseline);
-   assert.deepEqual(ids.filter(id=>effective({},id)!=='通过'),['TagMultiSelect','ColorFilter']);
-   assert.equal(effective({},'TagMultiSelect'),'修改后待复验');
+   assert.deepEqual(ids.filter(id=>effective({},id)!=='通过'),['RowActions']);
+   for(const id of ['TagMultiSelect','ColorFilter'])assert.equal(effective({[id]:{state:'通过',version:revision(id)-1}},id),'通过');
    assert.equal(effective({TagMultiSelect:{state:'通过',version:3}},'TagMultiSelect'),'通过');
    assert.equal(effective({DetailGroup:{state:'通过',version:1}},'DetailGroup'),'通过');
    for(const id of ['RadioGroup','Disclosure'])assert.equal(effective({},id),'通过');
@@ -367,6 +367,25 @@ if(mode==='--serve'||checking){
    await p.keyboard.press('ArrowDown');assert.equal(await focusedMenu(),'展开详情');
    await p.keyboard.press('Enter');assert((await demo('ActionMenu').innerText()).includes('江南服饰'));
    await button('列表').click();await p.getByRole('table',{name:'产品列表'}).waitFor();assert.equal(await p.locator('.wb-product-list tbody tr').count(),4);await shot('list');
+   const rows=demo('RowActions');
+   const row=name=>rows.getByRole('group',{name,exact:true});
+   assert.equal(await rows.locator('tbody tr').count(),5);
+   const edits=await rows.getByRole('button',{name:'编辑',exact:true}).evaluateAll(nodes=>nodes.map(n=>{
+    const s=getComputedStyle(n);return [s.height,s.color,s.padding,s.fontSize].join('/');
+   }));
+   assert.equal(edits.length,4);assert.equal(new Set(edits).size,1);
+   await row('客户选样').getByText('导出').click();
+   await rows.getByText('选样单 SY-026 · 导出').waitFor();
+   await rows.getByText('存在引用',{exact:true}).click();
+   assert(await row('面料库').getByText('删除',{exact:true}).isDisabled());
+   await button('产品库更多操作').click();
+   await p.keyboard.press('Escape');assert(await button('产品库更多操作').evaluate(el=>document.activeElement===el));
+   await button('产品库更多操作').click();
+   await rows.getByRole('menuitem',{name:'查看删除限制'}).click();
+   await rows.getByText('该产品已有开单记录，不能删除。').waitFor();
+   await rows.getByText('常规',{exact:true}).click();
+   await rows.screenshot({path:dir+'/row-actions.png'});
+   checks.push('五页行操作同款、受限状态、菜单键盘与焦点恢复');
    checks.push('确认与取消、通知重试、菜单键盘操作、分段切换');
    }
    if(want('概览与图片')){

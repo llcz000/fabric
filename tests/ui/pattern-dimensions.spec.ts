@@ -6,8 +6,20 @@ for(const width of [1440,360])test('master color selection and filtering at '+wi
  await page.goto(entry);
  const open=page.getByRole('button',{name:'编辑花型及配色 G0076',exact:true});
  const dialog=page.getByRole('dialog',{name:'编辑花型 G0076',exact:true});
+ const trigger=dialog.getByRole('button',{name:/^花型色系/});
+ const field=dialog.locator('[data-field=color]');
+ async function openColors(){
+  if(width<1024)await trigger.click();
+  else await expect(field).toBeVisible();
+ }
+ async function checkColors(){
+  if(width<1024){
+   await page.keyboard.press('Escape');
+   await expect(trigger).toHaveAttribute('aria-expanded','false');
+  }else await expect(field).toContainText('未保存');
+ }
  await open.click();
- await dialog.getByRole('button',{name:/^花型色系/}).click();
+ await openColors();
  for(const name of ['蓝色','粉色']){
   const tag=dialog.getByRole('button',{name,exact:true});
   if(width===360)expect((await tag.boundingBox())!.height).toBeGreaterThanOrEqual(44);
@@ -15,21 +27,19 @@ for(const width of [1440,360])test('master color selection and filtering at '+wi
  }
  if(width===1440)await expect(dialog.getByLabel('选择自定义色值')).toBeInViewport({ratio:1});
  await page.screenshot({path:`artifacts/pattern-dimensions/colors-${width}.png`});
- await page.keyboard.press('Escape');
- await expect(dialog.getByRole('button',{name:/^花型色系/})).toHaveAttribute('aria-expanded','false');
+ await checkColors();
  await dialog.getByText('保存花型').click();
  await page.getByRole('button',{name:'色系',exact:true}).click();
  await page.getByLabel('筛选花型色系').getByText('粉色').click();
  await page.keyboard.press('Escape');await page.getByRole('button',{name:'应用筛选'}).click();
  await expect(page.getByRole('button',{name:'编辑花型及配色 G0075'})).toHaveCount(0);
  await open.click();
- await dialog.getByRole('button',{name:/^花型色系/}).click();
+ await openColors();
  for(const name of ['蓝色','粉色']){
   const button=dialog.getByRole('button',{name,exact:true});
   await expect(button).toHaveAttribute('aria-pressed','true');await button.click();
  }
- await page.keyboard.press('Escape');
- await expect(dialog.getByRole('button',{name:/^花型色系/})).toHaveAttribute('aria-expanded','false');
+ await checkColors();
  await dialog.getByText('保存花型').click();
  await expect(open).toHaveCount(0);
 });
@@ -151,7 +161,7 @@ test('shared palette drafts, normalized names, saved swatches and filter reuse',
  await name.fill(' 水漾蓝 ');await name.press('Enter');
  const chip=modal.getByRole('button',{name:'水漾蓝',exact:true});
  await expect(chip).toHaveAttribute('aria-pressed','true');
- await name.fill('水漾蓝');await modal.getByRole('button',{name:'添加颜色'}).click();
+ await name.fill('水漾蓝');await modal.getByRole('button',{name:'添加',exact:true}).click();
  await expect(chip).toHaveCount(1);
  await expect(chip.locator('.pattern-swatch')).toHaveCSS('background-color','rgb(68, 136, 204)');
  await page.screenshot({path:'artifacts/pattern-dimensions/custom-color.png'});
@@ -159,17 +169,16 @@ test('shared palette drafts, normalized names, saved swatches and filter reuse',
  await expect(edit).toContainText('水漾蓝');
  await page.getByRole('button',{name:'色系',exact:true}).click();
  const filter=page.getByLabel('筛选花型色系');
- await expect(filter.getByText('添加颜色')).toHaveCount(0);
+ await expect(filter.locator('input')).toHaveCount(0);
  await expect(filter.getByRole('button',{name:'水漾蓝'}).locator('.pattern-swatch')).toHaveCSS('background-color','rgb(68, 136, 204)');
  await page.keyboard.press('Escape');
  await page.getByRole('button',{name:'编辑花型及配色 G0076',exact:true}).click();
  const dialog=page.getByRole('dialog',{name:'编辑花型 G0076',exact:true});
- await dialog.getByRole('button',{name:/^花型色系/}).click();
+ await expect(dialog.locator('[data-field=color]')).toBeVisible();
  await expect(dialog.getByRole('button',{name:'水漾蓝',exact:true})).toHaveAttribute('aria-pressed','true');
  await dialog.getByLabel('选择自定义色值').fill('#ab789c');
  await dialog.getByLabel('自定义颜色',{exact:true}).fill('紫藤');
- await dialog.getByRole('button',{name:'添加颜色'}).click();
- await page.keyboard.press('Escape');
+ await dialog.locator('[data-field=color]').getByRole('button',{name:'添加',exact:true}).click();
  await dialog.getByText('保存花型').click();
  await expect(edit).toContainText('紫藤');
  await expect(edit.locator('.pattern-swatch').last()).toHaveCSS('background-color','rgb(171, 120, 156)');

@@ -228,3 +228,8 @@ article pre:last-child{border-radius:0 0 13px 13px}
 [data-mist] .heading .fu-badge,.theme-link{color:var(--fu-primary);background:var(--fu-selected)}
 [data-mist] article pre{background:var(--fu-ink);color:var(--fu-linen)}
 [data-mist] .tokens i{border-color:var(--fu-line)}
+
+.wb-row-actions{display:grid;gap:16px;width:100%;max-width:820px}
+.wb-row-actions .wb-table :is(td,th):last-child{width:250px;text-align:center}
+.wb-row-actions .wb-table td{font-size:14px;padding-block:9px}
+.wb-row-actions small{font-size:13px;color:var(--fu-muted)}

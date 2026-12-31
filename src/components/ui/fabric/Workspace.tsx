@@ -94,28 +94,28 @@ export function SegmentedControl<T extends string>({items,value,onChange,label,c
 
 type Tag={name:string;selected:boolean;archived?:boolean;removable?:boolean;icon?:ReactNode};
 const tagKey=(s:string)=>s.normalize('NFKC').trim().toLowerCase();
-export function TagMultiSelect({items,label,disabled=false,onToggle,onRemove,onClear,compact=false,field,selectOnly=false}:{
- items:Tag[];label:string;disabled?:boolean;field?:"topic"|"color";selectOnly?:boolean;onToggle:(name:string,swatch?:string)=>boolean|Promise<boolean>;
+export function TagMultiSelect({items,label,disabled=false,onToggle,onRemove,onClear,compact=false,field,selectOnly=false,heading=label,pending=false,limit=10}:{
+ items:Tag[];label:string;disabled?:boolean;field?:"topic"|"color";selectOnly?:boolean;heading?:string;pending?:boolean;limit?:number;onToggle:(name:string,swatch?:string)=>boolean|Promise<boolean>;
  onRemove?:(name:string)=>void;onClear?:()=>void;compact?:boolean;
 }){
  const [name,setName]=useState(''),[notice,tell]=useState('');
  const input=useRef<HTMLInputElement>(null);
  const [swatch,setSwatch]=useState('#779db4');
  const color=field==='color',noun=color?'颜色':'题材';
- const count=items.filter(t=>t.selected).length,full=count>=10;
+ const count=items.filter(t=>t.selected).length,full=count>=limit;
  async function add(){
   const text=name.trim(),found=items.find(t=>tagKey(t.name)===tagKey(text));
   if(!text||disabled)return;
   if(found?.selected){tell('“'+found.name+'”已选中');input.current?.select();return;}
   if(found?.archived){tell('已归档的'+noun+'不能新增关联');return;}
-  if(full){tell('已选满 10 项，请先取消一项');return;}
+  if(full){tell('已选满 '+limit+' 项，请先取消一项');return;}
   if(color&&/[\p{Cc}\p{Cf}]/u.test(text)){tell('请输入有效的颜色名称');return;}
   if(await (color&&!found?onToggle(text,swatch):onToggle(found?.name??text))){
    setName('');tell(found?'已选中已有标签“'+found.name+'”':'');input.current?.focus();
   }
  }
  return <div role="group" aria-label={label} className="fu-tags" data-field={field}>
-  {field&&<div className="fu-tag-heading"><strong>{label}</strong><span aria-live="polite">{count} / 10</span>
+  {field&&<div className="fu-tag-heading"><strong>{heading}</strong>{pending&&<small className="text-amber-800">未保存</small>}<span aria-live="polite">{count} / {limit}</span>
    {onClear&&<Button variant="quiet" disabled={disabled||!count} onClick={()=>{tell('');onClear();}}>清空</Button>}
   </div>}
   <div className={compact?'pattern-topic-choices':'fu-tag-list'}>
@@ -138,7 +138,7 @@ export function TagMultiSelect({items,label,disabled=false,onToggle,onRemove,onC
    {!field&&onClear&&<><span aria-live="polite">已选 {count} 项</span>
     <Button variant="quiet" disabled={disabled||!count} onClick={()=>{tell('');onClear();}}>清空标签</Button></>}
   </div>}
-  {(notice||full)&&<span role="status">{notice||'已选满 10 项，请先取消一项'}</span>}
+  {(notice||full)&&<span role="status">{notice||'已选满 '+limit+' 项，请先取消一项'}</span>}
  </div>;
 }
 

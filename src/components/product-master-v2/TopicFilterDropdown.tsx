@@ -1,3 +1,5 @@
+import {TagMultiSelect} from '../ui/fabric/Workspace';
+import {usePatternDesktop} from './PatternTagControls';
 /** P1-7 topic filter: 16 preset + custom topics collapse into one dropdown,
  * selected topics are listed on their own row and can be removed one by one. */
 import {useEffect,useId,useMemo,useRef,useState} from 'react';
@@ -43,6 +45,7 @@ export function TopicFilterDropdown({topics,selected,onToggle,onResolveMissing,o
  onArchiveCustom?(tag:CatalogTag):Promise<void>;
  label?:string;showChips?:boolean;max?:number;
 }){
+ const desktop=usePatternDesktop();
  const [open,setOpen]=useState(false);
  const [pending,setPending]=useState(false),[custom,setCustom]=useState(''),[error,setError]=useState('');
  const rootRef=useRef<HTMLDivElement>(null),trigger=useRef<HTMLButtonElement>(null);
@@ -83,7 +86,10 @@ export function TopicFilterDropdown({topics,selected,onToggle,onResolveMissing,o
   </button>
   <div id={panelId} className={open?'v2-topic-panel v2-topic-panel-open':'v2-topic-panel'} hidden={!open}
    role="group" aria-label={label+' 选项'}>
-   {!managing&&<>
+   {!managing&&(desktop?<TagMultiSelect field="topic" selectOnly label={label} disabled={pending} limit={max}
+    items={options.map(o=>({name:o.name,selected:o.checked,archived:!o.available}))}
+    onToggle={name=>{const option=options.find(o=>o.name===name);if(!option)return false;toggle(option);return true;}}
+    onClear={()=>selected.forEach(onToggle)}/>:<>
    <p className="v2-topic-panel-title">预设题材</p>
    <ul className="v2-topic-option-list">
     {groups.presets.map(option=><li key={option.key}>
@@ -108,7 +114,7 @@ export function TopicFilterDropdown({topics,selected,onToggle,onResolveMissing,o
       </button>
      </li>)}
     </ul></>:null}
-   </>}
+   </>)}
    {(onAddCustom||onArchiveCustom)&&<button type="button" className="min-h-10 rounded text-blue-800 focus-visible:outline-2"
     onClick={()=>{setError('');setManaging(!managing);}}>{managing?'返回题材筛选':'管理自定义题材'}</button>}
    {managing&&onArchiveCustom&&!!groups.others.length&&<ul className="v2-topic-option-list">

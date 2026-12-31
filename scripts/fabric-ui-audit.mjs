@@ -24,11 +24,11 @@ const scopes={
  SamplePatternThumbnail:'选样缩略图',ImageUploadField:'单图或多图上传',FabricSearchSelect:'选择底布'
 };
 export const registry=new Map(catalog.flatMap(({title,kind,items})=>items.map(([id,name])=>{
- const module=kind==='component'?base:shared.has(id)?workspace:implementations[id]?business+implementations[id]:null;
+ const module=id==='RowActions'?base+'/RowActions':kind==='component'?base:shared.has(id)?workspace:implementations[id]?business+implementations[id]:null;
  const demo=id==='CustomerPicker'?'':'-workbench';
  const source=module?module+(module===base?'/index':'')+'.tsx':id==='Tokens'?base+'/fabric.css':preview+demo+'.tsx';
  return [id,{id,name,scope:scopes[id]??title,source,module,version:revision(id),approved:approvedVersion(id),
-  kind:module===base||module===workspace?'公共':module?'业务':id==='Tokens'?'设计变量':'仅示例'}];
+  kind:module===base||module===workspace||id==='RowActions'?'公共':module?'业务':id==='Tokens'?'设计变量':'仅示例'}];
 })));
 
 function resolvePath(file,spec){

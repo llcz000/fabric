@@ -19,7 +19,7 @@ export const desktopPages=[
  page('inventory',pm+'V2InventoryWorkspace.tsx'),
  page('models',pm+'ModelGalleryV2.tsx','模特库桌面双分页位置与跳转'),
  page('cards',pm+'SampleCardLibraryV2.tsx','色卡库桌面双分页位置与跳转'),
- page('patterns',pm+'PatternLibraryV2.tsx','花型库桌面双分页位置与跳转'),
+ page('patterns',pm+'PatternWorkspaceV2.tsx','花型库桌面双分页位置与跳转'),
  page('products',pm+'ProductCatalogV2.tsx','产品库桌面双分页位置与跳转'),
  page('fabrics',pm+'FabricLibraryV2.tsx','面料库桌面双分页位置与跳转'),
  page('customers','src/components/customers/CustomerWorkspace.tsx'),
@@ -114,6 +114,11 @@ export function buildUiSelfcheckPlan(root,files,{pages=desktopPages}={}){
    if(!info.uses.has(id))gaps.push(contract.id+' 缺少标准 '+id+'，不得因漏接而跳过用例');
   }
   for(const check of contract.cases)pageCases.push({...check,reason:contract.id+' 必备位置及行为或标准筛选入口'});
+  if(contract.id==='patterns'&&direct.some(file=>/\/(PatternWorkspaceV2|PatternColorwayEditor|PatternTagControls|TopicTagPicker|ColorFilter|PatternTopicQuickEdit|TopicFilterDropdown|patternWorkspace)\./.test(file))){
+   for(const title of ['rendered control baseline across pattern views and dialogs 1440','stable tag popovers, checkmarks, keyboard and pending drafts 1440']){
+    pageCases.push({file:'tests/ui/pattern-visual-polish.spec.ts',title,reason:'花型新增、编辑、筛选及快捷修改的桌面控件'});
+   }
+  }
   if(contract.cross)crossCases.push({...contract.cross,reason:contract.id+' 共通样式及列表规则'});
  }
  for(const file of changed){

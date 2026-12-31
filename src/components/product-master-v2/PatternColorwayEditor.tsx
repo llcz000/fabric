@@ -12,7 +12,7 @@ import { useState, useEffect, useRef } from 'react';
 import type { CatalogTag } from './catalogModel';
 import { TopicTagPicker } from './TopicTagPicker';
 import { type PatternMasterItem, type PatternVersionItem } from './patternModel';
-import {ColorNames,PatternTopics,usePatternDesktop,TagDropdown,masterColorPayload,masterColorChoices} from './PatternTagControls';
+import {ColorNames,PatternTagField,usePatternDesktop,masterColorPayload,masterColorChoices} from './PatternTagControls';
 import {parsePatternDimensionDraft,formatPatternDimensions,type PatternDimensions} from '../../lib/patternDimensions';
 import {PatternThumbnail,verifyPatternThumbnail} from './PatternThumbnail';
 import {PatternDimensionFields} from './PatternDimensionFields';
@@ -166,16 +166,16 @@ export function PatternColorwayEditor({
      {canManage?<PatternDimensionFields width={width} height={height} disabled={working} onChange={(w,h)=>{setWidth(w);setHeight(h);}}/>:
       <span>花型尺寸 {formatPatternDimensions(master)}</span>}
     </div>
-    {canManage?<PatternTopics desktop={desktop} label="题材标签" disabled={working} pending={!!topicDraft}
+    {canManage?<PatternTagField desktop={desktop} label="题材标签" disabled={working} pending={!!topicDraft}
      selected={topicDraft?topicOptions.filter(t=>topicDraft.includes(t.id)):master.topicTags}>
-     <TopicTagPicker defer apiFetch={apiFetch} ariaLabel="修改题材标签" options={topicOptions}
+     <TopicTagPicker desktop={desktop} pending={!!topicDraft} onRemoveDraft={id=>setCustom(list=>list.filter(t=>t.id!==id))} defer apiFetch={apiFetch} ariaLabel="修改题材标签" options={topicOptions}
       selected={topicDraft??master.topicTags.map(t=>t.id)} onChange={setTopicDraft} onTagCreated={tag=>setCustom(list=>[...list,tag])} disabled={working}/>
-    </PatternTopics>:<div>题材标签　{asTags(master.topicTags)}</div>}
-    {canManage?<TagDropdown label="花型色系" colors disabled={working||!colors} pending={!!colorDraft}
+    </PatternTagField>:<div>题材标签　{asTags(master.topicTags)}</div>}
+    {canManage?<PatternTagField desktop={desktop} label="花型色系" colors disabled={working||!colors} pending={!!colorDraft}
      selected={colorDraft?[...colorOptions,...customColors].filter(t=>colorDraft.includes(t.id)):assigned}>
-     <ColorFilter custom={customColors} onCustom={setCustomColors} ariaLabel="修改花型色系" selected={colorDraft??assigned.map(t=>t.id)}
-      onChange={setColorDraft} options={colorOptions} disabled={working}/>
-    </TagDropdown>:<div>花型色系　<ColorNames tags={assigned}/></div>}
+     <ColorFilter tagLayout={desktop} pending={!!colorDraft} custom={customColors} onCustom={setCustomColors} ariaLabel="修改花型色系" selected={colorDraft??assigned.map(t=>t.id)}
+      onChange={setColorDraft} options={colorOptions} disabled={working||!colors}/>
+    </PatternTagField>:<div>花型色系　<ColorNames tags={assigned}/></div>}
    </section>
    <section className="pattern-edit-gallery-area">
    <h3 className="text-sm font-semibold mb-2">配色与图片 · {tiles.filter(t=>!t.removed).length}</h3>

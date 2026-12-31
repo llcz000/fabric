@@ -1,3 +1,4 @@
+import {RowActions} from '../../src/components/ui/fabric/RowActions';
 import {ActionMenu,RadioGroup,Disclosure,DetailGroup,TagMultiSelect,DataTable,FilterBar,BatchActions,SegmentedControl,StatCard,ImageManager} from '../../src/components/ui/fabric/Workspace';
 import {TOPIC_PRESETS} from '../../src/components/product-master-v2/topicCatalog';
 import {ColorFilter,Swatch} from '../../src/components/product-master-v2/ColorFilter';
@@ -133,6 +134,34 @@ function Toast(){
  {notice&&<div className="wb-notice" role={notice.error?'alert':'status'}>{notice.error?'保存失败，请重试':'选样单已保存'}
  {notice.error&&<button onClick={()=>set({error:false})}>重试</button>}<button aria-label="关闭通知" onClick={()=>set(null)}><X size={16}/></button></div>}</div>;
 }
+function RowActionsDemo(){
+ const [notice,setNotice]=useState('');
+ const [limited,setLimited]=useState(false);
+ const rows=[
+  ['单据列表','销售单 XS-026',['预览','编辑'],['复制为新单','删除']],
+  ['客户选样','选样单 SY-026',['导出','删除'],[]],
+  ['客户档案','江南服饰',['详情','编辑','删除'],[]],
+  ['面料库','F002 · 人丝顺纡绉',['编辑','删除'],[]],
+  ['产品库','G0315-1 · 水漾蓝',['看图','换装','编辑'],['分享',limited?'查看删除限制':'删除']]
+ ] as const;
+ return <div className="wb-row-actions">
+  <div className="wb-row"><SegmentedControl label="操作状态" value={limited?'limited':'normal'}
+   items={[{label:'常规',value:'normal'},{label:'存在引用',value:'limited'}]}
+   onChange={v=>{setLimited(v==='limited');setNotice('')}}/></div>
+  <DataTable className="wb-table"><thead><tr><th>模块</th><th>记录</th><th>操作</th></tr></thead>
+   <tbody>{rows.map(([module,record,actions,more])=>{
+    const item=(label:string)=>({label,danger:label==='删除',onSelect:()=>setNotice(
+     label==='查看删除限制'?'该产品已有开单记录，不能删除。':record+' · '+(label==='删除'?'删除前需确认':label)
+    )});
+    return <tr key={module}><td>{module}</td><td>{record}</td><td>
+     <RowActions label={module} actions={actions.map(label=>({...item(label),
+      disabledReason:limited&&module==='面料库'&&label==='删除'?'已有产品引用，不能删除':undefined
+     }))} more={more.map(item)}/>
+    </td></tr>;
+   })}</tbody></DataTable>
+   <small role="status">{notice||'点击操作可查看反馈，示例不会修改数据。'}</small>
+ </div>;
+}
 function MenuDemo(){
  const [pinned,pin]=useState(false),[more,show]=useState(false);
  return <div className="wb-row"><ActionMenu actions={[
@@ -217,6 +246,7 @@ export const workbenchExamples:Record<string,[string,ReactNode,string]>={
  BatchActions:['支持逐条勾选、全选、部分选中和恢复本次移除的产品。',<TableDemo mode="batch"/>,'<BatchActions>{actions}</BatchActions>'],
  ConfirmDialog:['取消或按 Esc 保留原内容，确认后直接移除。',<ConfirmDialog/>,'<ConfirmDialog />'],
  Toast:['消息在 4 秒后关闭。失败时可立即重试。',<Toast/>,'<Toast />'],
+ RowActions:['常用操作直接显示，低频操作收进更多。切换到「存在引用」可查看删除限制。',<RowActionsDemo/>,'<RowActions label="单据列表" actions={primary} more={secondary} />'],
  ActionMenu:['点击或使用上下方向键选操作，Esc 关闭。',<MenuDemo/>,'<ActionMenu actions={actions} />'],
  SegmentedControl:['同一批产品切换平铺和列表视图。',<ViewDemo/>,'<SegmentedControl label="视图" items={views} value={view} onChange={setView}/>'],
  StatCard:['切换统计周期，对比选样单、客户和选样次数。数值为演示数据。',<StatDemo/>,'<StatCard />'],

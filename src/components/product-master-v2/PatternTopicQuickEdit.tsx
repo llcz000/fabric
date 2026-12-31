@@ -1,3 +1,5 @@
+import {TagMultiSelect} from '../ui/fabric/Workspace';
+import {usePatternDesktop} from './PatternTagControls';
 import {DialogDismissButton} from '../ui/DialogDismissButton';
 import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {Check} from 'lucide-react';
@@ -33,6 +35,8 @@ export function PatternTopicQuickEdit({master,topics,apiFetch,onCancel,onSaved}:
  master:PatternMasterItem;topics:CatalogTag[];apiFetch:typeof fetch;onCancel():void;
  onSaved(ids:string[],added:CatalogTag[]):void;
 }){
+ const desktop=usePatternDesktop();
+ const [localNames,setLocalNames]=useState<string[]>([]);
  const [draft,setDraft]=useState<TopicQuickDraft>(()=>({
   tagIds:master.topicTags.map(t=>t.id),newNames:[]
  }));
@@ -86,6 +90,19 @@ export function PatternTopicQuickEdit({master,topics,apiFetch,onCancel,onSaved}:
     <DialogDismissButton ref={closeRef} label="取消修改题材" onClick={onCancel} disabled={busy}/>
    </header>
    <div className="space-y-3 overflow-auto px-4 py-3 text-xs">
+    {desktop?<TagMultiSelect field="topic" label="题材标签" disabled={busy}
+     items={[...new Set([...TOPIC_PRESETS,...available.map(t=>t.name),...localNames])].map(name=>{
+      const t=byName(name);
+      return {name,selected:t?draft.tagIds.includes(t.id):draft.newNames.includes(name),archived:t?.isArchived,removable:localNames.includes(name)};
+     })}
+     onToggle={name=>{
+      if(/[\p{Cc}\p{Cf}]/u.test(name)){setError('题材名称须为1至32个可见字符');return false;}
+      const t=byName(name);
+      if(!t&&!TOPIC_PRESETS.some(p=>p===name)&&!localNames.includes(name))setLocalNames([...localNames,name]);
+      pick(t??{name});return true;
+     }}
+     onRemove={name=>{setLocalNames(localNames.filter(n=>n!==name));setDraft({...draft,newNames:draft.newNames.filter(n=>n!==name)});}}
+     onClear={()=>{setDraft({tagIds:[],newNames:[]});setError('');}}/>:<>
     <div className="flex items-center justify-between"><span className="font-medium text-[#434655]">预设题材</span>
      <span className="text-slate-500">已选 {selectedCount}/10</span></div>
     <div className="flex flex-wrap gap-1.5" role="group" aria-label="预设题材">
@@ -119,7 +136,7 @@ export function PatternTopicQuickEdit({master,topics,apiFetch,onCancel,onSaved}:
      onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();addCustom();}}}
      className="min-w-0 flex-1 rounded-md border border-slate-300 px-2.5 py-2 outline-[#346ef6]"/>
      <button type="button" disabled={busy||!custom.trim()||full} onClick={addCustom}
-      className="rounded-md border border-[#346ef6] px-3 py-2 text-[#0053da] disabled:opacity-40">添加</button></div>
+      className="rounded-md border border-[#346ef6] px-3 py-2 text-[#0053da] disabled:opacity-40">添加</button></div></>}
     {error?<p role="alert" className="rounded-md bg-rose-50 p-2 text-rose-700">{error}</p>:null}
    </div>
    <footer className="flex items-center justify-end gap-2 border-t border-slate-100 px-4 py-3">

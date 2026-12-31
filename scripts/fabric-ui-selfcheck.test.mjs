@@ -83,3 +83,16 @@ test('same candidate reuses exact evidence; changed source invalidates and gate 
  assert.throws(()=>verifyStagedUiSelfcheck(root,[doc]),/缺少当前源码/);
 }));
 
+
+test('pattern entry covers both new pattern fields and nested library with targeted desktop checks',()=>fixture((root,put)=>{
+ const prefix='src/components/product-master-v2/';
+ put(prefix+'PatternWorkspaceV2.tsx',"import {PatternLibraryV2} from './PatternLibraryV2';export const W=()=> <PatternLibraryV2/>;");
+ put(prefix+'PatternLibraryV2.tsx',"import {LibraryPagination} from './LibraryPagination';import {FilterBar} from '../ui/fabric/Workspace';export const PatternLibraryV2=()=> <><FilterBar/><LibraryPagination/></>;");
+ put('tests/ui/pattern-visual-polish.spec.ts','');
+ for(const file of ['PatternWorkspaceV2.tsx','PatternLibraryV2.tsx']){
+  const plan=buildUiSelfcheckPlan(root,[prefix+file]);
+  assert.deepEqual(plan.gaps,[]);
+  assert.deepEqual(plan.affectedPages.map(p=>p.id),['patterns']);
+  assert.equal(plan.pageCases.filter(t=>t.file.endsWith('pattern-visual-polish.spec.ts')).length,file==='PatternWorkspaceV2.tsx'?2:0);
+ }
+}));

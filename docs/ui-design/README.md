@@ -76,7 +76,7 @@
 
 #### 进度按三种证据分别记录
 
-- **桌面验收已完成**　42/42 项通过。按钮与操作 3、输入与选择 7、弹窗与导航 4、状态与反馈 3、图块与选样 4、图片与上传 3、预览与筛选 4、表格与批量 3、操作与通知 4、概览与图片 2、选样与详情 3、客户选择流程 1、设计变量 1。列显隐已移除，单图与多图上传合并计一项。
+- **桌面验收**　42 项通过，新增 RowActions v1 待验收。单据列表、客户选样、客户档案、面料库和产品库先在控件库对照，页面接入待确认。按钮与操作 3、输入与选择 7、弹窗与导航 4、状态与反馈 3、图块与选样 4、图片与上传 3、预览与筛选 4、表格与批量 3、操作与通知 5、概览与图片 2、选样与详情 3、客户选择流程 1、设计变量 1。列显隐已移除，单图与多图上传合并计一项。
 - **工程复用盘点**　2026-12-30 按 `node scripts/fabric-ui-audit.mjs --inventory` 核对现有 42 项。28 项公共、9 项业务、4 项仅示例、1 组变量。仅示例为 PatternPreview、ConfirmDialog、Toast、ActionMenu。不得把同名业务实现或中间组件的调用数算作页面验收。
 - **整体验收**　[本地入口](../../tools/ui-preview/entries/workspaces.html)按[页面目录](../../tools/ui-preview/workspace-templates.mjs)切换 12 个业务页面和 7 类模板。此次按用户要求整批交付，原 40 项桌面示例的验收不代替本轮页面确认。样例数据随切页重置，不验证真实上传、导出、权限或线上写入。正式入口为本地 http://127.0.0.1:52991/tools/ui-preview/entries/workspaces.html；仅在本机评审服务运行时可打开。
 
@@ -88,7 +88,7 @@
 |---|---|---|---|
 | 01 | 已接入 | 开工查库 | 后台开发计划能提示目录查询与预览，要求列出控件 ID、版本和复用路径 |
 | 02 | 已接入 | 缺口先验收 | [开发流程](#fabric-ui)要求记录 shadcn/ui、Ant Design 等参考与取舍，[交付清单](ui-review-checklist.md)要求复核用户验收依据 |
-| 03 | 已登记 | 登记控件与源码关系 | [动态清单](../../scripts/fabric-ui-audit.mjs)关联 42 项，测试核实可用导出及示例位置 |
+| 03 | 已登记 | 登记控件与源码关系 | [动态清单](../../scripts/fabric-ui-audit.mjs)关联 43 项，测试核实可用导出及示例位置 |
 | 04 | 已接入 | 自动发现违规 | 暂存增量检查直接导入、版本、常见手写控件及 CSS、JSX 内联颜色、边框和尺寸字面量，提示文件、行号和替代项 |
 | 05 | 已接入 | 提交前拦截与验证 | [提交入口测试](../../scripts/fabric-workspace-local-helper.test.mjs)核实拒绝后 HEAD 和清单不变。[规则测试](../../scripts/fabric-ui-audit.test.mjs)覆盖复用、未验版本、精确例外、旧控件与无关改动 |
 | 06 | 已提取 | 公共组件 | 图块、图库、上传及色系见下。题材、筛选、表格、批量操作、视图切换、统计卡片、图片排序见 [Workspace](../../src/components/ui/fabric/Workspace.tsx) 与[组件测试](../../src/components/ui/fabric/Workspace.test.ts) |
@@ -116,7 +116,7 @@
 
 2026-12-30 用户确认客户选样桌面与手机模拟预览验收通过（桌面候选 2c55597；手机候选 5160b2d）。完整后台用户另行授权发布并已上线，线上实际业务回归待确认，其他模块的逐页验收不得据此标为通过。组件库「选样与详情」已新增 RadioGroup v1、Disclosure v1，DetailGroup v2 已提取公共实现。保留原 40 项历史记录。2026-12-30 用户确认 e524708 的三项桌面组件通过。三个组件均从 `src/components/ui/fabric/Workspace` 导入。参考 [shadcn/ui 的折叠交互](https://ui.shadcn.com/docs/components/collapsible) 和 [Ant Design 的描述列表](https://ant.design/components/descriptions-cn/)，采用原生单选、折叠和描述列表，沿用 Fabric 变量，不增加依赖。桌面自测覆盖方向键、禁用、展开收起、空值与长备注。手机端通过组件库 #mobile-sampling 预览三项。完整客户选样从本地预览 /tools/ui-preview/entries/sampling-phone.html 进入，可切换 320、360、390、430px 和异常场景。用模拟数据检查上下分页、搜索、选择客户、联系人与地址、明细平铺和列表、原图、扫码重试、看图选样、移除与撤销、删除确认、批量汇总、Excel 导出核对和小程序待办关联。浏览器模拟相机权限和识别，真机相机、软键盘和微信内下载仍需实测。单选和折叠的触控区至少 44px，弹窗内滚动、底部操作固定。保留桌面、手机模型验收及回归用例，正式版本见[项目现状](../project/项目现状.md)；真机与线上业务回归单列。业务页审核必须先列出对应 ID 或缺口，并实际点击检查尺寸、字体、颜色与选中/禁用/焦点状态。
 
-**06 色系**　桌面库 ColorFilter v4 筛选示例复用 TagMultiSelect 的色块标签，仅选择已有颜色。录入示例另含自定义名称和取色。两项待复验，业务筛选、花型新增与编辑、列表快捷修改沿用 v3。选项、选中 ID 与草稿由调用方维护，筛选不传草稿回调。保留 v3 桌面验收基准和色系回归测试，业务页待用户验收。统一发布已完成 `color-swatch` 的备份、隔离恢复演练和正式迁移，新增可空的 `shared_tags.color_hex`；线上实际业务回归待确认。
+**06 色系**　桌面库 TagMultiSelect v3、ColorFilter v4 已验收。新增、编辑、快捷修改均平铺题材和色系，录入支持自定义，色系可取色。列表在下拉面板复用同款标签，选择后应用筛选，题材维护单独处理。只允许移除本次未保存的自定义项，已保存项仅取消选择。业务桌面页面待验收，手机保留原交互。统一发布已完成 `color-swatch` 的备份、隔离恢复演练和正式迁移，新增可空的 `shared_tags.color_hex`；线上实际业务回归待确认。
 
 **提交检查**　暂存后可运行 `node scripts/fabric-ui-audit.mjs`，`workspace:commit` 自动执行。客户选样筛选栏手写搜索框会被拒绝，使用 `@/src/components/ui/fabric` 的 SearchInput 可通过。ColorFilter 已接入，须从 `@/src/components/product-master-v2/ColorFilter` 导入。获批例外须在脚本中登记文件、规则、精确片段及审批依据，当前无例外。
 
