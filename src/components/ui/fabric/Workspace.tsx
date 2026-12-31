@@ -1,6 +1,6 @@
 import React,{useRef,useState,type ComponentProps,type ReactNode} from 'react';
 import {Check,Plus,X,ChevronDown,Ellipsis} from 'lucide-react';
-import {Button,Input,Dialog,SearchInput,Empty} from './index';
+import {Button,IconButton,Tooltip,Input,Dialog,SearchInput,Empty} from './index';
 
 // Keep native semantics, refs, existing focus traps and business-owned state.
 export function DataTable(props:ComponentProps<'table'>){
@@ -48,8 +48,8 @@ export function useDesktopControls(){
 }
 
 type MenuAction={label:string;ariaLabel?:string;danger?:boolean;onSelect:(trigger:HTMLButtonElement)=>void};
-export function ActionMenu({actions,menuClassName,label="更多操作",disabled,alignEnd}:{
- actions:MenuAction[];menuClassName?:string;label?:string;disabled?:boolean;alignEnd?:boolean;
+export function ActionMenu({actions,menuClassName,label="更多操作",disabled,alignEnd,iconTrigger=false}:{
+ actions:MenuAction[];menuClassName?:string;label?:string;disabled?:boolean;alignEnd?:boolean;iconTrigger?:boolean;
 }){
  const [open,setOpen]=useState(false);
  const root=useRef<HTMLDivElement>(null);
@@ -71,7 +71,9 @@ export function ActionMenu({actions,menuClassName,label="更多操作",disabled,
    const index=list.indexOf(document.activeElement as HTMLButtonElement);
    list[(index+(event.key==='ArrowDown'?1:-1)+list.length)%list.length]?.focus();
   }}>
-  <Button variant="secondary" disabled={disabled} aria-label={label} aria-expanded={open} aria-haspopup="menu" onClick={()=>setOpen(!open)}><Ellipsis size={18}/></Button>
+  {iconTrigger?<Tooltip text="更多操作"><IconButton disabled={disabled} label={label} aria-expanded={open}
+   aria-haspopup="menu" onClick={()=>setOpen(!open)}><Ellipsis size={17}/></IconButton></Tooltip>:
+   <Button variant="secondary" disabled={disabled} aria-label={label} aria-expanded={open} aria-haspopup="menu" onClick={()=>setOpen(!open)}><Ellipsis size={18}/></Button>}
   {open&&!disabled&&<div style={alignEnd?{left:'auto',right:0}:undefined} className={menuClassName} role="menu" aria-label="更多操作">
    {actions.map(action=><button key={action.label} type="button" role="menuitem" aria-label={action.ariaLabel}
     data-danger={action.danger} onClick={event=>{close();action.onSelect(event.currentTarget)}}>{action.label}</button>)}

@@ -1,8 +1,9 @@
+import {rowIcons} from '../../src/components/ui/fabric/RowActions';
 import {CustomerPicker} from '../../src/components/ui/fabric/Workspace';
 import {templates} from './workspace-templates.mjs';
 import React,{useEffect,useState,type ReactNode} from 'react';
 import {createRoot} from 'react-dom/client';
-import {ArrowRight,Check,ChevronRight,ClipboardList,Code2,Download,Eye,Info,Layers3,LayoutGrid,MousePointer2,PanelRight,Palette,Plus,SlidersHorizontal,SquarePen,Trash2,UserRound,UsersRound} from 'lucide-react';
+import {ArrowRight,Check,ChevronRight,ClipboardList,Code2,Download,Info,Layers3,LayoutGrid,MousePointer2,PanelRight,Palette,Plus,SlidersHorizontal,SquarePen,UserRound,UsersRound} from 'lucide-react';
 import {Button,IconButton,Input,Textarea,FormField,SearchInput,Checkbox,Select,DateRangePicker,Tabs,Dialog,Drawer,Tooltip,Pagination,Badge,Empty,Skeleton} from '../../src/components/ui/fabric';
 import {workbenchExamples} from './fabric-ui-workbench';
 import {Images,ImagePlus,ScanSearch,Table2,Bell,PanelsTopLeft} from 'lucide-react';
@@ -110,7 +111,7 @@ function Gallery(){
  }
  function row(...children:ReactNode[]){return <div className="row">{React.Children.toArray(children)}</div>}
  function save(){setBusy(true);setTimeout(()=>{setBusy(false);setMessage('保存成功 · 仅供演示')},1000)}
- const actions=[['预览',Eye],['编辑',SquarePen],['删除',Trash2]] as const;
+ const actions=Object.entries(rowIcons);
  const list=clients.filter(c=>c.join('').includes(filter.trim()));
  const examples:Record<string,[string,ReactNode,string]>={
   ...mediaExamples,

@@ -400,12 +400,5 @@ select.fu-control:enabled{cursor:pointer}
 }
 
 .fu-row-actions{display:inline-flex;align-items:center;justify-content:center;gap:var(--fu-space-1);white-space:nowrap}
-.fu-row-actions :is(.fu-button,.fu-action-menu>.fu-button){
- height:36px;min-height:36px;min-width:44px;padding:0 8px;font-size:14px;font-weight:500;
- color:var(--fu-primary);border-color:transparent;background:transparent;box-shadow:none
-}
-.fu-row-actions .fu-button:enabled:hover,.fu-row-actions .fu-button[aria-expanded=true]{border-color:transparent;background:var(--fu-selected)}
-.fu-row-actions .fu-button[data-danger=true]:enabled{color:var(--fu-danger)}
-.fu-row-actions .fu-button[data-danger=true]:enabled:hover{background:color-mix(in srgb,var(--fu-danger) 8%,white)}
-.fu-row-actions .fu-button:disabled{color:var(--fu-muted);opacity:.55;cursor:not-allowed}
-.fu-row-actions .fu-button:focus-visible{outline:2px solid var(--fu-primary);outline-offset:1px}
+.fu-row-actions .fu-tip>span[tabindex]{display:inline-flex}
+.fu-row-actions .fu-tip>span[tabindex]:focus-visible{outline:2px solid var(--fu-primary);outline-offset:2px;border-radius:var(--fu-radius)}

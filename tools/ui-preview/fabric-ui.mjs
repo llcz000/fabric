@@ -18,7 +18,10 @@ if(mode==='--list'){
  const rows=catalog.flatMap(group=>group.items.map(([id,name])=>
    [labels[group.kind],group.title,id,name,'v'+revision(id),'桌面基准：'+effective({},id),group.kind==='component'?'公共导出':'核对业务实现或示例'].join(' / ')));
  rows.push(...templates.map(t=>['页面模板',t.title,t.source,t.route].join(' / ')));
- console.log(rows.filter(row=>row.toLowerCase().includes(query.trim().toLowerCase())).join('\n')||'未找到匹配项');
+ const key=query.trim().toLowerCase();
+ const rowActionIds=['IconButton','Tooltip','ActionMenu','RowActions'];
+ const rowQuery=/行操作|操作列|操作按钮|表格操作|图标按钮|rowactions/.test(key);
+ console.log(rows.filter(row=>row.toLowerCase().includes(key)||(rowQuery&&rowActionIds.includes(row.split(' / ')[2]))).join('\n')||'未找到匹配项');
  process.exit(0);
 }
 if(mode&&mode!=='--serve'&&mode!=='--check')throw Error('Use --list [query], --serve, --check, or no arguments for offline build');
@@ -370,14 +373,24 @@ if(mode==='--serve'||checking){
    const rows=demo('RowActions');
    const row=name=>rows.getByRole('group',{name,exact:true});
    assert.equal(await rows.locator('tbody tr').count(),5);
+   const controls=rows.locator('.fu-row-actions button');
+   assert.equal(await controls.count(),14);
+   assert(await controls.evaluateAll(nodes=>nodes.every(b=>b.matches('.fu-button.fu-icon')&&b.getAttribute('aria-label')&&b.querySelector('svg')&&b.offsetWidth===40&&b.offsetHeight===40)));
    const edits=await rows.getByRole('button',{name:'编辑',exact:true}).evaluateAll(nodes=>nodes.map(n=>{
     const s=getComputedStyle(n);return [s.height,s.color,s.padding,s.fontSize].join('/');
    }));
    assert.equal(edits.length,4);assert.equal(new Set(edits).size,1);
-   await row('客户选样').getByText('导出').click();
+   const exportAction=row('客户选样').getByRole('button',{name:'导出'});
+   await exportAction.focus();
+   await rows.getByRole('tooltip',{name:'导出'}).waitFor();
+   await p.keyboard.press('Escape');
+   await exportAction.click();
    await rows.getByText('选样单 SY-026 · 导出').waitFor();
    await rows.getByText('存在引用',{exact:true}).click();
-   assert(await row('面料库').getByText('删除',{exact:true}).isDisabled());
+   const locked=row('面料库').getByRole('button',{name:'删除'});
+   assert(await locked.isDisabled());
+   await locked.hover();
+   await rows.getByRole('tooltip',{name:'已有产品引用，不能删除'}).waitFor();
    await button('产品库更多操作').click();
    await p.keyboard.press('Escape');assert(await button('产品库更多操作').evaluate(el=>document.activeElement===el));
    await button('产品库更多操作').click();

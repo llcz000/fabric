@@ -150,11 +150,11 @@ function RowActionsDemo(){
    onChange={v=>{setLimited(v==='limited');setNotice('')}}/></div>
   <DataTable className="wb-table"><thead><tr><th>模块</th><th>记录</th><th>操作</th></tr></thead>
    <tbody>{rows.map(([module,record,actions,more])=>{
-    const item=(label:string)=>({label,danger:label==='删除',onSelect:()=>setNotice(
+    const item=<T extends string,>(label:T)=>({label,danger:label==='删除',onSelect:()=>setNotice(
      label==='查看删除限制'?'该产品已有开单记录，不能删除。':record+' · '+(label==='删除'?'删除前需确认':label)
     )});
     return <tr key={module}><td>{module}</td><td>{record}</td><td>
-     <RowActions label={module} actions={actions.map(label=>({...item(label),
+     <RowActions label={module} actions={actions.map(label=>({...item(label),label,
       disabledReason:limited&&module==='面料库'&&label==='删除'?'已有产品引用，不能删除':undefined
      }))} more={more.map(item)}/>
     </td></tr>;
@@ -246,7 +246,7 @@ export const workbenchExamples:Record<string,[string,ReactNode,string]>={
  BatchActions:['支持逐条勾选、全选、部分选中和恢复本次移除的产品。',<TableDemo mode="batch"/>,'<BatchActions>{actions}</BatchActions>'],
  ConfirmDialog:['取消或按 Esc 保留原内容，确认后直接移除。',<ConfirmDialog/>,'<ConfirmDialog />'],
  Toast:['消息在 4 秒后关闭。失败时可立即重试。',<Toast/>,'<Toast />'],
- RowActions:['常用操作直接显示，低频操作收进更多。切换到「存在引用」可查看删除限制。',<RowActionsDemo/>,'<RowActions label="单据列表" actions={primary} more={secondary} />'],
+ RowActions:['常用操作使用图标按钮，悬停或键盘聚焦查看名称。低频操作收进更多。切换到「存在引用」可查看删除限制。',<RowActionsDemo/>,'<RowActions label="单据列表" actions={primary} more={secondary} />'],
  ActionMenu:['点击或使用上下方向键选操作，Esc 关闭。',<MenuDemo/>,'<ActionMenu actions={actions} />'],
  SegmentedControl:['同一批产品切换平铺和列表视图。',<ViewDemo/>,'<SegmentedControl label="视图" items={views} value={view} onChange={setView}/>'],
  StatCard:['切换统计周期，对比选样单、客户和选样次数。数值为演示数据。',<StatDemo/>,'<StatCard />'],

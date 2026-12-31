@@ -57,3 +57,9 @@ test('CSS and JSX literals are checked, tokens and business values pass',()=>{
  assert.equal(check("const a=<div style={{color:'#123',width:40,height:'var(--fu-height)'}}/>").length,2);
  assert.deepEqual(check("const color='#123'; // <input/>"),[]);
 });
+
+test('row actions use the registered icon button, tooltip and action menu in JSX',async()=>{
+ const {analyzeUi}=await import('./fabric-ui-selfcheck.mjs');
+ const {uses}=analyzeUi(process.cwd(),registry.get('RowActions').source);
+ for(const id of ['IconButton','Tooltip','ActionMenu'])assert.ok(uses.has(id),'RowActions missing '+id);
+});
