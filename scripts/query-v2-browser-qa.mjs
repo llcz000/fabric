@@ -45,7 +45,7 @@ if(process.argv.includes('--serve-only')||process.argv.includes('--serve-built')
  await click('更多操作');await click('确认删除');await click('取消');
  await click('更多操作');await click('复制为新单');await click('取消');
  await check(`[...document.querySelectorAll('.dq-search input')].length===3&&[...document.querySelectorAll('.dq-search input')].every(i=>i.autocomplete==='off'&&getComputedStyle(i).borderTopWidth==='0px'&&getComputedStyle(i.parentElement).borderTopWidth==='1px')`,'three single-border search fields disable autocomplete');
- await check(`getComputedStyle(document.querySelector('.dq-actions .dq-preview svg')).display==='none'`,'desktop preview uses text');
+ await check(`(()=>{const row=document.querySelector('.dq-actions [data-row-actions]');const icons=[...row.querySelectorAll('button.fu-icon')];return icons.length===3&&icons.every(b=>b.querySelector('svg')&&b.textContent.trim()===''&&b.getAttribute('aria-label')&&getComputedStyle(b).borderTopColor==='rgba(0, 0, 0, 0)'&&b.offsetWidth>=40)})()`,'desktop actual row uses three borderless named icon controls');
  await fill('settled','false',true);await ready();
  const pending=page.locator('tbody select.dq-settlement').first();
  const changedNo=await pending.getAttribute('aria-label');
@@ -112,7 +112,7 @@ if(process.argv.includes('--serve-only')||process.argv.includes('--serve-built')
  await click('日期范围');await snap('mobile-calendar');
  await check("document.querySelector('.dq-calendar').scrollWidth<=document.querySelector('.dq-calendar').clientWidth",'mobile calendar fits');
  await page.keyboard.press('Escape');
- await check("getComputedStyle(document.querySelector('.dq-actions .dq-preview span')).display==='none'&&document.querySelector('.dq-actions .dq-preview svg').getBoundingClientRect().width>0",'mobile preview uses icon only');
+ await check("(()=>{const row=document.querySelector('.dq-actions [data-row-actions]');const icons=[...row.querySelectorAll('button.fu-icon')];return icons.length===3&&icons.every(b=>b.querySelector('svg')&&b.textContent.trim()===''&&b.getAttribute('aria-label')&&getComputedStyle(b).borderTopColor==='rgba(0, 0, 0, 0)'&&b.offsetWidth>=44&&b.offsetHeight>=44)})()",'mobile actual row uses three named borderless 44px icons');
  await page.locator('.dq-no').first().evaluate(el=>el.scrollIntoView({block:'center'}));await snap('mobile-results');
  await js("document.querySelector('.dq-no').click()");
  await until(()=>js("Boolean(document.querySelector('.dq-line'))"),'mobile drawer');

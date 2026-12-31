@@ -71,11 +71,14 @@ try{
  assert.ok(await list.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
  const tips=page.getByRole('tooltip');
  async function checkTip(target){
-  await target.hover();const expected=await target.getAttribute('data-prd-tip');
-  await tips.waitFor();assert.equal(await tips.textContent(),expected);
-  assert.ok(await tips.evaluate(el=>{const r=el.getBoundingClientRect(),s=getComputedStyle(el);return el.parentElement===document.body&&s.position==='fixed'&&s.borderTopWidth==='0px'&&r.top>=0&&r.left>=0&&r.bottom<=innerHeight&&r.right<=innerWidth;}));
+  const id=await target.getAttribute('aria-describedby');assert.ok(id);assert.equal(await target.getAttribute('title'),null);
+  await target.hover();await tips.waitFor();assert.equal(await tips.getAttribute('id'),id);assert.equal(await tips.count(),1);
+  assert.ok(await tips.evaluate(el=>{const r=el.getBoundingClientRect(),s=getComputedStyle(el);return el.matches(':popover-open')&&s.position==='fixed'&&s.borderTopWidth==='0px'&&r.top>=0&&r.left>=0&&r.bottom<=innerHeight&&r.right<=innerWidth;}));
+  await page.mouse.move(0,0);await tips.waitFor({state:'hidden'});
  }
- for(const target of await list.locator('tbody tr').first().locator('td.col-actions [data-prd-tip]').all())await checkTip(target);
+ const iconActions=await list.locator('tbody tr').first().locator('td.col-actions [data-row-actions] button.fu-icon').all();
+ assert.ok(iconActions.length>=2,'actual product row actions must be present');
+ for(const target of iconActions)await checkTip(target);
  await shot('desktop-product-list-long-name');pass('桌面按钮顶部留白、长品名及成分自动换行、筛选及色卡无提示，首行操作提示完整');
  if(!process.argv.includes('--desktop')){
   await page.setViewportSize({width:360,height:780});
