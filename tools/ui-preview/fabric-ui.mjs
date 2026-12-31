@@ -23,12 +23,23 @@ if(mode==='--list'){
 }
 if(mode&&mode!=='--serve'&&mode!=='--check')throw Error('Use --list [query], --serve, --check, or no arguments for offline build');
 const {build}=await import('vite');
+// The desktop gallery can be embedded in a narrow pane. Reuse the desktop
+// declarations without changing the application's breakpoint or phone samples.
+const {default:postcss}=await import('postcss');
+const source=postcss.parse(await readFile('src/components/ui/fabric/fabric.css','utf8'));
+const paletteRules=[];
+source.walkRules(':root:not([data-fu-warm])',rule=>{
+ if(rule.nodes.some(d=>d.prop==='--fu-primary'))paletteRules.push(rule);
+});
+assert.equal(paletteRules.length,1,'Expected one shared desktop palette');
+const galleryPalette=paletteRules[0].clone({selector:':root[data-mist]'});
 const dir=requested?'artifacts/fabric-ui-desktop/selfcheck':'artifacts/fabric-ui-desktop';
 await mkdir(dir,{recursive:true});
 const {output}=await build({logLevel:'error',build:{write:false,copyPublicDir:false,
  rollupOptions:{input:resolve('tools/ui-preview/entries/fabric-ui.html'),output:{inlineDynamicImports:true}}}});
 const js=output.find(f=>f.type==='chunk'&&f.isEntry).code;
-const css=output.filter(f=>f.fileName.endsWith('.css')).map(f=>f.source).join('\n');
+const css=output.filter(f=>f.fileName.endsWith('.css')).map(f=>f.source).join('\n')+
+ '\n@media screen and (width < 1024px){'+galleryPalette.toString()+'}';
 const shell=await readFile('tools/ui-preview/entries/fabric-ui.html','utf8');
 const html=shell.replace('</head>',()=>'<style>'+css+'</style></head>').replace(/<script type="module".*?<\/script>/,
  ()=>'<script type="module">'+js.replace(/<\/script/gi,'<\\/script')+'</script>');
@@ -110,6 +121,15 @@ if(mode==='--serve'||checking){
    const demo=id=>p.locator('#'+id+' .play');
    await p.addInitScript(()=>{if(!localStorage.getItem('fabric-ui:desktop:0.1'))localStorage.setItem('fabric-ui:desktop:0.1',JSON.stringify({Button:{state:'通过',note:'旧版意见'}}))});
    await p.goto(url);await button('保存').waitFor();
+   // Check the default entry even for a single-component check.
+   const theme=()=>p.evaluate(()=>{
+    const css=getComputedStyle(document.documentElement);
+    return ['primary','selected','page','nav','border'].map(key=>css.getPropertyValue('--fu-'+key).trim());
+   });
+   const baseline=['#143f6b','#e3effb','#ffffff','#e6eff7','#cbd8e5'];
+   assert.deepEqual(await theme(),baseline);
+   assert.equal(await button('保存').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(20, 63, 107)');
+   checks.push('桌面默认主题、主操作实色及选中、页面、导航、边框变量');
    if(want('按钮与操作')){
    await shot('buttons');
    assert.equal(await p.locator('button:disabled').count()>=3,true);
@@ -168,8 +188,14 @@ if(mode==='--serve'||checking){
    assert((await p.locator('.customer strong').innerText())==='江南服饰');checks.push('客户搜索、整行选中、确认与撤销');
    }
    if(want('设计变量')||want('状态与反馈')){
-   await visit('设计变量');assert.equal(await p.locator('.tokens i').count(),12);await shot('palette');
-   assert.deepEqual(ids.filter(id=>effective({},id)!=='通过'),['TagMultiSelect']);
+   await visit('设计变量');
+   const tokens=p.locator('#Tokens .tokens');
+   assert.equal(await tokens.locator('i').count(),16);
+   await tokens.getByText('深海蓝 · 主操作').waitFor();
+   await shot('palette');
+   assert.equal(await p.locator('.theme-link').count(),0);
+   assert.deepEqual(await theme(),baseline);
+   assert.deepEqual(ids.filter(id=>effective({},id)!=='通过'),['TagMultiSelect','ColorFilter']);
    assert.equal(effective({},'TagMultiSelect'),'修改后待复验');
    assert.equal(effective({TagMultiSelect:{state:'通过',version:3}},'TagMultiSelect'),'通过');
    assert.equal(effective({DetailGroup:{state:'通过',version:1}},'DetailGroup'),'通过');
@@ -179,7 +205,7 @@ if(mode==='--serve'||checking){
    assert.equal(effective({},'PatternTile',3),'修改后待复验');
    assert.equal(effective({},'ImageUploadField',3),'通过');
    assert.equal(effective({},'UnreviewedExample'),'新增待验收');
-   assert.equal(effective({ColorFilter:{state:'需调整',version:3}},'ColorFilter'),'需调整');
+   assert.equal(effective({ColorFilter:{state:'需调整',version:4}},'ColorFilter'),'需调整');
    assert.equal(effective({PatternTile:{state:'通过',version:1}},'PatternTile',2),'修改后待复验');
    await p.getByText('已保存到本机项目').waitFor();
    await visit('状态与反馈');await p.locator('#Badge .rating').filter({hasText:'通过'}).click();await button('需调整').click();
@@ -261,11 +287,34 @@ if(mode==='--serve'||checking){
    await p.getByRole('combobox').fill('F002');await p.getByRole('option',{name:'选择面料 F002'}).click();
    await button('清除面料').waitFor();
    const fields=p.locator('#TagMultiSelect'),filter=p.locator('#ColorFilter');
+   await p.setViewportSize({width:705,height:900});
+   await p.goto(url+'#TagMultiSelect');
+   await p.reload();
+   await fields.locator('.rating').waitFor();
+   for(const width of [705,1440]){
+    await p.setViewportSize({width,height:900});
+    assert.deepEqual(await theme(),baseline);
+    for(const kind of ['topic','color']){
+     const selected=fields.locator('[data-field='+kind+'] .fu-tag[aria-pressed=true]').first();
+     assert.deepEqual(await selected.evaluate(el=>{
+      const css=getComputedStyle(el);return [css.color,css.backgroundColor,css.borderTopColor];
+     }),['rgb(20, 63, 107)','rgb(227, 239, 251)','rgb(20, 63, 107)']);
+    }
+   }
+   checks.push('705 和 1440 宽度下题材与色系选中的文字、背景、边框');
    const chip=name=>fields.getByRole('button',{name,exact:true});
    await chip('几何图案').click();await fields.getByText('3 / 10').waitFor();
    const green=filter.getByRole('button',{name:'绿色',exact:true});
    await green.click();assert.equal(await green.getAttribute('aria-pressed'),'true');
-   await button('清空色系').click();assert.equal(await green.getAttribute('aria-pressed'),'false');
+   assert.equal(await filter.locator('input').count(),0);
+   const style=el=>{const s=getComputedStyle(el);return [s.backgroundColor,s.color,s.borderRadius,s.height,s.padding,s.fontSize]};
+   const entryGreen=fields.getByRole('button',{name:'绿色',exact:true});
+   const hovered=await green.evaluate(style);
+   await entryGreen.hover();
+   assert.deepEqual(await entryGreen.evaluate(style),hovered);
+   await p.mouse.move(0,0);
+   assert.deepEqual(await green.evaluate(style),await entryGreen.evaluate(style));
+   await filter.getByRole('button',{name:'清空',exact:true}).click();assert.equal(await green.getAttribute('aria-pressed'),'false');
    const colorField=fields.locator('[data-field=color]');
    for(const el of (await colorField.locator('[aria-pressed=false]').all()).slice(0,8).reverse())await el.click();
    await colorField.getByText('10 / 10').waitFor();

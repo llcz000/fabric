@@ -1,6 +1,7 @@
 import {useRef,useState} from 'react';
 import {Check,Plus,X} from 'lucide-react';
 import {Button,Input} from '../ui/fabric';
+import {TagMultiSelect} from '../ui/fabric/Workspace';
 import type {CatalogTag} from './catalogModel';
 
 export const swatches=new Map([
@@ -15,6 +16,7 @@ export function Swatch({name,swatch}:{name:string;swatch?:string}){
 }
 const normalize=(name:string)=>name.trim().normalize('NFKC').toLowerCase().trim();
 type Props={
+ tagLayout?:boolean;
  options:CatalogTag[];
  selected:string[];
  onChange:(ids:string[])=>void;
@@ -25,7 +27,20 @@ type Props={
 };
 
 // Only drafts may be removed. A saved shared tag can be deselected, never deleted here.
-export function ColorFilter({options,selected,onChange,ariaLabel,disabled=false,custom=[],onCustom}:Props){
+export function ColorFilter(props:Props){
+ const {options,selected,onChange,ariaLabel,disabled}=props;
+ if(!props.tagLayout||props.onCustom||props.custom?.length)return <LegacyColors {...props}/>;
+ return <TagMultiSelect field="color" selectOnly label={ariaLabel} disabled={disabled}
+  items={options.map(t=>({name:t.name,selected:selected.includes(t.id),archived:t.isArchived,icon:<Swatch {...t}/>}))}
+  onToggle={name=>{
+   const tag=options.find(t=>t.name===name);
+   if(!tag)return false;
+   onChange(selected.includes(tag.id)?selected.filter(id=>id!==tag.id):[...selected,tag.id]);
+   return true;
+  }} onClear={()=>onChange([])}/>;
+}
+
+function LegacyColors({options,selected,onChange,ariaLabel,disabled=false,custom=[],onCustom}:Props){
  const [name,setName]=useState(''),[swatch,setSwatch]=useState('#779db4'),[notice,tell]=useState('');
  const input=useRef<HTMLInputElement>(null);
  const full=selected.length>=10;

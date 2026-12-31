@@ -10,7 +10,7 @@ export const approvedVersion=id=>approved.get(id);
 // Bump only affected entries on a visible or behavioral change, including shared dependencies.
 const revisions=new Map([
  ['PatternTile',2],['SampleProductTile',2],['ProductPatternTile',2],['ImageUploadField',3],
- ['TagMultiSelect',3],['ColorFilter',3],['DataTable',2],['FilterBar',2],['ConfirmDialog',2],
+ ['TagMultiSelect',3],['ColorFilter',4],['DataTable',2],['FilterBar',2],['ConfirmDialog',2],
  ['DetailGroup',2],['ActionMenu',2],['SegmentedControl',2],['ImageManager',3],
 ]);
 export const revision=id=>revisions.get(id)??1;

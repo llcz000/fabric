@@ -116,7 +116,7 @@
 
 2026-12-30 用户确认客户选样桌面与手机模拟预览验收通过（桌面候选 2c55597；手机候选 5160b2d）。完整后台用户另行授权发布并已上线，线上实际业务回归待确认，其他模块的逐页验收不得据此标为通过。组件库「选样与详情」已新增 RadioGroup v1、Disclosure v1，DetailGroup v2 已提取公共实现。保留原 40 项历史记录。2026-12-30 用户确认 e524708 的三项桌面组件通过。三个组件均从 `src/components/ui/fabric/Workspace` 导入。参考 [shadcn/ui 的折叠交互](https://ui.shadcn.com/docs/components/collapsible) 和 [Ant Design 的描述列表](https://ant.design/components/descriptions-cn/)，采用原生单选、折叠和描述列表，沿用 Fabric 变量，不增加依赖。桌面自测覆盖方向键、禁用、展开收起、空值与长备注。手机端通过组件库 #mobile-sampling 预览三项。完整客户选样从本地预览 /tools/ui-preview/entries/sampling-phone.html 进入，可切换 320、360、390、430px 和异常场景。用模拟数据检查上下分页、搜索、选择客户、联系人与地址、明细平铺和列表、原图、扫码重试、看图选样、移除与撤销、删除确认、批量汇总、Excel 导出核对和小程序待办关联。浏览器模拟相机权限和识别，真机相机、软键盘和微信内下载仍需实测。单选和折叠的触控区至少 44px，弹窗内滚动、底部操作固定。保留桌面、手机模型验收及回归用例，正式版本见[项目现状](../project/项目现状.md)；真机与线上业务回归单列。业务页审核必须先列出对应 ID 或缺口，并实际点击检查尺寸、字体、颜色与选中/禁用/焦点状态。
 
-**06 色系**　ColorFilter v3 已从示例提取，桌面库、筛选、花型新增与编辑、列表快捷修改共用同一实现。选项、选中 ID 与草稿由调用方维护，筛选不传草稿回调。保留 v3 桌面验收基准和色系回归测试，业务页待用户验收。统一发布已完成 `color-swatch` 的备份、隔离恢复演练和正式迁移，新增可空的 `shared_tags.color_hex`；线上实际业务回归待确认。
+**06 色系**　桌面库 ColorFilter v4 筛选示例复用 TagMultiSelect 的色块标签，仅选择已有颜色。录入示例另含自定义名称和取色。两项待复验，业务筛选、花型新增与编辑、列表快捷修改沿用 v3。选项、选中 ID 与草稿由调用方维护，筛选不传草稿回调。保留 v3 桌面验收基准和色系回归测试，业务页待用户验收。统一发布已完成 `color-swatch` 的备份、隔离恢复演练和正式迁移，新增可空的 `shared_tags.color_hex`；线上实际业务回归待确认。
 
 **提交检查**　暂存后可运行 `node scripts/fabric-ui-audit.mjs`，`workspace:commit` 自动执行。客户选样筛选栏手写搜索框会被拒绝，使用 `@/src/components/ui/fabric` 的 SearchInput 可通过。ColorFilter 已接入，须从 `@/src/components/product-master-v2/ColorFilter` 导入。获批例外须在脚本中登记文件、规则、精确片段及审批依据，当前无例外。
 

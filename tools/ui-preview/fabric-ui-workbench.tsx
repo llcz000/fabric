@@ -53,14 +53,9 @@ function FabricChoice(){
 }
 type CustomTag={name:string;swatch?:string};
 function DemoColors(){
- const key='fabric-ui:demo:颜色';
  const [selected,setSelected]=useState(['蓝色']);
- const [custom,setCustom]=useState<import('../../src/components/product-master-v2/catalogModel').CatalogTag[]>(()=>{
-  try{return JSON.parse(sessionStorage.getItem(key)||'[]').filter((t:CustomTag)=>typeof t?.name==='string'&&/^#[0-9a-f]{6}$/i.test(t.swatch??''))
-   .map((t:CustomTag)=>({...t,id:'custom:'+t.swatch+':'+t.name,isArchived:false}));}catch{return [];}
- });
- return <ColorFilter options={tags.map(t=>({...t,id:t.name}))} selected={selected} onChange={setSelected}
-  ariaLabel="色系" custom={custom} onCustom={next=>{setCustom(next);try{sessionStorage.setItem(key,JSON.stringify(next));}catch{/* preview only */}}}/>;
+ return <div style={{width:'100%',maxWidth:660}}><ColorFilter tagLayout options={tags} selected={selected}
+  onChange={setSelected} ariaLabel="色系"/></div>;
 }
 function TagDemo({color=false}:{color?:boolean}){
  const preset:string[]=color?tags.map(t=>t.name):[...TOPIC_PRESETS];
@@ -216,7 +211,7 @@ export const workbenchExamples:Record<string,[string,ReactNode,string]>={
  PatternPreview:['使用演示素材查看大图，支持缩放、还原与前后切换。',<PatternPreview/>,'<PatternPreview />  // 演示组合：Dialog + 可滚动图片 + 缩放控制'],
  FabricSearchSelect:['输入 F002 或品名，点击匹配项查看规格。',<FabricChoice/>,'<FabricSearchSelect apiFetch={apiFetch} fabric={fabric} onSelect={setFabric}/>'],
  TagMultiSelect:['每组最多选 10 项。输入名称后按回车添加，点击色块可取色。自定义项在当前标签页暂存。',<div style={{display:'grid',gap:24,width:'100%',maxWidth:660}}><TagDemo/><TagDemo color/></div>,'<TagMultiSelect field="color" label="花型色系" items={tags} onToggle={toggleTag} />'],
- ColorFilter:['点击色块选色并输入名称，添加后自动选中。最多选 10 项，自定义颜色在当前标签页暂存。',<DemoColors/>,'<ColorFilter options={colors} selected={ids} onChange={setIds} custom={drafts} onCustom={setDrafts} ariaLabel="花型色系" />'],
+ ColorFilter:['与花型色系共用标签多选。筛选只选择已有颜色，清空后恢复全部。',<DemoColors/>,'<ColorFilter tagLayout options={colors} selected={ids} onChange={setIds} ariaLabel="色系" />'],
  DataTable:['按选样次数排序。筛选和批量移除可组合使用。',<TableDemo/>,'<DataTable />'],
  FilterBar:['组合搜索货号、品名和色系。重置后恢复所有结果。',<TableDemo mode="filters"/>,'<FilterBar as="form" onSubmit={apply}>{fields}</FilterBar>'],
  BatchActions:['支持逐条勾选、全选、部分选中和恢复本次移除的产品。',<TableDemo mode="batch"/>,'<BatchActions>{actions}</BatchActions>'],

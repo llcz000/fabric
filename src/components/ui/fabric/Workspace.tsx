@@ -94,8 +94,8 @@ export function SegmentedControl<T extends string>({items,value,onChange,label,c
 
 type Tag={name:string;selected:boolean;archived?:boolean;removable?:boolean;icon?:ReactNode};
 const tagKey=(s:string)=>s.normalize('NFKC').trim().toLowerCase();
-export function TagMultiSelect({items,label,disabled=false,onToggle,onRemove,onClear,compact=false,field}:{
- items:Tag[];label:string;disabled?:boolean;field?:"topic"|"color";onToggle:(name:string,swatch?:string)=>boolean|Promise<boolean>;
+export function TagMultiSelect({items,label,disabled=false,onToggle,onRemove,onClear,compact=false,field,selectOnly=false}:{
+ items:Tag[];label:string;disabled?:boolean;field?:"topic"|"color";selectOnly?:boolean;onToggle:(name:string,swatch?:string)=>boolean|Promise<boolean>;
  onRemove?:(name:string)=>void;onClear?:()=>void;compact?:boolean;
 }){
  const [name,setName]=useState(''),[notice,tell]=useState('');
@@ -129,7 +129,7 @@ export function TagMultiSelect({items,label,disabled=false,onToggle,onRemove,onC
     </div>:chip;
    })}
   </div>
-  <div className="fu-tag-add">
+  {!selectOnly&&<div className="fu-tag-add">
    {color&&<input type="color" aria-label="选择自定义色值" title="选择颜色" value={swatch} disabled={disabled} onChange={e=>setSwatch(e.target.value)}/>}
    <Input ref={input} aria-label={'自定义'+noun} maxLength={32} placeholder={field?(color?'输入颜色名称，如水漾蓝':'输入题材名称，如山茶花'):compact?'输入自定义题材':'输入题材，如山茶花'}
     disabled={disabled} value={name} onChange={e=>{setName(e.target.value);tell('');}}
@@ -137,7 +137,7 @@ export function TagMultiSelect({items,label,disabled=false,onToggle,onRemove,onC
    <Button variant="secondary" disabled={disabled||!name.trim()||full} onClick={()=>void add()}><Plus size={15}/>{field?'添加':'添加题材'}</Button>
    {!field&&onClear&&<><span aria-live="polite">已选 {count} 项</span>
     <Button variant="quiet" disabled={disabled||!count} onClick={()=>{tell('');onClear();}}>清空标签</Button></>}
-  </div>
+  </div>}
   {(notice||full)&&<span role="status">{notice||'已选满 10 项，请先取消一项'}</span>}
  </div>;
 }
