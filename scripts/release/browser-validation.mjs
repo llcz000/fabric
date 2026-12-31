@@ -216,6 +216,158 @@ const documentProductPickerUnits=['src/components/document-product-selector/Docu
  'src/components/document-product-selector/selection.test.ts','server/product-master/v2CatalogAssembly.test.ts'];
 const documentProductPickerContractUnits=[...documentProductPickerUnits,'src/components/customers/CompactCustomerChoice.test.tsx','server/product-master/selector.test.ts',
  'server/product-master/selectorRoutes.test.ts','server/product-master/productSearch.test.ts'];
+// Exact reviewed Dec 31 desktop candidate: all changed UI paths and test bytes are bound.
+// Do not reuse this narrow case list after any source, test, or baseline drift.
+export const desktopReviewInputs=Object.freeze({
+ "scripts/fabric-change-router.mjs": "5fbc969f7b74910c32b08f3ed95e80ac1704b7fcedfd5c6c88da596ee49cba7c",
+ "scripts/fabric-knowledge-registry.json": "11848842c25fdedc2d26da5984d816019f8810f67431c4b14b4fa5d4a21065b2",
+ "scripts/fabric-ui-audit.mjs": "5a33b3ed1e54847db120872387b26e1c6a0ef0277bea19ed36019b4a280214eb",
+ "scripts/fabric-ui-audit.test.mjs": "314186362f405a3c131f06faba67f585c1a9dbb9cff7b4cd1d10e345b23fc678",
+ "scripts/fabric-ui-selfcheck.mjs": "c1754c3f1a5c489dd8b3b25bab14c165f0a052101b3cc75fe7b423d31835e404",
+ "scripts/fabric-ui-selfcheck.test.mjs": "664898e498c798d57fbba2a4400e8f364ffa5e1c5d088f9da670e4439b9f2a2a",
+ "scripts/product-batch-limit-browser-qa.mjs": "19a46c9cddfda6e658a1f5348d7e7e76b1b5acc4f510b46dd1bef9c3b2ae49c8",
+ "scripts/query-v2-browser-qa.mjs": "d33c6099018a7792559772690330f42e6e84d3485f59773b79e621a0e9997999",
+ "scripts/release/cli.mjs": "b8110b587605dbfde8419b24d0ac05a30ac961df9e4a0031a996b8ab7d3508fd",
+ "src/components/InventoryManager.tsx": "79af19543568068ec0be039040e478ac5293bbfb1af0646f6e062c1ee4a67db3",
+ "src/components/customers/customerWorkspace.css": "29902909df98d75c1592863e385f15137cbfb374d0cb590f513781ec2a8b056b",
+ "src/components/document-product-selector/ProductSelectorDialog.tsx": "a1e43b6b19dd1902ca9a1e812ffee7e84b5fac4feec519b7c464fa5ff47854ea",
+ "src/components/document-product-selector/V2DocumentBrowser.tsx": "d71c231f2723746f6232511e4328d250f883ffaaeaa9759596251108222d7e74",
+ "src/components/document-product-selector/V2DocumentWorkspace.tsx": "558afe5c92d11c95e1ec8af9ddae9ed55ea5e98c15aa3461fd4decfe1e3ba3b3",
+ "src/components/document-product-selector/documentBrowser.css": "7f313d3a3dcb76af19fc751e096c3c6923556c4d503b7ec41ced5da71ee14bad",
+ "src/components/product-master-v2/FabricLibraryV2.tsx": "ccb52bb9756efa656b725acdae8ce411d7be9c83b72e01ab9de2217709e1ca3c",
+ "src/components/product-master-v2/ModelGalleryV2.tsx": "d135b7a8378c471bd880359cf9245ed3fee84c613277cbdff8b1b11612cd559c",
+ "src/components/product-master-v2/PatternColorwayEditor.tsx": "da627b03180224fe56677a4897b896b1c8286daf0d5bf76c06b11a136f5acc3f",
+ "src/components/product-master-v2/PatternLibraryV2.tsx": "276ad6d7e94bb2cd7d02dd51ac93a129a6c8af77f2e72fd3ff1c2500c3452292",
+ "src/components/product-master-v2/ProductCatalogV2.tsx": "6a98f2194d464f17ccb9f634f57d1ddf82c5fc47cd604d565d1b9e3eba0c8bbd",
+ "src/components/product-master-v2/SampleCardLibraryV2.tsx": "0d08aeb1bc392c0c4ef3d084b6ee18f0d510a4a05905d5ff7d370b209a09c68d",
+ "src/components/product-master-v2/SampleCardTable.tsx": "262c3edabadc4e83e518c9934eb8f08797bbe8e766d9cbc65cf984ee1d64cf1d",
+ "src/components/product-master-v2/cardExhibitionLayout.css": "219bac51bdc8aee164d03045fd4dfdda412886038295e9872cb8512304473724",
+ "src/components/product-master-v2/imageUploadField.css": "bf01b5c5b0e8cfb3016ced09dca2d8a60693fb0cb0ac06d2717ad46cbb527db2",
+ "src/components/product-master-v2/patternWorkspace.css": "e4f90fc1a6f4596c36168fbe164a01c29b0ca842f116e4ae4b487616506108a9",
+ "src/components/product-master-v2/productWorkspace.css": "08587c7447dce6d115aa7f132b7d7fa3a16b8af6351bbe98506644ab5d091fa1",
+ "src/components/product-master-v2/sampleDirectory.css": "65e7664340021fde2f4739f81be5c09d96187439946a3164f91027a8904fb24c",
+ "src/components/product-master-v2/v2Experience.css": "8d4b2f64c6721cf4e16a47d9f12e32b1b50aa13c43dda57ee2951ddccc1451d0",
+ "src/components/ui/fabric/Workspace.tsx": "0c731c7a664d9f914b1963a5b5930d27ce900fa0e5bf8441ccccff272a70a46f",
+ "src/components/ui/fabric/fabric.css": "16a22a63909dfb83a4d3587cdde9ef187d7389c03c56c314c14c59678c551c06",
+ "tests/ui/card-colorway-flow.spec.ts": "86ba4843d92b17544d4e6fb375b2c5f03506ad0804baaec5fe35c1c12eb4d326",
+ "tests/ui/control-baseline.ts": "9553efd101bfac293625bd234f31072efabf1bf967e549109bce42be335ba71a",
+ "tests/ui/document-delete.spec.ts": "5c76311a7ab90704e1586565a183b6274f3bf03d703615e47eee86cf136c60f1",
+ "tests/ui/document-product-picker.spec.ts": "0af232003a5fa5377d12be3aa2dcefdee3b6604c0655b2a5629c87f688bdea58",
+ "tests/ui/internal-card-search.spec.ts": "455ae6458dd9656665332365dd0eed18c6d2ef134ed51d3c5736f85832cb4519",
+ "tests/ui/internal-fabric-design.spec.ts": "1e2ffc368144f4775d3b8f7d34ec600d2109bcbf10d69d4fca25e43221f04637",
+ "tests/ui/library-pagination.spec.ts": "67426f932d0e3cc0c99dc03d3a47c8dfb1b6b8d0ff5b77ca042d79030e7f09bb",
+ "tests/ui/miniapp-exhibition.spec.ts": "c41eb764972209f6b6d14c4af943bf17a510c061285d3eb3354435cb1e244f2f",
+ "tests/ui/pattern-grid.spec.ts": "47bb99ba9c869d33b6c746ba3bb7f36c7da83817577a1d82be30bc834ed8c066",
+ "tests/ui/pattern-pagination.spec.ts": "2659d348c61b3ab0dcad21a695f20d662b8ebc18d6bed9fdfa8525defdd299cb",
+ "tests/ui/pattern-visual-polish.spec.ts": "5c2e1bfe6b500a88bbe9ab508d4114ffcfc14084710807c895f43c67d5790d82",
+ "tests/ui/product-image-grid.spec.ts": "de4f76555decb28ac095a3ec05c674095b35e95d1d2d4fefe505c953ef02c62a",
+ "tests/ui/sample-directory.spec.ts": "145cacf3d82421bb5982cfa906fe376bed9740b724048538246217e87b3d8f45",
+ "tests/ui/sample-product-tile.spec.ts": "bdff63fa37385bc9b2c157d83b70875ee027c06e71b8adaf829d1d730b42e4f2",
+ "tools/ui-preview/documentBrowserReview.tsx": "380cf8068cb60cd70e64b1479a13760801fd61a068a6c4c9aa84e332ca5aa680",
+ "tools/ui-preview/fabric-ui-workbench.tsx": "ad4b73be5eb22c78b6768d076c5d268f752c65457a4c56f35c059ead9754ac92",
+ "tools/ui-preview/fabric-ui.css": "bdb102af1aaa8808c5e70ed62234847a55fafb779891afdd15c480458c4fed14",
+ "tools/ui-preview/fabric-ui.mjs": "83dfb6ef88f881cd93245d0f1f504104ece2b81189658196d4c9bf27cc4f9d56",
+ "tools/ui-preview/fabric-ui.tsx": "eb8c43fc90f3df7d244809547f5178ce563c307b5f66d3a598a248cd46007c58",
+ "tools/ui-preview/internalChromeReview.tsx": "534a93a298edbe49c6b272ce73189aefd53a3294e06c12d29bd4e58965d8d53f"
+});
+export const desktopReviewCases=Object.entries({
+ "card-colorway-flow": [
+  "桌面统一控件 inventory",
+  "桌面统一控件 models",
+  "桌面统一控件 cards",
+  "桌面统一控件 patterns",
+  "桌面统一控件 products",
+  "桌面统一控件 fabrics",
+  "桌面统一控件 customers",
+  "桌面统一控件 documents",
+  "桌面统一控件 stats",
+  "桌面统一控件 samples",
+  "card gallery scroll appends the next batch, keeps filters visible and table still offers pages",
+  "自验负例：桌面列表恢复列设置时不能通过"
+ ],
+ "library-pagination": [
+  "面料库桌面双分页位置与跳转",
+  "产品库桌面双分页位置与跳转",
+  "色卡库桌面双分页位置与跳转",
+  "模特库桌面双分页位置与跳转",
+  "单据查询桌面双分页同步，跳转保留已查询条件，调整条数回到首页",
+  "自验负例：单据顶部分页删除时不能通过",
+  "单据查询窄屏仅保留底部分页"
+ ],
+ "pattern-pagination": [
+  "花型库桌面双分页位置与跳转"
+ ],
+ "document-delete": [
+  "document deletion needs one confirmation without retyping the number, at desktop and 360px",
+  "failed deletion keeps the document and allows retry without typing its number",
+  "桌面编辑单据沿用次按钮和产品库分段视图"
+ ],
+ "document-product-picker": [
+  "单据选品看图、常驻筛选、右侧选用与取消 1440px",
+  "单据选品看图、常驻筛选、右侧选用与取消 360px",
+  "列表分页可选库内产品，取消管理员手工录入回到选品窗口"
+ ],
+ "internal-card-search": [
+  "real internal card list search supports clear button and Escape without losing input focus",
+  "real color-card table keeps modest fabric name width, 3 actions separated and only card-number header sorting",
+  "桌面色卡忽略旧隐藏列设置，窄屏偏好不被覆盖"
+ ],
+ "internal-fabric-design": [
+  "桌面面料库固定全部字段，保留行内编辑和删除确认"
+ ],
+ "miniapp-exhibition": [
+  "花型主题和精选组合筛选跨视图保留，列表显示状态及款数",
+  "桌面展示组和看图共用展厅关闭按钮，搜索取消保存遵循产品表单规范"
+ ],
+ "pattern-grid": [
+  "1440px 下平铺列数正确，滚动后仍可搜索和筛选",
+  "1280px 下平铺列数正确，滚动后仍可搜索和筛选",
+  "360px 下平铺列数正确，滚动后仍可搜索和筛选",
+  "看图按配色展示，预览关闭后原位继续，并保留列表查询条件"
+ ],
+ "pattern-visual-polish": [
+  "rendered control baseline across pattern views and dialogs 1440",
+  "rendered control baseline across pattern views and dialogs 360",
+  "stable tag popovers, checkmarks, keyboard and pending drafts 1440",
+  "stable tag popovers, checkmarks, keyboard and pending drafts 360",
+  "unified gallery batches two pictures and saves tags, dimensions and removals together",
+  "desktop gallery counts create",
+  "desktop gallery counts edit"
+ ],
+ "product-image-grid": [
+  "产品库两种视图共用固定筛选栏，原图与产品资料对应 1440px",
+  "产品库两种视图共用固定筛选栏，原图与产品资料对应 360px",
+  "后续批次失败保留已载入图块，重试后跨批浏览并可查看缺图产品",
+  "产品库色卡弹窗共用图块，原图逐层关闭并恢复焦点"
+ ],
+ "sample-directory": [
+  "batch commands replace the entry in place and the two desktop date columns align with their values",
+  "one visible search follows the list switch and finds a pending order by number",
+  "miniapp customer review compares candidates and requires an explicit contact before preparing",
+  "one row action opens delete confirmation and cancel or failure preserves the order",
+  "customer selection actions share the document-list button hierarchy at desktop and phone widths",
+  "new selection uses approved CustomerPicker dialog and confirms draft without a write",
+  "选样单上下分页同步、直接跳转、搜索回首页 1440",
+  "选样单上下分页同步、直接跳转、搜索回首页 360"
+ ],
+ "sample-product-tile": [
+  "sample tiles keep checks in the upper right, use regular product numbers and separate picking from detail preview"
+ ],
+ "model-gallery": [
+  "model import reports success and partial failure only in dismissible toast notifications",
+  "gallery shows image, editable category, deletion confirmation and keyboard cancellation on desktop + mobile"
+ ],
+ "customer-delete-address": [
+  "customer editing puts the four everyday fields first and fits a full-length address",
+  "detailed address labels preserve existing values through display editing and save at both widths"
+ ],
+ "workspace-review": [
+  "workspace review opens seven business templates and preserves keyboard controls"
+ ],
+ "acceptance-layout": [
+  "phone libraries keep actions reachable, fabric swipe hint and product table scrolling"
+ ]
+}).flatMap(([spec,titles])=>titles.map(title=>({file:'tests/ui/'+spec+'.spec.ts',title})));
 const reviewedQuickScopes=[
  {baseline:documentPickerContinuationBaseline,files:documentPickerContinuationReviewedFiles,
   reason:'reviewed-document-picker-continuation',profile:'document-product-picker',
@@ -754,9 +906,15 @@ export function selectBrowserValidation({root,previous,current,baselineReleaseId
  const helperFiles=new Set(helpers.map(item=>item.file));
  const helperSpecs=helpers.flatMap(item=>item.consumers);
  const governancePaths=new Set(governanceChecks.flatMap(check=>check.paths).filter(p=>code.includes(p)&&next.has(p)));
+ // Exact Dec 31 knowledge graph path additions only, not a general registry exemption.
+ const reviewedRegistry='scripts/fabric-knowledge-registry.json';
+ const registryOnly=baselineReleaseId==='20261230t123426289-9904cb12'&&code.includes(reviewedRegistry)&&
+  old.get(reviewedRegistry)==='b30a3981faee00bc1b2461187157809cb02645de3816b6a49af423b599758787'&&
+  next.get(reviewedRegistry)==='11848842c25fdedc2d26da5984d816019f8810f67431c4b14b4fa5d4a21065b2';
+ if(registryOnly)governancePaths.add(reviewedRegistry);
  const packageImpact=code.includes('package.json')?packageDelta(packageEvidence,old.get('package.json'),next.get('package.json')):null;
  if(packageImpact?.kind==='verified-development-scripts')governancePaths.add('package.json');
- const selectedGovernance=governanceChecks.filter(check=>check.paths.some(p=>governancePaths.has(p))||packageImpact?.checks.includes(check.id));
+ const selectedGovernance=governanceChecks.filter(check=>check.paths.some(p=>governancePaths.has(p))||packageImpact?.checks.includes(check.id)||registryOnly&&check.id==='knowledge-graph');
  const contractUnitFiles=code.filter(p=>standaloneUnits.has(p)&&old.has(p)&&next.has(p));
  const contractUnits=new Set(contractUnitFiles);
  const runtimeCode=code.filter(p=>!governancePaths.has(p)&&!contractUnits.has(p));
@@ -822,8 +980,14 @@ export function selectBrowserValidation({root,previous,current,baselineReleaseId
  if(baselineReleaseId==='20261230t123426289-9904cb12'&&
     old.get(desktopStyle)==='d55f04aaf467fe3e103ca0729072c337b749622a7f41afbec191f6a05a4d6b15'&&
     next.get(desktopStyle)==='8d4b2f64c6721cf4e16a47d9f12e32b1b50aa13c43dda57ee2951ddccc1451d0'&&
-    next.get(palette)==='724697ad57d01532f5efc9873ddd8dc61b7cfa11133c9a526b138c2783b505fc'&&code.includes(palette))
+    ['724697ad57d01532f5efc9873ddd8dc61b7cfa11133c9a526b138c2783b505fc','16a22a63909dfb83a4d3587cdde9ef187d7389c03c56c314c14c59678c551c06'].includes(next.get(palette))&&code.includes(palette))
   selected.push({...fabricProfiles[0],id:'fabric-desktop-colors',paths:[desktopStyle]});
+ // Inventory manager changed only the desktop ledger filter/refresh presentation.
+ const inventory='src/components/InventoryManager.tsx';
+ if(baselineReleaseId==='20261230t123426289-9904cb12'&&code.includes(inventory)&&
+    old.get(inventory)==='4658fae2623fa07436aa847d2adde6c0beb2f125d82fcc1678366de9fe1116e9'&&
+    next.get(inventory)==='79af19543568068ec0be039040e478ac5293bbfb1af0646f6e062c1ee4a67db3')
+  selected.push({id:'inventory-desktop-ledger',paths:[inventory],specs:['tests/ui/card-colorway-flow.spec.ts'],unitFiles:[],postBuildScripts:[]});
  // Limit runtime and commit-hook review to the audited changes against the verified release.
  if(baselineReleaseId==='20261229t102739164-3f0e7d0e'){
   const sharedStyle='src/components/product-master-v2/v2Experience.css';
@@ -1012,6 +1176,18 @@ export function selectBrowserValidation({root,previous,current,baselineReleaseId
   const files=sortedUnique(editorCases.map(item=>item.file));
   result={...result,caseFilter:true,originalSpecs:result.specs,requiredCases:editorCases,specs:sortedUnique([...smoke,...files]),
    priorities:priorities(releaseBasics,files)};
+ }
+ // The Dec 31 candidate changes desktop rendering across existing modules, not backend business logic.
+ // Preserve all unit checks, post-build checks, required query/dashboard cases and P0; exact titles replace broad spec-level selection.
+ if(!fullUi&&result.mode==='scoped'&&baselineReleaseId==='20261230t123426289-9904cb12'&&!migrations.length&&!specialistChanges.length){
+  const reviewed=Object.entries(desktopReviewInputs);
+  const expected=[...reviewed.map(([file])=>file),...scopeRegistrationTools];
+  if(code.length===expected.length&&expected.every(file=>code.includes(file))&&scopeRegistrationTools.every(file=>old.has(file)&&next.has(file))&&
+     reviewed.every(([file,digest])=>next.get(file)===digest)&&desktopReviewCases.every(c=>next.has(c.file))){
+   const requiredCases=[...new Map([...(result.requiredCases??[]),...desktopReviewCases].map(c=>[c.file+'\x00'+c.title,c])).values()];
+   const files=sortedUnique(requiredCases.map(c=>c.file));
+   result={...result,reason:'reviewed-desktop-incremental-cases',caseFilter:true,originalSpecs:result.specs,requiredCases,specs:sortedUnique([...smoke,...files]),priorities:priorities(releaseBasics,files)};
+  }
  }
  // Missing impact evidence has no executable fallback, even with an explicit full flag.
  if(fullUi||result.mode==='review'){

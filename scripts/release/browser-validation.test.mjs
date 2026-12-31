@@ -1424,6 +1424,33 @@ test('only a reviewed standalone QA entry can change without invalidating its pe
  assert.notEqual(key(batch),before[1]);
 });
 
+test('Dec 31 desktop candidate selects exact cases, preserves checks and refuses drift',()=>{
+ const inputs=packageScope.desktopReviewInputs;
+ const ctx=governanceContext([...Object.keys(inputs),'scripts/release/browser-validation.mjs','scripts/release/browser-validation.test.mjs'],{baselineReleaseId:'20261230t123426289-9904cb12'});
+ const file=(manifest,name)=>manifest.files.find(f=>f.path===name);
+ for(const [p,digest] of Object.entries(inputs))file(ctx.current,p).sha256=digest;
+ const registry='scripts/fabric-knowledge-registry.json',inventory='src/components/InventoryManager.tsx',shell='src/components/product-master-v2/v2Experience.css';
+ file(ctx.previous,registry).sha256='b30a3981faee00bc1b2461187157809cb02645de3816b6a49af423b599758787';
+ file(ctx.previous,inventory).sha256='4658fae2623fa07436aa847d2adde6c0beb2f125d82fcc1678366de9fe1116e9';
+ file(ctx.previous,shell).sha256='d55f04aaf467fe3e103ca0729072c337b749622a7f41afbec191f6a05a4d6b15';
+ for(const p of selectBrowserValidation(ctx).missingChecks??[]){
+  for(const manifest of [ctx.previous,ctx.current])if(!file(manifest,p))manifest.files.push({path:p,sha256:'unchanged'});
+ }
+ const plan=selectBrowserValidation(ctx);
+ assert.equal(plan.mode,'scoped',JSON.stringify(plan.missingChecks));
+ assert.equal(plan.reason,'reviewed-desktop-incremental-cases');
+ assert.equal(plan.caseFilter,true);assert.ok(plan.originalSpecs.length>plan.specs.length);
+ assert.equal(plan.requiredCases.filter(c=>c.title.startsWith('桌面统一控件 ')).length,10);
+ assert(plan.requiredCases.some(c=>c.title.includes('单据查询桌面双分页同步')));
+ assert(plan.requiredCases.some(c=>c.title.includes('自验负例：桌面列表恢复列设置')));
+ assert(plan.releaseChecks.includes('knowledge-graph'));
+ for(const name of [registry,inventory,shell,'src/components/product-master-v2/PatternLibraryV2.tsx']){
+  const drift=structuredClone(ctx);file(drift.current,name).sha256='drift';
+  assert.notEqual(selectBrowserValidation(drift).reason,'reviewed-desktop-incremental-cases',name);
+ }
+ assert.notEqual(selectBrowserValidation({...ctx,baselineReleaseId:'other'}).reason,'reviewed-desktop-incremental-cases');
+});
+
 test('desktop shell palette requires the reviewed baseline, stylesheet and shared tokens',()=>{
  const shell='src/components/product-master-v2/v2Experience.css',palette='src/components/ui/fabric/fabric.css';
  const ctx=context([shell,palette,'tests/ui/sample-directory.spec.ts'],{baselineReleaseId:'20261230t123426289-9904cb12'});
