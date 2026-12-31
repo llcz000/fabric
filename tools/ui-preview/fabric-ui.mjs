@@ -169,7 +169,9 @@ if(mode==='--serve'||checking){
    }
    if(want('设计变量')||want('状态与反馈')){
    await visit('设计变量');assert.equal(await p.locator('.tokens i').count(),12);await shot('palette');
-   assert.equal(ids.filter(id=>effective({},id)==='通过').length,42);
+   assert.deepEqual(ids.filter(id=>effective({},id)!=='通过'),['TagMultiSelect']);
+   assert.equal(effective({},'TagMultiSelect'),'修改后待复验');
+   assert.equal(effective({TagMultiSelect:{state:'通过',version:3}},'TagMultiSelect'),'通过');
    assert.equal(effective({DetailGroup:{state:'通过',version:1}},'DetailGroup'),'通过');
    for(const id of ['RadioGroup','Disclosure'])assert.equal(effective({},id),'通过');
    assert.equal(effective({},'Button',2),'修改后待复验');
@@ -257,22 +259,32 @@ if(mode==='--serve'||checking){
    await button('查看原图').click();await button('放大').click();await button('150%').click();
    await button('下一张').click();await p.locator('.wb-photo img[alt=G0393]').waitFor();await p.keyboard.press('Escape');
    await p.getByRole('combobox').fill('F002');await p.getByRole('option',{name:'选择面料 F002'}).click();
-   await button('清除面料').waitFor();await button('几何').click();await p.getByText('已选 3 项').waitFor();
-   await button('绿色').click();assert.equal(await button('绿色').getAttribute('aria-pressed'),'true');
-   await button('清空色系').click();assert.equal(await button('绿色').getAttribute('aria-pressed'),'false');
+   await button('清除面料').waitFor();
+   const fields=p.locator('#TagMultiSelect'),filter=p.locator('#ColorFilter');
+   const chip=name=>fields.getByRole('button',{name,exact:true});
+   await chip('几何图案').click();await fields.getByText('3 / 10').waitFor();
+   const green=filter.getByRole('button',{name:'绿色',exact:true});
+   await green.click();assert.equal(await green.getAttribute('aria-pressed'),'true');
+   await button('清空色系').click();assert.equal(await green.getAttribute('aria-pressed'),'false');
+   const colorField=fields.locator('[data-field=color]');
+   for(const el of (await colorField.locator('[aria-pressed=false]').all()).slice(0,8).reverse())await el.click();
+   await colorField.getByText('10 / 10').waitFor();
+   assert.equal(await colorField.locator('[aria-pressed=false]:disabled').count(),2);
+   await colorField.getByRole('button',{name:'清空',exact:true}).click();
+   await colorField.getByText('0 / 10').waitFor();
    for(const [label,value] of [['题材','山茶花'],['颜色','水漾蓝']]){
-    const field=p.getByLabel('自定义'+label,{exact:true});
-    if(label==='颜色')await p.getByLabel('选择自定义色值').fill('#4488cc');
+    const field=fields.getByLabel('自定义'+label,{exact:true});
+    if(label==='颜色')await fields.getByLabel('选择自定义色值').fill('#4488cc');
     await field.fill(' '+value+' ');await field.press('Enter');
-    assert.equal(await button(value).getAttribute('aria-pressed'),'true');
-    if(label==='颜色')assert.equal(await button(value).locator('.pattern-swatch').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(68, 136, 204)');
-    await button(value).click();await field.fill(value);await button('添加'+label).click();
-    assert.equal(await button(value).count(),1);assert.equal(await button(value).getAttribute('aria-pressed'),'true');
+    assert.equal(await chip(value).getAttribute('aria-pressed'),'true');
+    if(label==='颜色')assert.equal(await chip(value).locator('.pattern-swatch').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(68, 136, 204)');
+    await chip(value).click();await field.fill(value);await fields.locator(label==='颜色'?'[data-field=color]':'[data-field=topic]').getByRole('button',{name:'添加',exact:true}).click();
+    assert.equal(await chip(value).count(),1);assert.equal(await chip(value).getAttribute('aria-pressed'),'true');
    }
    await shot('custom-tags');
    await visit('表格与批量');await visit('预览与筛选');
    for(const [label,value] of [['题材','山茶花'],['颜色','水漾蓝']]){
-    await button(value).click();await button('移除自定义'+label+' '+value).click();assert.equal(await button(value).count(),0);
+    await chip(value).click();await chip('移除自定义'+label+' '+value).click();assert.equal(await chip(value).count(),0);
    }
    checks.push('自定义题材与颜色、色值、回车、重名复用、切页保留与删除');
    await shot('selection');checks.push('缩放、原图切换、面料搜索、标签与色系多选');

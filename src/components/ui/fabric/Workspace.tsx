@@ -92,42 +92,50 @@ export function SegmentedControl<T extends string>({items,value,onChange,label,c
  </div>;
 }
 
-type Tag={name:string;selected:boolean;archived?:boolean;removable?:boolean};
+type Tag={name:string;selected:boolean;archived?:boolean;removable?:boolean;icon?:ReactNode};
 const tagKey=(s:string)=>s.normalize('NFKC').trim().toLowerCase();
-export function TagMultiSelect({items,label,disabled=false,onToggle,onRemove,onClear,compact=false}:{
- items:Tag[];label:string;disabled?:boolean;onToggle:(name:string)=>boolean|Promise<boolean>;
+export function TagMultiSelect({items,label,disabled=false,onToggle,onRemove,onClear,compact=false,field}:{
+ items:Tag[];label:string;disabled?:boolean;field?:"topic"|"color";onToggle:(name:string,swatch?:string)=>boolean|Promise<boolean>;
  onRemove?:(name:string)=>void;onClear?:()=>void;compact?:boolean;
 }){
  const [name,setName]=useState(''),[notice,tell]=useState('');
  const input=useRef<HTMLInputElement>(null);
+ const [swatch,setSwatch]=useState('#779db4');
+ const color=field==='color',noun=color?'颜色':'题材';
  const count=items.filter(t=>t.selected).length,full=count>=10;
  async function add(){
   const text=name.trim(),found=items.find(t=>tagKey(t.name)===tagKey(text));
   if(!text||disabled)return;
   if(found?.selected){tell('“'+found.name+'”已选中');input.current?.select();return;}
-  if(found?.archived){tell('已归档的题材不能新增关联');return;}
+  if(found?.archived){tell('已归档的'+noun+'不能新增关联');return;}
   if(full){tell('已选满 10 项，请先取消一项');return;}
-  if(await onToggle(found?.name??text)){
+  if(color&&/[\p{Cc}\p{Cf}]/u.test(text)){tell('请输入有效的颜色名称');return;}
+  if(await (color&&!found?onToggle(text,swatch):onToggle(found?.name??text))){
    setName('');tell(found?'已选中已有标签“'+found.name+'”':'');input.current?.focus();
   }
  }
- return <div role="group" aria-label={label} className="fu-tags">
+ return <div role="group" aria-label={label} className="fu-tags" data-field={field}>
+  {field&&<div className="fu-tag-heading"><strong>{label}</strong><span aria-live="polite">{count} / 10</span>
+   {onClear&&<Button variant="quiet" disabled={disabled||!count} onClick={()=>{tell('');onClear();}}>清空</Button>}
+  </div>}
   <div className={compact?'pattern-topic-choices':'fu-tag-list'}>
    {items.map(t=>{
     const chip=<button type="button" key={t.name} aria-pressed={t.selected} className={compact?'pattern-topic-option':'fu-tag'}
      disabled={disabled||(!t.selected&&(full||t.archived))}
-     onClick={()=>{tell('');void onToggle(t.name);}}>{t.selected&&<Check size={14} aria-hidden/>}<span>{t.name}</span></button>;
+     onClick={()=>{tell('');void onToggle(t.name);}}>{!field&&t.selected&&<Check size={14} aria-hidden/>}{t.icon}<span>{t.name}</span>
+     {field&&t.selected&&<Check size={14} aria-hidden/>}</button>;
     return t.removable&&onRemove?<div className="fu-tag-custom" key={t.name}>{chip}
-     <button type="button" disabled={disabled} aria-label={'移除自定义题材 '+t.name} onClick={()=>{tell('');onRemove(t.name);}}><X size={14}/></button>
+     <button type="button" disabled={disabled} aria-label={'移除自定义'+noun+' '+t.name} onClick={()=>{tell('');onRemove(t.name);}}><X size={14}/></button>
     </div>:chip;
    })}
   </div>
   <div className="fu-tag-add">
-   <Input ref={input} aria-label="自定义题材" maxLength={32} placeholder={compact?'输入自定义题材':'输入题材，如山茶花'}
+   {color&&<input type="color" aria-label="选择自定义色值" title="选择颜色" value={swatch} disabled={disabled} onChange={e=>setSwatch(e.target.value)}/>}
+   <Input ref={input} aria-label={'自定义'+noun} maxLength={32} placeholder={field?(color?'输入颜色名称，如水漾蓝':'输入题材名称，如山茶花'):compact?'输入自定义题材':'输入题材，如山茶花'}
     disabled={disabled} value={name} onChange={e=>{setName(e.target.value);tell('');}}
     onKeyDown={e=>{if(e.key==='Enter'&&!e.nativeEvent.isComposing){e.preventDefault();e.stopPropagation();void add();}}}/>
-   <Button variant="secondary" disabled={disabled||!name.trim()||full} onClick={()=>void add()}><Plus size={15}/>添加题材</Button>
-   {onClear&&<><span aria-live="polite">已选 {count} 项</span>
+   <Button variant="secondary" disabled={disabled||!name.trim()||full} onClick={()=>void add()}><Plus size={15}/>{field?'添加':'添加题材'}</Button>
+   {!field&&onClear&&<><span aria-live="polite">已选 {count} 项</span>
     <Button variant="quiet" disabled={disabled||!count} onClick={()=>{tell('');onClear();}}>清空标签</Button></>}
   </div>
   {(notice||full)&&<span role="status">{notice||'已选满 10 项，请先取消一项'}</span>}

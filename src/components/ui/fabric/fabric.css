@@ -233,6 +233,16 @@ select.fu-control:enabled{cursor:pointer}
 .fu-tag-add input.fu-control{width:min(230px,100%);min-width:0}
 .pattern-tag-scroll .fu-tag-add input,.pattern-inline-topics .fu-tag-add input{flex:1 1 120px;width:auto}
 .fu-tag-add>span,.fu-tags [role=status]{color:var(--fu-muted);font-size:13px}
+.fu-tags[data-field]{gap:12px;font-size:14px}
+.fu-tag-heading{display:flex;align-items:center;gap:10px;min-height:34px}
+.fu-tag-heading span{color:var(--fu-muted);font-size:13px;font-variant-numeric:tabular-nums}
+.fu-tag-heading .fu-button{margin-left:auto}
+.fu-tags[data-field] .fu-tag{min-height:34px;border-radius:8px;padding:5px 10px;line-height:22px;flex-wrap:nowrap}
+.fu-tags[data-field] .fu-tag-custom .fu-tag{padding-right:34px}
+.fu-tags[data-field] .fu-tag>svg{flex:none}
+.fu-tags[data-field] .fu-tag-add input.fu-control{flex:1 1 160px}
+.fu-tags[data-field] input[type=color]{height:38px;width:42px;cursor:pointer;background:white;border:1px solid var(--fu-border);border-radius:8px;padding:3px}
+.fu-tags[data-field] input[type=color]::-webkit-color-swatch{border:0;border-radius:4px}
 .fu-tag:disabled{opacity:.55;cursor:not-allowed}
 @media(max-width:767px){
  .fu-tag,.fu-tag-add :is(.fu-button,.fu-control),[data-fu="segments"] button{min-height:44px}

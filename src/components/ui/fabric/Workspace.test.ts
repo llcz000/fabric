@@ -43,3 +43,12 @@ test('sampling controls use native groups, collapsible content and aligned value
  const details=render(h(DetailGroup,{title:'信息',items:[{label:'数量',value:0},{label:'备注'}]}));
  assert.match(details,/<h3>信息<\/h3>/);assert.match(details,/<dd>0<\/dd>/);assert.match(details,/<dd>—<\/dd>/);
 });
+
+test('tag fields share counters and reserve the picker for colors',()=>{
+ for(const field of ['topic','color'] as const){
+  const html=render(h(TagMultiSelect,{label:'标签',field,items:[{name:'自定义',selected:true,removable:true}],onToggle:()=>true,onRemove:()=>{}}));
+  assert.match(html,/1 \/ 10/);
+  assert.equal(html.includes('type="color"'),field==='color');
+  assert.ok(html.includes('移除自定义'+(field==='color'?'颜色':'题材')));
+ }
+});
