@@ -7,6 +7,8 @@ import React, { useState } from 'react';
 import { InventoryEntry, InventoryRecord } from '../types';
 import { Plus, Trash2, Save, Search, RefreshCw, Package } from 'lucide-react';
 import {useConfirm} from './ui/ConfirmDialog';
+import {FilterBar,useDesktopControls} from './ui/fabric/Workspace';
+import {SearchInput,Button} from './ui/fabric';
 import {useToast} from './ui/Toast';
 
 interface InventoryManagerProps {
@@ -26,6 +28,7 @@ export default function InventoryManager({
   onDeleteEntry,
   onRefreshLedger,
 }: InventoryManagerProps) {
+  const desktop=useDesktopControls();
   const confirm = useConfirm();
   const toast = useToast();
   const [tab, setTab] = useState<'entry' | 'ledger'>('entry');
@@ -324,7 +327,11 @@ export default function InventoryManager({
 
       {/* Ledger Tab */}
       {tab === 'ledger' && (
-        <div className="bg-white rounded-2xl border border-slate-100 shadow-xs p-4 space-y-4">
+        <div className={desktop?'space-y-4':'bg-white rounded-2xl border border-slate-100 shadow-xs p-4 space-y-4'}>
+          {desktop?<FilterBar role="search" aria-label="台账筛选" className="flex items-center">
+            <div className="max-w-sm flex-1"><SearchInput aria-label="搜索品名" placeholder="搜索品名" value={ledgerSearch} onChange={setLedgerSearch}/></div>
+            <Button variant="secondary" onClick={onRefreshLedger}><RefreshCw size={16} className={ledgerLoading?'animate-spin':''}/>刷新</Button>
+          </FilterBar>:
           <div className="flex items-center gap-4">
             <div className="relative flex-1 max-w-sm">
               <Search className="absolute left-3 top-2.5 w-4 h-4 text-slate-400" />
@@ -338,7 +345,7 @@ export default function InventoryManager({
               <RefreshCw className={`w-3.5 h-3.5 ${ledgerLoading ? 'animate-spin' : ''}`} />
               刷新
             </button>
-          </div>
+          </div>}
 
           {filteredLedger.length === 0 ? (
             <div className="p-12 text-center">

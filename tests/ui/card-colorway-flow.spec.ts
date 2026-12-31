@@ -1,4 +1,5 @@
 // V2-08, V2-09, V2-10 / AC-84, AC-163, AC-164
+import {themeColor} from './control-baseline';
 import {test,expect} from '@playwright/test';
 const directory='/tools/ui-preview/entries/ui-ux-scan-selection.html?directory';
 const detailGrid='ul[aria-label="已选配色平铺"]';
@@ -297,4 +298,56 @@ test('a permanently broken thumbnail stops automatic retries and its manual retr
  await retry.click();await expect.poll(()=>attempts).toBe(3);await expect(retry).toBeEnabled();
  await expect(page.getByRole('checkbox',{name:'勾选配色 G0886-1，色卡 G0886-F018',exact:true})).not.toBeChecked();
  await page.screenshot({path:'artifacts/sample-detail-fixes/thumbnail-error-360.png',fullPage:true});
+});
+
+test('桌面后台筛选区与色卡列表共用组件库样式',async({page})=>{
+ await page.setViewportSize({width:1440,height:900});
+ const pages={
+  "inventory":"internal-chrome.html?inventory",
+  "models":"model-gallery.html",
+  "cards": "internal-cards.html?sorting&scrollThumbnails",
+  "patterns": "internal-patterns.html?shell=1&grid-review=1",
+  "products": "internal-fabrics.html?products=1&catalogGrid=1&linkedImages=1",
+  "fabrics": "internal-fabrics.html",
+  "customers": "internal-chrome.html?customers",
+  "documents": "internal-chrome.html?documents",
+  "stats": "internal-chrome.html?stats",
+  "samples": "scan-selection.html?directory"
+};
+ for(const [name,path] of Object.entries(pages)){
+  await page.goto('/tools/ui-preview/entries/ui-ux-'+path);
+  if(name==='inventory')await page.getByRole('button',{name:'库存台账'}).click();
+  const bar=page.locator('[data-fu=filter]').first();
+  await expect(bar,name).toBeVisible();
+  const surface=page.locator('.card-library-filters,.sample-directory-tools,.v2-stats-filters,[data-fu=filter]').first();
+  for(const area of [surface,bar]){
+   await expect(area,name).toHaveCSS('border-top-width','0px');
+   await expect(area,name).toHaveCSS('background-color',await themeColor(page,'bg'));
+   await expect(area,name).toHaveCSS('box-shadow','none');
+  }
+  await expect(page.locator('#root')).toHaveCSS('background-color',await themeColor(page,'bg'));
+  const field=bar.locator('.fu-search,.pattern-library-search,.dq-search,[data-fu=search],input[type=date],select').first();
+  await expect(surface,name).toHaveCSS('padding-left','0px');
+  await expect(field,name).toHaveCSS('height','40px');
+  await expect(field,name).toHaveCSS('font-size','14px');
+  await expect(field,name).toHaveCSS('border-radius','8px');
+  await expect(field,name).toHaveCSS('background-color',await themeColor(page,'bg'));
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth),name).toBeLessThanOrEqual(1440);
+  if(name!=='cards')continue;
+  const query=bar.getByRole('searchbox',{name:'查找色卡'});
+  await query.fill('G');
+  await expect(field).not.toHaveCSS('box-shadow','none');
+  await bar.getByRole('button',{name:'清空色卡搜索'}).click();
+  await expect(query).toBeFocused();
+  await expect(query).toHaveValue('');
+  await bar.getByRole('button',{name:'列表',exact:true}).click();
+  const table=page.getByRole('table',{name:'色卡列表'});
+  await expect(table.locator('th').first()).toHaveCSS('font-size','13px');
+  await expect(table.locator('td').first()).toHaveCSS('font-size','14px');
+  await page.getByRole('button',{name:'导出 Excel'}).click();
+  const row=table.locator('tbody tr').first();
+  await row.getByRole('checkbox').check();
+  await expect(row).toHaveAttribute('data-picked','true');
+  await expect(row.locator('td').first()).toHaveCSS('background-color',await themeColor(page,'selected'));
+ }
 });

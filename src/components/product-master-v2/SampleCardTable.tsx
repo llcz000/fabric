@@ -1,4 +1,4 @@
-import {DataTable,TileGrid} from '../ui/fabric/Workspace';
+import {DataTable,TileGrid,useDesktopControls} from '../ui/fabric/Workspace';
 import {SamplePatternThumbnail} from './SamplePatternThumbnail';
 import { ActionIcon } from './ActionIcon';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
@@ -43,6 +43,7 @@ export function SampleCardTable({page,selectedIds,onToggle,onPageAll,onPage,onCo
  view?:'list'|'grid';selecting?:boolean;resolveOriginal?:CatalogImageResolver;
  galleryEnd?:React.ReactNode;galleryLoading?:boolean;galleryFailed?:boolean;
 }){
+ const desktop=useDesktopControls();
  const [qrCard,setQrCard]=useState<SampleCard|null>(null);
  const [pattern,setPattern]=useState<{item:ProductPatternInfo;card:SampleCard;thumbnail?:string}|null>(null);
  const closePattern=useCallback(()=>setPattern(null),[]);
@@ -118,7 +119,7 @@ export function SampleCardTable({page,selectedIds,onToggle,onPageAll,onPage,onCo
    <div className="card-results-summary">{summary}</div>}
   {thumbnailsFailed&&onRetryImages&&<button type="button" className="card-text-action m-3" onClick={onRetryImages}>重试缩略图</button>}
   {view==='list'?<div className="overflow-x-auto" role="region" aria-label="色卡列表，可横向滚动" tabIndex={0}>
-   <DataTable className="v2-library-table w-full min-w-[1160px] border-collapse text-left text-xs">
+   <DataTable aria-label="色卡列表" className="v2-library-table w-full min-w-[1160px] border-collapse text-left text-xs">
     <colgroup>
      {selecting&&<col style={{width:'44px'}}/>}
      {shown.map(column=><col key={column.key} style={widths[column.key]?{width:widths[column.key]}:undefined}/>)}
@@ -127,7 +128,7 @@ export function SampleCardTable({page,selectedIds,onToggle,onPageAll,onPage,onCo
      {selecting&&<th className="w-10 px-3 py-2.5">{pageSelection}</th>}
      {shown.map(column=><SortableHeader key={column.key} column={{...column,sortable:column.key==='cardNo'&&Boolean(onSort)}} sort={sort==='newest'?null:{key:'cardNo',direction:sort==='numberAsc'?'asc':'desc'}} onSort={()=>onSort?.()} className={'px-3 py-2.5 font-semibold '+(column.key==='actions'?'col-actions whitespace-nowrap':'')}/>)}
     </tr></thead>
-    <tbody>{rows.map(c=><tr key={c.id} data-qr-payload={c.qrPayload} className="v2-library-row card-table-row">
+    <tbody>{rows.map(c=><tr key={c.id} data-picked={desktop&&selecting&&selectedIds.includes(c.id)||undefined} data-qr-payload={c.qrPayload} className="v2-library-row card-table-row">
      {selecting&&<td data-card-field="selection" className="px-3 py-3">{selection(c)}</td>}
      {shown.map(column=><React.Fragment key={column.key}>{renderCell(c,column.key)}</React.Fragment>)}
     </tr>)}</tbody>

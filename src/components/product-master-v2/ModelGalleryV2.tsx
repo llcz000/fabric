@@ -1,5 +1,5 @@
-import {Button} from '../ui/fabric';
-import {ImageWall} from '../ui/fabric/Workspace';
+import {Button,Select} from '../ui/fabric';
+import {ImageWall,FilterBar,useDesktopControls} from '../ui/fabric/Workspace';
 import {useEffect,useRef,useState} from 'react';
 import {Plus,Trash2,Image as ImageIcon} from 'lucide-react';
 import {uploadImageAsset} from '../../lib/imageAssets';
@@ -111,12 +111,20 @@ export function ModelGalleryV2({apiFetch,canManage=true}:{apiFetch:typeof fetch;
   }catch(e){setError(e instanceof Error?e.message:'删除失败');}finally{setBusy(false);}
  };
  const pagination={offset:data.offset,limit:MODEL_PAGE_SIZE,total:data.total};
+ const desktop=useDesktopControls();
  const paginationPending=busy||(!error&&offset!==data.offset);
  return <section className="v2-catalog space-y-3 bg-[#faf8ff] p-3 text-[#191b24] sm:p-5" aria-label="模特图库">
   <div className="flex flex-wrap items-center justify-between gap-3"><div><h1 className="text-xl font-semibold">模特图库</h1><p className="text-xs text-slate-500">保存原图，供产品换装反复使用</p></div>
+  {desktop?<FilterBar className="flex items-center">
+   <label className="flex items-center gap-2 whitespace-nowrap">服装类别
+    <Select aria-label="筛选模特类别" value={category} onChange={e=>{setCategory(e.target.value as ModelCategory|'');setOffset(0);}}>
+     <option value="">全部</option>{Object.entries(categories).map(([k,v])=><option key={k} value={k}>{v}</option>)}
+    </Select>
+   </label>
+  </FilterBar>:
   <label className="text-xs">服装类别 <select aria-label="筛选模特类别" className="rounded border bg-white p-2" value={category} onChange={e=>{setCategory(e.target.value as ModelCategory|'');setOffset(0);}}>
-    <option value="">全部</option>{Object.entries(categories).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label></div>
-  {canManage&&<div className="flex flex-wrap items-end gap-2 rounded-lg border bg-white p-3 text-xs">
+    <option value="">全部</option>{Object.entries(categories).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>}</div>
+  {canManage&&<div className="model-import-fields flex flex-wrap items-end gap-2 rounded-lg border bg-white p-3 text-xs">
    <label>类别 <select aria-label="新模特服装类别" className="block rounded border p-2" value={uploadCategory} onChange={e=>setUploadCategory(e.target.value as ModelCategory)}>{Object.entries(categories).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
    <label>角度 <select aria-label="新模特展示角度" className="block rounded border p-2" value={angle} onChange={e=>setAngle(e.target.value as ModelAngle)}>{Object.entries(angles).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
    <label>参考尺寸（可留空）<input className="block w-32 rounded border p-2" value={reference} onChange={e=>setReference(e.target.value)} inputMode="decimal" placeholder="厘米"/></label>

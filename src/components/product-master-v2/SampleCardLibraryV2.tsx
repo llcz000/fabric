@@ -1,4 +1,4 @@
-import {SearchInput} from '../ui/fabric';
+import {SearchInput,Button,Checkbox,IconButton,Select} from '../ui/fabric';
 import {SegmentedControl,useDesktopControls,viewModeItems,FilterBar} from '../ui/fabric/Workspace';
 import {CardShareDialog} from '../customer-share/CardShareDialog';
 import { ActionIcon } from './ActionIcon';
@@ -116,29 +116,32 @@ export function SampleCardLibraryV2({apiFetch,QrRenderer=SampleCardQr,onDownload
   try{onDownload(await exportSampleCards(apiFetch,exactIds),'sample-cards.xlsx');setNotice('已导出 '+exactIds.length+' 张所选色卡');setSelectedIds([]);setSelecting(false);}
   catch(e){setError(e instanceof Error?e.message:'导出失败');}finally{setExporting(false);}
  };
+ const SortSelect=desktop?Select:'select';
  const cycleSort=()=>{setSort(value=>value==='numberDesc'?'numberAsc':value==='numberAsc'?'newest':'numberDesc');setOffset(0);};
  return <main className="v2-card-library card-library-layout">
   <header className="card-library-heading">
    <h1>实体色卡</h1>
-   {!selecting&&<button type="button" className={button} onClick={()=>{setNotice('');setSelecting(true);}}><ActionIcon name="download"/>导出 Excel</button>}
+   {!selecting&&desktop&&<Button variant="secondary" onClick={()=>{setNotice('');setSelecting(true);}}><ActionIcon name="download"/>导出 Excel</Button>}
+   {!selecting&&!desktop&&<button type="button" className={button} onClick={()=>{setNotice('');setSelecting(true);}}><ActionIcon name="download"/>导出 Excel</button>}
   </header>
   <div className="card-library-filters">
    <FilterBar className="card-library-filter-row" role="search" aria-label="色卡筛选">
-    <div className="card-library-search">
+    <div className={desktop?"fu-search card-filter-search":"card-library-search"}>
      <Search size={16} aria-hidden="true"/>
-     <SearchInput embedded inputRef={searchRef} aria-label="查找色卡" className="card-search-field" value={query} maxLength={100}
+     <SearchInput embedded inputRef={searchRef} aria-label="查找色卡" className={desktop?undefined:"card-search-field"} value={query} maxLength={100}
       placeholder="色卡编号、花型号或面料" onChange={text=>{setQuery(text);setOffset(0);}}
       onKeyDown={e=>{if(e.key==='Escape'&&query){e.preventDefault();clearSearch();}}}/>
-     {query?<button type="button" aria-label="清空色卡搜索" title="清空搜索" className="v2-card-clear" onClick={clearSearch}><ActionIcon name="close"/></button>:null}
+     {query&&desktop?<IconButton label="清空色卡搜索" variant="quiet" onClick={clearSearch}><ActionIcon name="close"/></IconButton>:query?<button type="button" aria-label="清空色卡搜索" title="清空搜索" className="v2-card-clear" onClick={clearSearch}><ActionIcon name="close"/></button>:null}
     </div>
+    {desktop?<Checkbox checked={needsReprint} onChange={e=>{setNeedsReprint(e.target.checked);setOffset(0);}}>只看需重新打印</Checkbox>:
     <label className="card-print-filter"><input type="checkbox" aria-label="只看需重新打印"
-     checked={needsReprint} onChange={e=>{setNeedsReprint(e.target.checked);setOffset(0);}}/>只看需重新打印</label>
+     checked={needsReprint} onChange={e=>{setNeedsReprint(e.target.checked);setOffset(0);}}/>只看需重新打印</label>}
     {view==='list'?<button type="button" className={button+' card-order-compact'} disabled={busy||acting||exporting}
      aria-label={'色卡编号排序：'+(sort==='numberAsc'?'升序':sort==='numberDesc'?'降序':'默认')} onClick={cycleSort}>
-     {sort==='numberAsc'?'编号 ↑':sort==='numberDesc'?'编号 ↓':'编号排序'}</button>:<select className="card-filter-select" aria-label="色卡编号排序" value={sort}
+     {sort==='numberAsc'?'编号 ↑':sort==='numberDesc'?'编号 ↓':'编号排序'}</button>:<SortSelect className="card-filter-select" aria-label="色卡编号排序" value={sort}
      onChange={event=>{setSort(event.target.value as typeof sort);setOffset(0);}}>
      <option value="newest">最近新增</option><option value="numberAsc">编号升序</option><option value="numberDesc">编号降序</option>
-    </select>}
+    </SortSelect>}
     {desktop?<SegmentedControl<'grid'|'list'> label="色卡视图" value={view} items={viewModeItems()} className="ml-auto"
      onChange={next=>{if(next==='grid'&&view==='list'){setBusy(false);setError('');}setView(next);}}/>:
     <div className="card-view-options" role="group" aria-label="色卡视图">

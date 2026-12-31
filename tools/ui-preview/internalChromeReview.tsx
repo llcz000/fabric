@@ -1,3 +1,4 @@
+import V2InventoryWorkspace from '../../src/components/product-master-v2/V2InventoryWorkspace';
 import '../../src/components/product-master-v2/productWorkspace.css';
 import {ProductImageTabs} from '../../src/components/product-master-v2/ProductEditorImageTabs';
 import type {EditorImages,ImageRole} from '../../src/components/product-master-v2/productEditorModel';
@@ -86,4 +87,7 @@ function App(){
   </table>
  </main>;
 }
-createRoot(document.getElementById('root')!).render(<React.StrictMode>{mode?<Settings mode={mode}/>:location.search.includes('documentPicker')?<DocumentPickerReview/>:location.search.includes('documents')?<DocumentBrowserReview/>:location.search.includes('stats')?<DocumentStatsReview/>:location.search.includes('customers')?<CustomerWorkspaceReview/>:<App/>}</React.StrictMode>);
+const inventoryPreview:typeof fetch=async url=>Response.json(String(url).endsWith('/ledger')?
+ [{product_name:'人丝顺纡绉',total_in_rolls:2,total_in_meters:80,total_out_rolls:1,total_out_meters:40,remaining_rolls:1,remaining_meters:40}]:[]);
+createRoot(document.getElementById('root')!).render(<React.StrictMode>{location.search==='?inventory'?
+ <ToastProvider><ConfirmProvider><V2InventoryWorkspace apiFetch={inventoryPreview}/></ConfirmProvider></ToastProvider>:mode?<Settings mode={mode}/>:location.search.includes('documentPicker')?<DocumentPickerReview/>:location.search.includes('documents')?<DocumentBrowserReview/>:location.search.includes('stats')?<DocumentStatsReview/>:location.search.includes('customers')?<CustomerWorkspaceReview/>:<App/>}</React.StrictMode>);
