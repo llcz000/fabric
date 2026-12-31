@@ -1,0 +1,85 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import {execFileSync} from 'node:child_process';
+import {checkStagedUI} from './fabric-ui-audit.mjs';
+import {buildUiSelfcheckPlan,runUiSelfcheck,runCachedSelfcheck,verifyStagedUiSelfcheck,desktopPages,selfcheckKey} from './fabric-ui-selfcheck.mjs';
+const doc='src/components/document-product-selector/V2DocumentBrowser.tsx';
+const fabric='src/components/product-master-v2/FabricLibraryV2.tsx';
+const pager='src/components/product-master-v2/LibraryPagination.tsx';
+const base='src/components/ui/fabric/index.tsx';
+function fixture(fn){
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),'fabric-selfcheck-'));
+ const put=(file,content)=>{fs.mkdirSync(path.dirname(path.join(root,file)),{recursive:true});fs.writeFileSync(path.join(root,file),content)};
+ for(const p of desktopPages)for(const t of [...p.cases,p.cross])put(t.file,'');
+ put(pager,'export const LibraryPagination=()=>null;');
+ put(base,'export const SearchInput=()=>null;');
+ put('src/components/ui/fabric/Workspace.tsx','export const FilterBar=()=>null; export const DataTable=()=>null;');
+ put(doc,"import {LibraryPagination as P} from '../product-master-v2/LibraryPagination'; import {SearchInput as Search} from '../ui/fabric'; import {FilterBar,DataTable} from '../ui/fabric/Workspace'; export const D=()=> <><P/><Search/><FilterBar/><DataTable/></>;");
+ put(fabric,"import {LibraryPagination} from './LibraryPagination'; import {FilterBar,DataTable} from '../ui/fabric/Workspace'; export const F=()=> <><LibraryPagination/><FilterBar/><DataTable/></>;");
+ try{fn(root,put)}finally{fs.rmSync(root,{recursive:true,force:true})}
+}
+test('page change discovers actual aliased component uses, required placement and one cross-page baseline',()=>fixture(root=>{
+ const p=buildUiSelfcheckPlan(root,[doc]);
+ assert.deepEqual(p.componentIds,['DataTable','FilterBar','Pagination','SearchInput']);
+ assert.deepEqual(p.affectedPages.map(p=>p.id),['documents']);
+ assert.equal(p.pageCases.length,1);assert.equal(p.crossCases.length,1);
+ assert.deepEqual(p.gaps,[]);assert.equal(p.fullSuite,false);
+}));
+test('shared pagination change finds both callers but not unrelated pages or other components',()=>fixture(root=>{
+ const p=buildUiSelfcheckPlan(root,[pager]);
+ assert.deepEqual(p.componentIds,['Pagination']);
+ assert.deepEqual(p.affectedPages.map(p=>p.id),['fabrics','documents']);
+ assert.equal(p.pageCases.length,2);assert.equal(p.crossCases.length,2);assert.deepEqual(p.gaps,[]);
+}));
+test('missing required control cannot remove its placement case; unknown page blocks instead of widening',()=>fixture((root,put)=>{
+ put(doc,"import {SearchInput} from '../ui/fabric'; import {FilterBar,DataTable} from '../ui/fabric/Workspace'; export const D=()=> <><SearchInput/><FilterBar/><DataTable/></>;");
+ const p=buildUiSelfcheckPlan(root,[doc]);
+ assert.equal(p.pageCases.length,1);assert(p.componentIds.includes('Pagination'));
+ assert(p.gaps.some(g=>g.includes('缺少标准 Pagination')));
+ assert.throws(()=>runUiSelfcheck(root,p),/范围未闭合/);
+ const unknown='src/components/product-master-v2/NewPage.tsx';put(unknown,'export const P=()=>null');
+ assert(buildUiSelfcheckPlan(root,[unknown]).gaps.some(g=>g.includes(unknown)));
+}));
+test('a nested page helper is linked to the page and not a separate unknown',()=>fixture((root,put)=>{
+ const helper='src/components/document-product-selector/Nested.tsx';
+ put(helper,"import * as UI from '../ui/fabric'; export const N=()=> <UI.SearchInput/>;");
+ put(doc,"import {LibraryPagination as P} from '../product-master-v2/LibraryPagination'; import {N} from './Nested'; import {FilterBar,DataTable} from '../ui/fabric/Workspace'; export const D=()=> <><P/><N/><FilterBar/><DataTable/></>;");
+ const p=buildUiSelfcheckPlan(root,[helper]);assert.deepEqual(p.componentIds,['DataTable','FilterBar','Pagination','SearchInput']);
+ assert.deepEqual(p.affectedPages.map(p=>p.id),['documents']);assert.deepEqual(p.gaps,[]);
+}));
+test('unrelated server change selects no UI work',()=>fixture(root=>{
+ const p=buildUiSelfcheckPlan(root,['server/product-master/fabrics.ts']);
+ assert.deepEqual(p.componentIds,[]);assert.deepEqual(p.pageCases,[]);assert.deepEqual(p.crossCases,[]);assert.deepEqual(p.gaps,[]);
+}));
+test('execution uses exactly selected component group and browser titles; missing case fails closed',()=>fixture(root=>{
+ const p=buildUiSelfcheckPlan(root,[doc]),calls=[];
+ const browser={stats:{unexpected:0,skipped:0,flaky:0},errors:[],suites:[{specs:[...p.pageCases,...p.crossCases].map(c=>({file:c.file.replace('tests/ui/',''),title:c.title,tests:[{status:'expected',results:[{status:'passed'}]}]}))}]};
+ const run=argv=>{calls.push(argv);return {status:0,stdout:JSON.stringify(browser)}};
+ assert.equal(runUiSelfcheck(root,p,{run}).checked.length,6);
+ assert.deepEqual(calls[0],['tools/ui-preview/fabric-ui.mjs','--check','DataTable,FilterBar,Pagination,SearchInput']);
+ assert(calls[1].includes(p.pageCases[0].file));assert(calls[1].includes(p.crossCases[0].file));assert.equal(calls.length,2);
+ browser.suites[0].specs.pop();
+ assert.throws(()=>runUiSelfcheck(root,p,{run}),/范围与计划不一致/);
+}));
+test('same candidate reuses exact evidence; changed source invalidates and gate refuses absence',()=>fixture((root,put)=>{
+ execFileSync('git',['init'],{cwd:root,stdio:'ignore'});
+ execFileSync('git',['add',doc],{cwd:root,stdio:'ignore'});
+ const plan=buildUiSelfcheckPlan(root,[doc]),key=selfcheckKey(root,plan);
+ assert.throws(()=>verifyStagedUiSelfcheck(root,[doc]),/缺少当前源码/);
+ assert.throws(()=>checkStagedUI(root),/缺少当前源码/);
+ let executions=0;
+ const execute=()=>{executions++;return {scope:'desktop-only',fullSuite:false,checked:[
+  ...plan.componentIds.map(id=>({level:'component',id})),
+  ...[...plan.pageCases,...plan.crossCases].map(c=>({level:'page/cross-page',file:c.file,title:c.title}))]}};
+ const first=runCachedSelfcheck(root,plan,{execute});assert.equal(first.reused,false);
+ assert.equal(runCachedSelfcheck(root,plan,{execute}).reused,true);assert.equal(executions,1);
+ assert.doesNotThrow(()=>verifyStagedUiSelfcheck(root,[doc]));
+ assert.doesNotThrow(()=>checkStagedUI(root));
+ put(doc,fs.readFileSync(path.join(root,doc),'utf8')+'\n// source changes');
+ assert.notEqual(selfcheckKey(root,plan),key);
+ assert.throws(()=>verifyStagedUiSelfcheck(root,[doc]),/缺少当前源码/);
+}));
+

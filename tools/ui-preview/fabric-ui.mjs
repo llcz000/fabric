@@ -9,6 +9,9 @@ import assert from 'node:assert/strict';
 import {resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 const [mode,query='']=process.argv.slice(2);
+const requested=mode==='--check'&&query?new Set(query.split(',')):null;
+if(requested&&[...requested].some(id=>!ids.includes(id)))throw Error('Unknown component ID in --check: '+query);
+const want=title=>!requested||catalog.find(group=>group.title===title)?.items.some(([id])=>requested.has(id));
 if(mode==='--list'){
  const labels={p0:'P0',p1:'P1',project:'业务组件',component:'基础组件',example:'业务示例',tokens:'设计变量'};
  const {templates}=await import('./workspace-templates.mjs');
@@ -20,7 +23,7 @@ if(mode==='--list'){
 }
 if(mode&&mode!=='--serve'&&mode!=='--check')throw Error('Use --list [query], --serve, --check, or no arguments for offline build');
 const {build}=await import('vite');
-const dir='artifacts/fabric-ui-desktop';
+const dir=requested?'artifacts/fabric-ui-desktop/selfcheck':'artifacts/fabric-ui-desktop';
 await mkdir(dir,{recursive:true});
 const {output}=await build({logLevel:'error',build:{write:false,copyPublicDir:false,
  rollupOptions:{input:resolve('tools/ui-preview/entries/fabric-ui.html'),output:{inlineDynamicImports:true}}}});
@@ -104,14 +107,18 @@ if(mode==='--serve'||checking){
    const button=name=>p.getByRole('button',{name,exact:true});
    const visit=async name=>p.locator('aside nav').getByRole('button',{name:new RegExp(name)}).click();
    const shot=name=>p.screenshot({path:dir+'/'+name+'.png'});
+   const demo=id=>p.locator('#'+id+' .play');
    await p.addInitScript(()=>{if(!localStorage.getItem('fabric-ui:desktop:0.1'))localStorage.setItem('fabric-ui:desktop:0.1',JSON.stringify({Button:{state:'通过',note:'旧版意见'}}))});
    await p.goto(url);await button('保存').waitFor();
+   if(want('按钮与操作')){
    await shot('buttons');
    assert.equal(await p.locator('button:disabled').count()>=3,true);
    await button('保存').click();assert(await button('保存中').isDisabled());
    await button('查看统计规则').focus();await p.getByRole('tooltip').waitFor();
    await p.keyboard.press('Escape');assert.equal(await p.getByRole('tooltip').count(),0);
    checks.push('操作、加载锁定、键盘提示');
+   }
+   if(want('输入与选择')){
    await visit('输入与选择');const search=p.getByLabel('搜索面料');
    await search.fill('G0909');assert(!await p.locator('.suggest').innerText().then(t=>t.includes('G0315')));
    await button('清空搜索').click();assert(await search.evaluate(el=>el===document.activeElement));
@@ -135,6 +142,8 @@ if(mode==='--serve'||checking){
    await button('确定').click();assert.equal(await date.innerText(),'2028-02-20');
    await date.click();await button('清空日期').click();assert.equal(await date.innerText(),'选择起止日期');
    checks.push('同一日历跨月、闰日、逆序、取消、单日、清空');
+   }
+   if(want('弹窗与导航')){
    await visit('弹窗与导航');await button('编辑备注').click();await p.getByRole('textbox',{name:'选样备注',exact:true}).fill('待保存');
    await p.keyboard.press('Escape');await p.getByRole('dialog').waitFor({state:'hidden'});
    await p.waitForFunction(()=>document.activeElement?.textContent==='编辑备注');
@@ -151,10 +160,14 @@ if(mode==='--serve'||checking){
    await top.getByLabel('目标页码').fill('3');await top.getByLabel('目标页码').press('Enter');
    assert((await bottom.innerText()).includes('11–15'));await p.locator('#Pagination').scrollIntoViewIfNeeded();await shot('pages');
    checks.push('弹层焦点返回、应用筛选、方向键、分页');
+   }
+   if(want('选择客户')){
    await visit('选择客户');await button('选择客户').last().click();await p.getByLabel('搜索客户',{exact:true}).fill('杭州');
    await p.getByRole('button',{name:/江南服饰/}).click();await shot('picker');await button('确认选择').click();
    await button('更换客户').click();await p.getByRole('button',{name:/南风女装/}).click();await button('取消').click();
    assert((await p.locator('.customer strong').innerText())==='江南服饰');checks.push('客户搜索、整行选中、确认与撤销');
+   }
+   if(want('设计变量')||want('状态与反馈')){
    await visit('设计变量');assert.equal(await p.locator('.tokens i').count(),12);await shot('palette');
    assert.equal(ids.filter(id=>effective({},id)==='通过').length,42);
    assert.equal(effective({DetailGroup:{state:'通过',version:1}},'DetailGroup'),'通过');
@@ -186,10 +199,14 @@ if(mode==='--serve'||checking){
    await clean.close();
    checks.push('空浏览器恢复状态与意见、按组件版本复验');
    checks.push('变量、记录持久化、导出、组件查询与用法、桌面宽度');
+   }
+   if(!requested){
    await button('验收清单').click();
    await p.locator('.record').filter({hasText:'输入框'}).click();
    await p.getByLabel('输入框意见').waitFor();
-   await p.evaluate(()=>{location.hash='PatternTile'});
+   }
+   if(want('图块与选样')){
+   await visit('图块与选样');
    await p.locator('#PatternTile').waitFor();
    const outside=async()=>{await p.mouse.click(8,8);await p.getByRole('dialog').waitFor({state:'hidden'})};
    await button('放大 G1206-01').click();await button('下一张配色').click();
@@ -207,6 +224,8 @@ if(mode==='--serve'||checking){
    await tiles.locator('.sample-product-tile-image img').last().click();await tiles.getByText('本次已选 1 款').waitFor();
    await p.locator('#PatternTile img').first().evaluate(img=>img.decode());
    await p.evaluate(()=>window.scrollTo(0,0));await shot('tiles');
+   }
+   if(want('图片与上传')){
    await visit('图片与上传');
    await p.getByRole('tab',{name:'细节图'}).click();
    await p.locator('img.media-photo[alt="细节图"]').evaluate(img=>img.decode());
@@ -232,6 +251,8 @@ if(mode==='--serve'||checking){
    await p.locator('#ImageUploadField .wb-files').getByRole('alert').waitFor();assert.equal(await p.locator('#ImageUploadField .wb-files').locator('img').count(),2);
    await button('清空图片').click();assert.equal(await p.locator('#ImageUploadField .wb-files').locator('img').count(),0);
    checks.push('图块选择、取消、防重复、大图退出、图片切换、重试和本地上传移除');
+   }
+   if(want('预览与筛选')){
    await visit('预览与筛选');
    await button('查看原图').click();await button('放大').click();await button('150%').click();
    await button('下一张').click();await p.locator('.wb-photo img[alt=G0393]').waitFor();await p.keyboard.press('Escape');
@@ -255,8 +276,9 @@ if(mode==='--serve'||checking){
    }
    checks.push('自定义题材与颜色、色值、回车、重名复用、切页保留与删除');
    await shot('selection');checks.push('缩放、原图切换、面料搜索、标签与色系多选');
+   }
+   if(want('表格与批量')){
    await visit('表格与批量');
-   const demo=id=>p.locator('#'+id+' .play');
    const table=demo('DataTable');
    await table.getByRole('button',{name:'选样次数'}).click();assert.equal(await table.locator('tbody tr').first().locator('td').nth(1).innerText(),'G0609');
    await table.getByLabel('筛选色系').selectOption('蓝色');await table.getByLabel('全选当前结果').check();
@@ -273,6 +295,8 @@ if(mode==='--serve'||checking){
    }
    await demo('BatchActions').getByText('批量移除').click();assert.equal(await demo('BatchActions').locator('tbody tr').count(),2);
    checks.push('排序、筛选、限定全选、单层聚焦边框、批量移除与恢复');
+   }
+   if(want('操作与通知')){
    await visit('操作与通知');
    await button('移除面料').click();await button('取消').click();await button('移除面料').click();await button('确认移除').click();await demo('ConfirmDialog').getByText('已移除 G0315').waitFor();assert.equal(await button('撤销移除').count(),0);
    await button('模拟保存失败').click();await button('重试').click();await button('关闭通知').click();
@@ -283,7 +307,11 @@ if(mode==='--serve'||checking){
    await p.keyboard.press('Enter');assert((await demo('ActionMenu').innerText()).includes('江南服饰'));
    await button('列表').click();await p.getByRole('table',{name:'产品列表'}).waitFor();assert.equal(await p.locator('.wb-product-list tbody tr').count(),4);await shot('list');
    checks.push('确认与取消、通知重试、菜单键盘操作、分段切换');
+   }
+   if(want('概览与图片')){
    await visit('概览与图片');await p.getByLabel('统计周期').selectOption('30');await demo('StatCard').getByText(/249/).waitFor();
+   }
+   if(want('选样与详情')){
    await visit('选样与详情');
    const radios=demo('RadioGroup').getByRole('radio');
    assert(await radios.nth(0).isChecked());assert(await radios.nth(2).isDisabled());
@@ -297,6 +325,8 @@ if(mode==='--serve'||checking){
    await shot('sampling-controls');await button('恢复空备注').click();
    await toggle.press('Space');assert(!await demo('Disclosure').getByText('G0315-1').isVisible());
    checks.push('单选组键盘、禁用及文字切换，折叠区展开与收起，详情空值和长备注');
+   }
+   if(want('概览与图片')){
    await visit('概览与图片');await shot('overview');
    const pics=demo('ImageManager').locator('.wb-gallery>div');
    await pics.nth(2).dragTo(pics.first());
@@ -313,9 +343,12 @@ if(mode==='--serve'||checking){
    await pics.first().getByText('主图').waitFor();
    await shot('image-manager');
    checks.push('周期、规格、主图顺序、批量上传与错误保留');
+   }
    for(const group of catalog){
+    if(!want(group.title))continue;
     await visit(group.title);
     for(const [id] of group.items){
+     if(requested&&!requested.has(id))continue;
      const card=p.locator('article#'+id);
      assert(await card.evaluate(el=>el.scrollWidth<=el.clientWidth+1),id);
      assert(await card.locator('.play').isVisible(),id);
@@ -326,6 +359,7 @@ if(mode==='--serve'||checking){
    }
    checks.push('目录逐项核对示例和用法');
    assert.deepEqual(errors,[]);
+   if(!requested){
    for(const width of [320,390,430]){
     const phone=await browser.newPage({viewport:{width,height:844},hasTouch:true,isMobile:true});
     phone.setDefaultTimeout(4500);
@@ -354,7 +388,8 @@ if(mode==='--serve'||checking){
    await offline.locator('.customer button').click();
    await offline.getByRole('dialog').waitFor();
    checks.push('清单跳转、离线打开及客户弹窗');
-   assert.deepEqual(errors,[]);await writeFile(dir+'/checks.json',JSON.stringify({checks,errors,previewSha256s:[createHash('sha256').update(html).digest('hex')]}));
+   }
+   assert.deepEqual(errors,[]);await writeFile(dir+'/checks.json',JSON.stringify({checks,errors,...(requested?{componentIds:[...requested]}:{}),previewSha256s:[createHash('sha256').update(html).digest('hex')]}));
    console.log(checks);
   }finally{await browser?.close();server.close()}
  }

@@ -182,6 +182,9 @@ export function checkStagedUI(root){
   }
  }
  if(issues.length)throw Error('Fabric UI 提交检查未通过\n'+issues.join('\n'));
+ const staged=git(root,'diff','--cached','--name-only','--no-renames','-z','--','src').split('\0').filter(Boolean);
+ if(staged.some(file=>(/\.(tsx|jsx)$/.test(file)||file==='src/components/ui/fabric/fabric.css')&&!/\.(test|spec)\.[jt]sx?$/.test(file)))
+  execFileSync(process.execPath,[fileURLToPath(new URL('./fabric-ui-selfcheck.mjs',import.meta.url)),'--verify-staged',...staged.flatMap(file=>['--file',file])],{cwd:root,encoding:'utf8'});
 }
 if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.url)){
  if(process.argv.includes('--inventory'))inventory(process.cwd());

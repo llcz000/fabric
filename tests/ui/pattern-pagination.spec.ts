@@ -1,4 +1,22 @@
 import {test,expect} from '@playwright/test';
+test('花型库桌面双分页位置与跳转',async({page})=>{
+ await page.setViewportSize({width:1440,height:900});
+ await page.goto('/tools/ui-preview/entries/ui-ux-internal-patterns.html');
+ const top=page.getByRole('navigation',{name:'花型列表顶部分页',exact:true});
+ const bottom=page.getByRole('navigation',{name:'花型分页',exact:true});
+ const table=page.getByRole('table',{name:'花型母版列表'});
+ await expect(top).toBeVisible();
+ await expect(bottom).toBeVisible();
+ expect(await top.evaluate(el=>el.getBoundingClientRect().bottom<=document.querySelector('table')!.getBoundingClientRect().top)).toBe(true);
+ await top.getByRole('textbox',{name:'目标页码'}).fill('4');
+ await top.getByRole('button',{name:'跳转'}).click();
+ await expect(bottom).toContainText('第 4 / 4 页');
+ await expect(table.getByRole('row')).toHaveCount(17);
+ await bottom.getByRole('textbox',{name:'目标页码'}).fill('1');
+ await bottom.getByRole('textbox',{name:'目标页码'}).press('Enter');
+ await expect(top).toContainText('第 1 / 4 页');
+});
+
 test('both pattern pagination bars jump directly and stay in sync',async({page})=>{
  await page.setViewportSize({width:360,height:800});
  await page.goto('/tools/ui-preview/entries/ui-ux-internal-patterns.html');

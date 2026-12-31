@@ -151,6 +151,7 @@ test('missing ranking coverage, deletions and shared changes stay protected',()=
   assert.equal(selectBrowserValidation(dashboardContext([ranking,path])).mode,'review');
 });
 const governancePaths=['scripts/fabric-change-router.mjs','scripts/fabric-change-router.test.mjs',
+ 'scripts/fabric-ui-selfcheck.mjs','scripts/fabric-ui-selfcheck.test.mjs',
  'scripts/fabric-dev-feedback.mjs','scripts/fabric-dev-feedback.test.mjs',
  'scripts/fabric-knowledge-graph.mjs','scripts/fabric-knowledge-graph.test.mjs',
  'scripts/check-v2-remote-ci.mjs','scripts/check-v2-remote-ci.test.mjs','scripts/check-fabric-v2-doc-navigation.mjs'];
@@ -181,7 +182,7 @@ test('exact development-governance changes run targeted checks and build without
  }});
  assert.equal(steps.at(-1),'build');
  assert(!steps.includes('uiBrowserTests'));
- for(const required of ['scripts/fabric-change-router.test.mjs','scripts/fabric-dev-feedback.test.mjs',
+ for(const required of ['scripts/fabric-change-router.test.mjs','scripts/fabric-ui-selfcheck.test.mjs','scripts/fabric-dev-feedback.test.mjs',
   'scripts/fabric-knowledge-graph.test.mjs','scripts/check-v2-remote-ci.test.mjs','scripts/check-fabric-v2-doc-navigation.mjs']){
   assert(commands.some(args=>args.includes(required)),required);
   assert.equal(commands.flat().filter(arg=>arg===required).length,1,required+' must not run twice');
@@ -203,6 +204,14 @@ test('governance is scoped by literal paths and never suppresses mixed business,
  for(const side of ['previous','current'])missingTest[side].files=missingTest[side].files.filter(file=>file.path!==governancePaths[1]);
  assert.equal(selectBrowserValidation(missingTest).reason,'missing-required-check');
  assert.equal(selectBrowserValidation(governanceContext([tool],{fullUi:true})).mode,'full');
+});
+test('new desktop self-check companions have an exact test-only release mapping',()=>{
+ for(const file of ['tests/ui/internal-card-search.spec.ts','tests/ui/library-pagination.spec.ts']){
+  const plan=selectBrowserValidation(context([file]));
+  assert.equal(plan.mode,'scoped');
+  assert.deepEqual(plan.specs,[...smoke,file].sort());
+  assert(!plan.unmappedFiles?.includes(file));
+ }
 });
 const hashPackage=bytes=>createHash('sha256').update(bytes).digest('hex');
 const basePackage={name:'fixture',scripts:{build:'vite build'},dependencies:{react:'19.2.0'}};

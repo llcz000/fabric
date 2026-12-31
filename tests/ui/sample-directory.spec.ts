@@ -681,8 +681,8 @@ async function addFirstSwatch(page:Page){
  await expect(gallery).toHaveCount(0);
 }
 
-test('选样单上下分页同步、直接跳转、搜索回首页',async({page})=>{
- for(const width of [1440,360]){
+for(const width of [1440,360]){
+ test('选样单上下分页同步、直接跳转、搜索回首页 '+width,async({page})=>{
   await page.setViewportSize({width,height:800});await page.goto(entry+'&paged');
   const top=page.getByRole('navigation',{name:'选样单分页顶部',exact:true}),bottom=page.getByRole('navigation',{name:'选样单分页底部',exact:true});
   await expect(top).toBeVisible();await expect(bottom).toBeVisible();await expect(top.getByText('第 1 / 2 页')).toBeVisible();await expect(bottom.getByText('第 1 / 2 页')).toBeVisible();
@@ -693,8 +693,8 @@ test('选样单上下分页同步、直接跳转、搜索回首页',async({page}
   await bottom.getByRole('button',{name:'下一页'}).click();await expect(top.getByText('第 2 / 2 页')).toBeVisible();
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
   await page.getByRole('searchbox',{name:'搜索选样单客户、联系人或单号'}).fill('#11');await expect(page.locator('[data-sample-session-row]')).toHaveCount(1);await expect(top).toHaveCount(0);await expect(bottom).toHaveCount(0);
- }
-});
+ });
+}
 
 test('clicking different order rows loads only the intended details and retains order identity',async({page})=>{
  await page.setViewportSize({width:1440,height:900});await page.goto(entry+'&batch');

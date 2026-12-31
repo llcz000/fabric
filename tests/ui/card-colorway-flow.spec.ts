@@ -300,9 +300,21 @@ test('a permanently broken thumbnail stops automatic retries and its manual retr
  await page.screenshot({path:'artifacts/sample-detail-fixes/thumbnail-error-360.png',fullPage:true});
 });
 
-test('桌面后台筛选区与色卡列表共用组件库样式',async({page})=>{
- await page.setViewportSize({width:1440,height:900});
- const pages={
+const requireNoDesktopColumnSettings=async(page:import('@playwright/test').Page)=>expect(page.getByRole('button',{name:'列设置',exact:true})).toHaveCount(0,{timeout:500});
+test('自验负例：桌面列表恢复列设置时不能通过',async({page})=>{
+ for(const entry of ['internal-cards.html','internal-fabrics.html']){
+  await page.goto('/tools/ui-preview/entries/ui-ux-'+entry);
+  await expect(page.locator('tbody tr').first()).toBeVisible();
+  await requireNoDesktopColumnSettings(page);
+  await page.locator('table').first().evaluate(el=>{
+   const button=document.createElement('button');button.textContent='列设置';el.before(button);
+  });
+  let rejected=false;
+  try{await requireNoDesktopColumnSettings(page)}catch{rejected=true}
+  expect(rejected,entry).toBe(true);
+ }
+});
+const desktopControlPages={
   "inventory":"internal-chrome.html?inventory",
   "models":"model-gallery.html",
   "cards": "internal-cards.html?sorting&scrollThumbnails",
@@ -314,7 +326,9 @@ test('桌面后台筛选区与色卡列表共用组件库样式',async({page})=>
   "stats": "internal-chrome.html?stats",
   "samples": "scan-selection.html?directory"
 };
- for(const [name,path] of Object.entries(pages)){
+for(const [name,path] of Object.entries(desktopControlPages)){
+ test('桌面统一控件 '+name,async({page})=>{
+  await page.setViewportSize({width:1440,height:900});
   await page.goto('/tools/ui-preview/entries/ui-ux-'+path);
   if(name==='inventory')await page.getByRole('button',{name:'库存台账'}).click();
   const bar=page.locator('[data-fu=filter]').first();
@@ -333,16 +347,15 @@ test('桌面后台筛选区与色卡列表共用组件库样式',async({page})=>
   await expect(field,name).toHaveCSS('border-radius','8px');
   await expect(field,name).toHaveCSS('background-color',await themeColor(page,'bg'));
   expect(await page.evaluate(()=>document.documentElement.scrollWidth),name).toBeLessThanOrEqual(1440);
-  if(name==='products'||name==='patterns')await bar.getByRole('button',{name:'列表',exact:true}).click();
-  await expect(page.getByRole('button',{name:'列设置',exact:true}),name).toHaveCount(0);
-  if(name!=='cards')continue;
+  if(name==='products'||name==='patterns'||name==='cards')await bar.getByRole('button',{name:'列表',exact:true}).click();
+  await requireNoDesktopColumnSettings(page);
+  if(name!=='cards')return;
   const query=bar.getByRole('searchbox',{name:'查找色卡'});
   await query.fill('G');
   await expect(field).not.toHaveCSS('box-shadow','none');
   await bar.getByRole('button',{name:'清空色卡搜索'}).click();
   await expect(query).toBeFocused();
   await expect(query).toHaveValue('');
-  await bar.getByRole('button',{name:'列表',exact:true}).click();
   const table=page.getByRole('table',{name:'色卡列表'});
   await expect(table.locator('th').first()).toHaveCSS('font-size','13px');
   await expect(table.locator('td').first()).toHaveCSS('font-size','14px');
@@ -351,5 +364,5 @@ test('桌面后台筛选区与色卡列表共用组件库样式',async({page})=>
   await row.getByRole('checkbox').check();
   await expect(row).toHaveAttribute('data-picked','true');
   await expect(row.locator('td').first()).toHaveCSS('background-color',await themeColor(page,'selected'));
- }
-});
+ });
+}

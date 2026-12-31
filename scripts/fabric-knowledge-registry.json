@@ -451,7 +451,12 @@
         "src/App.tsx",
         "src/components/product-master-v2/v2Experience.css",
         "src/components/product-master-v2/ProductCatalogV2.tsx",
-        "src/components/product-master-v2/SampleCardTable.tsx"
+        "src/components/product-master-v2/SampleCardTable.tsx",
+        "scripts/fabric-ui-audit.mjs",
+        "scripts/fabric-ui-audit.test.mjs",
+        "tools/ui-preview/fabric-ui.mjs",
+        "tests/ui/library-pagination.spec.ts",
+        "tests/ui/pattern-pagination.spec.ts"
       ],
       "docs": [
         "docs/ui-design/README.md",
@@ -469,6 +474,8 @@
         "scripts/check-v2-remote-ci.test.mjs",
         "scripts/fabric-change-router.mjs",
         "scripts/fabric-change-router.test.mjs",
+        "scripts/fabric-ui-selfcheck.mjs",
+        "scripts/fabric-ui-selfcheck.test.mjs",
         "scripts/fabric-dev-feedback.mjs",
         "scripts/fabric-dev-feedback.test.mjs",
         "scripts/fabric-knowledge-graph.mjs",

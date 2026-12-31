@@ -1,5 +1,7 @@
 // AC-09
 import {test,expect} from '@playwright/test';
+import assert from 'node:assert/strict';
+const requireTop=async(top:import('@playwright/test').Locator)=>expect(top).toHaveCount(1,{timeout:500});
 
 const entries='/tools/ui-preview/entries/';
 const cases=[
@@ -14,6 +16,29 @@ const cases=[
 ];
 
 for(const library of cases){
+ test(library.name+'库桌面双分页位置与跳转',async({page})=>{
+  await page.setViewportSize({width:1440,height:900});
+  await page.route('**/__fixtures__/model-preview/**',route=>route.fulfill({
+   contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="100" height="150"/>'
+  }));
+  await page.goto(entries+library.entry);
+  const top=page.getByRole('navigation',{name:library.name+'列表顶部分页',exact:true});
+  const bottom=page.getByRole('navigation',{name:library.name+'分页',exact:true});
+  const rows=page.locator(library.rows);
+  await expect(rows).toHaveCount(50);
+  await expect(top).toBeVisible();
+  await expect(bottom).toBeVisible();
+  expect(await top.evaluate((nav,selector)=>nav.getBoundingClientRect().bottom<=document.querySelector(selector)!.getBoundingClientRect().top,library.rows)).toBe(true);
+  await expect(top).toContainText('第 1 / '+library.pages+' 页');
+  await top.getByRole('textbox',{name:'目标页码'}).fill(String(library.pages));
+  await top.getByRole('button',{name:'跳转'}).click();
+  await expect(rows).toHaveCount(library.lastCount);
+  await expect(bottom).toContainText('第 '+library.pages+' / '+library.pages+' 页');
+  await bottom.getByRole('textbox',{name:'目标页码'}).fill('1');
+  await bottom.getByRole('textbox',{name:'目标页码'}).press('Enter');
+  await expect(rows).toHaveCount(50);
+  await expect(top).toContainText('第 1 / '+library.pages+' 页');
+ });
  test(library.name+'库顶部和底部均可直接跳页',async({page})=>{
   const errors:string[]=[];
   page.on('pageerror',error=>errors.push(error.message));
@@ -60,6 +85,7 @@ test('单据查询桌面双分页同步，跳转保留已查询条件，调整�
  const bottom=page.getByRole('navigation',{name:'单据分页',exact:true});
  const rows=page.locator('.dq tbody tr');
  const jump=top.getByLabel('目标页码');
+ await requireTop(top);
  await expect(rows).toHaveCount(20);
  await expect(top).toContainText('第 1 / 3 页');
  expect(await top.evaluate(el=>el.getBoundingClientRect().bottom<=document.querySelector('.dq-scroll')!.getBoundingClientRect().top)).toBe(true);
@@ -85,7 +111,18 @@ test('单据查询桌面双分页同步，跳转保留已查询条件，调整�
  await expect(bottom).toContainText('第 1 / 1 页');
  await expect(jump).toBeDisabled();
  await expect(bottom.getByRole('button',{name:'跳转'})).toBeDisabled();
+});
+test('自验负例：单据顶部分页删除时不能通过',async({page})=>{
+ await page.goto(entries+'ui-ux-internal-chrome.html?documents&pagination=1');
+ const top=page.getByRole('navigation',{name:'单据列表顶部分页',exact:true});
+ await requireTop(top);
+ await top.evaluate(el=>el.remove());
+ await expect(page.getByRole('navigation',{name:'单据分页',exact:true})).toBeVisible();
+ await assert.rejects(()=>requireTop(top));
+});
+test('单据查询窄屏仅保留底部分页',async({page})=>{
  await page.setViewportSize({width:390,height:840});
- await expect(top).toHaveCount(0);
- await expect(bottom).toBeVisible();
+ await page.goto(entries+'ui-ux-internal-chrome.html?documents&pagination=1');
+ await expect(page.getByRole('navigation',{name:'单据列表顶部分页',exact:true})).toHaveCount(0);
+ await expect(page.getByRole('navigation',{name:'单据分页',exact:true})).toBeVisible();
 });

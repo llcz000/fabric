@@ -9,6 +9,7 @@ import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {buildKnowledge, impact, isRootInput, isProjectSkill} from './fabric-knowledge-graph.mjs';
 import {releasePathHints} from './release/browser-validation.mjs';
+import {buildUiSelfcheckPlan,hasUiSelfcheck} from './fabric-ui-selfcheck.mjs';
 
 const VISUAL = new Set(['visual','copy','layout','style']);
 const P3 = new Set(['database','migration','permission','security','transaction','auth','storage']);
@@ -32,6 +33,7 @@ function uiOnlyPath(file) {
 export function classifyChange({kind='unknown',files=[]}={}) {
   const paths=[...new Set(files)];
   if (P3.has(kind) || paths.some(highRiskPath)) return 'P3';
+  if(paths.includes('src/components/ui/fabric/fabric.css'))return 'P2';
   if (VISUAL.has(kind) && paths.length && paths.every(uiOnlyPath)) return 'P1';
   return 'P2';
 }
@@ -128,8 +130,12 @@ export function buildChangePlan(graph,selector,options={}) {
     preview:'node tools/ui-preview/fabric-ui.mjs --serve',
     source:'src/components/ui/fabric/index.tsx',
   }:null;
+  const uiSelfcheck=internalUi&&tier!=='P1'?buildUiSelfcheckPlan(graph.root,effectiveFiles):null;
+  const threeLevels=uiSelfcheck&&hasUiSelfcheck(uiSelfcheck)?uiSelfcheck:null;
+  if(threeLevels)requiredChecks.push('Run the three-level desktop self-check with exact changed files; missing coverage must be resolved before claiming self-verification');
   return {
     selector,kind,tier,requirementIds,acceptanceIds,domains:actualDomains,
+    ...(threeLevels?{uiSelfcheck:threeLevels}:{}),
     ...(componentLibrary?{componentLibrary}:{}),
     readFirst:tier==='P1'?[...effectiveFiles]:[
       ...(requirementIds.length?['docs/project/项目需求总览.md (matching requirement section only)']:[]),
@@ -175,6 +181,12 @@ export function formatPlan(p) {
     'Optional references (only if a concrete gap remains):',list(p.optionalDocumentCandidates),
     'Selected tests (only default test selections):',list(p.selectedTests),
     ...p.focusedBrowserCases.map(c=>'Focused case before release: '+c.file+' --grep "'+c.title+'"'),
+    ...(p.uiSelfcheck?['三层桌面自验（禁止全量兜底）:',
+      '组件: '+p.uiSelfcheck.componentIds.join(', '),
+      ...p.uiSelfcheck.pageCases.map(c=>'页面: '+c.title+' ('+c.reason+')'),
+      ...p.uiSelfcheck.crossCases.map(c=>'跨页: '+c.title+' ('+c.reason+')'),
+      ...p.uiSelfcheck.gaps.map(g=>'需补证: '+g),
+      '执行: node scripts/fabric-ui-selfcheck.mjs '+p.readFirst.filter(f=>f.startsWith('src/')).map(f=>'--file '+f).join(' ')+' --run']:[]),
     'Domain-inferred tests not selected: '+p.domainCandidateTestCount,'Required checks:',list(p.requiredChecks),
     'Full-suite review: '+(p.fullSuiteReviewRequired?'REVIEW REQUIRED — '+p.fullSuiteReason:'not required by current signals'),
     'Release path hints (not a release plan): '+(p.releaseReview.profiles.join(', ')||'none'),

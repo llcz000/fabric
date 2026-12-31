@@ -258,8 +258,8 @@ const fabricSchemaUnits=['server/product-master/fabricNumberSchema.test.ts','ser
 const governanceChecks=[
  {id:'fabric-ui-audit',paths:['scripts/fabric-ui-audit.mjs','scripts/fabric-ui-audit.test.mjs'],
   commands:[['--test','scripts/fabric-ui-audit.test.mjs','scripts/fabric-workspace-local-helper.test.mjs']]},
- {id:'change-router',paths:['scripts/fabric-change-router.mjs','scripts/fabric-change-router.test.mjs'],
-  commands:[['--test','scripts/fabric-change-router.test.mjs']]},
+ {id:'change-router',paths:['scripts/fabric-change-router.mjs','scripts/fabric-change-router.test.mjs','scripts/fabric-ui-selfcheck.mjs','scripts/fabric-ui-selfcheck.test.mjs'],
+  commands:[['--test','scripts/fabric-change-router.test.mjs','scripts/fabric-ui-selfcheck.test.mjs']]},
  {id:'dev-feedback',paths:['scripts/fabric-dev-feedback.mjs','scripts/fabric-dev-feedback.test.mjs'],
   commands:[['--test','scripts/fabric-dev-feedback.test.mjs']]},
  {id:'knowledge-graph',paths:['scripts/fabric-knowledge-graph.mjs','scripts/fabric-knowledge-graph.test.mjs','scripts/check-fabric-v2-doc-navigation.mjs'],
@@ -425,6 +425,8 @@ const fabricProfiles=[
   'tests/ui/miniapp-exhibition.spec.ts'],
  unitFiles:[
   ],postBuildScripts:[]},
+{id:'internal-card-search-browser',paths:['tests/ui/internal-card-search.spec.ts'],specs:['tests/ui/internal-card-search.spec.ts'],unitFiles:[],postBuildScripts:[]},
+{id:'library-pagination-browser',paths:['tests/ui/library-pagination.spec.ts'],specs:['tests/ui/library-pagination.spec.ts'],unitFiles:[],postBuildScripts:[]},
 {id:'fabric-previews',paths:[
   'tests/ui/sample-mobile.spec.ts',
   'tests/ui/workspace-review.spec.ts',
