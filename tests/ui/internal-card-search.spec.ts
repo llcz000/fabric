@@ -48,10 +48,12 @@ test('real color-card table keeps modest fabric name width, 3 actions separated 
    await expect(buttons[i]).toHaveAttribute('aria-label',new RegExp(names[i]));
    const rect=await buttons[i].boundingBox();
    expect(rect).not.toBeNull();
-   expect(rect!.width).toBeGreaterThanOrEqual(35);
+   expect(rect!.width).toBeGreaterThanOrEqual(40);
    boxes.push(rect!);
   }
-  for(let i=1;i<boxes.length;i++)expect(boxes[i].x-(boxes[i-1].x+boxes[i-1].width)).toBeGreaterThanOrEqual(5);
+  const shared=actions.locator('[data-row-actions]');
+  await expect(shared).toHaveCSS('column-gap','4px');
+  for(let i=1;i<boxes.length;i++)expect(Math.abs(boxes[i].x-(boxes[i-1].x+boxes[i-1].width)-4)).toBeLessThanOrEqual(1);
   const cell=await actions.boundingBox();
   expect(cell!.width).toBeGreaterThanOrEqual(150);
   expect(boxes[0].x).toBeGreaterThanOrEqual(cell!.x);
