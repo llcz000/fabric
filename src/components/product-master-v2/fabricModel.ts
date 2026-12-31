@@ -2,7 +2,7 @@
 export interface FabricCatalogItem{
  id:string;fabricNo:string;fabricName:string;composition:string|null;
  weightValue:number|null;weightUnit:'gsm'|'mm'|null;widthValue:number|null;
- remark:string|null;isActive:boolean;productCount:number;
+ remark:string|null;isActive:boolean;productCount:number;price?:number|null;
 }
 export interface FabricCatalogPage{
  items:FabricCatalogItem[];total:number;limit:number;offset:number;
@@ -52,6 +52,7 @@ export function parseFabricCatalogPage(raw:unknown):FabricCatalogPage{
    !(row.weightValue===null&&row.weightUnit===null||
     positive(row.weightValue)&&(row.weightUnit==='gsm'||row.weightUnit==='mm'))||
    !(row.widthValue===null||positive(row.widthValue))||
+   !(row.price===undefined||row.price===null||typeof row.price==='number'&&Number.isFinite(row.price)&&row.price>=0)||
    typeof row.isActive!=='boolean'||!Number.isSafeInteger(row.productCount)||Number(row.productCount)<0)
    throw Error('面料行资料无效');
  }
@@ -60,12 +61,12 @@ export function parseFabricCatalogPage(raw:unknown):FabricCatalogPage{
 export type WeightUnit='gsm'|'mm';
 export interface FabricDraft{
  fabricNo:string;fabricName:string;composition:string;weightValue:string;
- weightUnit:WeightUnit|'';widthValue:string;remark:string;isActive:boolean;
+ weightUnit:WeightUnit|'';widthValue:string;remark:string;isActive:boolean;price?:string;
 }
 export type FabricPayload={
  fabricNo:string;fabricName:string;composition:string|null;
  weightValue:number|null;weightUnit:WeightUnit|null;
- widthValue:number|null;remark:string|null;isActive?:boolean;
+ widthValue:number|null;remark:string|null;isActive?:boolean;price?:number|null;
 };
 export const emptyFabricDraft:FabricDraft={
  fabricNo:'',fabricName:'',composition:'',weightValue:'',weightUnit:'gsm',
@@ -75,7 +76,7 @@ export function fabricToDraft(row:FabricCatalogItem):FabricDraft{
  return {fabricNo:row.fabricNo,fabricName:row.fabricName,
   composition:row.composition??'',weightValue:row.weightValue===null?'':String(row.weightValue),
   weightUnit:row.weightUnit??'',widthValue:row.widthValue===null?'':String(row.widthValue),
-  remark:row.remark??'',isActive:row.isActive};
+  remark:row.remark??'',isActive:row.isActive,...('price' in row?{price:row.price==null?'':String(row.price)}:{})};
 }
 const text=(value:string,max:number,required:boolean,field:string):string|null=>{
  if(typeof value!=='string')throw Error(field+'格式错误');
@@ -111,7 +112,8 @@ export function validateFabricDraft(draft:FabricDraft,mode:'create'|'update'):Fa
   throw Error('克重单位仅支持gsm/mm');
  const weightUnit=mode==='create'&&weightValue===null&&draft.weightUnit==='gsm'?null:draft.weightUnit||null;
  if((weightValue===null)!==(weightUnit===null))throw Error('克重数值与单位必须同时填写或同时留空');
- return {fabricNo,fabricName,composition,weightValue,weightUnit,widthValue,remark};
+ const price=draft.price===undefined?undefined:draft.price.trim()==='0'||/^0\.0{1,2}$/.test(draft.price.trim())?0:decimal(draft.price,2,10,'价格');
+ return {fabricNo,fabricName,composition,weightValue,weightUnit,widthValue,remark,...(price!==undefined?{price}:{})};
 }
 export class FabricHttpError extends Error{
  constructor(readonly status:number,message:string){

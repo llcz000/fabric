@@ -197,8 +197,8 @@ export function FabricImportV2({apiFetch,canManage,onCancel,onFinished}:FabricIm
    </>}
  </section>;
 }
-export function FabricWorkspaceV2({apiFetch,canManage=false,allowExport=true}:{
- apiFetch:typeof fetch;canManage?:boolean;allowExport?:boolean;
+export function FabricWorkspaceV2({apiFetch,canManage=false,canViewPrice=false,allowExport=true}:{
+ apiFetch:typeof fetch;canManage?:boolean;canViewPrice?:boolean;allowExport?:boolean;
 }){
  const [importing,setImporting]=useState(false),[revision,setRevision]=useState(0);
  const [linked,setLinked]=useState<import('./fabricModel').FabricCatalogItem|null>(null);
@@ -206,7 +206,7 @@ export function FabricWorkspaceV2({apiFetch,canManage=false,allowExport=true}:{
   onCancel={()=>setImporting(false)}
   onFinished={()=>setRevision(n=>n+1)}/>:
  <div>
-  <FabricLibraryV2 key={revision} apiFetch={apiFetch} canManage={canManage} allowExport={allowExport} onViewProducts={setLinked} onImport={()=>setImporting(true)}/>
+  <FabricLibraryV2 key={revision} apiFetch={apiFetch} canManage={canManage} canViewPrice={canViewPrice} allowExport={allowExport} onViewProducts={setLinked} onImport={()=>setImporting(true)}/>
   {linked&&<FabricProductsDialog key={linked.id} apiFetch={apiFetch} fabric={linked} onClose={()=>setLinked(null)}/>}
  </div>;
 }

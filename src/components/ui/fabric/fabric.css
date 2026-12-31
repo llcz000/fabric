@@ -222,7 +222,7 @@ select.fu-control:enabled{cursor:pointer}
 [data-fu="segments"] button[aria-pressed=true]{color:var(--fu-primary);background:var(--fu-selected);box-shadow:0 1px 4px #49213522;font-weight:600}
 [data-fu="tiles"] .fabric-tile[data-selected=true] .fabric-tile-frame{outline-color:var(--fu-primary)}
 [data-fu="choice"],[data-fu="drawer"]{overscroll-behavior:contain;max-inline-size:100vw;max-block-size:100dvh}
-[data-fu] :is(button,a,select):focus-visible,.fu-tags button:focus-visible{outline:2px solid var(--fu-primary);outline-offset:2px}
+[data-fu] :is(button,a,select:not(.fu-control)):focus-visible,.fu-tags button:focus-visible{outline:2px solid var(--fu-primary);outline-offset:2px}
 .fu-tags{display:grid;gap:10px;min-width:0}
 .fu-tag-list,.fu-tag-add,.fu-tag{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .fu-tag{max-width:100%;min-height:38px;gap:6px;background:white;border:1px solid var(--fu-border);padding:7px 12px;border-radius:22px;cursor:pointer;overflow-wrap:anywhere}
@@ -239,6 +239,10 @@ select.fu-control:enabled{cursor:pointer}
 .fu-tag-heading span{color:var(--fu-muted);font-size:13px;font-variant-numeric:tabular-nums}
 .fu-tag-heading .fu-button{margin-left:auto}
 .fu-tags[data-field] .fu-tag{min-height:34px;border-radius:8px;padding:5px 10px;line-height:22px;flex-wrap:nowrap}
+.fu-tags[data-field] .fu-tag[aria-pressed=true]{font-weight:500}
+@media(max-width:1023px){
+ .fu-tags[data-field] .fu-tag{min-height:var(--fu-touch-height);font-size:14px}
+}
 .fu-tags[data-field] .fu-tag-custom .fu-tag{padding-right:34px}
 .fu-tags[data-field] .fu-tag>svg{flex:none}
 .fu-tags[data-field=color] .fu-tag .pattern-swatch{display:inline-block;flex:none;width:15px;height:15px;border:1px solid #0001;border-radius:50%;box-shadow:none}
@@ -402,3 +406,8 @@ select.fu-control:enabled{cursor:pointer}
 .fu-row-actions{display:inline-flex;align-items:center;justify-content:center;gap:var(--fu-space-1);white-space:nowrap}
 .fu-row-actions .fu-tip>span[tabindex]{display:inline-flex}
 .fu-row-actions .fu-tip>span[tabindex]:focus-visible{outline:2px solid var(--fu-primary);outline-offset:2px;border-radius:var(--fu-radius)}
+
+@media(max-width:767px){
+ .fu-row-actions .fu-icon{width:var(--fu-touch-height);min-height:var(--fu-touch-height)}
+ .fu-row-actions [role=menuitem]{min-height:var(--fu-touch-height)}
+}

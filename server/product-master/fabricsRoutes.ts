@@ -32,7 +32,7 @@ export function createFabricRouter(database:AccessDatabase,pool:Pool):Router{
  router.use(createFabricExcelImportRouter(database,pool));
  router.get('/fabrics/catalog/export.xlsx',principal,read,catalogExportHandler(database,'fabrics'));
  router.get('/fabrics/catalog',principal,read,async(req,res)=>{
-  try{res.json(await searchFabricCatalog(database,parseFabricCatalogQuery(req.query)));}
+  try{res.json(await searchFabricCatalog(database,parseFabricCatalogQuery(req.query),(res.locals.principal as AppPrincipal).role==='admin'));}
   catch(e){handle(res,e);}
  });
  router.get('/fabrics',principal,read,async(req,res)=>{

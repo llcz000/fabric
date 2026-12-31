@@ -66,7 +66,7 @@ function filter(input:FabricCatalogQuery):{where:string;params:unknown[]}{
  }
  return {where:' WHERE '+terms.join(' AND '),params};
 }
-export async function searchFabricCatalog(db:Query,input:FabricCatalogQuery):Promise<FabricCatalogPage>{
+export async function searchFabricCatalog(db:Query,input:FabricCatalogQuery,includePrice=false):Promise<FabricCatalogPage>{
  const f=filter(input);
  const [rawCount]=await db.query('SELECT COUNT(*) AS total FROM v2_fabrics'+f.where,f.params);
  const count=rows(rawCount)[0]?.total;
@@ -74,7 +74,7 @@ export async function searchFabricCatalog(db:Query,input:FabricCatalogQuery):Pro
   throw Error('Invalid fabric search count');
  const total=Number(count);
  if(total===0||input.offset>=total)return {items:[],total,limit:input.limit,offset:input.offset};
- const page=await listFabrics(db,input); // Existing P3-3 query exactly matches where/filter above.
+ const page=await listFabrics(db,input,includePrice); // Existing P3-3 query exactly matches where/filter above.
  if(page.length>input.limit)throw Error('Excessive fabric result page');
  if(!page.length)return {items:[],total,limit:input.limit,offset:input.offset};
  const ids=page.map(x=>bigint(x.id));

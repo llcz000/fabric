@@ -73,6 +73,10 @@ class DB{
    if(limIdx>=0)items=items.slice(Number(params.at(-1)),Number(params.at(-1))+Number(params.at(-2)));
    return [items,[]];
   }
+  if(sql.startsWith('UPDATE v2_fabrics SET price=')){
+   const row=this.items.find(x=>x.id===String(params[1]));if(!row)return [{affectedRows:0},[]];
+   (row as Row&{price?:number|null}).price=params[0] as number|null;return [{affectedRows:1},[]];
+  }
   if(sql.startsWith('UPDATE v2_fabrics')){
    if(this.failUpdate)throw Error('PRIVATE UPDATE FAILURE');
    const row=this.items.find(x=>x.id===String(params[params.length-1]));
@@ -355,4 +359,23 @@ test('fabric numbers accept nonempty supplier text and still reject blank values
   assert.equal(saved.fabricNo,fabricNo);
  }
  await assert.rejects(createFabric(db,actor,{fabricNo:'  ',fabricName:'底布'}),status(400));
+});
+
+test('price admin only: zero, decimals, clear and sales write denied; sales reads omit price',async()=>{
+ const db=new DB(); db.role='admin';const admin={...actor,role:'admin' as const};
+ const item=await createFabric(db,admin,{fabricNo:'P1',fabricName:'Price',price:12.34});
+ assert.equal(item.price,12.34);
+ assert.equal((await listFabrics(db,{},true))[0].price,12.34);
+ assert.equal('price' in (await listFabrics(db))[0],false);
+ assert.equal('price' in await getFabric(db,item.id),false);
+ assert.equal((await updateFabric(db,admin,item.id,{price:0})).price,0);
+ assert.equal((await updateFabric(db,admin,item.id,{price:null})).price,null);
+ await assert.rejects(updateFabric(db,admin,item.id,{price:1.234}),status(400));
+ await assert.rejects(updateFabric(db,admin,item.id,{price:-1}),status(400));
+ await updateFabric(db,admin,item.id,{price:20.5});
+ db.role='sales';
+ await assert.rejects(createFabric(db,actor,{fabricNo:'P2',fabricName:'Price',price:1}),status(403));
+ await assert.rejects(updateFabric(db,actor,item.id,{price:1}),status(403));
+ await updateFabric(db,actor,item.id,{fabricName:'Updated without touching price'});
+ assert.equal((await listFabrics(db,{},true))[0].price,20.5);
 });

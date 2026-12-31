@@ -30,7 +30,7 @@ test('pattern custom colors are normalized and created with links in one transac
  await assert.rejects(replaceEntityTags(db,sales,'masterColor','10',[],['Ａ','A']),status(400));
 });
 import type {AppPrincipal} from '../access/types';
-import {createSharedTag,listSharedTags,replaceEntityTags,previewTagImpact,renameSharedTag,archiveSharedTag,deleteCustomTopicTag,mergeSharedTags,TagError} from './sharedTags';
+import {createSharedTag,listSharedTags,replaceEntityTags,previewTagImpact,renameSharedTag,archiveSharedTag,deleteCustomTopicTag,deleteCustomColorTag,mergeSharedTags,TagError} from './sharedTags';
 import {readEntityTags} from './sharedTags';
 import express from 'express';
 import type {Server} from 'node:http';
@@ -359,4 +359,23 @@ test('master swatches persist by normalized name, never recolor other masters, a
   await assert.rejects(replaceEntityTags(db,sales,'masterColor','10',[],['新色'],hexes),status(400));
  }
  assert.deepEqual(db.links.master.get('10'),[id]);
+});
+
+test('custom color management preserves preset colors, stores swatch and clears both link tables only with confirmed impact',async()=>{
+ const db=new Db();
+ const color=await createSharedTag(db,sales,'color','水漾蓝','#779db4');
+ assert.equal(color.swatch,'#779db4');
+ assert.equal((await createSharedTag(db,sales,'color','水漾蓝','#123456')).swatch,'#779db4');
+ await assert.rejects(createSharedTag(db,sales,'topic','错误色值','#779db4'),status(400));
+ await assert.rejects(createSharedTag(db,sales,'color','错误色值','red'),status(400));
+ const preset=await createSharedTag(db,sales,'color','蓝色');
+ await assert.rejects(deleteCustomColorTag(db,sales,preset.id,0),status(400));
+ await replaceEntityTags(db,sales,'masterColor','10',[color.id,preset.id]);
+ await replaceEntityTags(db,sales,'colorway','20',[color.id]);
+ assert.equal((await previewTagImpact(db,color.id)).affectedCount,2);
+ await assert.rejects(deleteCustomColorTag(db,sales,color.id,1),status(409));
+ assert.equal((await previewTagImpact(db,color.id)).affectedCount,2);
+ assert.equal((await deleteCustomColorTag(db,sales,color.id,2)).isArchived,true);
+ assert.equal((await previewTagImpact(db,color.id)).affectedCount,0);
+ assert.equal((await previewTagImpact(db,preset.id)).affectedCount,1);
 });

@@ -18,10 +18,11 @@ import {V2Shell} from '../../src/components/product-master-v2/V2Shell';
 import {V2DocumentLookupContext} from '../../src/components/product-master-v2/useV2Identity';
 import type {FabricCatalogItem} from '../../src/components/product-master-v2/fabricModel';
 
+const isAdmin=!new URLSearchParams(location.search).has('sales');
 const samples:FabricCatalogItem[]=[
-{id:'1',fabricNo:'F018',fabricName:'轻薄印花雪纺',composition:'聚酯纤维 100%',weightValue:80,weightUnit:'gsm',widthValue:145,remark:'适合裙装、衬衫',isActive:true,productCount:5},
-{id:'2',fabricNo:'F032',fabricName:'高密棉麻',composition:'棉 65% / 亚麻 35%',weightValue:16.5,weightUnit:'mm',widthValue:148,remark:null,isActive:true,productCount:2},
-{id:'3',fabricNo:'F036',fabricName:'柔软仿真丝斜纹绸',composition:'涤纶 92% / 氨纶 8%',weightValue:null,weightUnit:null,widthValue:150,remark:'旧面料待清理',isActive:true,productCount:0}
+{id:'1',fabricNo:'F018',fabricName:'轻薄印花雪纺',composition:'聚酯纤维 100%',weightValue:80,weightUnit:'gsm',widthValue:145,remark:'适合裙装、衬衫',price:18.5,isActive:true,productCount:5},
+{id:'2',fabricNo:'F032',fabricName:'高密棉麻',composition:'棉 65% / 亚麻 35%',weightValue:16.5,weightUnit:'mm',widthValue:148,remark:null,price:28,isActive:true,productCount:2},
+{id:'3',fabricNo:'F036',fabricName:'柔软仿真丝斜纹绸',composition:'涤纶 92% / 氨纶 8%',weightValue:null,weightUnit:null,widthValue:150,remark:'旧面料待清理',price:null,isActive:true,productCount:0}
 ];
 if(new URLSearchParams(location.search).has('pagination'))samples.push(...Array.from({length:99},(_,i)=>({
  ...samples[0],id:String(i+4),fabricNo:'P'+String(i+1).padStart(3,'0')
@@ -61,6 +62,12 @@ const apiFetch=(async(input:RequestInfo|URL,init?:RequestInit)=>{
   if(Object.keys(payload.options).some(k=>!['filename','defaultWeightUnit'].includes(k)))throw Error('Unexpected column configuration');
   return Response.json(importPreview);
  }
+ const editing=/^\/api\/v2\/fabrics\/(\d+)$/.exec(url.pathname);
+ if(editing&&init?.method==='PATCH'){
+  const row=samples.find(item=>item.id===editing[1]);if(!row)return new Response(null,{status:404});
+  const patch=JSON.parse(String(init.body));if(!isAdmin&&'price' in patch)return new Response(null,{status:403});
+  Object.assign(row,patch);const {price,...safe}=row;return Response.json(isAdmin?{...safe,price}:safe);
+ }
  if(!url.pathname.endsWith('/api/v2/fabrics/catalog'))return new Response('Local demo only',{status:404});
  const query=(url.searchParams.get('query')||'').toLowerCase();
  const no=(url.searchParams.get('fabricNo')||'').toLowerCase();
@@ -69,7 +76,7 @@ const apiFetch=(async(input:RequestInfo|URL,init?:RequestInit)=>{
  const inactive=url.searchParams.get('includeInactive')==='true';
  const matches=samples.filter(x=>(inactive||x.isActive)&&(!query||[x.fabricNo,x.fabricName,x.composition??''].some(v=>v.toLowerCase().includes(query)))&&x.fabricNo.toLowerCase().includes(no)&&x.fabricName.toLowerCase().includes(name)&&(x.composition??'').toLowerCase().includes(comp));
  const offset=Number(url.searchParams.get('offset')||0),limit=Number(url.searchParams.get('limit')||50);
- return Response.json({items:matches.slice(offset,offset+limit),total:matches.length,limit,offset});
+ return Response.json({items:matches.slice(offset,offset+limit).map(({price,...item})=>isAdmin?{...item,price}:item),total:matches.length,limit,offset});
 }) as typeof fetch;
 
 function Screen(){
@@ -83,7 +90,7 @@ function Screen(){
    onDeleteRequest={location.search.includes('orderStatusReview=1')?async item=>{
     markPreviewProductOrdered(item.id);
     throw Object.assign(Error('该产品仍被已保存单据引用，无法删除。'),{status:409,code:'ORDER_REFERENCE'});
-   }:undefined}/>:location.search.includes('import=1')?<FabricImportV2 apiFetch={apiFetch} canManage onCancel={()=>{location.href='/tools/ui-preview/entries/ui-ux-internal-fabrics.html';}}/>:<FabricLibraryV2 apiFetch={apiFetch} canManage allowExport onImport={()=>setMessage('本机演示：不会读取 Excel')}
+   }:undefined}/>:location.search.includes('import=1')?<FabricImportV2 apiFetch={apiFetch} canManage onCancel={()=>{location.href='/tools/ui-preview/entries/ui-ux-internal-fabrics.html';}}/>:<FabricLibraryV2 apiFetch={apiFetch} canManage canViewPrice={isAdmin} allowExport onImport={()=>setMessage('本机演示：不会读取 Excel')}
    onViewProducts={setLinked}/>}
   {linked?<FabricProductsDialog key={linked.id} apiFetch={apiFetch} fabric={linked} onClose={()=>setLinked(null)}/>:null}
   {message?<p role="status" className="mx-5 text-sm text-slate-500">{message}</p>:null}

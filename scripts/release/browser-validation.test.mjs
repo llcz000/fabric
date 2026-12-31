@@ -1471,3 +1471,20 @@ test('desktop shell palette requires the reviewed baseline, stylesheet and share
   assert.equal(selectBrowserValidation(changed).mode,'review');
  }
 });
+
+test('fabric price migration maps only the additive schema and scoped fabric checks; unknown changes blocked',()=>{
+ const schema='server/product-master/fabricPriceSchema.ts',unit='server/product-master/fabricPriceSchema.test.ts';
+ const ctx=context([schema,unit,'server/product-master/fabrics.ts'],{migrations:['fabric-price']});
+ ctx.previous.files=ctx.previous.files.filter(f=>![schema,unit].includes(f.path));
+ const required=['server/product-master/fabrics.test.ts','server/product-master/fabricCatalog.test.ts','server/product-master/catalogExport.test.ts','server/product-master/v2CatalogAssembly.test.ts','src/components/product-master-v2/FabricImportV2.test.ts','src/components/product-master-v2/uiExperience.test.ts',
+ 'server/product-master/fabricNumberSchema.test.ts','server/product-master/fabricNumberSchema.ts','server/product-master/fabricExcelImport.test.ts','server/product-master/fabricExcelPreview.test.ts','server/product-master/schema.test.ts','server/product-master/schemaContract.test.ts'];
+ for(const p of required)for(const side of [ctx.current,ctx.previous])if(!side.files.some(f=>f.path===p))side.files.push({path:p,sha256:'old'});
+ const plan=selectBrowserValidation(ctx);
+ assert.equal(plan.mode,'scoped',JSON.stringify(plan));assert(plan.profiles.includes('fabric-price'));
+ assert(!plan.unmappedMigrations?.includes('fabric-price'));
+ assert(plan.unitFiles.includes(unit));
+ const unknown={...ctx,current:{...ctx.current,files:[...ctx.current.files,{path:'server/product-master/unreviewed.ts',sha256:'new'}]}};
+ assert.equal(selectBrowserValidation(unknown).mode,'review');
+ const wrong=context([gallery],{migrations:['fabric-price']});
+ assert.equal(selectBrowserValidation(wrong).reason,'unmapped-migrations');
+});

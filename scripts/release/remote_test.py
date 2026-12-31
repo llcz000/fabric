@@ -23,6 +23,15 @@ class ReleaseTests(unittest.TestCase):
         for bad in [after.replace('char(7)','char(8)'),after.replace('YES','NO'),after+'\n'+column,after.replace('varchar(32)','varchar(64)')]:
             self.assertFalse(remote.preserved_columns(before,bad,['color-swatch']))
 
+    def test_fabric_price_allows_only_exact_nullable_decimal(self):
+        before='v2_fabrics\tfabric_name\tvarchar(255)\tNO\tNULL\t'
+        new='v2_fabrics\tprice\tdecimal(12,2)\tYES\tNULL\t'
+        after=before+'\n'+new
+        self.assertTrue(remote.preserved_columns(before,after,['fabric-price']))
+        self.assertFalse(remote.preserved_columns(before,after,[]))
+        for bad in [after.replace('decimal(12,2)','decimal(12,3)'),after.replace('YES','NO'),after+'\n'+new,after.replace('varchar(255)','varchar(256)')]:
+            self.assertFalse(remote.preserved_columns(before,bad,['fabric-price']))
+
     def test_sample_reference_migration_allows_only_exact_new_columns(self):
         before='customer_sample_items\tid\tbigint unsigned\tNO\tNULL\tauto_increment'
         after='customer_sample_items\tactive_product_id\tbigint unsigned\tYES\tNULL\tSTORED GENERATED\n'+before+'\ncustomer_sample_items\tsession_deleted\ttinyint(1)\tNO\t0\t'

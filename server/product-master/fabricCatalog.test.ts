@@ -101,15 +101,17 @@ test('P4-3 offset beyond matched results preserves total but no extra SQL',async
  assert.equal(page.items.length,0);assert.equal(db.calls.length,1);
 });
 test('P4-3 independent HTTP endpoint requires real Bearer and limits query to approved dimensions',async()=>{
- const fake=new Db(),app=express();
+ const fake=new Db(),app=express();let role:'admin'|'sales'='sales';
  const db={
   query:async(sql:string,params:unknown[]=[]):Promise<[unknown,unknown]>=>{
    if(sql.includes('JOIN v2_access_users')){
     if(params[0]!==hashSessionToken('a'.repeat(64)))return [[],[]];
-    return [[{user_id:'2',username:'sales',display_name:'Sales',role:'sales',
+    return [[{user_id:'2',username:'sales',display_name:'Sales',role,
      session_id:'9',can_manage_products:0,can_manage_own_orders:0}],[]];
    }
-   return fake.query(sql,params);
+   const [raw,meta]=await fake.query(sql,params);
+   if(sql.startsWith('SELECT id,fabric_no,')&&sql.includes(',price FROM'))return [(raw as Record<string,unknown>[]).map(r=>({...r,price:'18.50'})),meta];
+   return [raw,meta];
   }
  };
  app.use('/api/v2',createFabricRouter(db,{getConnection:async()=>{
@@ -127,6 +129,15 @@ test('P4-3 independent HTTP endpoint requires real Bearer and limits query to ap
   assert.equal(ok.status,200);
   const page=await ok.json() as {items:unknown[];total:number;limit:number;offset:number};
   assert.equal(page.total,969);assert.equal(page.items.length,10);assert.equal(page.limit,10);
+  assert(page.items.every(item=>!Object.hasOwn(item as object,'price')));
+  assert.equal(fake.calls.some(x=>x.sql.includes(',price FROM')),false);
+  role='admin';
+  const admin=await fetch(base+'?limit=10',{headers:auth});assert.equal(admin.status,200);
+  const adminPage=await admin.json() as {items:{price:number}[]};
+  assert(adminPage.items.every(item=>item.price===18.5));
+  role='sales';
+  const salesAgain=await fetch(base+'?limit=10',{headers:auth});
+  assert((await salesAgain.json() as {items:object[]}).items.every(item=>!Object.hasOwn(item,'price')));
   for(const q of ['weightUnit=mm','limit=200','includeInactive=false','search%5B%5D=hi']){
    const response=await fetch(base+'?'+q,{headers:auth});
    assert.equal(response.status,400,q);

@@ -5,9 +5,9 @@ import {ensureTopicTag,TOPIC_PRESETS,sortedTopicTags} from './topicCatalog';
 
 /** Presets can be chosen even before corresponding DB tags exist.
  * New tags are written only after an explicit user selection. */
-export function TopicTagPicker({desktop=false,pending=false,onRemoveDraft,apiFetch,options,selected,onChange,onTagCreated,defer=false,disabled=false,ariaLabel}:{
+export function TopicTagPicker({tagLayout=false,pending=false,onRemoveDraft,apiFetch,options,selected,onChange,onTagCreated,defer=false,disabled=false,ariaLabel}:{
  apiFetch:typeof fetch;options:CatalogTag[];selected:string[];onChange(ids:string[]):void;
- desktop?:boolean;pending?:boolean;onRemoveDraft?:(id:string)=>void;defer?:boolean;onTagCreated?(tag:CatalogTag):void;disabled?:boolean;ariaLabel:string;
+ tagLayout?:boolean;pending?:boolean;onRemoveDraft?:(id:string)=>void;defer?:boolean;onTagCreated?(tag:CatalogTag):void;disabled?:boolean;ariaLabel:string;
 }){
  const [working,setWorking]=useState(false),[error,setError]=useState('');
  const merged=sortedTopicTags(options);
@@ -29,11 +29,11 @@ export function TopicTagPicker({desktop=false,pending=false,onRemoveDraft,apiFet
  };
  const items=[...TOPIC_PRESETS,...others.map(t=>t.name)].map(name=>{
   const tag=options.find(t=>t.name===name);
-  return {name,selected:!!tag&&selected.includes(tag.id),archived:tag?.isArchived,removable:desktop&&!!onRemoveDraft&&tag?.id.startsWith('draft:')&&!TOPIC_PRESETS.some(p=>p===name)};
+  return {name,selected:!!tag&&selected.includes(tag.id),archived:tag?.isArchived,removable:tagLayout&&!!onRemoveDraft&&tag?.id.startsWith('draft:')&&!TOPIC_PRESETS.some(p=>p===name)};
  });
  return <div className="space-y-2">
-  <TagMultiSelect label={ariaLabel} items={items} compact={!desktop} field={desktop?'topic':undefined} heading="题材标签" pending={pending}
-   onClear={desktop?()=>{setError('');onChange([]);}:undefined} onRemove={name=>{
+  <TagMultiSelect label={ariaLabel} items={items} compact={!tagLayout} field={tagLayout?'topic':undefined} heading="题材标签" pending={pending}
+   onClear={tagLayout?()=>{setError('');onChange([]);}:undefined} onRemove={name=>{
     const tag=options.find(t=>t.name===name);if(!tag)return;onRemoveDraft?.(tag.id);onChange(selected.filter(id=>id!==tag.id));
    }} disabled={disabled||working} onToggle={add}/>
   {error?<p role="alert" className="text-xs text-rose-700">{error}</p>:null}

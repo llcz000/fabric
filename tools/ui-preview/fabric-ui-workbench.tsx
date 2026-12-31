@@ -246,7 +246,7 @@ export const workbenchExamples:Record<string,[string,ReactNode,string]>={
  BatchActions:['支持逐条勾选、全选、部分选中和恢复本次移除的产品。',<TableDemo mode="batch"/>,'<BatchActions>{actions}</BatchActions>'],
  ConfirmDialog:['取消或按 Esc 保留原内容，确认后直接移除。',<ConfirmDialog/>,'<ConfirmDialog />'],
  Toast:['消息在 4 秒后关闭。失败时可立即重试。',<Toast/>,'<Toast />'],
- RowActions:['常用操作使用图标按钮，悬停或键盘聚焦查看名称。低频操作收进更多。切换到「存在引用」可查看删除限制。',<RowActionsDemo/>,'<RowActions label="单据列表" actions={primary} more={secondary} />'],
+ RowActions:['常用操作使用无边框图标按钮，悬停或键盘聚焦查看名称。低频操作收进更多。切换到「存在引用」可查看删除限制。',<RowActionsDemo/>,'<RowActions label="单据列表" actions={primary} more={secondary} />'],
  ActionMenu:['点击或使用上下方向键选操作，Esc 关闭。',<MenuDemo/>,'<ActionMenu actions={actions} />'],
  SegmentedControl:['同一批产品切换平铺和列表视图。',<ViewDemo/>,'<SegmentedControl label="视图" items={views} value={view} onChange={setView}/>'],
  StatCard:['切换统计周期，对比选样单、客户和选样次数。数值为演示数据。',<StatDemo/>,'<StatCard />'],

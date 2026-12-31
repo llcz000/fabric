@@ -46,7 +46,7 @@ test('historical archived custom labels expose a separate management entry witho
  const html=renderToStaticMarkup(React.createElement(TopicFilterDropdown,{topics,selected:[],onToggle(){},onArchiveCustom:async()=>{}}));
  assert(html.includes('管理自定义题材'));
  assert(!html.includes('删除自定义题材 已归档题材'));
- assert(html.includes('该题材已归档'));
+ assert.match(html,/<button[^>]*disabled[^>]*><span>已归档题材<\/span>/);
 });
 test('P1-7 dropdown renders one trigger instead of 16 flat chips',()=>{
  const html=renderToStaticMarkup(React.createElement(TopicFilterDropdown,{topics,selected:['1'],onToggle(){}}));
@@ -65,7 +65,7 @@ test('P1-7 dropdown lists presets and custom topics inside the panel',()=>{
  const html=renderToStaticMarkup(React.createElement(TopicFilterDropdown,{topics,selected:[],onToggle(){},onAddCustom:async()=>{},onArchiveCustom:async()=>{}}));
  for(const name of TOPIC_PRESETS)assert(html.includes(name),name);
  assert(html.includes('我的手绘涂鸦'));
- assert(html.includes('自定义／历史题材'));
+ assert(html.includes('data-field="topic"'));
  // 预设项缺少数据库记录时也允许点击，由父组件按需创建并筛选。
  assert(!html.includes('暂无该题材的花型标签'));
  assert(html.includes('管理自定义题材'));

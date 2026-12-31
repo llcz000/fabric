@@ -16,7 +16,7 @@ export type WeightUnit='gsm'|'mm';
 export interface Fabric{
  id:string;fabricNo:string;fabricName:string;composition:string|null;
  weightValue:number|null;weightUnit:WeightUnit|null;widthValue:number|null;
- remark:string|null;isActive:boolean;
+ remark:string|null;isActive:boolean;price?:number|null;
 }
 type FabricFields=Omit<Fabric,'id'>;
 type FabricChanges=Partial<FabricFields>;
@@ -67,14 +67,16 @@ function checkWeight(v:number|null,u:WeightUnit|null):void{
 const columns=[
  'fabricNo','fabricName','composition','weightValue','weightUnit','widthValue','remark','isActive'
 ] as const;
-function changes(body:unknown,create:boolean):FabricChanges{
+function changes(body:unknown,create:boolean,actor?:AppPrincipal):FabricChanges{
  if(!body||typeof body!=='object'||Array.isArray(body))throw new FabricError('Invalid fabric fields');
  const raw=body as Record<string,unknown>;
- if(Object.keys(raw).some(k=>!columns.includes(k as typeof columns[number])||create&&k==='isActive'))
+ if('price' in raw&&actor?.role!=='admin')throw new FabricError('Insufficient price permissions',403);
+ if(Object.keys(raw).some(k=>k!=='price'&&!columns.includes(k as typeof columns[number])||create&&k==='isActive'))
   throw new FabricError('Unknown or immutable fabric field');
  if(create&&(!Object.hasOwn(raw,'fabricNo')||!Object.hasOwn(raw,'fabricName')))
   throw new FabricError('Fabric number and name are required');
  const result:FabricChanges={};
+ if('price' in raw)result.price=raw.price===0?0:decimal(raw.price,2,10,'price');
  if('fabricNo' in raw)result.fabricNo=normalizedNo(raw.fabricNo);
  if('fabricName' in raw)result.fabricName=validText(raw.fabricName,255,true,'fabric name')!;
  if('composition' in raw)result.composition=validText(raw.composition,500,false,'composition');
@@ -119,7 +121,7 @@ function dbFields(x:FabricFields):unknown[]{
   x.isActive?1:0];
 }
 export async function createFabric(pool:Pool,actor:AppPrincipal,body:unknown):Promise<Fabric>{
- const patch=changes(body,true);
+ const patch=changes(body,true,actor);
  const fields:FabricFields={fabricNo:patch.fabricNo!,fabricName:patch.fabricName!,
   composition:patch.composition??null,weightValue:patch.weightValue??null,
   weightUnit:patch.weightUnit??null,widthValue:patch.widthValue??null,
@@ -129,7 +131,9 @@ export async function createFabric(pool:Pool,actor:AppPrincipal,body:unknown):Pr
   const [raw]=await db.query(
    'INSERT INTO v2_fabrics(fabric_no,fabric_name,composition,weight_value,weight_unit,width_value,remark) VALUES (?,?,?,?,?,?,?)',
    dbFields(fields).slice(0,7));
-  return {id:dbId((raw as {insertId:unknown}).insertId),...fields};
+  const id=dbId((raw as {insertId:unknown}).insertId);
+  if('price' in patch)await db.query('UPDATE v2_fabrics SET price=? WHERE id=?',[patch.price,id]);
+  return {id,...fields,...('price' in patch?{price:patch.price}:{})};
  });}catch(e){return dbConflict(e);}
 }
 function listOptions(input:{includeInactive?:boolean;query?:string;fabricNo?:string;fabricName?:string;composition?:string;limit?:number;offset?:number}={}):{
@@ -153,10 +157,10 @@ function listOptions(input:{includeInactive?:boolean;query?:string;fabricNo?:str
 }
 export async function listFabrics(db:Query,options:{
  includeInactive?:boolean;query?:string;fabricNo?:string;fabricName?:string;composition?:string;limit?:number;offset?:number
-}={}):Promise<Fabric[]>{
+}={},includePrice=false):Promise<Fabric[]>{
  const params:unknown[]=[];
  const config=listOptions(options);
- let sql='SELECT '+columnsSql+' FROM v2_fabrics WHERE deleted_at IS NULL';
+ let sql='SELECT '+columnsSql+(includePrice?',price':'')+' FROM v2_fabrics WHERE deleted_at IS NULL';
  if(!config.includeInactive)sql+=' AND is_active=1';
  if(config.query){
   const escaped='%'+config.query.replace(/[!%_]/g,c=>'!'+c)+'%';
@@ -169,7 +173,7 @@ export async function listFabrics(db:Query,options:{
  sql+=' ORDER BY fabric_no ASC,id ASC LIMIT ? OFFSET ?';
  params.push(config.limit,config.offset);
  const [raw]=await db.query(sql,params);
- return rows(raw).map(fabric);
+ return rows(raw).map(row=>({...fabric(row),...(includePrice?{price:row.price==null?null:Number(row.price)===0?0:asDbNumber(row.price,2,10)}:{})}));
 }
 export async function getFabric(db:Query,id:string):Promise<Fabric>{
  strictId(id);
@@ -187,7 +191,7 @@ async function checkProductReference(db:Query,id:string):Promise<void>{
  if(rows(raw).length)throw new FabricError('Fabric is referenced by products',409);
 }
 export async function updateFabric(pool:Pool,actor:AppPrincipal,id:string,body:unknown):Promise<Fabric>{
- strictId(id);const patch=changes(body,false);
+ strictId(id);const patch=changes(body,false,actor);
  try{return await transaction(pool,actor,async db=>{
   const current=await locked(db,id);
   const merged:FabricFields={...current,...patch};
@@ -202,6 +206,7 @@ export async function updateFabric(pool:Pool,actor:AppPrincipal,id:string,body:u
    [...dbFields(merged),id]);
   if(Number((result as {affectedRows?:number}).affectedRows)!==1)
    throw new FabricError('Fabric not found',404);
+  if('price' in patch)await db.query('UPDATE v2_fabrics SET price=? WHERE id=?',[patch.price,id]);
   await markCardsForReprintOnFabricChange(db,id,current,merged);
   return {id,...merged};
  });}catch(e){return dbConflict(e);}

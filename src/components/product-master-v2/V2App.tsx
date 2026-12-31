@@ -73,7 +73,7 @@ export default function V2App(){
   {view==='pattern'&&<PatternWorkspaceV2 apiFetch={apiFetch} canManage miniappEnabled={miniappEnabled} resolvePatternImages={resolveImages}
    onCreateProduct={(master,version)=>requestLeave(()=>navigate('products',version
     ?{patternId:version.id,createPattern:version.patternNo}:{batchMasterId:master.id}))}/>}
-  {view==='fabric'&&<FabricWorkspaceV2 apiFetch={apiFetch} canManage/>}
+  {view==='fabric'&&<FabricWorkspaceV2 apiFetch={apiFetch} canManage canViewPrice={actor.role==='admin'}/>}
   {view==='products'&&<ProductCatalogWorkspaceV2 key={routeRevision} apiFetch={apiFetch} canManage resolveImages={resolveImages} initialPatternId={readV2Route(window.location.hash).params.get('patternId')??undefined} initialPatternNo={readV2Route(window.location.hash).params.get('createPattern')??undefined} initialBatchMasterId={readV2Route(window.location.hash).params.get('batchMasterId')??undefined} onExitPrefill={()=>navigate('products')} onUploadImage={async file=>(await uploadImageAsset(file,'product_image',{apiFetch})).id} onDeleteProduct={async product=>{
    const response=await apiFetch('/api/v2/products/'+product.id,{method:'DELETE'});
    if(response.ok)return;

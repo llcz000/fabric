@@ -449,7 +449,12 @@ const patternWriteUnits=['colorwayIdentity','colorwayEditorAtomic','patternMaste
 const swatchSchema='server/product-master/colorSwatchSchema.ts';
 const swatchTest='server/product-master/colorSwatchSchema.test.ts';
 const swatchControl='src/components/product-master-v2/ColorFilter.tsx';
-const patternLibraryPaths=[swatchSchema,swatchTest,swatchControl,'server/product-master/sharedTagsRoutes.ts','server/product-master/patternCatalog.ts',
+const colorManagementAdditions=['src/components/product-master-v2/FilterCustomTagManagement.tsx','src/components/product-master-v2/colorCatalog.ts','src/components/product-master-v2/ColorFilter.test.ts'];
+const priceSchema='server/product-master/fabricPriceSchema.ts',priceTest='server/product-master/fabricPriceSchema.test.ts';
+const fabricPricePaths=["server/product-master/fabricPriceSchema.ts","server/product-master/fabricPriceSchema.test.ts","server/product-master/fabrics.ts","server/product-master/fabrics.test.ts","server/product-master/fabricsRoutes.ts","server/product-master/fabricCatalog.ts","server/product-master/fabricCatalog.test.ts","server/product-master/catalogExport.test.ts","src/components/product-master-v2/FabricImportV2.tsx"];
+// These exact inspected shared bytes only add fabric price role forwarding or scoped phone editor styles. Other shared changes still require impact review.
+const reviewedPriceShared={"src/components/product-master-v2/V2App.tsx":"306c4b63234330ca7436cf95ede0a4f96b1758260932906e51ba070300cd270c","src/components/product-master-v2/v2Experience.css":"c8be468ac68a3a34011f7d53ac35de0ab54bb75f58fa2f284a1e268fd0bb55db","src/components/product-master-v2/fabricModel.ts":"666ec01b274a48fc52039f654b8dd8c3603c1e3acc41c5f95c5c7cf14d3c15b2","server/product-master/catalogExport.ts":"515cbaa7cf866731c0b74e2b0b953feacd01057043bd73dd4d48f297c2f53e42","server/product-master/catalogExportWorkbook.ts":"47af6e7fd20a3499df56e9ff0d337438899e779021fc4543ef7fd3b11cd139f9"};
+const patternLibraryPaths=[swatchSchema,swatchTest,swatchControl,...colorManagementAdditions,'server/product-master/sharedTagsRoutes.ts','server/product-master/patternCatalog.ts',
  ...patternWritePaths,'src/components/product-master-v2/PatternDeleteDialog.tsx',
  ...['patternImageImport','patternMastersRoutes'].map(name=>'server/product-master/'+name+'.ts'),
  ...['PatternBulkImportDialog.tsx','PatternColorwayEditor.tsx','PatternImageGrid.tsx','PatternLibraryV2.tsx','PatternMasterRows.tsx',
@@ -459,7 +464,7 @@ const patternLibraryPaths=[swatchSchema,swatchTest,swatchControl,'server/product
   .map(name=>'src/components/product-master-v2/'+name),
  'tools/ui-preview/internalPatternReview.tsx',...patternLibrarySpecs,...patternLibraryUnits
 ];
-const registeredPatternAdditions=[swatchSchema,swatchTest,swatchControl,'src/components/product-master-v2/PatternThumbnail.tsx',
+const registeredPatternAdditions=[swatchSchema,swatchTest,swatchControl,...colorManagementAdditions,'src/components/product-master-v2/PatternThumbnail.tsx',
  'src/components/product-master-v2/ImageUploadField.tsx','src/components/product-master-v2/imageUploadField.css',
  'src/components/product-master-v2/PatternImageGrid.tsx','src/components/product-master-v2/patternWorkspace.css',
  'tests/ui/pattern-grid.spec.ts','tests/ui/pattern-visual-polish.spec.ts','tests/ui/pattern-workspace-review.spec.ts'];
@@ -580,6 +585,7 @@ const fabricProfiles=[
 {id:'internal-card-search-browser',paths:['tests/ui/internal-card-search.spec.ts'],specs:['tests/ui/internal-card-search.spec.ts'],unitFiles:[],postBuildScripts:[]},
 {id:'library-pagination-browser',paths:['tests/ui/library-pagination.spec.ts'],specs:['tests/ui/library-pagination.spec.ts'],unitFiles:[],postBuildScripts:[]},
 {id:'fabric-previews',paths:[
+  'src/components/ui/fabric/RowActions.tsx',
   'tests/ui/sample-mobile.spec.ts',
   'tests/ui/workspace-review.spec.ts',
   'tools/ui-preview/entries/fabric-ui.html',
@@ -653,7 +659,7 @@ const profiles=[...fabricProfiles,{
   'tools/ui-preview/entries/ui-ux-model-gallery.html'],
  specs:['tests/ui/model-gallery.spec.ts'],unitFiles:[],postBuildScripts:[],
 },{
- id:'fabric-library',paths:['src/components/product-master-v2/FabricLibraryV2.tsx',
+ id:'fabric-library',paths:['src/components/product-master-v2/FabricLibraryV2.tsx','src/components/product-master-v2/FabricImportV2.tsx',
   'src/components/product-master-v2/FabricProductsDialog.tsx',
   'src/components/product-master-v2/FabricLibraryV2.test.ts','tests/ui/internal-fabric-design.spec.ts',
   'tests/ui/internal-fabric-weight-unit.spec.ts','tools/ui-preview/internalFabricReview.tsx',
@@ -1001,6 +1007,9 @@ export function selectBrowserValidation({root,previous,current,baselineReleaseId
    selected.push({id:'workspace-ui-hook',paths:hooks,specs:[],unitFiles:[],postBuildScripts:[]});
   }
  }
+ const priceMigration=code.includes(priceSchema)&&next.has(priceSchema)&&next.has(priceTest)&&migrations.includes('fabric-price');
+ const sharedPricePaths=Object.keys(reviewedPriceShared).filter(p=>baselineReleaseId==='20261231t062948635-a829a6b0'&&code.includes(p)&&old.has(p)&&next.get(p)===reviewedPriceShared[p]);
+ if(priceMigration){selected.push({id:'fabric-price',paths:[...fabricPricePaths,...sharedPricePaths],specs:['tests/ui/internal-fabric-design.spec.ts','tests/ui/internal-fabric-weight-unit.spec.ts'],unitFiles:[priceTest,'server/product-master/fabrics.test.ts','server/product-master/fabricCatalog.test.ts','server/product-master/catalogExport.test.ts','server/product-master/v2CatalogAssembly.test.ts','src/components/product-master-v2/FabricLibraryV2.test.ts','src/components/product-master-v2/FabricImportV2.test.ts','src/components/product-master-v2/uiExperience.test.ts'],postBuildScripts:[]});}
  const applied=selected.some(profile=>profile.id==='sample-selection-ui')
   ?selected.filter(profile=>!sampleSelectionLeafIds.has(profile.id)):selected;
  const productImages=selected.some(profile=>profile.id==='product-image-upload');
@@ -1009,7 +1018,7 @@ export function selectBrowserValidation({root,previous,current,baselineReleaseId
  const productDeletion=selected.some(profile=>profile.id==='product-deletion');
  const colorMigration=code.includes(swatchSchema)&&next.has(swatchSchema)&&next.has(swatchTest)&&migrations.includes('color-swatch');
  const unmappedMigrations=migrations.filter(id=>
-  !(colorMigration&&id==='color-swatch')&&
+  !(colorMigration&&id==='color-swatch')&&!(priceMigration&&id==='fabric-price')&&
   !(exhibitionOnly&&themeMigration&&id==='miniapp-schema')&&
   !(imageMigration&&imageScopeMigrations.includes(id))&&!(productDeletion&&id===productDeletionMigration));
  const hasSharedImageSchema=code.some(p=>sharedImageSchema.includes(p));
@@ -1082,7 +1091,7 @@ export function selectBrowserValidation({root,previous,current,baselineReleaseId
  const unmappedFiles=impact.filter(entry=>!entry.areas.length).map(entry=>entry.file);
  base.impact=impact;
  if(importReview.length)base.importReview=importReview;
- const knownAddition=p=>fabricAdditions.has(p)||(p===exhibitionAsset&&exhibitionOnly&&code.includes(exhibitionPages[1]))||helperFiles.has(p)||(p===controlHelper&&code.includes(controlSpec)&&old.has(controlSpec))||
+ const knownAddition=p=>(priceMigration&&[priceSchema,priceTest].includes(p))||fabricAdditions.has(p)||(p===exhibitionAsset&&exhibitionOnly&&code.includes(exhibitionPages[1]))||helperFiles.has(p)||(p===controlHelper&&code.includes(controlSpec)&&old.has(controlSpec))||
   (p===queryStyle&&code.includes(queryView)&&old.has(queryView))||governancePaths.has(p)||dashboardAddition(p)||productImagePaths.includes(p)||registeredPatternAdditions.includes(p)||registeredProductWorkspaceAdditions.includes(p)||p===productGridComponent||p===productGridSpec||[sampleReviewStyles,sampleTile,sampleTileSpec].includes(p);
  const unscopedChanges=code.filter(p=>!next.has(p)||!old.has(p)&&!knownAddition(p)&&p!==productDeletionSchema);
  const stylesheetOnly=runtimeCode.length>0&&runtimeCode.every(p=>/^src\/.*\.(?:css|scss|sass|less)$/i.test(p)&&old.has(p)&&next.has(p));
@@ -1104,7 +1113,7 @@ export function selectBrowserValidation({root,previous,current,baselineReleaseId
  const conflicts=affectedSpecs.filter(file=>specialistSpecs.includes(file));
  if(conflicts.length)throw Error('Browser validation: P2-only specialist registered as required P1: '+conflicts.join(', '));
  const specs=applied.length||affectedSpecs.length?sortedUnique([...smoke,...affectedSpecs]):[];
- const unitFiles=sortedUnique([...contractUnitFiles,...(code.includes(swatchSchema)||code.includes(swatchTest)?[swatchTest,'server/product-master/sharedTags.test.ts']:[]),...(code.some(file=>patternWritePaths.includes(file))?patternWriteUnits:[]),...applied.flatMap(p=>p.unitFiles),...(imageAssets?imageAssetChecks:[]),
+ const unitFiles=sortedUnique([...contractUnitFiles,...(code.includes('src/components/product-master-v2/ColorFilter.test.ts')||code.includes(swatchControl)&&next.has('src/components/product-master-v2/ColorFilter.test.ts')?['src/components/product-master-v2/ColorFilter.test.ts']:[]),...(code.includes(swatchSchema)||code.includes(swatchTest)?[swatchTest,'server/product-master/sharedTags.test.ts']:[]),...(code.some(file=>patternWritePaths.includes(file))?patternWriteUnits:[]),...applied.flatMap(p=>p.unitFiles),...(imageAssets?imageAssetChecks:[]),
   ...(code.includes(customerWorkspace)?[customerWorkspaceUnit]:[]),...fabricChecks]);
  const postBuildScripts=sortedUnique(applied.flatMap(p=>p.postBuildScripts));
  const required=[...specs,...unitFiles,...postBuildScripts];

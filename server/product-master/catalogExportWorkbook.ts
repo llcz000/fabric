@@ -12,9 +12,11 @@ export const catalogExportHeaders={
 const status=(active:boolean)=>active?'已启用':'已停用';
 const weight=(value:number|null,unit:string|null)=>value===null?'':String(value)+(unit?' '+unit:'');
 /** Only public list fields. Explicit mapping excludes IDs, images, keys and signed URLs. */
-export async function buildCatalogWorkbook(kind:CatalogExportKind,items:readonly CatalogExportItem[]):Promise<Uint8Array>{
+export async function buildCatalogWorkbook(kind:CatalogExportKind,items:readonly CatalogExportItem[],includeFabricPrice=false):Promise<Uint8Array>{
  const workbook=new ExcelJS.Workbook(),sheet=workbook.addWorksheet({patterns:'花型资料',fabrics:'面料资料',products:'产品资料'}[kind]);
- sheet.addRow([...catalogExportHeaders[kind]]);
+ const headers:string[]=[...catalogExportHeaders[kind]];
+ if(kind==='fabrics'&&includeFabricPrice)headers.splice(5,0,'价格');
+ sheet.addRow(headers);
  for(const item of items){
   let values:(string|number)[];
   if(kind==='patterns'){
@@ -24,6 +26,7 @@ export async function buildCatalogWorkbook(kind:CatalogExportKind,items:readonly
   }else if(kind==='fabrics'){
    const row=item as FabricCatalogItem;
    values=[row.fabricNo,row.fabricName,row.composition??'',weight(row.weightValue,row.weightUnit),row.widthValue??'',row.remark??'',status(row.isActive),row.productCount];
+   if(includeFabricPrice)values.splice(5,0,row.price??'');
   }else{
    const row=item as CatalogProduct;
    values=[row.productNo,row.fabricName,row.composition??'',weight(row.weightValue,row.weightUnit),row.widthCm??'',

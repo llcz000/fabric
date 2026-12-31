@@ -1,10 +1,13 @@
 import {ChevronDown} from 'lucide-react';
-import { useEffect,useId,useLayoutEffect,useRef,useState } from 'react';
+import {Button} from '../ui/fabric';
+import { useEffect,useId,useLayoutEffect,useRef,useState,type RefObject } from 'react';
 import type { CatalogTag } from './catalogModel';
 
 import {DialogDismissButton} from '../ui/DialogDismissButton';
 
 import {ColorFilter,Swatch,swatches} from './ColorFilter';
+import {FilterCustomTagManagement} from './FilterCustomTagManagement';
+import {isCustomColor} from './colorCatalog';
 export function ColorNames({tags,empty='—'}:{tags:CatalogTag[];empty?:string}){
  return tags.length?<span className="pattern-color-names">{tags.map(tag=>
   <span key={tag.id}><Swatch {...tag}/>{tag.name}</span>)}</span>:<>{empty}</>;
@@ -27,30 +30,27 @@ export function PatternTagField({desktop,...props}:React.ComponentProps<typeof T
  return desktop?<>{props.children}</>:<TagDropdown {...props}/>;
 }
 
-export function TagDropdown({label,selected,colors=false,disabled=false,pending=false,children,actions}:{
- label:string;selected:CatalogTag[];colors?:boolean;disabled?:boolean;pending?:boolean;
- children:React.ReactNode;actions?:(close:()=>void)=>React.ReactNode;
-}){
- const id=useId(),trigger=useRef<HTMLButtonElement>(null),panel=useRef<HTMLDivElement>(null);
- const [open,setOpen]=useState(false);
+/** All pattern tag pickers share the same top-layer anchoring, sizing and dismissal. */
+export function useTagPanel(open:boolean,trigger:RefObject<HTMLButtonElement|null>,panel:RefObject<HTMLDivElement|null>,setOpen:(open:boolean)=>void){
  const close=()=>{setOpen(false);trigger.current?.focus({preventScroll:true});};
  useLayoutEffect(()=>{
   if(!open)return;
-  const button=trigger.current!,menu=panel.current!;
+  const button=trigger.current,menu=panel.current;
+  if(!button||!menu)return;
   // The top layer avoids clipping by both the native dialog and the scrolling editor.
-  menu.showPopover();
+  if(!menu.matches(':popover-open'))menu.showPopover();
   const place=()=>{
    const rect=button.getBoundingClientRect(),viewport=window.visualViewport;
    const top=viewport?.offsetTop??0,left=viewport?.offsetLeft??0;
    const right=left+(viewport?.width??innerWidth),bottom=top+(viewport?.height??innerHeight);
    const above=rect.top-top-16,below=bottom-rect.bottom-16;
-   const width=Math.min(Math.max(rect.width,colors?380:460),right-left-20);
+   const width=Math.min(Math.max(rect.width,460),right-left-20);
    menu.style.width=width+'px';
    // A constrained popover reports its clipped height. Measure the actual scrolling contents.
    const content=menu.querySelector<HTMLElement>('.pattern-tag-scroll');
-   const needed=colors&&content?content.scrollHeight+2:menu.scrollHeight+2;
-   const up=below<Math.min(needed,colors?400:360)&&above>below;
-   Object.assign(menu.style,{left:Math.max(left+10,Math.min(rect.left,right-width-10))+'px',
+   const needed=content?content.scrollHeight+2:menu.scrollHeight+2;
+   const up=below<Math.min(needed,400)&&above>below;
+   Object.assign(menu.style,{left:Math.max(left+10,Math.min(rect.left,right-width-10))+'px',right:'auto',
     maxHeight:Math.max(0,Math.min(400,up?above:below))+'px'});
    menu.style.top=(up?rect.top-6-menu.offsetHeight:rect.bottom+6)+'px';
   };
@@ -61,7 +61,7 @@ export function TagDropdown({label,selected,colors=false,disabled=false,pending=
    if(event.key==='Escape'&&!event.isComposing){event.preventDefault();event.stopPropagation();close();}
   };
   place();
-  const resize=new ResizeObserver(place);resize.observe(menu);
+  const resize=new ResizeObserver(place);resize.observe(menu);resize.observe(button);
   document.addEventListener('pointerdown',outside,true);
   document.addEventListener('focusin',outside,true);
   document.addEventListener('keydown',escape,true);
@@ -78,16 +78,24 @@ export function TagDropdown({label,selected,colors=false,disabled=false,pending=
    window.visualViewport?.removeEventListener('resize',place);
    if(menu.matches(':popover-open'))menu.hidePopover();
   };
- },[open,colors]);
- const visible=colors?selected:selected.slice(0,2);
+ },[open,trigger,panel,setOpen]);
+ return close;
+}
+
+export function TagDropdown({label,selected,colors=false,disabled=false,pending=false,children,actions}:{
+ label:string;selected:CatalogTag[];colors?:boolean;disabled?:boolean;pending?:boolean;
+ children:React.ReactNode;actions?:(close:()=>void)=>React.ReactNode;
+}){
+ const id=useId(),trigger=useRef<HTMLButtonElement>(null),panel=useRef<HTMLDivElement>(null);
+ const [open,setOpen]=useState(false);
+ const close=useTagPanel(open,trigger,panel,setOpen);
  return <div className="pattern-tag-field">
-  <button type="button" ref={trigger} disabled={disabled} aria-expanded={open} aria-controls={id}
-   className="pattern-tag-trigger" data-palette={colors||undefined} title={selected.map(t=>t.name).join('、')} onClick={()=>setOpen(!open)}>
+  <Button variant="secondary" ref={trigger} disabled={disabled} aria-expanded={open} aria-controls={id}
+   className="pattern-tag-trigger" title={selected.map(t=>t.name).join('、')} onClick={()=>setOpen(!open)}>
    <span>{label}{pending&&<small>未保存</small>}</span>
-   <span className="pattern-tag-value">{!visible.length?'选填':colors?<ColorNames tags={visible}/>:visible.map(t=>t.name).join('、')}</span>
-   {!colors&&selected.length>2&&<span>共{selected.length}项</span>}
+   <span className="pattern-tag-value">{selected.length?selected.map(tag=><span key={tag.id}>{colors&&<Swatch {...tag}/>}{tag.name}</span>):'选填'}</span>
    <ChevronDown size={16} aria-hidden="true"/>
-  </button>
+  </Button>
   <div id={id} ref={panel} popover="manual" className="pattern-tag-panel" role="group" aria-label={label+'选项'}>
    {open&&<><div className="pattern-tag-scroll">{children}</div>
     {actions&&<div className="pattern-tag-actions">{actions(close)}</div>}</>}
@@ -109,27 +117,23 @@ export function masterColorPayload(ids:string[]){
   ...(added.some(id=>id.startsWith('custom:'))?{newColorHexes:added.map(id=>id.startsWith('custom:')?id.slice(7,14):null)}:{})};
 }
 
-export function MasterColorMenu({options,selected,onChange}:{options:CatalogTag[];selected:string[];onChange:(ids:string[])=>void}){
- const desktop=usePatternDesktop();
+export function MasterColorMenu({options,selected,onChange,onAddCustom,onArchiveCustom}:{options:CatalogTag[];selected:string[];onChange:(ids:string[])=>void;onAddCustom?:(name:string,swatch:string)=>Promise<void>;onArchiveCustom?:(tag:CatalogTag)=>Promise<void>}){
  const [open,setOpen]=useState(false);
- const root=useRef<HTMLDivElement>(null),trigger=useRef<HTMLButtonElement>(null),panel=useId();
- const close=()=>{setOpen(false);trigger.current?.focus({preventScroll:true});};
- useEffect(()=>{
-  if(!open)return;
-  const outside=(e:PointerEvent)=>{if(!root.current?.contains(e.target as Node))setOpen(false);};
-  const escape=(e:KeyboardEvent)=>{if(e.key==='Escape'&&!e.defaultPrevented)close();};
-  document.addEventListener('pointerdown',outside);document.addEventListener('keydown',escape);
-  return ()=>{document.removeEventListener('pointerdown',outside);document.removeEventListener('keydown',escape);};
- },[open]);
+ const trigger=useRef<HTMLButtonElement>(null),panelId=useId(),panel=useRef<HTMLDivElement>(null);
+ useTagPanel(open,trigger,panel,setOpen);
+ const [managing,setManaging]=useState(false),[pending,setPending]=useState(false),[error,setError]=useState('');
+ const run=async(work:()=>Promise<void>)=>{if(pending)return;setPending(true);setError('');try{await work();}catch(e){setError(e instanceof Error?e.message:'色系操作失败，请重试');}finally{setPending(false);}};
  const names=options.filter(t=>selected.includes(t.id)).map(t=>t.name).join('、');
- return <div className="v2-topic-select pattern-color-filter" ref={root} onBlur={e=>{if(e.relatedTarget&&!e.currentTarget.contains(e.relatedTarget))setOpen(false);}}>
-  <button type="button" ref={trigger} className="v2-topic-trigger" aria-label="色系" aria-description={names||'全部色系'} title={names||'全部色系'}
-   aria-expanded={open} aria-controls={panel} onClick={()=>setOpen(v=>!v)}>
+ return <div className="v2-topic-select pattern-color-filter">
+  <Button variant="secondary" ref={trigger} className="v2-topic-trigger" aria-label="色系" aria-description={names||'全部色系'} title={names||'全部色系'}
+   aria-expanded={open} aria-controls={panelId} onClick={()=>{if(!open)setManaging(false);setOpen(v=>!v);}}>
    色系<span className="v2-topic-trigger-count">{selected.length}</span><ChevronDown size={16} aria-hidden="true" className={open?"v2-topic-caret v2-topic-caret-open":"v2-topic-caret"}/>
-  </button>
-  {open&&<div id={panel} className="v2-topic-panel v2-topic-panel-open" role="group" aria-label="筛选花型色系">
-   <ColorFilter tagLayout={desktop} ariaLabel="可选色系" options={options} selected={selected} onChange={onChange}/>
-  </div>}
+  </Button>
+  <div id={panelId} ref={panel} popover="manual" hidden={!open} className={open?'v2-topic-panel v2-topic-panel-open':'v2-topic-panel'} role="group" aria-label="筛选花型色系">
+   {!managing&&<ColorFilter tagLayout ariaLabel="可选色系" options={options} selected={selected} onChange={onChange} disabled={pending}/>}
+   <FilterCustomTagManagement kind="色系" managing={managing} onToggle={()=>{setError('');setManaging(!managing);}} tags={options.filter(isCustomColor)} pending={pending} run={work=>void run(work)} onAdd={onAddCustom} onDelete={onArchiveCustom}/>
+   {error?<p role="alert" className="v2-topic-panel-note text-rose-700">{error}</p>:null}
+  </div>
  </div>;
 }
 

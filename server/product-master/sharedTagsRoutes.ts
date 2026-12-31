@@ -3,7 +3,7 @@ import type {Pool} from '../order-v2/lines';
 import type {AppPrincipal} from '../access/types';
 import {requireV2Principal,requireV2Action,type AccessDatabase} from '../access/middleware';
 import {TagError,createSharedTag,listSharedTags,readEntityTags,replaceEntityTags,
- previewTagImpact,renameSharedTag,archiveSharedTag,deleteCustomTopicTag,mergeSharedTags,type TagDimension,type TagEntity} from './sharedTags';
+ previewTagImpact,renameSharedTag,archiveSharedTag,deleteCustomTopicTag,deleteCustomColorTag,mergeSharedTags,type TagDimension,type TagEntity} from './sharedTags';
 
 /** Isolated P3-1b router; the legacy service is unchanged. */
 export function createSharedTagsRouter(db:AccessDatabase,pool:Pool):Router{
@@ -42,8 +42,8 @@ export function createSharedTagsRouter(db:AccessDatabase,pool:Pool):Router{
  });
  router.post('/tags',principal,write,jsonRequired,parser,async(req,res)=>{
   try{
-   if(!bodyFields(req.body,['dimension','name']))throw new TagError('Invalid tag fields');
-   res.status(201).json(await createSharedTag(pool,res.locals.principal as AppPrincipal,req.body.dimension as TagDimension,req.body.name));
+   if(!bodyFields(req.body,['dimension','name','swatch']))throw new TagError('Invalid tag fields');
+   res.status(201).json(await createSharedTag(pool,res.locals.principal as AppPrincipal,req.body.dimension as TagDimension,req.body.name,req.body.swatch));
   }catch(e){response(res,e);}
  });
  router.get('/tags/:id/impact',principal,read,async(req,res)=>{
@@ -66,6 +66,12 @@ export function createSharedTagsRouter(db:AccessDatabase,pool:Pool):Router{
   try{
    if(!bodyFields(req.body,['confirmAffectedCount'])||!Object.hasOwn(req.body,'confirmAffectedCount'))throw new TagError('Deletion confirmation required');
    res.json(await deleteCustomTopicTag(pool,res.locals.principal as AppPrincipal,String(req.params.id),req.body.confirmAffectedCount as number));
+  }catch(e){response(res,e);}
+ });
+ router.post('/tags/:id/delete-color',principal,admin,jsonRequired,parser,async(req,res)=>{
+  try{
+   if(!bodyFields(req.body,['confirmAffectedCount'])||!Object.hasOwn(req.body,'confirmAffectedCount'))throw new TagError('Deletion confirmation required');
+   res.json(await deleteCustomColorTag(pool,res.locals.principal as AppPrincipal,String(req.params.id),req.body.confirmAffectedCount as number));
   }catch(e){response(res,e);}
  });
  router.post('/tags/:id/merge',principal,admin,jsonRequired,parser,async(req,res)=>{

@@ -48,8 +48,8 @@ export function useDesktopControls(){
 }
 
 type MenuAction={label:string;ariaLabel?:string;danger?:boolean;onSelect:(trigger:HTMLButtonElement)=>void};
-export function ActionMenu({actions,menuClassName,label="更多操作",disabled,alignEnd,iconTrigger=false}:{
- actions:MenuAction[];menuClassName?:string;label?:string;disabled?:boolean;alignEnd?:boolean;iconTrigger?:boolean;
+export function ActionMenu({actions,menuClassName,label="更多操作",disabled,alignEnd,iconTrigger=false,iconVariant='secondary'}:{
+ actions:MenuAction[];menuClassName?:string;label?:string;disabled?:boolean;alignEnd?:boolean;iconTrigger?:boolean;iconVariant?:'secondary'|'quiet';
 }){
  const [open,setOpen]=useState(false);
  const root=useRef<HTMLDivElement>(null);
@@ -71,7 +71,7 @@ export function ActionMenu({actions,menuClassName,label="更多操作",disabled,
    const index=list.indexOf(document.activeElement as HTMLButtonElement);
    list[(index+(event.key==='ArrowDown'?1:-1)+list.length)%list.length]?.focus();
   }}>
-  {iconTrigger?<Tooltip text="更多操作"><IconButton disabled={disabled} label={label} aria-expanded={open}
+  {iconTrigger?<Tooltip text="更多操作"><IconButton variant={iconVariant} disabled={disabled} label={label} aria-expanded={open}
    aria-haspopup="menu" onClick={()=>setOpen(!open)}><Ellipsis size={17}/></IconButton></Tooltip>:
    <Button variant="secondary" disabled={disabled} aria-label={label} aria-expanded={open} aria-haspopup="menu" onClick={()=>setOpen(!open)}><Ellipsis size={18}/></Button>}
   {open&&!disabled&&<div style={alignEnd?{left:'auto',right:0}:undefined} className={menuClassName} role="menu" aria-label="更多操作">

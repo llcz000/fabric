@@ -21,12 +21,12 @@ export function RowActions({label,actions,more=[],busy=false}:Props){
  return <div role="group" aria-label={label} className="fu-row-actions">
   {actions.map(action=>{
    const Icon=rowIcons[action.label];
-   const button=<IconButton label={action.ariaLabel??action.label} disabled={busy||!!action.disabledReason}
+   const button=<IconButton variant="quiet" label={action.ariaLabel??action.label} disabled={busy||!!action.disabledReason}
     onClick={event=>action.onSelect(event.currentTarget)}><Icon size={17}/></IconButton>;
    return <Tooltip key={action.label} text={action.disabledReason??action.label}>
     {action.disabledReason?<span tabIndex={0} aria-label={action.label+'，'+action.disabledReason}>{button}</span>:button}
    </Tooltip>;
   })}
-  {!!more.length&&<ActionMenu iconTrigger alignEnd label={label+'更多操作'} actions={more} disabled={busy}/>}
+  {!!more.length&&<ActionMenu iconTrigger iconVariant="quiet" alignEnd label={label+'更多操作'} actions={more} disabled={busy}/>}
  </div>;
 }

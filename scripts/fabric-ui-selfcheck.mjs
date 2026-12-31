@@ -27,6 +27,12 @@ export const desktopPages=[
  page('stats',docs+'V2DocumentStats.tsx'),
  page('samples',pm+'SampleBusinessWorkspaceV2.tsx','选样单上下分页同步、直接跳转、搜索回首页 1440'),
 ];
+// Upstream assembly and common style are real consumers, not descendants of a leaf page.
+const pageAssemblySources=new Map([
+ [pm+'FabricImportV2.tsx',['fabrics']],
+ [pm+'V2App.tsx',desktopPages.map(p=>p.id)],
+ [pm+'v2Experience.css',desktopPages.map(p=>p.id)]
+]);
 const aliases=new Map([
  [pm+'LibraryPagination.tsx',new Map([['LibraryPagination','Pagination']])],
  [pm+'PatternPagination.tsx',new Map([['PatternPagination','Pagination']])],
@@ -102,7 +108,7 @@ export function buildUiSelfcheckPlan(root,files,{pages=desktopPages}={}){
  for(const contract of relevant?pages:[]){
   if(!fs.existsSync(path.join(root,contract.source)))continue;
   const info=analyzeUi(root,contract.source,cache);
-  const direct=changed.filter(file=>info.files.has(file));
+  const direct=changed.filter(file=>info.files.has(file)||pageAssemblySources.get(file)?.includes(contract.id));
   const shared=[...directIds].filter(id=>id==='Tokens'||info.uses.has(id)||contract.required.includes(id));
   if(!direct.length&&!shared.length)continue;
   direct.forEach(file=>covered.add(file));
@@ -118,6 +124,12 @@ export function buildUiSelfcheckPlan(root,files,{pages=desktopPages}={}){
    for(const title of ['rendered control baseline across pattern views and dialogs 1440','stable tag popovers, checkmarks, keyboard and pending drafts 1440']){
     pageCases.push({file:'tests/ui/pattern-visual-polish.spec.ts',title,reason:'花型新增、编辑、筛选及快捷修改的桌面控件'});
    }
+  }
+  if(contract.id==='fabrics'&&direct.some(file=>/\/(FabricLibraryV2|FabricImportV2|fabricModel|V2App)\./.test(file))){
+   for(const title of ['桌面面料库固定全部字段，保留行内编辑和删除确认','管理员价格可编辑，业务员价格列和编辑框均不可见'])pageCases.push({file:'tests/ui/internal-fabric-design.spec.ts',title,reason:'面料行内标准控件和管理员价格权限'});
+  }
+  if(contract.id==='patterns'&&direct.some(file=>/\/(ColorFilter|FilterCustomTagManagement|colorCatalog|PatternTagControls|PatternLibraryV2)\./.test(file))){
+   for(const title of ['filter custom color management at 1440px','production color dictionary displays all fifteen swatches at 1440px'])pageCases.push({file:'tests/ui/pattern-visual-polish.spec.ts',title,reason:'色系管理以及线上词表色块'});
   }
   if(contract.cross)crossCases.push({...contract.cross,reason:contract.id+' 共通样式及列表规则'});
  }

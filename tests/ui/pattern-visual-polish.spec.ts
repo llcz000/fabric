@@ -33,7 +33,7 @@ for(const width of [1440,360,390]){
   await dialog.getByText('题材标签',{exact:true}).click();
   await expect(dialog.getByRole('button',{name:'油画花卉',exact:true})).toBeVisible();
   await dialog.getByRole('button',{name:'油画花卉',exact:true}).click();
-  await dialog.getByText('题材标签',{exact:true}).click();
+  if(width!==1440)await page.keyboard.press('Escape');
   if(width===1440)await expect(dialog.getByRole('button',{name:'油画花卉',exact:true})).toHaveAttribute('aria-pressed','true');
   else await expect(dialog.locator('.pattern-tag-trigger').filter({hasText:'题材标签'})).toContainText('油画花卉');
   if(width===1440)await expect(dialog.locator('[data-field=color] .fu-tag-heading')).toContainText('0 / 10');
@@ -165,7 +165,7 @@ for(const width of [1440,360])test('single colorway separates actions and shows 
  await expect(dialog.getByRole('textbox',{name:'花型编号'})).toHaveCount(0);
  const trigger=dialog.getByRole('button',{name:/^花型色系/});
  const group=dialog.getByRole('group',{name:'修改花型色系'});
- const options=group.locator(width>=1024?'button.fu-tag':'button.fu-color-chip');
+ const options=group.locator('button.fu-tag');
  for(const count of [6,10]){
   if(width<1024)await trigger.click();
   for(let i=count===6?0:6;i<count;i++)await options.nth(i).click();
@@ -175,15 +175,15 @@ for(const width of [1440,360])test('single colorway separates actions and shows 
    expect(await group.evaluate(e=>e.scrollWidth<=e.clientWidth+1)).toBe(true);
    await page.screenshot({path:proof+'palette-'+count+'-'+width+'.png'});continue;
   }
-  const names=await dialog.getByRole('group',{name:'修改花型色系'}).locator('button.fu-color-chip[aria-pressed=true]').allTextContents();
+  const names=await dialog.getByRole('group',{name:'修改花型色系'}).locator('button.fu-tag[aria-pressed=true]').allTextContents();
   await page.keyboard.press('Escape');
-  const tags=trigger.locator('.pattern-color-names>span');
+  const tags=trigger.locator('.pattern-tag-value>span');
   await expect(tags).toHaveCount(count);
   await expect(tags).toHaveText(names);
   await expect(trigger.locator('.pattern-swatch')).toHaveCount(count);
   expect(await trigger.evaluate(e=>{
    const box=e.getBoundingClientRect();
-   return Array.from(e.querySelectorAll('.pattern-color-names>span')).every(tag=>{
+   return Array.from(e.querySelectorAll('.pattern-tag-value>span')).every(tag=>{
     const r=tag.getBoundingClientRect();
     return r.left>=box.left&&r.right<=box.right&&r.top>=box.top&&r.bottom<=box.bottom;
    })&&e.scrollWidth<=e.clientWidth+1;
@@ -383,4 +383,89 @@ for(const create of [true,false])test('desktop gallery counts '+(create?'create'
  }
  await page.setViewportSize({width:1024,height:768});
  expect(await dialog.evaluate(e=>e.scrollWidth-e.clientWidth)).toBeLessThanOrEqual(1);
+});
+
+for(const width of [360,800])test('both tag fields show all selections at '+width+'px',async({page})=>{
+ await page.setViewportSize({width,height:900});
+ await page.goto(entry+'&grid-review=1&palette-demo');
+ for(const [field,name] of [['topic',/^题材标签/],['color',/^色系/]] as const){
+  await page.getByRole('button',{name}).click();
+  const panel=page.locator('.v2-topic-panel-open');
+  await expect(panel).toBeInViewport({ratio:1});
+  await expect(panel.locator('[data-field='+field+'] .fu-tag-heading')).toContainText('0 / 10');
+  for(let i=0;i<3;i++)await panel.locator('.fu-tag').nth(i).click();
+  await expect(panel.locator('.fu-tag-heading')).toContainText('3 / 10');
+  const names=await panel.locator('.fu-tag[aria-pressed=true]').allTextContents();
+  await expect(panel).toBeInViewport({ratio:1});
+  await page.keyboard.press('Escape');
+  const summary=page.getByRole('group',{name:field==='topic'?'已选题材':'已选色系',exact:true});
+  await expect(summary.locator('.pattern-tag-value>span')).toHaveText(names);
+  await page.getByRole('button',{name}).click();
+  await expect(page.locator('.v2-topic-panel-open .fu-tag[aria-pressed=true]')).toHaveCount(3);
+  await page.keyboard.press('Escape');
+ }
+ await page.getByRole('button',{name:'新增花型',exact:true}).click();
+ const dialog=page.getByRole('dialog',{name:'新增花型'});
+ for(const label of ['题材标签','花型色系']){
+  const trigger=dialog.locator('.pattern-tag-trigger').filter({hasText:label});
+  await trigger.click();
+  const panel=dialog.getByRole('group',{name:label+'选项',exact:true});
+  for(let i=0;i<5;i++)await panel.locator('.fu-tag').nth(i).click();
+  const selected=panel.locator('.fu-tag[aria-pressed=true]');
+  await expect(selected).toHaveCount(5);
+  const names=await selected.allTextContents();
+  await page.keyboard.press('Escape');
+  await expect(trigger.locator('.pattern-tag-value>span')).toHaveText(names);
+  expect(await trigger.evaluate(e=>e.scrollWidth<=e.clientWidth&&e.scrollHeight<=e.clientHeight)).toBe(true);
+  await trigger.click();
+  await expect(selected).toHaveCount(5);
+  await page.keyboard.press('Escape');
+ }
+ await page.screenshot({path:proof+'all-selected-'+width+'.png'});
+});
+
+for(const width of [1440,360])test('filter custom color management at '+width+'px',async({page})=>{
+ await page.setViewportSize({width,height:900});
+ await page.goto(entry+'&grid-review=1&palette-demo');
+ const color=page.getByRole('button',{name:'色系',exact:true});await color.click();
+ const panel=page.getByRole('group',{name:'筛选花型色系',exact:true});
+ await expect(panel).toBeVisible();
+ await panel.getByRole('button',{name:'管理自定义色系'}).click();
+ await expect(panel.getByRole('button',{name:'删除自定义色系 蓝色'})).toHaveCount(0);
+ const name=panel.getByRole('textbox',{name:'添加自定义色系'});
+ await name.fill('水漾蓝测试');
+ await panel.getByLabel('选择自定义色值').fill('#779db4');
+ await panel.getByRole('button',{name:'添加',exact:true}).click();
+ await expect(panel.getByRole('button',{name:'删除自定义色系 水漾蓝测试'})).toBeVisible();
+ await page.screenshot({path:proof+'filter-color-manage-'+width+'.png'});
+ await panel.getByRole('button',{name:'返回色系筛选'}).click();
+ const option=panel.getByRole('button',{name:'水漾蓝测试',exact:true});
+ await expect(option).toBeVisible();await expect(option).toHaveAttribute('aria-pressed','false');
+ await option.click();await expect(option).toHaveAttribute('aria-pressed','true');
+ await panel.getByRole('button',{name:'管理自定义色系'}).click();
+ await panel.getByRole('button',{name:'删除自定义色系 水漾蓝测试'}).click();
+ const dialog=page.getByRole('alertdialog',{name:'删除自定义色系「水漾蓝测试」？'});
+ await expect(dialog).toBeVisible();
+ await dialog.getByRole('button',{name:'删除色系'}).click();
+ await expect(dialog).toBeHidden();
+ await expect(page.getByRole('group',{name:'已选色系',exact:true})).toHaveCount(0);
+ if(await panel.isVisible())await page.keyboard.press('Escape');
+ await color.click();await expect(panel.getByRole('button',{name:'水漾蓝测试',exact:true})).toHaveCount(0);
+ await expect(panel.getByRole('button',{name:'蓝色',exact:true})).toBeVisible();
+});
+
+for(const width of [1440,360])test('production color dictionary displays all fifteen swatches at '+width+'px',async({page})=>{
+ await page.setViewportSize({width,height:900});
+ await page.goto(entry+'&grid-review=1&palette-demo&legacy-colors');
+ await page.getByRole('button',{name:'色系',exact:true}).click();
+ const panel=page.getByRole('group',{name:'筛选花型色系',exact:true});
+ const tags=panel.locator('.fu-tag');
+ await expect(tags).toHaveCount(15);
+ await expect(tags.locator('.pattern-swatch')).toHaveCount(15);
+ for(const name of ['藏蓝','棕色','米色','米白','多彩']){
+  const tag=tags.filter({hasText:name});await expect(tag.locator('.pattern-swatch')).toHaveCount(1);
+  expect(await tag.locator('.pattern-swatch').evaluate(e=>getComputedStyle(e).backgroundColor!=='rgba(0, 0, 0, 0)'||getComputedStyle(e).backgroundImage!=='none')).toBe(true);
+ }
+ await expect(panel.getByRole('button',{name:'多色',exact:true})).toHaveCount(0);
+ await page.screenshot({path:proof+'production-color-swatches-'+width+'.png'});
 });

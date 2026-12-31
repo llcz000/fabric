@@ -7,8 +7,10 @@ import { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react
 import { FolderOpen, Grid2X2, List, Pencil, Plus, Search, X } from 'lucide-react';
 import type { CatalogTag } from './catalogModel';
 import {MasterColorMenu,ColorQuickEdit,masterColorPayload} from './PatternTagControls';
+import {Swatch} from './ColorFilter';
+import {ensureColorTag,previewCustomColorDeletion,deleteCustomColor} from './colorCatalog';
 import {saveMasterColorTags} from './patternModel';
-import { TopicFilterDropdown } from './TopicFilterDropdown';
+import { TopicFilterDropdown,resolveSelectedTopicLabels } from './TopicFilterDropdown';
 import {ensureTopicTag,resolvePresetTopicForFilter,previewCustomTopicDeletion,deleteCustomTopic} from './topicCatalog';
 import { uploadImageAsset } from '../../lib/imageAssets';
 import { cachedThumbnailUrls, createLatestRequestGuard, loadCatalogTags, resolveImageUrls } from './catalogModel';
@@ -146,6 +148,19 @@ export function PatternLibraryV2({apiFetch,canManage=false,initialView='grid',on
   setPendingTopics(ids=>ids.filter(id=>id!==tag.id));
   setFilters(current=>({...current,topicTagIds:current.topicTagIds.filter(id=>id!==tag.id),offset:0}));
   setRetry(value=>value+1);
+ };
+ const addCustomColorFilter=async(name:string,swatch:string)=>{
+  const tag=await ensureColorTag(apiFetch,colors??[],name,swatch);
+  setColors(items=>[...(items??[]).filter(item=>item.id!==tag.id),tag]);
+ };
+ const removeCustomColorFilter=async(tag:CatalogTag)=>{
+  const affected=await previewCustomColorDeletion(apiFetch,tag);
+  if(!await confirm({title:'删除自定义色系「'+tag.name+'」？',danger:true,confirmText:'删除色系',message:affected?'删除后将同步移除 '+affected+' 条色系关联记录，不影响其他标签、配色或图片。':'删除后此色系将从可选列表移除。'}))return;
+  await deleteCustomColor(apiFetch,tag,affected);
+  setColors(items=>(items??[]).filter(item=>item.id!==tag.id));
+  setPendingColors(ids=>ids.filter(id=>id!==tag.id));
+  setFilters(current=>({...current,colorTagIds:current.colorTagIds.filter(id=>id!==tag.id),offset:0}));
+  setRetry(n=>n+1);
  };
  useEffect(()=>{
   const ctrl=new AbortController();
@@ -345,7 +360,7 @@ export function PatternLibraryV2({apiFetch,canManage=false,initialView='grid',on
    <TopicFilterDropdown topics={topics} selected={pendingTopics} showChips={false}
     onToggle={id=>setPendingTopics(ids=>reducePatternFilters({...filters,topicTagIds:ids},{type:'topic',id}).topicTagIds)} onResolveMissing={resolveMissingPreset}
     onAddCustom={canManage?addCustomFilter:undefined} onArchiveCustom={canManage?removeCustomFilter:undefined}/>
-   {!!colors?.length&&<MasterColorMenu options={colors} selected={pendingColors} onChange={setPendingColors}/>}
+   {colors&&<MasterColorMenu options={colors} selected={pendingColors} onChange={setPendingColors} onAddCustom={canManage?addCustomColorFilter:undefined} onArchiveCustom={canManage?removeCustomColorFilter:undefined}/>}
    {miniappEnabled&&<div className="pattern-exhibition-filters">
     <select className="pattern-grid-sort" aria-label="筛选展出主题" value={filters.themeId??''} disabled={!themes}
      onChange={event=>dispatch({type:'theme',value:event.target.value})}>
@@ -395,6 +410,16 @@ export function PatternLibraryV2({apiFetch,canManage=false,initialView='grid',on
      disabled={loading||Boolean(error)||!themes||!page?.items.some(master=>master.isActive)} onClick={()=>startThemeEdit()}>
      <Pencil size={14} aria-hidden="true"/>编辑展出主题
     </button>}
+   </div>}
+   {!!(pendingTopics.length||pendingColors.length)&&<div className="pattern-filter-selection" role="group" aria-label="已选筛选条件">
+    {!!pendingTopics.length&&<div className="pattern-filter-selection-group" role="group" aria-label="已选题材">
+     <span>题材标签：</span><span className="pattern-tag-value">{resolveSelectedTopicLabels(topics,pendingTopics).map(tag=><span key={tag.id}>{tag.name}</span>)}</span>
+    </div>}
+    {!!pendingColors.length&&<div className="pattern-filter-selection-group" role="group" aria-label="已选色系">
+     <span>花型色系：</span><span className="pattern-tag-value">{pendingColors.map(id=>{
+      const tag=colors?.find(item=>item.id===id);return <span key={id}>{tag&&<Swatch {...tag}/>}{tag?.name??'色系 #'+id}</span>;
+     })}</span>
+    </div>}
    </div>}
   </FilterBar>
   {tagsError?<p role="status" className="text-xs text-amber-700">{tagsError}</p>:null}

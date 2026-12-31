@@ -8,7 +8,7 @@
  .v2-library-filters{border-color:var(--fu-shell-line)!important;border-radius:10px;padding:16px!important;gap:12px!important;font-size:14px;background:#fff}
  .v2-library-filters input:not([type=checkbox]){height:40px;width:180px;font-size:14px;border-color:var(--fu-shell-border)}
  .v2-pattern{padding:0!important;background:transparent!important;gap:16px!important}.v2-pattern h1{font-size:24px}.v2-pattern header button{min-height:40px}.v2-pattern [aria-label="题材标签"],.v2-pattern [aria-label="颜色标签"]{gap:8px;font-size:13px}.v2-pattern [aria-label="题材标签"]>span,.v2-pattern [aria-label="颜色标签"]>span{min-width:60px}.v2-pattern [aria-label="题材标签"] button,.v2-pattern [aria-label="颜色标签"] button{min-height:32px;padding:6px 12px}
- .v2-fabric{padding:0!important;background:transparent!important;gap:16px!important}.v2-fabric h1{font-size:24px}.v2-fabric table{font-size:14px}.v2-fabric table td span,.v2-fabric table td button{font-size:13px}.v2-fabric input:not([type=checkbox]){min-height:36px;font-size:14px}
+ .v2-fabric{padding:0!important;background:transparent!important;gap:16px!important}.v2-fabric h1{font-size:24px}.v2-fabric table{font-size:14px}.v2-fabric table td span,.v2-fabric table td button:not(.fu-button){font-size:13px}.v2-fabric input:not([type=checkbox],.fu-control){min-height:36px;font-size:14px}
  @media(max-width:639px){.v2-page-actions{width:100%;justify-content:flex-start;gap:6px}.v2-page-actions button{font-size:13px;padding-inline:10px}.v2-fabric label:has(input[aria-label^="搜索"]){flex:1 1 145px;min-width:0}.v2-fabric input[aria-label^="搜索"]{width:100%;min-width:0}}
  .v2-shell{--v2-accent:var(--fu-shell-action);min-height:100vh;background:#f5f7fa;color:var(--fu-shell-ink);font-size:14px;line-height:1.5}
  .v2-shell button,.v2-shell input,.v2-shell select{touch-action:manipulation}
@@ -293,4 +293,23 @@
  .v2-card-data [data-card-field=actions]{grid-column:1/-1;margin-top:8px;background:transparent}
  .v2-card-data [data-card-field=actions]>div{justify-content:flex-end}
  .v2-card-data .v2-sample-tile{width:calc((100% - 20px)/3)}
+}
+
+/* Phone fabric editor: same draft and controls, no horizontal scrolling to enter or save specs. */
+@media screen {
+ .v2-fabric-phone-editor{width:calc(100vw - var(--fu-space-3) * 2);max-height:calc(100dvh - var(--fu-space-3) * 2)}
+ .v2-fabric-phone-editor header,.v2-fabric-phone-editor .fu-body,.v2-fabric-phone-editor footer{padding-inline:var(--fu-space-3)}
+ .v2-fabric-phone-editor .fu-body{min-height:0;overscroll-behavior:contain}
+ .v2-fabric-phone-fields{display:grid;gap:var(--fu-space-3)}
+ .v2-fabric-phone-fields .fu-field{min-width:0}
+ .v2-fabric-phone-fields .fu-control{min-height:var(--fu-touch-height);font-size:var(--fu-phone-input)}
+ .v2-fabric-phone-weight{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--fu-space-2)}
+ .v2-fabric-phone-weight>.fu-field:only-child{grid-column:1/-1}
+ .v2-fabric-phone-editor :is(.fu-button,[data-dialog-dismiss]){min-height:var(--fu-touch-height)}
+ .v2-fabric-phone-editor [data-dialog-dismiss]{min-width:var(--fu-touch-height)}
+ .v2-fabric-phone-footer{padding-bottom:max(var(--fu-space-3),env(safe-area-inset-bottom));justify-content:flex-end}
+ .v2-fabric-phone-footer .fu-button[data-variant=primary]{order:2;flex:1}
+ .v2-fabric-phone-footer .fu-button[data-variant=quiet]{order:1}
+ .v2-fabric-phone-note{font-size:var(--fu-caption);color:var(--fu-muted);margin-top:-8px}
+ .v2-fabric-phone-error{font-size:var(--fu-caption);color:var(--fu-danger);overflow-wrap:anywhere}
 }

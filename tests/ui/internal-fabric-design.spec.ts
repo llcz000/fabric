@@ -1,4 +1,5 @@
 import {test,expect} from '@playwright/test';
+import {checkFieldBaseline,themeColor} from './control-baseline';
 test('fabric library actual V2 component removes redundant intro, filters by name, shows reset only when needed',async({page})=>{
  await page.goto('/tools/ui-preview/entries/ui-ux-internal-fabrics.html',{waitUntil:'domcontentloaded'});
  await expect(page.getByRole('heading',{name:'面料库',exact:true})).toBeVisible();
@@ -23,6 +24,19 @@ test('桌面面料库固定全部字段，保留行内编辑和删除确认',asy
  const edit=page.getByRole('button',{name:'编辑'}).first();
  await edit.click();
  await expect(page.getByRole('button',{name:'保存',exact:true})).toBeVisible();
+ const draft=page.locator('tbody tr').filter({has:page.getByRole('button',{name:'保存',exact:true})});
+ const fields=draft.locator('input,select');
+ await expect(fields).toHaveCount(8);
+ for(const field of await fields.all()){
+  await expect(field).toHaveClass(/fu-control/);
+  await expect(field).toHaveCSS('height','40px');
+  await expect(field).toHaveCSS('font-size','14px');
+ }
+ await checkFieldBaseline(draft);
+ const save=draft.getByRole('button',{name:'保存',exact:true}),cancel=draft.getByRole('button',{name:'取消',exact:true});
+ await expect(save).toHaveClass(/fu-button/);await expect(save).toHaveCSS('background-color',await themeColor(page,'primary'));
+ await expect(cancel).toHaveClass(/fu-button/);await expect(cancel).toHaveAttribute('data-variant','quiet');
+ await expect(save).toHaveCSS('height','40px');await expect(cancel).toHaveCSS('height','40px');
  await page.screenshot({path:'artifacts/ui-ux-pilot/fabric-library-design-edit.png',fullPage:true});
  await page.getByRole('button',{name:'取消',exact:true}).click();
  await expect(page.getByRole('checkbox',{name:'包含停用'})).toHaveCount(0);
@@ -43,4 +57,66 @@ test('fabric page 390px layout scrolls table internally without full document ov
  const widths=await page.evaluate(()=>({client:document.documentElement.clientWidth,scroll:document.documentElement.scrollWidth}));
  expect(widths.scroll).toBeLessThanOrEqual(widths.client+1);
  await page.screenshot({path:'artifacts/ui-ux-pilot/fabric-library-design-mobile.png',fullPage:true});
+});
+test('管理员价格可编辑，业务员价格列和编辑框均不可见',async({page})=>{
+ const url='/tools/ui-preview/entries/ui-ux-internal-fabrics.html';
+ await page.goto(url,{waitUntil:'domcontentloaded'});
+ await expect(page.getByRole('columnheader',{name:'价格'})).toBeVisible();
+ await expect(page.getByText('18.50',{exact:true})).toBeVisible();
+ await page.getByRole('button',{name:'编辑',exact:true}).first().click();
+ const price=page.getByRole('textbox',{name:'价格',exact:true});
+ await expect(price).toHaveValue('18.5');
+ await price.fill('23.75');
+ await page.getByRole('button',{name:'保存',exact:true}).click();
+ await expect(page.getByText('23.75',{exact:true})).toBeVisible();
+ await page.goto(url+'?sales',{waitUntil:'domcontentloaded'});
+ await expect(page.locator('tbody tr')).toHaveCount(3);
+ await expect(page.getByRole('columnheader',{name:'价格'})).toHaveCount(0);
+ await expect(page.getByText('18.50',{exact:true})).toHaveCount(0);
+ await page.getByRole('button',{name:'编辑',exact:true}).first().click();
+ await expect(page.getByRole('textbox',{name:'价格',exact:true})).toHaveCount(0);
+ await expect(page.locator('tbody tr').first().locator('input,select')).toHaveCount(7);
+ await page.screenshot({path:'artifacts/ui-ux-pilot/fabric-library-sales-edit.png',fullPage:true});
+});
+
+for(const width of [360,390])test('phone fabric edit '+width+'px uses labeled touch controls and price role gating',async({page})=>{
+ await page.setViewportSize({width,height:800});
+ const url='/tools/ui-preview/entries/ui-ux-internal-fabrics.html';
+ await page.goto(url,{waitUntil:'domcontentloaded'});
+ await expect(page.locator('tbody tr')).toHaveCount(3);
+ await page.getByRole('button',{name:'编辑',exact:true}).first().click();
+ const modal=page.getByRole('dialog',{name:'编辑面料'});
+ await expect(modal).toBeVisible();
+ const fields=modal.locator('input,select');
+ await expect(fields).toHaveCount(8);
+ const bounds=await modal.boundingBox();expect(bounds!.x).toBeGreaterThanOrEqual(0);expect(bounds!.x+bounds!.width).toBeLessThanOrEqual(width);
+ for(const field of await fields.all()){
+  await expect(field).toHaveClass(/fu-control/);await expect(field).toHaveCSS('font-size','16px');
+  expect((await field.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  const b=await field.boundingBox();expect(b!.x).toBeGreaterThanOrEqual(bounds!.x);expect(b!.x+b!.width).toBeLessThanOrEqual(bounds!.x+bounds!.width+1);
+ }
+ const price=modal.getByRole('textbox',{name:'价格',exact:true});
+ await expect(price).toHaveValue('18.5');await price.fill('19.25');
+ const save=modal.getByRole('button',{name:'保存',exact:true});expect((await save.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+ await page.screenshot({path:'artifacts/ui-ux-pilot/fabric-phone-admin-'+width+'.png'});
+ await save.click();await expect(modal).toBeHidden();await expect(page.getByText('19.25',{exact:true})).toBeVisible();
+ await page.goto(url+'?sales',{waitUntil:'domcontentloaded'});
+ await expect(page.getByRole('columnheader',{name:'价格'})).toHaveCount(0);
+ await page.getByRole('button',{name:'编辑',exact:true}).first().click();
+ await expect(modal).toBeVisible();await expect(modal.getByRole('textbox',{name:'价格'})).toHaveCount(0);
+ await expect(modal.locator('input,select')).toHaveCount(7);
+ await modal.getByRole('textbox',{name:'品名'}).fill('尚未保存');
+ await modal.getByRole('button',{name:'取消',exact:true}).click();
+ const confirm=page.getByRole('dialog',{name:/放弃尚未保存/});await expect(confirm).toBeVisible();
+ await confirm.getByRole('button',{name:'取消',exact:true}).click();
+ await expect(modal.getByRole('textbox',{name:'品名'})).toHaveValue('尚未保存');
+ await page.screenshot({path:'artifacts/ui-ux-pilot/fabric-phone-sales-'+width+'.png'});
+ await modal.getByRole('button',{name:'取消',exact:true}).click();
+ await confirm.getByRole('button',{name:'放弃编辑'}).click();await expect(modal).toBeHidden();
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth-document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
+ await page.getByRole('button',{name:'新增面料'}).click();
+ const create=page.getByRole('dialog',{name:'新增面料'});
+ await expect(create).toBeVisible();await expect(create.getByRole('textbox',{name:'价格'})).toHaveCount(0);
+ await expect(create.getByRole('combobox',{name:'克重单位'})).toHaveValue('gsm');
+ await create.getByRole('button',{name:'取消',exact:true}).click();await expect(create).toBeHidden();
 });

@@ -158,13 +158,13 @@ export function CreatePattern({apiFetch,onCancel,onSaved,onUpload,resolveImages}
      </div>
      <PatternTagField desktop={desktop} label="题材标签" selected={topics.filter(t=>topicIds.includes(t.id))}
       disabled={busy||tagsLoading||!!tagsError||!!progress.current.topicSaved}>
-       <TopicTagPicker desktop={desktop} apiFetch={apiFetch} ariaLabel="新增花型题材标签" options={topics} selected={topicIds} onChange={setTopicIds}
+       <TopicTagPicker tagLayout apiFetch={apiFetch} ariaLabel="新增花型题材标签" options={topics} selected={topicIds} onChange={setTopicIds}
         onTagCreated={tag=>setTopics(items=>[...items.filter(item=>item.id!==tag.id),tag])}
         disabled={busy||tagsLoading||!!tagsError||!!progress.current.topicSaved}/>
      </PatternTagField>
      <PatternTagField desktop={desktop} label="花型色系" colors selected={[...colors,...custom].filter(t=>colorIds.includes(t.id))}
       disabled={busy||tagsLoading||!!tagsError||!!progress.current.colorSaved}>
-       <ColorFilter tagLayout={desktop} custom={custom} onCustom={setCustom} ariaLabel="新增花型色系" options={colors} selected={colorIds} onChange={setColorIds}
+       <ColorFilter tagLayout custom={custom} onCustom={setCustom} ariaLabel="新增花型色系" options={colors} selected={colorIds} onChange={setColorIds}
         disabled={busy||tagsLoading||!!tagsError||!!progress.current.colorSaved}/>
      </PatternTagField>
      {tagsLoading&&<p role="status" className="pattern-create-note">正在读取题材标签…</p>}

@@ -24,7 +24,7 @@ function previewTopic(name:string){
  previewTopics.push(tag);
  return tag;
 }
-const palette:{id:string;name:string;dimension:string;isArchived:boolean;swatch?:string}[]=(location.search.includes('palette-demo')?
+const palette:{id:string;name:string;dimension:string;isArchived:boolean;swatch?:string}[]=(location.search.includes('legacy-colors')?['红色','橙色','黄色','绿色','蓝色','藏蓝','紫色','粉色','棕色','黑色','白色','灰色','米色','米白','多彩']:location.search.includes('palette-demo')?
  ['蓝色','红色','橙色','黄色','绿色','紫色','粉色','大地色','黑色','白色','灰色','多彩']:['蓝色'])
  .map((name,index)=>({id:String(31+index),name,dimension:'color',isArchived:false}));
 const all=Array.from({length:catalogSize},(_,i)=>{
@@ -135,7 +135,7 @@ const apiFetch=(async(input:RequestInfo|URL,init?:RequestInit)=>{
    return Response.json({...v,masterNo:m.masterNo});
   }
  }
- if(u.pathname==='/api/v2/tags'&&u.searchParams.get('dimension')==='color')return Response.json({items:palette});
+ if(u.pathname==='/api/v2/tags'&&u.searchParams.get('dimension')==='color')return Response.json({items:palette.filter(t=>!t.isArchived)});
  if(u.pathname.endsWith('/color-tags')&&init?.method==='PUT'){
   const master=all.find(m=>m.id===u.pathname.split('/').at(-2))!;
   const {tagIds,newColorTags,newColorHexes}=JSON.parse(String(init.body));
@@ -146,7 +146,23 @@ const apiFetch=(async(input:RequestInfo|URL,init?:RequestInit)=>{
   master.colorTags=palette.filter(t=>tagIds.includes(t.id));
   return Response.json({tagIds});
  }
- if(u.pathname==='/api/v2/tags'&&init?.method==='POST')return Response.json(previewTopic(JSON.parse(String(init.body)).name));
+ if(u.pathname==='/api/v2/tags'&&init?.method==='POST'){
+  const body=JSON.parse(String(init.body));
+  if(body.dimension==='color'){
+   const known=palette.find(tag=>tag.name===body.name);if(known)return Response.json(known);
+   const tag={id:String(1000+palette.length),name:body.name,dimension:'color',isArchived:false,swatch:body.swatch};palette.push(tag);return Response.json(tag);
+  }
+  return Response.json(previewTopic(body.name));
+ }
+ const tagAction=/^\/api\/v2\/tags\/(\d+)\/(impact|delete-color)$/.exec(u.pathname);
+ if(tagAction){
+  const tag=palette.find(item=>item.id===tagAction[1]);if(!tag)return new Response(null,{status:404});
+  const count=all.reduce((n,item)=>n+Number(item.colorTags.some(t=>t.id===tag.id))+item.versions.filter(v=>(v.colorTags as typeof palette).some(t=>t.id===tag.id)).length,0);
+  if(tagAction[2]==='impact')return Response.json({...tag,affectedCount:count});
+  const body=JSON.parse(String(init?.body));if(body.confirmAffectedCount!==count)return new Response(null,{status:409});
+  tag.isArchived=true;for(const item of all){item.colorTags=item.colorTags.filter(t=>t.id!==tag.id);for(const v of item.versions)v.colorTags=(v.colorTags as typeof palette).filter(t=>t.id!==tag.id) as typeof v.colorTags;}
+  return Response.json({...tag,affectedCount:count});
+ }
  if(u.pathname==='/api/v2/tags')return Response.json({items:previewTopics});
  if(u.pathname==='/api/v2/pattern-catalog/import-preview'){
   const targets=JSON.parse(String(init?.body)) as {masterNo:string;colorwayNo:number}[];

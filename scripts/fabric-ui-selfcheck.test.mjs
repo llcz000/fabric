@@ -93,6 +93,7 @@ test('pattern entry covers both new pattern fields and nested library with targe
   const plan=buildUiSelfcheckPlan(root,[prefix+file]);
   assert.deepEqual(plan.gaps,[]);
   assert.deepEqual(plan.affectedPages.map(p=>p.id),['patterns']);
-  assert.equal(plan.pageCases.filter(t=>t.file.endsWith('pattern-visual-polish.spec.ts')).length,file==='PatternWorkspaceV2.tsx'?2:0);
+  const titles=plan.pageCases.filter(t=>t.file.endsWith('pattern-visual-polish.spec.ts')).map(t=>t.title);
+  assert.deepEqual(titles,file==='PatternWorkspaceV2.tsx'?['rendered control baseline across pattern views and dialogs 1440','stable tag popovers, checkmarks, keyboard and pending drafts 1440']:['filter custom color management at 1440px','production color dictionary displays all fifteen swatches at 1440px']);
  }
 }));

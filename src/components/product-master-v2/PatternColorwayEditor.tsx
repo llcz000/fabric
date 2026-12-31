@@ -168,12 +168,12 @@ export function PatternColorwayEditor({
     </div>
     {canManage?<PatternTagField desktop={desktop} label="题材标签" disabled={working} pending={!!topicDraft}
      selected={topicDraft?topicOptions.filter(t=>topicDraft.includes(t.id)):master.topicTags}>
-     <TopicTagPicker desktop={desktop} pending={!!topicDraft} onRemoveDraft={id=>setCustom(list=>list.filter(t=>t.id!==id))} defer apiFetch={apiFetch} ariaLabel="修改题材标签" options={topicOptions}
+     <TopicTagPicker tagLayout pending={!!topicDraft} onRemoveDraft={id=>setCustom(list=>list.filter(t=>t.id!==id))} defer apiFetch={apiFetch} ariaLabel="修改题材标签" options={topicOptions}
       selected={topicDraft??master.topicTags.map(t=>t.id)} onChange={setTopicDraft} onTagCreated={tag=>setCustom(list=>[...list,tag])} disabled={working}/>
     </PatternTagField>:<div>题材标签　{asTags(master.topicTags)}</div>}
     {canManage?<PatternTagField desktop={desktop} label="花型色系" colors disabled={working||!colors} pending={!!colorDraft}
      selected={colorDraft?[...colorOptions,...customColors].filter(t=>colorDraft.includes(t.id)):assigned}>
-     <ColorFilter tagLayout={desktop} pending={!!colorDraft} custom={customColors} onCustom={setCustomColors} ariaLabel="修改花型色系" selected={colorDraft??assigned.map(t=>t.id)}
+     <ColorFilter tagLayout pending={!!colorDraft} custom={customColors} onCustom={setCustomColors} ariaLabel="修改花型色系" selected={colorDraft??assigned.map(t=>t.id)}
       onChange={setColorDraft} options={colorOptions} disabled={working||!colors}/>
     </PatternTagField>:<div>花型色系　<ColorNames tags={assigned}/></div>}
    </section>

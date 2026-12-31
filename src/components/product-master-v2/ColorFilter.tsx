@@ -10,8 +10,13 @@ export const swatches=new Map([
  ['黑色','#22252b'],['白色','#fff'],['灰色','#939aa5'],
  ['多彩','conic-gradient(#d44749 0 25%,#f4cc42 25% 50%,#409568 50% 75%,#447bd7 75%)']
 ]);
+// Historical production dictionary names are display aliases, not additional protected presets.
+const legacySwatches=new Map([['藏蓝','#25395b'],['棕色','#8b5e3c'],['米色','#e7d5b6'],['米白','#f7f2e7'],['多色',swatches.get('多彩')!]]);
+export function resolveColorSwatch(name:string,swatch?:string){
+ return swatches.get(name)??(swatch&&/^#[a-f0-9]{6}$/i.test(swatch)?swatch:undefined)??legacySwatches.get(name);
+}
 export function Swatch({name,swatch}:{name:string;swatch?:string}){
- const background=swatches.get(name)??(swatch&&/^#[a-f0-9]{6}$/i.test(swatch)?swatch:undefined);
+ const background=resolveColorSwatch(name,swatch);
  return background?<span className="pattern-swatch" style={{background}} aria-hidden="true"/>:null;
 }
 const normalize=(name:string)=>name.trim().normalize('NFKC').toLowerCase().trim();

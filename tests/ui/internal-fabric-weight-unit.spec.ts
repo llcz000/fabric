@@ -6,8 +6,8 @@ test('weight unit and number remain fully visible when editing at desktop and na
   await page.goto('/tools/ui-preview/entries/ui-ux-internal-fabrics.html',{waitUntil:'domcontentloaded'});
   await expect(page.locator('tbody tr')).toHaveCount(3);
   await page.getByRole('button',{name:'编辑'}).first().click();
-  const row=page.locator('tbody tr').first();
-  const weightCell=row.locator('td').nth(3);
+  const row=viewport===390?page.getByRole('dialog',{name:'编辑面料'}):page.locator('tbody tr').first();
+  const weightCell=viewport===390?row.locator('.v2-fabric-phone-weight').first():row.locator('td').nth(3);
   const input=row.getByRole('textbox',{name:'克重数值'});
   const select=row.getByRole('combobox',{name:'克重单位'});
   await expect(input).toHaveValue('80');
@@ -23,9 +23,9 @@ test('weight unit and number remain fully visible when editing at desktop and na
   expect(rects.cell.width).toBeGreaterThanOrEqual(185);
   expect(rects.input.width).toBeGreaterThanOrEqual(69);
   expect(rects.select.width).toBeGreaterThanOrEqual(86);
-  expect(rects.input.left).toBeGreaterThanOrEqual(rects.cell.left+1);
+  expect(rects.input.left).toBeGreaterThanOrEqual(rects.cell.left+(viewport===390?0:1));
   expect(rects.select.left-rects.input.right).toBeGreaterThanOrEqual(5);
-  expect(rects.select.right).toBeLessThanOrEqual(rects.cell.right-1);
+  expect(rects.select.right).toBeLessThanOrEqual(rects.cell.right-(viewport===390?0:1));
   await select.scrollIntoViewIfNeeded();
   await expect(select).toBeVisible();
   await select.selectOption('mm');

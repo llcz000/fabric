@@ -198,7 +198,7 @@ if(mode==='--serve'||checking){
    await shot('palette');
    assert.equal(await p.locator('.theme-link').count(),0);
    assert.deepEqual(await theme(),baseline);
-   assert.deepEqual(ids.filter(id=>effective({},id)!=='通过'),['RowActions']);
+   assert.deepEqual(ids.filter(id=>effective({},id)!=='通过'),[]);
    for(const id of ['TagMultiSelect','ColorFilter'])assert.equal(effective({[id]:{state:'通过',version:revision(id)-1}},id),'通过');
    assert.equal(effective({TagMultiSelect:{state:'通过',version:3}},'TagMultiSelect'),'通过');
    assert.equal(effective({DetailGroup:{state:'通过',version:1}},'DetailGroup'),'通过');
@@ -376,6 +376,9 @@ if(mode==='--serve'||checking){
    const controls=rows.locator('.fu-row-actions button');
    assert.equal(await controls.count(),14);
    assert(await controls.evaluateAll(nodes=>nodes.every(b=>b.matches('.fu-button.fu-icon')&&b.getAttribute('aria-label')&&b.querySelector('svg')&&b.offsetWidth===40&&b.offsetHeight===40)));
+   assert(await controls.evaluateAll(nodes=>nodes.every(b=>b.getAttribute('data-variant')==='quiet'&&getComputedStyle(b).borderTopColor==='rgba(0, 0, 0, 0)')),'row icon buttons are visually borderless');
+   await rows.getByRole('button',{name:'编辑',exact:true}).first().hover();
+   assert.equal(await rows.getByRole('button',{name:'编辑',exact:true}).first().evaluate(b=>getComputedStyle(b).borderTopColor),'rgba(0, 0, 0, 0)');
    const edits=await rows.getByRole('button',{name:'编辑',exact:true}).evaluateAll(nodes=>nodes.map(n=>{
     const s=getComputedStyle(n);return [s.height,s.color,s.padding,s.fontSize].join('/');
    }));
@@ -399,6 +402,22 @@ if(mode==='--serve'||checking){
    await rows.getByText('常规',{exact:true}).click();
    await rows.screenshot({path:dir+'/row-actions.png'});
    checks.push('五页行操作同款、受限状态、菜单键盘与焦点恢复');
+   for(const width of [360,390]){
+    const phone=await browser.newPage({viewport:{width,height:844},hasTouch:true,isMobile:true});
+    try{await phone.goto(url+'#mobile-row-actions');
+     const area=phone.locator('#RowActions');await area.getByRole('group',{name:'面料库',exact:true}).waitFor();
+     assert(await area.locator('.fu-row-actions button').evaluateAll(nodes=>nodes.length===14&&nodes.every(b=>b.offsetWidth>=44&&b.offsetHeight>=44&&getComputedStyle(b).borderTopColor==='rgba(0, 0, 0, 0)')));
+     assert(await phone.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+     await area.getByRole('group',{name:'面料库',exact:true}).getByRole('button',{name:'编辑',exact:true}).tap();
+     await area.getByText('F002 · 人丝顺纡绉 · 编辑').waitFor();
+     await area.getByRole('button',{name:'产品库更多操作',exact:true}).tap();
+     const menu=area.getByRole('menu');await menu.waitFor();
+     assert(await menu.evaluate(el=>{const b=el.getBoundingClientRect();return b.left>=0&&b.right<=innerWidth+1;}));
+     await menu.getByRole('menuitem',{name:'分享'}).tap();await area.getByText('G0315-1 · 水漾蓝 · 分享').waitFor();
+     await phone.screenshot({path:dir+'/row-actions-phone-'+width+'.png',fullPage:true});
+    }finally{await phone.close();}
+   }
+   checks.push('手机行操作44px无边框、触屏菜单及无横向溢出');
    checks.push('确认与取消、通知重试、菜单键盘操作、分段切换');
    }
    if(want('概览与图片')){

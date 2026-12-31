@@ -54,12 +54,12 @@ function duplicate(e:unknown):never{
   throw new TagError('Tag name conflicts with an existing value',409);
  throw e;
 }
-export async function createSharedTag(pool:Pool,actor:AppPrincipal,dimension:TagDimension,name:unknown):Promise<SharedTag>{
+export async function createSharedTag(pool:Pool,actor:AppPrincipal,dimension:TagDimension,name:unknown,swatch?:unknown):Promise<SharedTag>{
  validDimension(dimension);const text=normalizeName(name);
+ if(swatch!==undefined&&(dimension!=='color'||typeof swatch!=='string'||!/^#[0-9a-f]{6}$/i.test(swatch)))throw new TagError('Invalid color swatch');
  try{return await tx(pool,actor,async db=>{
-  await db.query(
-   'INSERT INTO shared_tags(dimension,name,normalized_name) VALUES (?,?,?) ON DUPLICATE KEY UPDATE id=id',
-   [dimension,text.name,text.normalized]);
+  if(swatch!==undefined)await db.query('INSERT INTO shared_tags(dimension,name,normalized_name,color_hex) VALUES (?,?,?,?) ON DUPLICATE KEY UPDATE id=id',[dimension,text.name,text.normalized,swatch]);
+  else await db.query('INSERT INTO shared_tags(dimension,name,normalized_name) VALUES (?,?,?) ON DUPLICATE KEY UPDATE id=id',[dimension,text.name,text.normalized]);
   const [raw]=await db.query(
    'SELECT id,dimension,name,normalized_name,is_archived,color_hex FROM shared_tags WHERE dimension=? AND normalized_name=? FOR SHARE',
    [dimension,text.normalized]);
@@ -204,6 +204,23 @@ export async function deleteCustomTopicTag(pool:Pool,actor:AppPrincipal,tagId:st
   const before=await impact(db,raw);
   if(before.affectedCount!==confirmAffectedCount)throw new TagError('Tag usage changed; refresh the impact preview',409);
   await db.query('DELETE FROM pattern_master_tag_links WHERE tag_id=?',[tagId]);
+  await db.query('UPDATE shared_tags SET is_archived=1 WHERE id=?',[tagId]);
+  return {...before,isArchived:true};
+ });
+}
+
+/** Color dictionary maintenance is explicit: fixed colors are protected, all current and historical links are removed atomically only after impact confirmation. */
+const FIXED_COLOR_NAMES=new Set(['红色','橙色','黄色','绿色','蓝色','紫色','粉色','大地色','黑色','白色','灰色','多彩']);
+export async function deleteCustomColorTag(pool:Pool,actor:AppPrincipal,tagId:string,confirmAffectedCount:number):Promise<TagImpact>{
+ validId(tagId);
+ if(!Number.isSafeInteger(confirmAffectedCount)||confirmAffectedCount<0)throw new TagError('Impact confirmation required');
+ return tx(pool,actor,async db=>{
+  const raw=await getTag(db,tagId,true),tag=asTag(raw);
+  if(tag.dimension!=='color'||FIXED_COLOR_NAMES.has(tag.name))throw new TagError('Preset colors and topic tags cannot be deleted here');
+  const before=await impact(db,raw);
+  if(before.affectedCount!==confirmAffectedCount)throw new TagError('Tag usage changed; refresh the impact preview',409);
+  await db.query('DELETE FROM pattern_master_tag_links WHERE tag_id=?',[tagId]);
+  await db.query('DELETE FROM pattern_colorway_tag_links WHERE tag_id=?',[tagId]);
   await db.query('UPDATE shared_tags SET is_archived=1 WHERE id=?',[tagId]);
   return {...before,isArchived:true};
  });
