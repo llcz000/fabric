@@ -7,7 +7,9 @@ test('花型库桌面双分页位置与跳转',async({page})=>{
  const table=page.getByRole('table',{name:'花型母版列表'});
  await expect(top).toBeVisible();
  await expect(bottom).toBeVisible();
- expect(await top.evaluate(el=>el.getBoundingClientRect().bottom<=document.querySelector('table')!.getBoundingClientRect().top)).toBe(true);
+ await expect(table).toBeVisible();
+ const topBox=await top.boundingBox(),tableBox=await table.boundingBox();
+ expect(topBox&&tableBox&&topBox.y+topBox.height<=tableBox.y).toBe(true);
  await top.getByRole('textbox',{name:'目标页码'}).fill('4');
  await top.getByRole('button',{name:'跳转'}).click();
  await expect(bottom).toContainText('第 4 / 4 页');

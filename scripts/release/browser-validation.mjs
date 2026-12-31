@@ -258,7 +258,7 @@ export const desktopReviewInputs=Object.freeze({
  "tests/ui/library-pagination.spec.ts": "67426f932d0e3cc0c99dc03d3a47c8dfb1b6b8d0ff5b77ca042d79030e7f09bb",
  "tests/ui/miniapp-exhibition.spec.ts": "c41eb764972209f6b6d14c4af943bf17a510c061285d3eb3354435cb1e244f2f",
  "tests/ui/pattern-grid.spec.ts": "47bb99ba9c869d33b6c746ba3bb7f36c7da83817577a1d82be30bc834ed8c066",
- "tests/ui/pattern-pagination.spec.ts": "2659d348c61b3ab0dcad21a695f20d662b8ebc18d6bed9fdfa8525defdd299cb",
+ "tests/ui/pattern-pagination.spec.ts": "5e297ff2604e72f59e6f880d8c0f107ed74a6374c60668a51098741a94b90091",
  "tests/ui/pattern-visual-polish.spec.ts": "5c2e1bfe6b500a88bbe9ab508d4114ffcfc14084710807c895f43c67d5790d82",
  "tests/ui/product-image-grid.spec.ts": "de4f76555decb28ac095a3ec05c674095b35e95d1d2d4fefe505c953ef02c62a",
  "tests/ui/sample-directory.spec.ts": "145cacf3d82421bb5982cfa906fe376bed9740b724048538246217e87b3d8f45",
