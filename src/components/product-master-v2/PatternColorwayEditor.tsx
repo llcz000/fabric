@@ -1,3 +1,4 @@
+import {ActionMenu} from '../ui/fabric/Workspace';
 import {ColorFilter} from './ColorFilter';
 import {ImageUploadField} from './ImageUploadField';
 import {DialogDismissButton} from '../ui/DialogDismissButton';
@@ -186,10 +187,22 @@ export function PatternColorwayEditor({
      const preview=image?<PatternThumbnail key={url??image} url={url} hasImage alt={source?code:'新配色花型图'}
       onOpen={source&&onPreview&&image===source.patternImageAssetId?()=>onPreview(source):undefined}
       onRetry={onResolveThumbnail?()=>onResolveThumbnail(image):undefined}/>:null;
+     const editNote=(button:HTMLButtonElement)=>{
+      const card=button.closest('article')!;
+      patch(key,{showNote:true});
+      requestAnimationFrame(()=>card.querySelector<HTMLInputElement>('input:not([type=file])')?.focus());
+     };
+     const removeTile=()=>{
+      if(source)setConfirmRemove(source);
+      else setTiles(list=>list.filter(t=>t.key!==key));
+     };
      return <article key={key} aria-label={code} tabIndex={-1} ref={source&&source.id===initialVersionId?initialField:undefined}>
       <div className="flex items-center gap-2">
        <strong className="mr-auto break-all">{code}{!source&&'（预计）'}</strong>
-       {canManage&&!tile.removed&&<details className="pattern-tile-menu">
+       {canManage&&!tile.removed&&(desktop?<ActionMenu label={'更多操作 '+code} disabled={working} alignEnd actions={[
+        {label:remark?'编辑备注':'添加备注',onSelect:editNote},
+        {label:'删除配色',ariaLabel:'删除配色 '+code,danger:true,onSelect:removeTile}
+       ]}/>:<details className="pattern-tile-menu">
         <summary aria-label={'更多操作 '+code}><MoreHorizontal size={18}/></summary>
         <div>
          <button type="button" disabled={working} onClick={event=>{
@@ -206,7 +219,7 @@ export function PatternColorwayEditor({
            else setTiles(list=>list.filter(t=>t.key!==key));
           }}>删除配色</button>
         </div>
-       </details>}
+       </details>)}
       </div>
       {tile.removed?<div className="pattern-gallery-removed">待删除<button disabled={working} onClick={()=>patch(key,{removed:false})}>撤销删除</button></div>:<>
        {canManage&&onUploadPatternImage?<ImageUploadField label={source?'上传花型图 '+code:'新配色花型图'} prompt="上传花型图"

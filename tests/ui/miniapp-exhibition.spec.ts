@@ -173,7 +173,7 @@ test('花型主题和精选组合筛选跨视图保留，列表显示状态及�
  await theme.selectOption('1');
  await featured.selectOption('unselected');
  await expect(list.getByText('没有匹配的花型',{exact:false})).toBeVisible();
- await page.getByRole('button',{name:'看图',exact:true}).click();
+ await page.getByRole('button',{name:'平铺',exact:true}).click();
  await expect(theme).toHaveValue('1');
  await expect(featured).toHaveValue('unselected');
  await featured.selectOption('selected');

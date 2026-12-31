@@ -23,10 +23,11 @@ for(const width of [1440,360]){
   const table=page.getByRole('table');
   const grid=page.getByRole('list',{name:'产品花型图片'});
   const mode=bar.getByRole('group',{name:'产品库视图'});
+  if(width>=1024)await expect(mode.getByRole('button')).toHaveText(['平铺','列表']);
   const number=bar.getByRole('textbox',{name:'货号'});
   const name=bar.getByRole('textbox',{name:'品名'});
   const association=bar.getByRole('combobox',{name:'色卡关联'});
-  await expect(mode.getByRole('button',{name:'看图'})).toHaveAttribute('aria-pressed','true');
+  await expect(mode.getByRole('button',{name:width>=1024?'平铺':'看图'})).toHaveAttribute('aria-pressed','true');
   await expect(grid.getByRole('listitem').first()).toBeVisible();
   await mode.getByRole('button',{name:'列表'}).click();
   await expect(table.getByRole('row')).toHaveCount(51);
@@ -37,7 +38,7 @@ for(const width of [1440,360]){
   await expect.poll(()=>bar.evaluate(element=>element.getBoundingClientRect().top)).toBeCloseTo(0,0);
   await page.screenshot({path:screenshots+'list-'+width+'.png'});
 
-  await mode.getByRole('button',{name:'看图'}).click();
+  await mode.getByRole('button',{name:width>=1024?'平铺':'看图'}).click();
   await expect(grid.getByRole('listitem').first()).toContainText('G0076-1-F018');
   await expect(table).toHaveCount(0);
   await expect(page.getByRole('navigation',{name:'产品分页'})).toHaveCount(0);
@@ -84,7 +85,7 @@ for(const width of [1440,360]){
   await expect(table).toContainText('G0073-1-F018');
   await number.fill('NO-MATCH');
   await expect(page.getByText('没有匹配的产品，请调整或清空筛选条件。')).toBeVisible();
-  await mode.getByRole('button',{name:'看图'}).click();
+  await mode.getByRole('button',{name:width>=1024?'平铺':'看图'}).click();
   await expect(page.getByText('没有匹配的产品，请调整或清空筛选条件。')).toBeVisible();
  });
 }
@@ -92,7 +93,7 @@ for(const width of [1440,360]){
 // AC-179
 test('后续批次失败保留已载入图块，重试后跨批浏览并可查看缺图产品',async({page})=>{
  await page.goto(catalog+'&linkedNextError=1');
- await page.getByRole('button',{name:'看图',exact:true}).click();
+ await page.getByRole('button',{name:'平铺',exact:true}).click();
  const grid=page.getByRole('list',{name:'产品花型图片'});
  const tiles=grid.getByRole('listitem');
  await expect(tiles).toHaveCount(50);

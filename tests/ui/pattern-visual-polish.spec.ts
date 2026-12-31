@@ -301,7 +301,13 @@ test('unified gallery batches two pictures and saves tags, dimensions and remova
  await dialog.getByLabel('花型高度（cm）').fill('33');
  await dialog.getByLabel('自定义题材').fill('新题材');
  await dialog.getByText('添加题材',{exact:true}).click();
- const remove=dialog.getByLabel('删除配色 G0074-1');
+ const remove=dialog.getByRole('menuitem',{name:'删除配色 G0074-1'});
+ const more=dialog.getByLabel('更多操作 G0074-1');
+ await expect(more).toHaveAttribute('aria-haspopup','menu');
+ await more.click();
+ await expect(dialog.getByRole('menu')).toBeInViewport({ratio:1});
+ await page.keyboard.press('Escape');
+ await expect(more).toBeFocused();
  await dialog.getByLabel('更多操作 G0074-1').click();
  await remove.click();
  await page.getByText('标记待删除').click();

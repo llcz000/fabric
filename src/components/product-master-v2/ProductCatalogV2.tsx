@@ -1,5 +1,5 @@
 import {Button,SearchInput} from '../ui/fabric';
-import {DataTable,FilterBar} from '../ui/fabric/Workspace';
+import {SegmentedControl,useDesktopControls,viewModeItems,DataTable,FilterBar} from '../ui/fabric/Workspace';
 import './patternWorkspace.css';
 import {ActionIcon} from './ActionIcon';
 import {CatalogExportButton} from './CatalogExportButton';
@@ -261,6 +261,7 @@ export function ProductCatalogV2({apiFetch,canManage=false,allowExport=true,init
  const [page,setPage]=useState<CatalogPage|null>(null),[busy,setBusy]=useState(false);
  const [gridTotal,setGridTotal]=useState<number>();
  useEffect(()=>setGridTotal(undefined),[filters]);
+ const desktop=useDesktopControls();
  const [view,setView]=useState<'list'|'grid'>(linkedPreview&&filters.productId?'grid':initialView);
  const [openProductId,setOpenProductId]=useState(linkedPreview?filters.productId:undefined);
  const [failure,setFailure]=useState(''),[retry,setRetry]=useState(0);
@@ -393,10 +394,12 @@ export function ProductCatalogV2({apiFetch,canManage=false,allowExport=true,init
       <option value="">原顺序</option><option value="numberAsc">花型号升序</option><option value="numberDesc">花型号降序</option>
      </select>
     </label>
+    {desktop?<SegmentedControl<'grid'|'list'> label="产品库视图" value={view} items={viewModeItems()}
+     onChange={next=>{setView(next);onViewChange?.(next);}}/>:
     <div className="pattern-view-switch max-sm:ml-auto" role="group" aria-label="产品库视图">
      <button type="button" aria-pressed={view==='list'} onClick={()=>{setView('list');onViewChange?.('list');}}><List size={16} aria-hidden="true"/>列表</button>
      <button type="button" aria-pressed={view==='grid'} onClick={()=>{setView('grid');onViewChange?.('grid');}}><Grid2X2 size={16} aria-hidden="true"/>看图</button>
-    </div>
+    </div>}
    </div>
   </FilterBar>
 

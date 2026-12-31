@@ -1,5 +1,5 @@
 import {SearchInput} from '../ui/fabric';
-import {SegmentedControl,useDesktopControls,DataTable,ChoiceDialog,FilterBar,TileGrid} from '../ui/fabric/Workspace';
+import {SegmentedControl,useDesktopControls,viewModeItems,DataTable,ChoiceDialog,FilterBar,TileGrid} from '../ui/fabric/Workspace';
 import {PatternTile} from '../product-master-v2/PatternTile';
 import {ActionIcon} from '../product-master-v2/ActionIcon';
 import React,{useCallback,useEffect,useRef,useState} from 'react';
@@ -190,7 +190,7 @@ export default function ProductSelectorDialog({
      <button type="button" onClick={()=>{setInputName('');setInputNo('');setFilters({productNo:'',fabricName:''});resetResults();firstInput.current?.focus();}}>清除</button>
     </div>
     {desktop?<SegmentedControl<'grid'|'list'> label="选品视图" value={view} onChange={changeView}
-     items={[{value:'grid',label:'平铺'},{value:'list',label:'列表'}]}/>:
+     items={viewModeItems()}/>:
     <div className="pattern-view-switch inline-flex items-center justify-self-end" role="group" aria-label="选品视图">
      <button type="button" aria-pressed={view==='list'} onClick={()=>changeView('list')}><List size={16} aria-hidden="true"/>列表</button>
      <button type="button" aria-pressed={view==='grid'} onClick={()=>changeView('grid')}><Grid2X2 size={16} aria-hidden="true"/>看图</button>

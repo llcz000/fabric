@@ -1,5 +1,5 @@
 import {SearchInput} from '../ui/fabric';
-import {FilterBar} from '../ui/fabric/Workspace';
+import {SegmentedControl,useDesktopControls,viewModeItems,FilterBar} from '../ui/fabric/Workspace';
 import {CardShareDialog} from '../customer-share/CardShareDialog';
 import { ActionIcon } from './ActionIcon';
 import {LayoutGrid,List,Search} from 'lucide-react';
@@ -32,6 +32,7 @@ function download(blob:Blob,filename:string){
 
 /** Standalone page. Assembly must supply the existing authenticated fetch; server still authorizes every call. */
 export function SampleCardLibraryV2({apiFetch,QrRenderer=SampleCardQr,onDownload=download,shareEnabled=false,resolveThumbnails,resolvePatternImages,initialQuery='',initialView='grid'}:SampleCardLibraryV2Props){
+ const desktop=useDesktopControls();
  const confirm=useConfirm();
  const resolveOriginal=useCallback<CatalogImageResolver>(
   (ids,variant,signal)=>resolvePatternImages?resolvePatternImages(ids,variant,signal):resolveImageUrls(apiFetch,ids,variant,signal),[apiFetch,resolvePatternImages]);
@@ -138,10 +139,12 @@ export function SampleCardLibraryV2({apiFetch,QrRenderer=SampleCardQr,onDownload
      onChange={event=>{setSort(event.target.value as typeof sort);setOffset(0);}}>
      <option value="newest">最近新增</option><option value="numberAsc">编号升序</option><option value="numberDesc">编号降序</option>
     </select>}
+    {desktop?<SegmentedControl<'grid'|'list'> label="色卡视图" value={view} items={viewModeItems()} className="ml-auto"
+     onChange={next=>{if(next==='grid'&&view==='list'){setBusy(false);setError('');}setView(next);}}/>:
     <div className="card-view-options" role="group" aria-label="色卡视图">
      <button type="button" aria-pressed={view==='list'} onClick={()=>setView('list')}><List size={16} aria-hidden="true"/>列表</button>
      <button type="button" aria-pressed={view==='grid'} onClick={()=>{if(view==='list'){setBusy(false);setError('');setView('grid');}}}><LayoutGrid size={15} aria-hidden="true"/>看图</button>
-    </div>
+    </div>}
    </FilterBar>
    {selecting&&<div className="card-export-controls" role="group" aria-label="导出 Excel">
     <span role="status">已选 {selectedIds.length} 张</span>

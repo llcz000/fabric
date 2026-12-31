@@ -5,7 +5,7 @@
 }
 @media(min-width:768px){
  .prd-library.v2-catalog .v2-catalog-filters{padding:12px!important;gap:10px!important}
- .prd-library :is(.v2-catalog-actions,.v2-catalog-filters) :is(button,select,input:not([type=checkbox])){height:40px!important;min-height:40px;font-size:14px;border-radius:8px}
+ .prd-library :is(.v2-catalog-actions,.v2-catalog-filters) :is(button,select,input:not([type=checkbox])):not(:where([data-fu="segments"] button)){height:40px!important;min-height:40px;font-size:14px;border-radius:8px}
  .prd-library .pattern-view-switch{height:40px;padding:0;border:0;box-shadow:inset 0 0 0 1px var(--prd-line)}
  .prd-library .pattern-view-switch button{padding:0 14px}
  .prd-library .v2-catalog-actions button{display:inline-flex;align-items:center;padding-block:0}

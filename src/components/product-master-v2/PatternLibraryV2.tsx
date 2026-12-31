@@ -1,5 +1,5 @@
 import {SearchInput} from '../ui/fabric';
-import {SegmentedControl,useDesktopControls,FilterBar} from '../ui/fabric/Workspace';
+import {SegmentedControl,useDesktopControls,viewModeItems,FilterBar} from '../ui/fabric/Workspace';
 import './patternWorkspace.css';
 import {patternExhibitionTriggerId} from './patternModel';
 import { ActionIcon } from './ActionIcon';
@@ -371,7 +371,7 @@ export function PatternLibraryV2({apiFetch,canManage=false,initialView='grid',on
      <option value="newest">最新</option><option value="numberAsc">编号升序</option><option value="numberDesc">编号降序</option>
     </select>}
     {desktop?<SegmentedControl<'grid'|'list'> label="花型库视图" value={view} onChange={setView}
-     items={[{value:'grid',label:'平铺',disabled:editingThemes},{value:'list',label:'列表'}]}/>:
+     items={viewModeItems(editingThemes)}/>:
     <div className="pattern-view-switch" role="group" aria-label="花型库视图">
      <button type="button" aria-pressed={view==='list'} onClick={()=>setView('list')}><List size={16} aria-hidden="true"/>列表</button>
      <button type="button" aria-pressed={view==='grid'} disabled={editingThemes} onClick={()=>setView('grid')}><Grid2X2 size={16} aria-hidden="true"/>看图</button>

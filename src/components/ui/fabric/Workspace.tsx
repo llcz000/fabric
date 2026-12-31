@@ -47,8 +47,10 @@ export function useDesktopControls(){
  return React.useSyncExternalStore(subscribeDesktop,()=>typeof window!=='undefined'&&!!window.matchMedia?.(desktopQuery).matches,()=>false);
 }
 
-type MenuAction={label:string;ariaLabel?:string;danger?:boolean;onSelect:()=>void};
-export function ActionMenu({actions,menuClassName}:{actions:MenuAction[];menuClassName?:string}){
+type MenuAction={label:string;ariaLabel?:string;danger?:boolean;onSelect:(trigger:HTMLButtonElement)=>void};
+export function ActionMenu({actions,menuClassName,label="更多操作",disabled,alignEnd}:{
+ actions:MenuAction[];menuClassName?:string;label?:string;disabled?:boolean;alignEnd?:boolean;
+}){
  const [open,setOpen]=useState(false);
  const root=useRef<HTMLDivElement>(null);
  function close(){
@@ -69,12 +71,16 @@ export function ActionMenu({actions,menuClassName}:{actions:MenuAction[];menuCla
    const index=list.indexOf(document.activeElement as HTMLButtonElement);
    list[(index+(event.key==='ArrowDown'?1:-1)+list.length)%list.length]?.focus();
   }}>
-  <Button variant="secondary" aria-label="更多操作" aria-expanded={open} aria-haspopup="menu" onClick={()=>setOpen(!open)}><Ellipsis size={18}/></Button>
-  {open&&<div className={menuClassName} role="menu" aria-label="更多操作">
+  <Button variant="secondary" disabled={disabled} aria-label={label} aria-expanded={open} aria-haspopup="menu" onClick={()=>setOpen(!open)}><Ellipsis size={18}/></Button>
+  {open&&!disabled&&<div style={alignEnd?{left:'auto',right:0}:undefined} className={menuClassName} role="menu" aria-label="更多操作">
    {actions.map(action=><button key={action.label} type="button" role="menuitem" aria-label={action.ariaLabel}
-    data-danger={action.danger} onClick={()=>{close();action.onSelect()}}>{action.label}</button>)}
+    data-danger={action.danger} onClick={event=>{close();action.onSelect(event.currentTarget)}}>{action.label}</button>)}
   </div>}
  </div>;
+}
+
+export function viewModeItems(disableGrid=false){
+ return [{value:'grid',label:'平铺',disabled:disableGrid},{value:'list',label:'列表'}] as const;
 }
 
 export function SegmentedControl<T extends string>({items,value,onChange,label,className}:{

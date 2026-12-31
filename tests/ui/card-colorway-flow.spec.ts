@@ -214,7 +214,9 @@ test('phone card library shows the whole card row and its colorways without hori
 test('card gallery scroll appends the next batch, keeps filters visible and table still offers pages',async({page})=>{
  await page.setViewportSize({width:1440,height:800});
  await page.goto('/tools/ui-preview/entries/ui-ux-internal-cards.html?sorting&scrollThumbnails&failNextGalleryBatch');
- await page.getByRole('button',{name:'看图',exact:true}).click();
+ const mode=page.getByRole('group',{name:'色卡视图'});
+ await expect(mode.getByRole('button')).toHaveText(['平铺','列表']);
+ await mode.getByRole('button',{name:'平铺',exact:true}).click();
  const filters=page.getByRole('search',{name:'色卡筛选'});
  const tiles=page.getByRole('list',{name:'色卡平铺'}).getByRole('listitem');
  await expect(tiles).toHaveCount(50);
