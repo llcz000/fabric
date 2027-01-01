@@ -1531,3 +1531,14 @@ test('statement settings requires its model, API tests and export UI and rejects
  ctx.current.files=ctx.current.files.filter(f=>!paths.includes(f.path));
  assert(selectBrowserValidation(ctx).unmappedMigrations?.includes('statement-settings'));
 });
+
+test('company settings and its companion keep controls, unit and registration checks',()=>{
+ const testFile='src/components/product-master-v2/useV2Company.test.ts';
+ const paths=['src/components/CompanyProfileEditor.tsx',testFile,'scripts/release/browser-validation.mjs','scripts/release/browser-validation.test.mjs'];
+ const ctx=context(paths);
+ for(const p of selectBrowserValidation(ctx).missingChecks??[])for(const m of [ctx.previous,ctx.current])if(!m.files.some(f=>f.path===p))m.files.push({path:p,sha256:'unchanged'});
+ const plan=selectBrowserValidation(ctx);
+ assert.equal(plan.mode,'scoped');assert(plan.profiles.includes('fabric-controls'));
+ assert(plan.unitFiles.includes(testFile));assert(plan.releaseChecks.includes('node'));
+ assert.equal(selectBrowserValidation(context([...paths,'src/unreviewed.ts'])).mode,'review');
+});

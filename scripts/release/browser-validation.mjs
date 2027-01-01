@@ -530,6 +530,7 @@ const fabricProfiles=[
   'src/components/ui/fabric/index.test.ts',
   'src/components/ui/fabric/index.tsx',
   'src/components/CompanyProfileEditor.tsx',
+  'src/components/product-master-v2/useV2Company.test.ts',
   'src/components/product-master-v2/V2Shell.tsx',
   'src/components/product-master-v2/V2MemberManager.tsx',
   'src/components/product-master-v2/selectionManagement.test.ts'],
@@ -1080,6 +1081,9 @@ export function selectBrowserValidation({root,previous,current,baselineReleaseId
  const toolingOnly=tooling.length===runtimeCode.length;
  // Registration may ship together with the next page edit. Keep the CLI's own checks mandatory.
  const queryRegistration=code.includes(queryQa)&&scopeRegistrationTools.every(p=>code.includes(p));
+ const settingsRegistration=code.includes('src/components/CompanyProfileEditor.tsx')&&
+  code.includes('src/components/product-master-v2/useV2Company.test.ts')&&
+  scopeRegistrationTools.every(file=>code.includes(file));
  const useToolChecks=statementMigration||productImages||productDeletion||selected.some(profile=>profile.id==='pattern-library')||imageAssets||toolingOnly;
  const releaseChecks=[...(tooling.length?['node']:[]),...(tooling.some(p=>migrationToolPaths.includes(p))?['python']:[]),
   ...selectedGovernance.map(check=>check.id)];
@@ -1137,7 +1141,7 @@ export function selectBrowserValidation({root,previous,current,baselineReleaseId
   ...(imageAssetPaths.includes(file)?['image-asset-ingestion']:[]),
   ...(useToolChecks&&tooling.includes(file)?['release-tooling']:[]),
   ...(queryRegistration&&file==='scripts/release/cli.mjs'?['release-tooling']:[]),
-  ...((sampleUiChange||dashboard||query||exhibitionOnly)&&scopeRegistrationTools.includes(file)?['release-tooling']:[]),
+  ...((settingsRegistration||sampleUiChange||dashboard||query||exhibitionOnly)&&scopeRegistrationTools.includes(file)?['release-tooling']:[]),
   ...(imageMigration&&(sharedImageSchema.includes(file)||fabricSchemaUnits.includes(file))?['product-image-schema']:[]),
   ...(registeringPrintScope&&scopeRegistrationTools.includes(file)?['document-print']:[]),
  ])}));
