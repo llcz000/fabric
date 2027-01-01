@@ -256,8 +256,8 @@ export async function statsScopedOrders(
 // belong to the browser list only. Do not restrict individual detail rows.
 export async function readStatement(db:Database,actor:AppPrincipal,filters:ScopedOrderFilters):Promise<import('../../src/lib/statement').Statement>{
  const {from,to,customer,type,settled}=filters;
- if(!customer?.trim()||!from||!to||from>to||settled!==false||type==='deposit')
-  throw new OrderSearchError('请指定客户、日期范围和未结清状态，仅支持样布和大货码单。');
+ if(!customer?.trim()||(from&&to&&from>to)||settled!==false||type==='deposit')
+  throw new OrderSearchError('请指定客户和未结清状态，仅支持样布和大货码单。');
  const scope=where(actor,filters,undefined,db.customerProfilesEnabled);
  const link=db.customerProfilesEnabled?'(SELECT customer_id FROM customer_order_links WHERE order_id=o.id LIMIT 1)':'NULL';
  const [raw]=await db.query(`SELECT o.id,o.order_no,o.order_date,o.template_type,o.total_amount,o.deposit,
@@ -290,5 +290,5 @@ export async function readStatement(db:Database,actor:AppPrincipal,filters:Scope
    color:String(r.color_no??''),pieces:num(r.pieces),meters:num(r.meters),loss:r.template_type==='bulk'?num(r.deduction_meters??0):0,
    price:num(r.unit_price),amount:num(r.amount)});
  }
- return {customer:name,from,to,orders};
+ return {customer:name,from:from??orders[0].date,to:to??orders.at(-1)!.date,orders};
 }

@@ -35,7 +35,6 @@ async function thumbnail(api:typeof fetch,id:string,signal:AbortSignal){
 }
 export async function loadStatement(api:typeof fetch,f:DocumentSearchFilters,signal:AbortSignal){
  if(!f.customer.trim())throw Error('请先填写对账客户。');
- if(!f.from||!f.to)throw Error('请选择完整的开单日期范围。');
  if(f.type==='deposit'||f.settled!=='false')throw Error('请选择未结清状态，仅支持样布和大货码单。');
  const params=documentSearchParams(f);
  params.delete('offset');params.delete('limit');
@@ -47,6 +46,8 @@ export async function loadStatement(api:typeof fetch,f:DocumentSearchFilters,sig
  if(!profile.ok)throw Error('无法读取最新开单设置。');
  const company=mapV2Company(await profile.json());
  const s:Statement=await response.json();
+ if(!Array.isArray(s.orders))throw Error('对账单数据不完整，请重试。');
+ if(!s.orders.length)throw Error('没有符合条件的未结清单据。');
  const images=new Map<string,string>();
  const queue=[...new Set(s.orders.flatMap(o=>o.lines.map(l=>l.asset).filter(Boolean)))];
  await Promise.all(Array.from({length:Math.min(6,queue.length)},async()=>{

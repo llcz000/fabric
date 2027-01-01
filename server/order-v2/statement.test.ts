@@ -47,6 +47,12 @@ test('statement reads scoped full orders, rejects ambiguous customers and never 
   const response=await fetch(url+'&limit=1&offset=3',auth);
   assert.equal(response.status,200);
   const s:Statement=await response.json();
+  assert.equal(s.from,'2027-01-01');assert.equal(s.to,'2027-01-31');
+  const auto=await (await fetch(url.replace('&from=2027-01-01&to=2027-01-31','')+'&limit=1&offset=3',auth)).json() as Statement;
+  assert.equal(auto.orders.length,26);assert.equal(auto.from,'2026-12-01');assert.equal(auto.to,'2027-01-01');
+  assert.equal(auto.orders[0].number,'N30');assert(!auto.orders.some(o=>['N26','N27','N28'].includes(o.number)));
+  const lower=await (await fetch(url.replace('&to=2027-01-31',''),auth)).json() as Statement;
+  assert.equal(lower.from,'2027-01-01');assert.equal(lower.to,'2027-01-01');
   assert.equal(s.orders.length,25);assert.equal(s.orders[0].deposit,0);
   assert.equal(s.orders[1].lines[0].asset,'pattern-01');
   assert.equal(s.orders[1].lines[1].asset,'');

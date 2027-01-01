@@ -28,6 +28,13 @@ export const statementStyles=`
 .st-page footer{margin:8px 0;line-height:1.5}
 .st-page footer>div:first-child{max-width:67%}
 .st-foot{border-top:1px solid #cbd8e5;color:#52667c;padding-top:6px;margin-top:8px;font-size:12px}
+@media screen and (max-width:600px){
+ .st-tools{left:0;max-width:100vw;box-sizing:border-box;flex-wrap:wrap;justify-content:flex-start;padding:10px 12px;gap:8px}
+ .st-tools strong{flex:1;white-space:nowrap}
+ .st-tools span{flex:0 0 100%;order:2;overflow-wrap:anywhere}
+ .st-tools span:empty{display:none}
+ .st-tools button{flex:none;white-space:nowrap}
+}
 @media print{
  @page{size:A4 landscape;margin:0}
  html:has(.st-view),body:has(.st-view){overflow:visible!important;height:auto!important;margin:0!important}

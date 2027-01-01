@@ -324,6 +324,7 @@ export function V2DocumentBrowser({apiFetch,role,companyProfile,initialFilters,r
 
  const [statement,setStatement]=useState<Data|null>(null);
  const [generating,setGenerating]=useState(false);
+ const [statementError,setStatementError]=useState('');
  useEffect(()=>{
   if(!generating)return;
   const request=activeAction.current;
@@ -334,18 +335,18 @@ export function V2DocumentBrowser({apiFetch,role,companyProfile,initialFilters,r
  const generate=async()=>{
   if(activeAction.current)return;
   const request=new AbortController();activeAction.current=request;
-  setGenerating(true);setActionError('');
+  setGenerating(true);setStatementError('');
   try{
    const data=await loadStatement(apiFetch,filters,request.signal);
    if(!request.signal.aborted)setStatement(data);
-  }catch(e){if(!request.signal.aborted)setActionError(e instanceof Error?e.message:'生成对账单失败');}
+  }catch(e){if(!request.signal.aborted)setStatementError(e instanceof Error?e.message:'生成对账单失败');}
   finally{if(activeAction.current===request){activeAction.current=null;setGenerating(false);}}
  };
  const controller=useRef<ReturnType<typeof createDocumentSearchController>|null>(null);
  useEffect(()=>{
   const next=createDocumentSearchController(apiFetch,setState);controller.current=next;
   const initial={...emptySearchFilters(),...initialFilters};setFilters(initial);setApplied(initial);setOffset(0);setLimit(20);setExpanded(null);setSelected(null);
-  setGenerating(false);setStatement(null);setAction(null);setActionError('');setActionBusy(false);setExporting(false);activeAction.current?.abort();activeAction.current=null;
+  setGenerating(false);setStatement(null);setStatementError('');setAction(null);setActionError('');setActionBusy(false);setExporting(false);activeAction.current?.abort();activeAction.current=null;
   setSaving(null);setSettleError('');void next.search(initial);return ()=>{settlementRequest.current?.abort();settlementRequest.current=null;next.dispose();activeAction.current?.abort();};
  },[apiFetch,role,initialFilters?.customer,initialFilters?.productName,initialFilters?.productNo,initialFilters?.productId,initialFilters?.colorNo,initialFilters?.type,initialFilters?.from,initialFilters?.to,initialFilters?.settled]);
  const search=(next:DocumentSearchFilters,nextOffset=0,nextLimit=limit)=>{
@@ -357,9 +358,9 @@ export function V2DocumentBrowser({apiFetch,role,companyProfile,initialFilters,r
  if(selected?.mode==='edit')return <V2DocumentWorkspace apiFetch={apiFetch} role={role} companyProfile={companyProfile} documentId={selected.id}
   onCancel={()=>setSelected(null)} onSaved={()=>{setSelected(null);search(applied,offset);}}/>;
  if(selected?.mode==='preview')return <V2DocumentPrintView apiFetch={apiFetch} documentId={selected.id} onBack={()=>setSelected(null)} backLabel="返回查询"/>;
- const apply=(next:DocumentSearchFilters)=>{setFilters(next);search(next);};
+ const apply=(next:DocumentSearchFilters)=>{setStatementError('');setFilters(next);search(next);};
  const reset=()=>apply({...emptySearchFilters(),productId:initialFilters?.productId});
- const update=(key:keyof DocumentSearchFilters,value:string)=>setFilters({...filters,[key]:value});
+ const update=(key:keyof DocumentSearchFilters,value:string)=>{setStatementError('');setFilters({...filters,[key]:value});};
  const open=(id:string,mode:'edit'|'preview')=>{setExpanded(null);setSelected({id,mode});};
  const PageSize=desktop?Select:'select';
  const pager=(label:string,className?:string)=>state.page&&(
@@ -377,10 +378,11 @@ export function V2DocumentBrowser({apiFetch,role,companyProfile,initialFilters,r
     <span className="text-xs text-slate-500">{role==='admin'?'查看全公司单据':'仅查看本人单据'}</span></div>
    <div className="flex items-center gap-3">
     <button className="text-xs text-slate-600" disabled={exporting} onClick={()=>void exportDocuments()}><ActionIcon name="download"/>{exporting?'正在导出…':role==='admin'?'导出全公司单据 JSON':'导出全部本人单据 JSON'}</button>
-    <Button variant="secondary" disabled={generating||exporting||!!saving||state.loading} onClick={generate}>{generating?'正在生成…':'生成对账单'}</Button>
+    <Button variant="secondary" disabled={generating||exporting||!!saving||state.loading||actionBusy} aria-busy={generating} onClick={generate}>{generating?'正在生成…':'生成对账单'}</Button>
     {onCreate&&<button className="dq-primary" onClick={onCreate}><Plus size={16}/>新增单据</button>}
    </div>
   </header>
+  {statementError&&<p role="alert" className="text-sm text-rose-800">{statementError}</p>}
   {applied.productId&&<strong className="text-sm">关联单据{referenceNo?' · '+referenceNo:''}</strong>}
   <Stats state={state}/>
   <FilterBar as="form" autoComplete="off" onSubmit={e=>{e.preventDefault();apply(filters);}}>

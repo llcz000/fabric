@@ -8,7 +8,7 @@ import type {DocumentStatsData} from '../../src/components/document-product-sele
 import type {CompanyProfile} from '../../src/types';
 import type {DocumentPrintModel} from '../../src/lib/documentPrintModel';
 
-const qa={settled:false,deleted:false,deletes:0,fail:false,rankUrl:'',failImages:false};
+const qa={settled:false,deleted:false,deletes:0,fail:false,rankUrl:'',failImages:false,statementRequests:0,statementUrl:'',statementFail:false,statementEmpty:false};
 const swatches=[
  new URL('./assets/miniapp/fabric-a.webp',import.meta.url).href,
  new URL('./assets/miniapp/fabric-b.webp',import.meta.url).href,
@@ -53,6 +53,13 @@ const apiFetch=(async(input,init)=>{
   qa.deleted=true;return json({deleted:true});
  }
  if(url==='/api/v2/documents/47/print-model?preview=1')return json(printModel);
+ if(url==='/api/company')return json({company_name:'示例面料公司'});
+ if(url.startsWith('/api/v2/documents/statement?')){
+  qa.statementRequests++;qa.statementUrl=url;
+  if(qa.statementFail)return json({error:'无法读取对账单，请重试。'},503);
+  const q=new URL(url,location.href).searchParams;
+  return json({customer:q.get('customer'),from:q.get('from')??'2026-10-01',to:q.get('to')??'2026-10-29',orders:qa.statementEmpty?[]:[{type:'bulk',date:'2026-10-29',number:'XS20261029-047',amount:200,deposit:20,lines:[{asset:'',name:'轻薄雪纺',color:'1',product:'G001-1-F018',meters:10,pieces:1,loss:0,price:20,amount:200}]}]});
+ }
  if(url.startsWith('/api/v2/documents/stats'))return json(stats);
  if(url.startsWith('/api/v2/customer-samples/selection-ranking')){
   qa.rankUrl=url;

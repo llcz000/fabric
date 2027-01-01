@@ -14,6 +14,7 @@ function fixture(fn){
  const root=fs.mkdtempSync(path.join(os.tmpdir(),'fabric-selfcheck-'));
  const put=(file,content)=>{fs.mkdirSync(path.dirname(path.join(root,file)),{recursive:true});fs.writeFileSync(path.join(root,file),content)};
  for(const p of desktopPages)for(const t of [...p.cases,p.cross])put(t.file,'');
+ put('tests/ui/document-delete.spec.ts','');
  put(pager,'export const LibraryPagination=()=>null;');
  put(base,'export const SearchInput=()=>null;');
  put('src/components/ui/fabric/RowActions.tsx','export const RowActions=()=>null;');
@@ -26,7 +27,8 @@ test('page change discovers actual aliased component uses, required placement an
  const p=buildUiSelfcheckPlan(root,[doc]);
  assert.deepEqual(p.componentIds,['DataTable','FilterBar','Pagination','RowActions','SearchInput']);
  assert.deepEqual(p.affectedPages.map(p=>p.id),['documents']);
- assert.equal(p.pageCases.length,2);assert.equal(p.crossCases.length,1);
+ assert.equal(p.pageCases.length,3);assert.equal(p.crossCases.length,1);
+ assert(p.pageCases.some(c=>c.title.startsWith('生成对账单：')));
  assert.deepEqual(p.gaps,[]);assert.equal(p.fullSuite,false);
 }));
 test('shared pagination change finds both callers but not unrelated pages or other components',()=>fixture(root=>{
@@ -38,7 +40,7 @@ test('shared pagination change finds both callers but not unrelated pages or oth
 test('missing required control cannot remove its placement case; unknown page blocks instead of widening',()=>fixture((root,put)=>{
  put(doc,"import {SearchInput} from '../ui/fabric'; import {FilterBar,DataTable} from '../ui/fabric/Workspace'; import {RowActions} from '../ui/fabric/RowActions'; export const D=()=> <><SearchInput/><FilterBar/><DataTable/><RowActions/></>;");
  const p=buildUiSelfcheckPlan(root,[doc]);
- assert.equal(p.pageCases.length,2);assert(p.componentIds.includes('Pagination'));
+ assert.equal(p.pageCases.length,3);assert(p.componentIds.includes('Pagination'));
  assert(p.gaps.some(g=>g.includes('缺少标准 Pagination')));
  assert.throws(()=>runUiSelfcheck(root,p),/范围未闭合/);
  const unknown='src/components/product-master-v2/NewPage.tsx';put(unknown,'export const P=()=>null');
@@ -59,7 +61,7 @@ test('execution uses exactly selected component group and browser titles; missin
  const p=buildUiSelfcheckPlan(root,[doc]),calls=[];
  const browser={stats:{unexpected:0,skipped:0,flaky:0},errors:[],suites:[{specs:[...p.pageCases,...p.crossCases].map(c=>({file:c.file.replace('tests/ui/',''),title:c.title,tests:[{status:'expected',results:[{status:'passed'}]}]}))}]};
  const run=argv=>{calls.push(argv);return {status:0,stdout:JSON.stringify(browser)}};
- assert.equal(runUiSelfcheck(root,p,{run}).checked.length,8);
+ assert.equal(runUiSelfcheck(root,p,{run}).checked.length,9);
  assert.deepEqual(calls[0],['tools/ui-preview/fabric-ui.mjs','--check','DataTable,FilterBar,Pagination,RowActions,SearchInput']);
  assert(calls[1].includes(p.pageCases[0].file));assert(calls[1].includes(p.crossCases[0].file));assert.equal(calls.length,2);
  browser.suites[0].specs.pop();

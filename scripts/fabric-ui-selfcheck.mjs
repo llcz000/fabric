@@ -131,6 +131,7 @@ export function buildUiSelfcheckPlan(root,files,{pages=desktopPages}={}){
    if(!info.uses.has(id))gaps.push(contract.id+' 缺少标准 '+id+'，不得因漏接而跳过用例');
   }
   for(const check of contract.cases)pageCases.push({...check,reason:contract.id+' 必备位置及行为或标准筛选入口'});
+  if(contract.id==='documents'&&direct.some(file=>/\/(V2DocumentBrowser|statementData)\./.test(file)))pageCases.push({file:'tests/ui/document-delete.spec.ts',title:'生成对账单：缺少筛选时在按钮旁提示，合法未结清筛选进入真实预览',reason:'单据查询实际生成入口、无日期范围、失败和返回'});
   if(contract.id==='patterns'&&direct.some(file=>/\/(PatternWorkspaceV2|PatternColorwayEditor|PatternTagControls|TopicTagPicker|ColorFilter|PatternTopicQuickEdit|TopicFilterDropdown|patternWorkspace)\./.test(file))){
    for(const title of ['rendered control baseline across pattern views and dialogs 1440','stable tag popovers, checkmarks, keyboard and pending drafts 1440']){
     pageCases.push({file:'tests/ui/pattern-visual-polish.spec.ts',title,reason:'花型新增、编辑、筛选及快捷修改的桌面控件'});
