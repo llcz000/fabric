@@ -7,13 +7,24 @@ export const migrationIds=['sample-contact-identity','sample-contact','sample-ca
 export function parseArgs(argv){
  const [first='help',...rest]=argv;const command=['--help','-h'].includes(first)?'help':first;if(!commands.has(command))throw Error('Unknown release command');
  if(command==='self-test'){
-  if(rest.length)throw Error('self-test takes no options and cannot deploy');
-  return {command:'plan',selfTest:true,migrations:[],rehearse:false};
+  // Self-test is the same approved scope, never a deployment command.
+  const out={command:'plan',selfTest:true,migrations:[],rehearse:false};
+  for(let i=0;i<rest.length;i+=2){const flag=rest[i],value=rest[i+1];
+   if(flag==='--confirm-regression'&&!out.regressionConfirmation&&/^[a-f0-9]{16}$/.test(value??''))out.regressionConfirmation=value;
+   else if(flag==='--regression-scope'&&!out.regressionScope&&validRegressionScopePath(value))out.regressionScope=value;
+   else throw Error('self-test accepts only an exact regression scope and confirmation; cannot deploy');
+  }return out;
  }
  const result={command,id:undefined,migrations:[],rehearse:false};
  if(command==='resume'&&rest.includes('--offsite-only')){
   rest.splice(rest.indexOf('--offsite-only'),1);result.offsiteOnly=true;
  }
+ const regressionScope=rest.indexOf('--regression-scope');
+ if(regressionScope>=0){const [,value]=rest.splice(regressionScope,2);if(!['plan','prepare','run'].includes(command)||!validRegressionScopePath(value))throw Error('Regression scope must be a reviewed JSON file under artifacts/release-scope-review');result.regressionScope=value;}
+ const regressionApproval=rest.indexOf('--confirm-regression');
+ if(regressionApproval>=0){const [,key]=rest.splice(regressionApproval,2);if(!['prepare','run'].includes(command)||!/^[a-f0-9]{16}$/.test(key??''))throw Error('Regression requires the separately confirmed scope key');result.regressionConfirmation=key;}
+ const inventory=rest.indexOf('--regression-inventory');
+ if(inventory>=0){if(command!=='plan')throw Error('Regression inventory is read-only');rest.splice(inventory,1);result.regressionInventory=true;}
  const summary=rest.indexOf('--summary');
  if(summary>=0&&command==='plan'){rest.splice(summary,1);result.summary=true;}
  const approval=rest.indexOf('--confirm-full-ui');
@@ -46,6 +57,8 @@ export function parseArgs(argv){
  if(result.reuseGalleryReview&&(!['plan','prepare','run'].includes(command)||result.id||result.migrations.length||result.rehearse||
    result.fromRelease||result.fullUi||result.quickUi||result.reusePrintReview||result.customerHistoryHotfix||result.retryPrepared||result.manualMiniappUi))
   throw Error('Gallery review reuse requires a new build on the reviewed release baseline');
+ if((result.regressionScope||result.regressionConfirmation)&&command==='run'&&result.id)throw Error('Regression options require a new candidate; prepared run is immutable');
+ if((result.regressionScope||result.regressionConfirmation)&&(result.fromRelease||result.retryPrepared||result.reusePrintReview||result.reuseGalleryReview))throw Error('Regression approval options cannot replace immutable reviewed artifact checks');
  if(command==='prune'&&(result.id||result.rehearse))throw Error('Prune accepts only --apply');
  if(!['help','test','plan','prepare','run','baseline','progress','prune'].includes(command)&&!result.id)throw Error('Release ID required');
  if((!['plan','prepare','run'].includes(command)||command==='run'&&result.id)&&(result.migrations.length||result.rehearse||result.fromRelease||result.quickUi||result.fullUi&&command!=='plan'))throw Error('Preparation flags require a new prepare/run');if(command==='plan'&&result.id)throw Error('Plan accepts options only');if(result.fullUi&&(result.quickUi||result.fromRelease))throw Error('--full-ui cannot combine with --quick-ui or artifact reuse');return result;
@@ -59,12 +72,49 @@ export function fullUiReview(plan,context,missingMigrations=[],pending=[]){
   plan.automaticReason??plan.reason,plan.requiredSpecs,plan.unitFiles,plan.postBuildScripts])).slice(0,16);
  return {blockers,needsUserConfirmation:plan.mode==='full',...(plan.mode==='full'&&!blockers.length?{confirmationKey:key}:{})};
 }
+export function validRegressionScopePath(value){
+ return typeof value==='string'&&/^artifacts\/release-scope-review\/[a-zA-Z0-9._-]+\.json$/.test(value)&&!value.includes('..');
+}
+// Bind to actual candidate bytes, not the source-manifest envelope changed by Git commit.
+export function regressionSourceIdentity(context){
+ const files=context.current.files.map(f=>[f.path,f.sha256]).sort(([a],[b])=>a.localeCompare(b));
+ return hash(JSON.stringify([context.baselineReleaseId,files]));
+}
+const caseKey=c=>c.file+'\0'+c.title+'\0'+c.priority;
+export function regressionReview(plan,context,missingMigrations=[],pending=[]){
+ const blockers=[...fullUiReview(plan,context,missingMigrations,pending).blockers];
+ const browser=['scoped','full'].includes(plan.mode);
+ const needsApproval=browser||Boolean(plan.unitFiles?.length||plan.postBuildScripts?.length||plan.releaseChecks?.length);
+ if(plan.mode==='scoped'&&(!plan.caseFilter||!Array.isArray(plan.requiredCases)||!plan.requiredCases.length))
+  blockers.push('Precise case review required: broad profile specs are candidates, not executable regression scope');
+ const cases=plan.regressionCases??[];
+ if(browser&&(!Array.isArray(plan.regressionCases)||!cases.length||new Set(cases.map(caseKey)).size!==cases.length||
+     cases.some(c=>!['p0','p1'].includes(c.priority)||!c.file||!c.title)))
+  blockers.push('Enumerated exact browser cases required before regression confirmation');
+ if(plan.mode==='scoped'&&plan.caseFilter&&cases.length){
+  const expected=[...(plan.priorities?.p0??[]).map(c=>({...c,priority:'p0'})),...(plan.requiredCases??[]).map(c=>({...c,priority:'p1'}))];
+  if(expected.length!==cases.length||expected.some(c=>!cases.some(a=>caseKey(a)===caseKey(c))))blockers.push('Listed browser cases differ from reviewed selection');
+ }
+ const scope={mode:plan.mode,reason:plan.reason,baselineReleaseId:context.baselineReleaseId,
+  sourceIdentity:regressionSourceIdentity(context),migrations:plan.migrations??[],
+  browserCases:cases,browserCasesToExecute:cases.filter(c=>!(plan.reusableBrowserCases??[]).some(r=>caseKey(r)===caseKey(c))),
+  reusableBrowserCases:plan.reusableBrowserCases??[],unitFiles:plan.unitFiles??[],postBuildScripts:plan.postBuildScripts??[],releaseChecks:plan.releaseChecks??[],
+  caseSources:plan.caseSources??[],review:plan.caseReview??null,rulesVersion:plan.rulesVersion};
+ const key=hash(JSON.stringify(scope)).slice(0,16);
+ return {regressionApprovalRequired:needsApproval,regressionBlockers:[...new Set(blockers)],regressionScope:scope,
+  ...(needsApproval&&!blockers.length?{regressionConfirmationKey:key}:{})};
+}
 export function requireBrowserApproval(plan,context,args){
  if(!plan)return;
  const review=fullUiReview(plan,context);
  if(review.blockers.length)throw Error('Repair missing release evidence first: '+review.blockers.join(', '));
  if(plan.mode==='full'&&(!args.fullUi||!review.confirmationKey||args.fullUiConfirmation!==review.confirmationKey))
   throw Error('Full browser run stopped. Run release plan --summary, repair scope and evidence, then obtain separate user confirmation for this candidate. Reason: '+(plan.automaticReason??plan.reason));
+ const regression=regressionReview(plan,context);
+ if(regression.regressionBlockers.length)throw Error('Regression stopped: '+regression.regressionBlockers.join(' | '));
+ if(regression.regressionApprovalRequired&&args.regressionConfirmation!==regression.regressionConfirmationKey)
+  throw Error('Regression stopped. Run release plan --summary, present exact scope to the user, wait for confirmation, then pass --confirm-regression KEY for this candidate.');
+ return regression.regressionApprovalRequired?{confirmationKey:regression.regressionConfirmationKey,sourceIdentity:regression.regressionScope.sourceIdentity}:null;
 }
 export function validateProfile(p){
  const keys=['name','url','production','stageRoot','backupRoot','process','recoveryProcess','starter','nginx','database','serverUuid','port','recoveryPort','sshConfig'];
@@ -154,8 +204,8 @@ export function scopeAcceptance(plan){
   result.skipped===0&&expected.every(e=>actual.some(a=>a.file===e.file&&a.title===e.title));
  const status=!result?'planned':result.reused?'reused':!result.executed?'not-executed':!plan.caseFilter?'case-filter-not-applied':
   matches?'matched':'unverified';
- return {reusedCases:result?.reused?result.passed:0,executedCases:result?.executed?result.passed:0,
-  reuseReason:result?.reuseReason,selfTest:result?.selfTest,status:plan.mode==='review'?'impact-review-required':status,caseSources:plan.caseSources,mode:plan.mode,reason:plan.automaticReason??plan.reason,profiles:plan.profiles,
+ return {reusedCases:result?.reused?result.passed:result?.reusedCasesCount??0,executedCases:result?.executed?result.executedCasesCount??result.passed:0,
+  reuseReason:result?.reuseReason,selfTest:result?.selfTest,status:plan.mode==='review'||plan.caseScopeStatus==='review-required'?'impact-review-required':status,caseSources:plan.caseSources,mode:plan.mode,reason:plan.automaticReason??plan.reason,profiles:plan.profiles,
   originalSpecCount:plan.originalSpecs?.length??null,selectedSpecCount:plan.specs?.length??null,
   excludedSpecs:plan.originalSpecs?.filter(file=>!plan.specs.includes(file)),
   expectedCases:expected.length||null,passed:result?.passed??null,skipped:result?.skipped??null,
@@ -177,7 +227,7 @@ function releaseReview(run,scope,phases,unattributedMs,overTarget,status){
   '必要性':{evidence:scope.reason&&plan?.changedFiles?.length?'按变更逐项核对':'待补充',
    reason:scope.reason,changedFiles:plan?.changedFiles??[],triggers,
    action:'说明每项检查对应的变更、风险及保留或删除依据'},
-  '重复性':{evidence:reuse?'已复用自测':noBrowser?'未安排浏览器检查':'待补充',
+  '重复性':{evidence:reuse?'已复用自测':scope.reusedCases>0?'已复用源身份匹配的逐用例证据':noBrowser?'未安排浏览器检查':'待补充',
    reused:scope.reusedCases,executed:scope.executedCases,reason:scope.reuseReason,
    previousAttempts:run.previousAttempts?.length??0,
    action:'对照自测与发布记录，列出重复项、重跑原因和耗时，未找到证据时不得断言没有重复'},

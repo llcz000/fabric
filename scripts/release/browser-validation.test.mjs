@@ -4,6 +4,7 @@ import path from 'node:path';
 import {readdirSync,mkdirSync,mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {createHash} from 'node:crypto';
+import {execFileSync} from 'node:child_process';
 import * as packageScope from './browser-validation.mjs';
 import {selectBrowserValidation,executeBrowserValidation,deletionGuidanceReviewedFiles,adminDocumentLookupReviewedFiles,manualSelectionReviewedFiles,patternSelectionReviewedFiles,documentProductPickerReviewedFiles,documentPickerContinuationReviewedFiles,releaseBasics} from './browser-validation.mjs';
 
@@ -1551,3 +1552,72 @@ test('company settings and its companion keep controls, unit and registration ch
  const plan=selectBrowserValidation(ctx);assert.equal(plan.mode,'scoped',JSON.stringify(plan));assert(plan.profiles.includes('fabric-settings-focus-and-footer'));assert(plan.specs.includes(spec));assert(plan.specs.includes('tests/ui/mobile-library-actions.spec.ts'));assert(plan.releaseChecks.includes('node'));
  ctx.current.files.find(f=>f.path===style).sha256='unreviewed';assert.equal(selectBrowserValidation(ctx).mode,'review');
  });
+
+test('company settings is a direct reusable exact-case contract rather than full shared profile',()=>{
+ const paths=['src/components/CompanyProfileEditor.tsx','src/components/product-master-v2/useV2Company.test.ts'];
+ const ctx=context(paths);
+ let plan=selectBrowserValidation(ctx);for(const p of plan.missingChecks??[])for(const m of [ctx.previous,ctx.current])if(!m.files.some(f=>f.path===p))m.files.push({path:p,sha256:'same'});
+ plan=selectBrowserValidation(ctx);assert.equal(plan.mode,'scoped');
+ const exact=packageScope.resolveRegressionScope(plan,ctx);assert.equal(exact.caseFilter,true);assert.equal(exact.requiredCases.length,4);
+ assert.equal(exact.originalSpecs.length,plan.specs.length);assert(exact.originalSpecs.length>exact.specs.length);assert.equal(exact.specs.length,3);
+ assert(exact.requiredCases.every(c=>c.file.endsWith('company-settings.spec.ts')));assert(exact.unitFiles.includes(paths[1]));
+ assert(!exact.specs.some(f=>f.includes('sample-directory')||f.includes('pattern-pagination')));
+});
+test('mixed shared changes cannot execute a broad profile; each file needs a case decision without fixed release hashes',()=>{
+ const settings='src/components/CompanyProfileEditor.tsx',shared='src/components/ui/fabric/fabric.css',ctx=context([settings,shared]);
+ let raw=selectBrowserValidation(ctx);for(const file of raw.missingChecks??[])for(const m of [ctx.previous,ctx.current])if(!m.files.some(x=>x.path===file))m.files.push({path:file,sha256:'same'});
+ raw=selectBrowserValidation(ctx);assert.equal(raw.mode,'scoped');
+ const unresolved=packageScope.resolveRegressionScope(raw,ctx);assert.equal(unresolved.caseScopeStatus,'review-required');assert(!unresolved.caseFilter);
+ const template=unresolved.caseReviewTemplate;
+ const cases=template.decisions.find(d=>d.file===settings).cases;
+ const focus={file:'tests/ui/acceptance-layout.spec.ts',title:'pattern original controls keyboard focus and preserves gallery navigation at 1440'};
+ const decisions=[{file:settings,reason:'Four actual settings entry and exception-state cases directly cover the editor.',cases},
+  {file:shared,reason:'Shared standard focus style on settings and representative actual pattern keyboard focus.',cases:[cases[0],focus]}];
+ const approval={...template,decisions};const plan=packageScope.resolveRegressionScope(raw,ctx,approval);
+ assert.equal(plan.requiredCases.length,5);assert.equal(plan.specs.length,4);assert(plan.originalSpecs.length>plan.specs.length);
+ assert(!plan.specs.some(f=>/sample-directory|customer-delete-address|pattern-grid/.test(f)));
+ assert.throws(()=>packageScope.resolveRegressionScope(raw,ctx,{...approval,decisions:decisions.slice(0,1)}),/Missing per-file/);
+ assert.throws(()=>packageScope.resolveRegressionScope(raw,ctx,{...approval,sourceIdentity:'stale'}),/not bound/);
+ assert.throws(()=>packageScope.resolveRegressionScope(raw,ctx,{...approval,decisions:[{...decisions[0],cases:cases.slice(0,1)},decisions[1]]}),/contract omitted/);
+ assert.throws(()=>packageScope.resolveRegressionScope({...raw,mode:'review'},ctx,approval),/cannot override/);
+});
+test('discovery must match exact approved file and title; duplicates and unexpected cases fail before execution',()=>{
+ const root=process.cwd(),case1={file:'tests/ui/company-settings.spec.ts',title:'input (focus)'};
+ const plan={mode:'scoped',caseFilter:true,priorities:{p0:releaseBasics,p1:[case1.file]},requiredCases:[case1],specs:[...smoke,case1.file]};
+ const build=cases=>({config:{rootDir:path.join(root,'tests/ui')},errors:[],suites:[{specs:cases.map(c=>({file:c.file.replace('tests/ui/',''),title:c.title,tags:c.priority==='p0'?['p0']:[],tests:[{expectedStatus:'passed'}]}))}]});
+ const expected=[...releaseBasics.map(c=>({...c,priority:'p0'})),{...case1,priority:'p1'}];
+ const discover=(exe,args)=>{assert(args.includes('--list'));const grep=new RegExp(args[args.indexOf('--grep')+1]);assert(grep.test('input (focus)'));assert(!grep.test('input focus'));return {status:0,stdout:JSON.stringify(build(expected))}};
+ assert.equal(packageScope.discoverRegressionCases(plan,{root,discover}).length,3);
+ const extra=[...expected,{file:case1.file,title:'unrelated business',priority:'p1'}];
+ assert.throws(()=>packageScope.discoverRegressionCases(plan,{root,discover:()=>({status:0,stdout:JSON.stringify(build(extra))})}),/exactly match/);
+ assert.throws(()=>packageScope.parseBrowserInventory(build([...expected,expected[2]]),root),/duplicate/);
+});
+
+test('source-bound developer proof reuses only matching P1 cases; remaining approved cases and P0 execute once',t=>{
+ const root=mkdtempSync(path.join(tmpdir(),'fabric-case-proof-'));t.after(()=>rmSync(root,{recursive:true,force:true}));
+ execFileSync('git',['init','-q'],{cwd:root});mkdirSync(path.join(root,'src'),{recursive:true});writeFileSync(path.join(root,'src/settings.ts'),'original');
+ const c1={file:'tests/ui/company-settings.spec.ts',title:'settings baseline',priority:'p1'};
+ const c2={file:'tests/ui/company-settings.spec.ts',title:'settings save error',priority:'p1'};
+ const basic=releaseBasics.map(c=>({...c,priority:'p0'}));
+ const raw=cases=>JSON.stringify({config:{rootDir:path.join(root,'tests/ui')},errors:[],stats:{expected:cases.length,skipped:0,unexpected:0,flaky:0},
+  suites:[{specs:cases.map(c=>({file:c.file.replace('tests/ui/',''),title:c.title,tags:c.priority==='p0'?['p0']:[],tests:[{status:'expected',results:[{status:'passed',duration:7}]}]}))}]});
+ const receiptKey='a'.repeat(64),receiptDir=path.join(root,'artifacts/fabric-ui-desktop/selfcheck/receipts');
+ mkdirSync(receiptDir,{recursive:true});const body={key:receiptKey,result:{checked:[{level:'page/cross-page',file:c1.file,title:c1.title}]}};
+ const digest=createHash('sha256').update(JSON.stringify(body)).digest('hex');writeFileSync(path.join(receiptDir,receiptKey+'.json'),JSON.stringify({...body,digest}));
+ const inputKey=packageScope.browserEvidenceInputKey(root);
+ const proof=packageScope.writeBrowserCaseEvidence(root,{inputKey,raw:raw([c1]),expected:[c1],receiptKey});
+ const plan={mode:'scoped',caseFilter:true,specs:[...smoke,c1.file],priorities:{p0:releaseBasics,p1:[c1.file]},requiredCases:[c1,c2].map(({file,title})=>({file,title})),
+  regressionCases:[...basic,c1,c2],regressionApproval:{confirmationKey:'fixture'},unitFiles:[],releaseChecks:[],postBuildScripts:[],migrations:[]};
+ const reuse=packageScope.reusableBrowserCases(root,plan);assert.equal(reuse.length,1);assert.equal(reuse[0].title,c1.title);assert.equal(reuse[0].evidence,proof);
+ plan.reusableBrowserCases=reuse;const calls=[];
+ const result=executeBrowserValidation(plan,{root,dir:root,run(_exe,args,options){calls.push(args);return raw([...basic,c2])}});
+ assert.equal(calls.length,1);
+ const grep=new RegExp(calls[0][calls[0].indexOf('--grep')+1]);assert(!grep.test(c1.title));assert(grep.test(c2.title));assert(grep.test('@p0'));
+ assert.equal(result.passed,4);assert.equal(result.reusedCasesCount,1);assert.equal(result.executedCasesCount,3);assert.equal(result.skipped,0);
+ assert.throws(()=>executeBrowserValidation({...plan,regressionApproval:undefined},{root,dir:root,run(){assert.fail('unconfirmed execution')}}),/confirmed scope binding/);
+ assert.throws(()=>executeBrowserValidation(plan,{root,dir:root,run(){return raw([...basic,c1,c2])}}),/extra or duplicate/);
+ writeFileSync(path.join(root,'src/settings.ts'),'changed');assert.deepEqual(packageScope.reusableBrowserCases(root,plan),[]);
+ assert.throws(()=>executeBrowserValidation(plan,{root,dir:root,run(){assert.fail('must not replace invalidated evidence without approval')}}),/proof changed/);
+ writeFileSync(path.join(root,'src/settings.ts'),'original');const corrupted=JSON.parse(readFileSync(path.join(root,proof),'utf8'));corrupted.raw+=' ';writeFileSync(path.join(root,proof),JSON.stringify(corrupted));
+ assert.throws(()=>packageScope.reusableBrowserCases(root,plan),/Corrupt browser case evidence/);
+});

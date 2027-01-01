@@ -5,6 +5,7 @@ import path from 'node:path';
 import {spawnSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {isDeepStrictEqual} from 'node:util';
+import {regressionSourceIdentity,validRegressionScopePath} from './core.mjs';
 
 export const releaseBasics=[
  {file:'tests/ui/internal-table-chrome.spec.ts',title:'shared column settings: keyboard escape closes and returns focus to trigger'},
@@ -1276,6 +1277,198 @@ export function selectBrowserValidation({root,previous,current,baselineReleaseId
  return result;
 }
 
+
+// Direct case ownership is a reusable contract for a page/component, not a release-ID exception.
+// Larger shared changes require reviewed per-file cases; candidate profiles never become execution scope by default.
+const settingsCases=[
+ '开单设置真实入口的标准边框、单图布局与操作',
+ '开单设置和控件库单图及输入框实际样式一致',
+ '开单设置必填校验、恢复预设及上传失败可以恢复',
+ '开单设置360px上传与吸底按钮完整可达',
+].map(title=>({file:'tests/ui/company-settings.spec.ts',title}));
+const directCaseContracts=new Map([...patternCases,
+ ...['src/components/CompanyProfileEditor.tsx','src/components/product-master-v2/useV2Company.test.ts','tests/ui/company-settings.spec.ts'].map(file=>[file,settingsCases])
+]);
+const nonBrowserAreas=new Set(['release-tooling','development-governance','registered-unit']);
+const caseId=c=>c.file+'\0'+c.title;
+const uniqueCases=cases=>[...new Map(cases.map(c=>[caseId(c),{file:c.file,title:c.title}])).values()];
+export function regressionImpactFiles(plan){
+ return (plan.impact??[]).filter(entry=>entry.areas.some(a=>!nonBrowserAreas.has(a))).map(entry=>entry.file).sort();
+}
+function exactReviewedCases(plan,sources,caseReview,context){
+ const requiredCases=uniqueCases([...(plan.requiredCases??[]),...sources.flatMap(s=>s.cases)]);
+ const known=new Set([...plan.specs,...profiles.flatMap(p=>p.specs)]),manifest=new Set(context.current.files.map(f=>f.path));
+ if(!requiredCases.length||requiredCases.some(c=>!known.has(c.file)||!manifest.has(c.file)||specialistSpecs.includes(c.file)||releaseBasics.some(b=>caseId(b)===caseId(c))))
+  throw Error('Reviewed scope requires known existing P1 cases; P0 is mandatory separately');
+ const files=sortedUnique(requiredCases.map(c=>c.file));
+ return {...plan,caseFilter:true,caseScopeStatus:'resolved',caseReview,caseSources:sources,originalSpecs:plan.originalSpecs??plan.specs,
+  requiredCases,specs:sortedUnique([...smoke,...files]),priorities:priorities(releaseBasics,files)};
+}
+export function resolveRegressionScope(plan,context,manual){
+ if(plan.mode!=='scoped'){
+  if(manual)throw Error('A case review cannot override unresolved impact, full or no-browser scope');
+  return plan;
+ }
+ if(plan.caseFilter){
+  if(manual)throw Error('Existing exact case contract cannot be overridden by manual scope');
+  return {...plan,caseScopeStatus:'resolved'};
+ }
+ const impacted=regressionImpactFiles(plan);
+ const sourceIdentity=regressionSourceIdentity(context);
+ if(manual){
+  if(manual.version!==1||manual.baselineReleaseId!==context.baselineReleaseId||manual.sourceIdentity!==sourceIdentity||!Array.isArray(manual.decisions))
+   throw Error('Case review is not bound to this exact baseline and candidate');
+  const decisions=new Map();
+  for(const d of manual.decisions){
+   if(!impacted.includes(d.file)||decisions.has(d.file)||typeof d.reason!=='string'||d.reason.trim().length<12||
+      !Array.isArray(d.cases)||!d.cases.length||d.cases.some(c=>typeof c.file!=='string'||typeof c.title!=='string'||!c.title.trim()))
+    throw Error('Each impacted file requires its own case coverage and concrete reason: '+d.file);
+   const titles=uniqueCases(d.cases);
+   if(titles.length!==d.cases.length)throw Error('Duplicate reviewed case within '+d.file);
+   if(d.file.startsWith('tests/ui/')&&d.file.endsWith('.spec.ts')&&!titles.some(c=>c.file===d.file))
+    throw Error('Changed browser spec must keep its own reviewed case: '+d.file);
+   // A direct registered contract cannot be silently weakened during review.
+   for(const c of directCaseContracts.get(d.file)??[])
+    if(!titles.some(a=>caseId(a)===caseId(c)))throw Error('Direct case contract omitted: '+c.title);
+   decisions.set(d.file,{file:d.file,reason:d.reason.trim(),cases:titles});
+  }
+  if(impacted.some(f=>!decisions.has(f)))throw Error('Missing per-file impact decisions: '+impacted.filter(f=>!decisions.has(f)).join(', '));
+  return exactReviewedCases(plan,impacted.map(f=>decisions.get(f)),{version:1,baselineReleaseId:context.baselineReleaseId,sourceIdentity,kind:'reviewed-case-scope'},context);
+ }
+ if(impacted.length&&impacted.every(f=>directCaseContracts.has(f))){
+  return exactReviewedCases(plan,impacted.map(file=>({file,reason:'Direct reusable case contract',cases:directCaseContracts.get(file)})),
+   {version:1,baselineReleaseId:context.baselineReleaseId,sourceIdentity,kind:'direct-case-contract'},context);
+ }
+ return {...plan,caseScopeStatus:'review-required',caseReviewTemplate:{version:1,baselineReleaseId:context.baselineReleaseId,sourceIdentity,
+  decisions:impacted.map(file=>({file,reason:'',cases:directCaseContracts.get(file)??[]}))}};
+}
+export function readRegressionScope(root,file){
+ if(!file)return undefined;
+ if(!validRegressionScopePath(file))throw Error('Unsafe regression scope path');
+ const base=path.resolve(root,'artifacts/release-scope-review'),full=path.resolve(root,file);
+ if(path.dirname(full)!==base||!fs.statSync(full).isFile()||fs.lstatSync(full).isSymbolicLink()||
+    path.dirname(fs.realpathSync(full))!==fs.realpathSync(base))throw Error('Invalid reviewed scope file');
+ return JSON.parse(fs.readFileSync(full,'utf8'));
+}
+// Execution and discovery use exactly the same selection grammar.
+export function browserSelectionArgs(plan){
+ const args=['--grep-invert',tagPattern('@p2')];
+ if(plan.mode==='scoped'){
+  const affected=plan.priorities.p1.map(file=>path.basename(file));
+  if(affected.some(file=>!/^[a-z0-9-]+[.]spec[.]ts$/.test(file)))throw Error('Browser validation: invalid affected spec name');
+  const matches=plan.caseFilter?plan.requiredCases.map(item=>tagPattern(item.title.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'))):
+   affected.map(file=>tagPattern(file.replaceAll('.','[.]')));
+  args.push('--grep',[tagPattern('@p0'),...matches].join('|'));
+ }
+ return args;
+}
+export function parseBrowserInventory(report,root){
+ if(!report||!Array.isArray(report.suites)||!Array.isArray(report.errors)||report.errors.length||
+   path.resolve(report.config?.rootDir??'')!==path.resolve(root,'tests/ui'))throw Error('Invalid Playwright discovery report');
+ const cases=[];
+ const visit=suites=>{for(const suite of suites??[]){
+  for(const spec of suite.specs??[]){
+   if(!Array.isArray(spec.tests)||spec.tests.length!==1||spec.tests[0].expectedStatus!=='passed')
+    throw Error('List contains skipped, duplicate/project-multiplied or invalid case: '+spec.title);
+   const file='tests/ui/'+String(spec.file).replaceAll('\\','/');
+   if(!/^tests\/ui\/[a-zA-Z0-9_./-]+\.spec\.ts$/.test(file)||file.includes('..')||typeof spec.title!=='string'||!spec.title.trim())
+    throw Error('Invalid listed browser case');
+   if(spec.tags?.includes('p2'))throw Error('Specialist case cannot be part of release list');
+   cases.push({file,title:spec.title,priority:spec.tags?.includes('p0')?'p0':'p1'});
+  }visit(suite.suites);
+ }};visit(report.suites);
+ if(!cases.length||new Set(cases.map(caseId)).size!==cases.length)throw Error('Empty or duplicate browser case inventory');
+ return cases;
+}
+export function discoverRegressionCases(plan,{root,execPath=process.execPath,discover=(exe,args)=>spawnSync(exe,args,{cwd:root,encoding:'utf8',timeout:30000,maxBuffer:20*1024*1024})}){
+ if(!['scoped','full'].includes(plan.mode))return [];
+ const args=['node_modules/@playwright/test/cli.js','test','--config=playwright.ui.config.ts','--list','--reporter=json',...browserSelectionArgs(plan),...plan.specs];
+ const result=discover(execPath,args);
+ if(result.error||result.status!==0)throw Error('Cannot discover exact browser cases before approval');
+ const actual=parseBrowserInventory(JSON.parse(result.stdout),root);
+ if(plan.caseFilter){
+  const expected=[...releaseBasics.map(c=>({...c,priority:'p0'})),...plan.requiredCases.map(c=>({...c,priority:'p1'}))];
+  if(actual.length!==expected.length||expected.some(c=>!actual.some(a=>caseId(a)===caseId(c)&&a.priority===c.priority)))
+   throw Error('Discovered cases do not exactly match reviewed file/title/priority scope');
+ }else if(releaseBasics.some(c=>!actual.some(a=>caseId(a)===caseId(c)&&a.priority==='p0'))){
+  throw Error('Required public smoke missing from regression inventory');
+ }
+ return actual;
+}
+
+
+// A shared browser-input identity for developer receipts and release cases. All project
+// source/fixture/runner inputs are conservative, but ports/run IDs are isolated transports.
+// Git staging/commit metadata is deliberately excluded; file bytes are authoritative.
+export function browserEvidenceInputKey(root){
+ const listed=spawnSync('git',['ls-files','-co','--exclude-standard','-z','--','src','server','tests/ui','tools/ui-preview','scripts','package.json','package-lock.json','playwright.ui.config.ts','vite.config.ts','tsconfig.json','index.html'],{cwd:root,encoding:'utf8',maxBuffer:32*1024*1024});
+ if(listed.status!==0)throw Error('Cannot bind browser evidence to current source');
+ const files=sortedUnique(listed.stdout.split('\0').filter(Boolean));
+ const sha=file=>fs.existsSync(path.resolve(root,file))?createHash('sha256').update(fs.readFileSync(path.resolve(root,file))).digest('hex'):null;
+ for(const file of ['node_modules/.package-lock.json','node_modules/@playwright/test/package.json','node_modules/playwright-core/package.json','.env','.env.local','.env.production','.env.production.local'])files.push(file);
+ const env=['NODE_OPTIONS','NODE_ENV','CI','TZ','PLAYWRIGHT_BROWSERS_PATH','FABRIC_UI_UX_SETTINGS_ONLY'].map(key=>[key,createHash('sha256').update(process.env[key]??'').digest('hex')]);
+ const edge=path.join(process.env['ProgramFiles(x86)']??'', 'Microsoft/Edge/Application/msedge.exe');
+ const browser=fs.existsSync(edge)?fs.statSync(edge).mtimeMs:null;
+ return createHash('sha256').update(JSON.stringify({version:1,files:sortedUnique(files).map(file=>[file,sha(file)]),env,browser,node:process.version,platform:process.platform,arch:process.arch,
+  timezone:Intl.DateTimeFormat().resolvedOptions().timeZone,locale:Intl.DateTimeFormat().resolvedOptions().locale})).digest('hex');
+}
+export function parsePassedCaseEvidence(raw,root){
+ let report;try{report=JSON.parse(raw)}catch{throw Error('Invalid raw browser evidence')}
+ if(path.resolve(report.config?.rootDir??'')!==path.resolve(root,'tests/ui')||!report.stats||report.stats.expected<=0||report.stats.skipped!==0||
+    report.stats.unexpected!==0||report.stats.flaky!==0||!Array.isArray(report.errors)||report.errors.length)throw Error('Browser evidence not clean or bound to this test root');
+ const cases=[];
+ const visit=suites=>{for(const suite of suites??[]){for(const spec of suite.specs??[]){
+   if(spec.tags?.includes('p2')||!Array.isArray(spec.tests)||spec.tests.length!==1)throw Error('Invalid evidence case');
+   const test=spec.tests[0],passed=test.results?.filter(r=>r.status==='passed');
+   if(test.status!=='expected'||test.results?.length!==1||passed?.length!==1)throw Error('Case evidence failed, skipped or retried');
+   const file='tests/ui/'+String(spec.file).replaceAll('\\','/');
+   if(!/^tests\/ui\/[a-zA-Z0-9_./-]+\.spec\.ts$/.test(file)||file.includes('..')||typeof spec.title!=='string'||!spec.title.trim())throw Error('Invalid evidence case identity');
+   cases.push({file,title:spec.title,priority:spec.tags?.includes('p0')?'p0':'p1',durationMs:passed[0].duration??null});
+  }visit(suite.suites);}};visit(report.suites);
+ if(cases.length!==report.stats.expected||new Set(cases.map(caseId)).size!==cases.length)throw Error('Browser evidence count or identity mismatch');
+ return cases;
+}
+const caseEvidenceDir='artifacts/regression-case-evidence';
+const evidenceHash=raw=>createHash('sha256').update(raw).digest('hex');
+export function writeBrowserCaseEvidence(root,{inputKey,raw,expected,receiptKey}){
+ if(inputKey!==browserEvidenceInputKey(root)||!/^[a-f0-9]{64}$/.test(receiptKey))throw Error('Browser evidence input drift or malformed receipt');
+ const cases=parsePassedCaseEvidence(raw,root);
+ if(cases.length!==expected.length||expected.some(c=>!cases.some(a=>caseId(a)===caseId(c))))throw Error('Browser evidence expected scope mismatch');
+ const receipt='artifacts/fabric-ui-desktop/selfcheck/receipts/'+receiptKey+'.json',receiptSha256=evidenceHash(fs.readFileSync(path.join(root,receipt)));
+ const rawSha256=evidenceHash(raw);
+ const body={version:1,inputKey,rawSha256,receipt,receiptSha256,cases,raw};
+ const record={...body,binding:evidenceHash(JSON.stringify([inputKey,rawSha256,receipt,receiptSha256,cases]))};
+ const relative=caseEvidenceDir+'/'+inputKey+'.'+rawSha256+'.json',file=path.join(root,relative);
+ fs.mkdirSync(path.dirname(file),{recursive:true});
+ if(fs.existsSync(file)){if(!isDeepStrictEqual(JSON.parse(fs.readFileSync(file,'utf8')),record))throw Error('Existing case evidence differs');}
+ else fs.writeFileSync(file,JSON.stringify(record),{flag:'wx'});
+ return relative;
+}
+export function reusableBrowserCases(root,plan,{inputKey=()=>browserEvidenceInputKey(root)}={}){
+ // Only exact approved-case plans, never full/migration/specialist scope. Always run the two P0 contracts.
+ if(plan.mode!=='scoped'||!plan.caseFilter||plan.migrations?.length||plan.specialistChanges?.length||!plan.regressionCases?.length)return [];
+ const dir=path.join(root,caseEvidenceDir);
+ if(!fs.existsSync(dir))return [];
+ const key=inputKey(),available=new Map();
+ for(const name of fs.readdirSync(dir).filter(n=>n.startsWith(key+'.')&&/^[a-f0-9]{64}\.[a-f0-9]{64}\.json$/.test(n)).sort()){
+  const relative=caseEvidenceDir+'/'+name,bytes=fs.readFileSync(path.join(root,relative)),record=JSON.parse(bytes);
+  if(record.version!==1||record.inputKey!==key||record.rawSha256!==evidenceHash(record.raw)||
+     name!==key+'.'+record.rawSha256+'.json'||!/^artifacts\/fabric-ui-desktop\/selfcheck\/receipts\/[a-f0-9]{64}\.json$/.test(record.receipt)||
+     record.binding!==evidenceHash(JSON.stringify([key,record.rawSha256,record.receipt,record.receiptSha256,record.cases])))
+   throw Error('Corrupt browser case evidence: '+relative);
+  const origin=fs.readFileSync(path.join(root,record.receipt));
+  if(evidenceHash(origin)!==record.receiptSha256)throw Error('Browser case receipt changed: '+record.receipt);
+  const parsed=JSON.parse(origin),{digest,...receiptBody}=parsed;
+  if(digest!==evidenceHash(JSON.stringify(receiptBody))||record.receipt!==('artifacts/fabric-ui-desktop/selfcheck/receipts/'+receiptBody.key+'.json'))
+   throw Error('Browser case origin receipt invalid');
+  const cases=parsePassedCaseEvidence(record.raw,root),expected=receiptBody.result?.checked?.filter(c=>c.level==='page/cross-page')??[];
+  if(!isDeepStrictEqual(cases,record.cases)||expected.length!==cases.length||expected.some(c=>!cases.some(a=>caseId(a)===caseId(c))))
+   throw Error('Browser case evidence does not match original three-level receipt');
+  for(const c of cases)if(c.priority==='p1'&&!available.has(caseId(c)))available.set(caseId(c),{...c,evidence:relative,evidenceSha256:evidenceHash(bytes),inputKey:key});
+ }
+ return plan.regressionCases.filter(c=>c.priority==='p1'&&available.has(caseId(c))).map(c=>available.get(caseId(c)));
+}
+
 export function runBrowserWithProgress(executable,args,{root,log,liveLog,env,timeout}){
  const output=fs.openSync(liveLog,'w');let result;
  try{result=spawnSync(executable,args,{cwd:root,env:{...process.env,...env},timeout,stdio:['ignore',output,output]});}
@@ -1287,7 +1480,7 @@ export function runBrowserWithProgress(executable,args,{root,log,liveLog,env,tim
 // Source manifests change their Git metadata at commit time. Bind actual bytes and the
 // complete selection, including case titles and order, instead of the mutable envelope.
 export function candidateCheckKey(plan,inputs){
- const {candidateManifestSha256,...selection}=plan;
+ const {candidateManifestSha256,regressionApproval,...selection}=plan;
  return createHash('sha256').update(JSON.stringify({version:1,selection,inputs})).digest('hex');
 }
 const digestReport=raw=>createHash('sha256').update(raw).digest('hex');
@@ -1395,6 +1588,8 @@ function validateFocusedLog(script,text){
 }
 
 export function executeBrowserValidation(plan,{root,dir,execPath=process.execPath,run,buildCandidate=()=>{},selfTest=false,reuseUnits=false,stages}){
+ if(Array.isArray(plan.regressionCases)&&(plan.regressionCases.length||plan.unitFiles?.length||plan.postBuildScripts?.length||plan.releaseChecks?.length)&&!plan.regressionApproval)
+  throw Error('Regression execution has no confirmed scope binding');
  if(plan.missingChecks?.length)throw Error('Browser validation: missing required checks: '+plan.missingChecks.join(', '));
  if(plan.mode==='review')throw Error('Browser validation: unresolved change impact: '+plan.reason);
  if(!['full','scoped','none'].includes(plan.mode))throw Error('Browser validation: invalid mode');
@@ -1432,17 +1627,18 @@ export function executeBrowserValidation(plan,{root,dir,execPath=process.execPat
  }
  const completed={unitFiles:plan.unitFiles,releaseChecks:selfTest?[]:plan.releaseChecks??[]};
  if(plan.mode==='none')return {mode:'none',passed:0,skipped:0,executed:false,...completed};
+ const approvedPlan=plan, reused=plan.reusableBrowserCases??[];
+ if(reused.length){
+  if(!isDeepStrictEqual(reused,reusableBrowserCases(root,plan)))throw Error('Confirmed reusable case proof changed; re-plan and obtain fresh approval before executing replacements');
+  const remaining=plan.requiredCases.filter(c=>!reused.some(a=>caseId(a)===caseId(c)));
+  const files=sortedUnique(remaining.map(c=>c.file));
+  plan={...plan,requiredCases:remaining,specs:sortedUnique([...smoke,...files]),priorities:priorities(releaseBasics,files),
+   regressionCases:plan.regressionCases.filter(c=>!reused.some(a=>caseId(a)===caseId(c)))};
+ }
  const runId=path.basename(dir);
  const port=54000+createHash('sha256').update(runId).digest().readUInt16BE(0)%8000;
  const args=['node_modules/@playwright/test/cli.js','test','--config=playwright.ui.config.ts',
-  '--output',path.join(dir,'ui-browser-output'),plan.mode==='scoped'&&plan.specs.length>=10?'--max-failures=3':'--max-failures=1','--grep-invert',tagPattern('@p2')];
- if(plan.mode==='scoped'){
-  const affected=plan.priorities.p1.map(file=>path.basename(file));
-  if(affected.some(file=>!/^[a-z0-9-]+[.]spec[.]ts$/.test(file)))throw Error('Browser validation: invalid affected spec name');
-  const matches=plan.caseFilter?plan.requiredCases.map(item=>tagPattern(item.title.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'))):
-   affected.map(file=>tagPattern(file.replaceAll('.','[.]')));
-  args.push('--grep',[tagPattern('@p0'),...matches].join('|'));
- }
+  '--output',path.join(dir,'ui-browser-output'),plan.mode==='scoped'&&plan.specs.length>=10?'--max-failures=3':'--max-failures=1',...browserSelectionArgs(plan)];
  // Each spec retains serial ordering and an isolated browser context. Only parallelize large scoped plans.
  if(plan.mode==='scoped'&&plan.specs.length>=20)args.push('--workers=4');
  args.push('--reporter=line,json',...plan.specs);
@@ -1496,13 +1692,21 @@ export function executeBrowserValidation(plan,{root,dir,execPath=process.execPat
  if(plan.caseFilter&&(report.stats.skipped!==0||report.stats.expected!==passedCases.length||
     passedCases.length!==releaseBasics.length+plan.requiredCases.length))
   throw Error('Browser validation: case count mismatch or skipped cases');
+ if(plan.regressionCases&&(report.stats.skipped||passedCases.length!==plan.regressionCases.length||
+    plan.regressionCases.some(c=>!passedCases.some(a=>caseId(a)===caseId(c)&&a.priority===c.priority))))
+  throw Error('Browser validation: actual results differ from user-confirmed scope');
  if(main&&(report.stats.skipped||passedCases.length!==report.stats.expected))
   throw Error('Incomplete release browser report');
  if(main&&!main.raw&&fs.readFileSync(log,'utf8')!==output)throw Error('Browser log drift');
  const origin=main?main.finish():null;
+ const combinedCases=[...passedCases,...reused.map(({file,title,priority,durationMs})=>({file,title,priority,durationMs}))];
+ if(approvedPlan.regressionCases&&(combinedCases.length!==approvedPlan.regressionCases.length||
+    approvedPlan.regressionCases.some(c=>!combinedCases.some(a=>caseId(a)===caseId(c)&&a.priority===c.priority))))
+  throw Error('Combined new and reused cases differ from approved regression scope');
  return {mode:plan.mode,executed:!main?.raw,
   ...(main?.raw?{reused:true,reuseReason:'verified-preparation',reusedFromRelease:origin.id}:{}),
-  ...(resumable?{stages:resumable.receipts}:{}),passedCases,passed:report.stats.expected,skipped:report.stats.skipped,...completed,
-  passedByPriority:{p0:passedBasics.size,p1:report.stats.expected-passedBasics.size},
-  command:{executable:execPath,args},passedFiles:[...passedFiles].map(p=>path.relative(root,p).replaceAll('\\','/')).sort()};
+  ...(resumable?{stages:resumable.receipts}:{}),passedCases:combinedCases,passed:report.stats.expected+reused.length,skipped:report.stats.skipped,...completed,
+  ...(reused.length?{reusableBrowserCases:reused,reusedCasesCount:main?.raw?combinedCases.length:reused.length,executedCasesCount:main?.raw?0:passedCases.length,reuseReason:main?.raw?'verified-preparation':'verified-developer-cases'}:{}),
+  passedByPriority:{p0:passedBasics.size,p1:report.stats.expected+reused.length-passedBasics.size},
+  command:{executable:execPath,args},passedFiles:sortedUnique([...passedFiles].map(p=>path.relative(root,p).replaceAll('\\','/')).concat(reused.map(c=>c.file)))};
 }

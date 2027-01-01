@@ -8,6 +8,7 @@ import {spawnSync,execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 import {registry} from './fabric-ui-audit.mjs';
+import {browserEvidenceInputKey,writeBrowserCaseEvidence} from './release/browser-validation.mjs';
 const ts=createRequire(import.meta.url)('typescript');
 const pm='src/components/product-master-v2/',docs='src/components/document-product-selector/';
 const pagination='tests/ui/library-pagination.spec.ts',cross='tests/ui/card-colorway-flow.spec.ts';
@@ -156,16 +157,17 @@ export function buildUiSelfcheckPlan(root,files,{pages=desktopPages}={}){
 }
 export const hasUiSelfcheck=p=>Boolean(p.componentIds.length||p.pageCases.length||p.crossCases.length||p.gaps.length);
 const escape=s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
-export function runUiSelfcheck(root,plan,{run=(argv,opts={})=>spawnSync(process.execPath,argv,{cwd:root,encoding:'utf8',maxBuffer:32*1024*1024,...opts})}={}){
+export function runUiSelfcheck(root,plan,{run=(argv,opts={})=>spawnSync(process.execPath,argv,{cwd:root,encoding:'utf8',maxBuffer:32*1024*1024,...opts}),captureEvidence=false}={}){
  if(plan.gaps.length)throw Error('三层自验范围未闭合:\n'+plan.gaps.join('\n'));
  const cases=[...new Map([...plan.pageCases,...plan.crossCases].map(c=>[c.file+'\0'+c.title,c])).values()];
- const checked=[];
+ const checked=[];let caseProof;
  if(plan.componentIds.length){
   const r=run(['tools/ui-preview/fabric-ui.mjs','--check',plan.componentIds.join(',')],{stdio:'inherit'});
   if(r.status!==0)throw Error('组件级自验未通过');
   checked.push(...plan.componentIds.map(id=>({level:'component',id})));
  }
  if(cases.length){
+  const browserInput=captureEvidence?browserEvidenceInputKey(root):null;
   const r=run(['node_modules/@playwright/test/cli.js','test','--config=playwright.ui.config.ts','--reporter=json','--grep',cases.map(c=>escape(c.title)+'$').join('|'),...sorted(cases.map(c=>c.file))]);
   if(r.status!==0)throw Error('页面/跨页自验失败: '+(r.stdout??'').slice(-4500)+(r.stderr??'').slice(-1500));
   const report=JSON.parse(r.stdout);
@@ -183,8 +185,9 @@ export function runUiSelfcheck(root,plan,{run=(argv,opts={})=>spawnSync(process.
     JSON.stringify(sorted(observed.map(key)))!==JSON.stringify(sorted(cases.map(key)))||observed.length!==cases.length)
    throw Error('自验执行范围与计划不一致');
   checked.push(...observed.map(c=>({level:'page/cross-page',...c})));
+  if(captureEvidence){if(browserEvidenceInputKey(root)!==browserInput)throw Error('三层浏览器证据输入发生变化');caseProof={inputKey:browserInput,raw:r.stdout,expected:observed};}
  }
- return {checked,scope:plan.scope,fullSuite:false};
+ return {checked,scope:plan.scope,fullSuite:false,...(caseProof?{caseProof}:{})};
 }
 // A receipt binds the exact selection, checked identities, tool and local source bytes.
 // Including unchanged dependencies is intentionally conservative; unrelated file edits
@@ -214,16 +217,17 @@ export function readSelfcheckReceipt(root,plan,key=selfcheckKey(root,plan)){
  if(body.key!==key||digest!==sha(JSON.stringify(body))||!validResult(plan,body.result))throw Error('三层自验证据损坏或与实际范围不一致');
  return body;
 }
-export function runCachedSelfcheck(root,plan,{execute=runUiSelfcheck,keyFor=()=>selfcheckKey(root,plan)}={}){
+export function runCachedSelfcheck(root,plan,{execute=(r,p)=>runUiSelfcheck(r,p,{captureEvidence:true}),keyFor=()=>selfcheckKey(root,plan)}={}){
  if(plan.gaps.length)throw Error('三层自验范围未闭合:\n'+plan.gaps.join('\n'));
  const key=keyFor(),prior=readSelfcheckReceipt(root,plan,key);
  if(prior)return {...prior.result,reused:true,receiptKey:key};
- const result=execute(root,plan);
+ const {caseProof,...result}=execute(root,plan);
  if(!validResult(plan,result)||keyFor()!==key)throw Error('自验未完整通过或执行过程中输入已变化');
  const body={key,at:new Date().toISOString(),result};
  const file=receiptPath(root,key);fs.mkdirSync(path.dirname(file),{recursive:true});
  const tmp=file+'.'+process.pid+'.tmp';fs.writeFileSync(tmp,JSON.stringify({...body,digest:sha(JSON.stringify(body))}));fs.renameSync(tmp,file);
- return {...result,reused:false,receiptKey:key};
+ const browserCaseEvidence=caseProof?writeBrowserCaseEvidence(root,{...caseProof,receiptKey:key}):undefined;
+ return {...result,reused:false,receiptKey:key,...(browserCaseEvidence?{browserCaseEvidence}:{})};
 }
 export const needsUiSelfcheck=files=>files.some(file=>file==='src/components/ui/fabric/fabric.css'||(/^src\/.*\.(tsx|jsx)$/.test(file)&&!/\.(test|spec)\.[jt]sx?$/.test(file)&&!file.includes('/customer-share/')));
 export function verifyStagedUiSelfcheck(root,files){

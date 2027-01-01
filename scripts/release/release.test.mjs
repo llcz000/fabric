@@ -253,17 +253,19 @@ test('a stopped preparation with no frozen run is shown as interrupted',()=>fixt
 }));
 
 test('full browser approval follows the reviewed files, migrations and baseline, never general release intent',()=>{
- const plan={mode:'full',automaticReason:'added-or-removed-code',migrations:[],requiredSpecs:['example']};
+ const plan={mode:'full',automaticReason:'added-or-removed-code',migrations:[],requiredSpecs:['example'],regressionCases:[{file:'tests/ui/example.spec.ts',title:'example',priority:'p1'}]};
  const context={baselineReleaseId:'live',current:{files:[{path:'new.ts',sha256:'a'}]}};
  const {fullUiReview,requireBrowserApproval}=releaseCore;
  const key=fullUiReview(plan,context).confirmationKey;
- const args=parseArgs(['run','--full-ui','--confirm-full-ui',key]);
+ const regressionKey=releaseCore.regressionReview(plan,context).regressionConfirmationKey;
+ const args=parseArgs(['run','--full-ui','--confirm-full-ui',key,'--confirm-regression',regressionKey]);
  assert.throws(()=>parseArgs(['run','--confirm-full-ui',key]));
  assert.throws(()=>parseArgs(['run','--full-ui','--confirm-full-ui','yes']));
  assert.throws(()=>requireBrowserApproval(plan,context,{}),/stopped/);
  assert.throws(()=>requireBrowserApproval(plan,context,{fullUi:true}),/stopped/);
  assert.doesNotThrow(()=>requireBrowserApproval(plan,context,args));
- assert.doesNotThrow(()=>requireBrowserApproval({mode:'scoped'},context,{}));
+ assert.throws(()=>requireBrowserApproval(plan,context,{fullUi:true,fullUiConfirmation:key}),/Regression stopped/);
+ assert.throws(()=>requireBrowserApproval({mode:'scoped'},context,{}),/Precise case review/);
  assert.equal(fullUiReview(plan,context,[],['unreviewed']).confirmationKey,undefined);
  assert.throws(()=>requireBrowserApproval({...plan,missingChecks:['missing']},context,args),/evidence/);
  for(const changed of [{...plan,migrations:['new']},{...plan,requiredSpecs:['other']}])
@@ -293,4 +295,30 @@ test('reviewed product batch runtime delta does not repeat the two previously ap
   assert.throws(()=>check([file],[],{...ctx,baselineReleaseId:'other'}),/requires/);
   assert.throws(()=>check([file],[],{...ctx,productMigrationEvidence:undefined}),/requires/);
  }
+});
+
+test('every executable regression scope requires separate approval bound to exact cases, source, baseline and checks',()=>{
+ const {regressionReview,requireBrowserApproval}=releaseCore;
+ const item={file:'tests/ui/company-settings.spec.ts',title:'开单设置真实入口',priority:'p1'};
+ const p0={file:'tests/ui/internal-table-chrome.spec.ts',title:'public smoke'};
+ const plan={mode:'scoped',caseFilter:true,reason:'reviewed',migrations:[],requiredCases:[{file:item.file,title:item.title}],
+  regressionCases:[{...p0,priority:'p0'},item],priorities:{p0:[p0],p1:[item.file]},unitFiles:['tests/unit.test.ts'],postBuildScripts:[],releaseChecks:[]};
+ const context={baselineReleaseId:'live',current:{files:[{path:'src/a.ts',sha256:'abc'}]}};
+ const review=regressionReview(plan,context);assert.equal(review.regressionScope.browserCases.length,2);assert.equal(review.regressionApprovalRequired,true);assert.ok(review.regressionConfirmationKey);
+ assert.throws(()=>requireBrowserApproval(plan,context,{}),/wait for confirmation/);
+ const args=parseArgs(['run','--confirm-regression',review.regressionConfirmationKey]);
+ assert.equal(requireBrowserApproval(plan,context,args).confirmationKey,review.regressionConfirmationKey);
+ assert.equal(parseArgs(['self-test','--confirm-regression',review.regressionConfirmationKey]).selfTest,true);
+ assert.throws(()=>parseArgs(['run','already-prepared','--confirm-regression',review.regressionConfirmationKey]));
+ assert.throws(()=>parseArgs(['run','--confirm-regression','confirmed']));
+ assert.throws(()=>parseArgs(['plan','--regression-scope','../scope.json']));
+ assert.throws(()=>requireBrowserApproval({...plan,caseFilter:false},context,args),/Precise case review/);
+ assert.throws(()=>requireBrowserApproval({...plan,regressionCases:[{...p0,priority:'p0'}]},context,args),/differ/);
+ assert.throws(()=>requireBrowserApproval({...plan,unitFiles:['another.test.ts']},context,args),/confirmation/);
+ assert.throws(()=>requireBrowserApproval(plan,{...context,baselineReleaseId:'other'},args),/confirmation/);
+ assert.throws(()=>requireBrowserApproval(plan,{...context,current:{files:[{path:'src/a.ts',sha256:'def'}]}},args),/confirmation/);
+ assert.doesNotThrow(()=>requireBrowserApproval(plan,{...context,current:{...context.current,git:{head:'metadata-only'}}},args));
+ const units={mode:'none',reason:'unit-only',unitFiles:['src/a.test.ts']};
+ assert.throws(()=>requireBrowserApproval(units,context,{}),/confirmation/);
+ assert.equal(requireBrowserApproval({mode:'none',reason:'no-checks'},context,{}),null);
 });

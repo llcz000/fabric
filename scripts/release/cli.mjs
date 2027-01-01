@@ -6,11 +6,11 @@ import https from 'node:https';
 import {fileURLToPath} from 'node:url';
 import {spawnSync} from 'node:child_process';
 import {randomBytes,pbkdf2Sync,createDecipheriv,createHash} from 'node:crypto';
-import {fullUiReview,requireBrowserApproval,migrationIds,parseArgs,validateProfile,hash,collectBrowserFiles,verifyFiles,assertWritable,runPhases,phasePlan,assertPublishedEvidence,releaseTimingReport,readReleaseProgress,recordRollbackReceipt,requireBusinessSimplificationMigration,requireProductCardsMigration,requireModelGalleryMigration,requireProductImageCategoryReuseMigration} from './core.mjs';
+import {fullUiReview,regressionReview,requireBrowserApproval,migrationIds,parseArgs,validateProfile,hash,collectBrowserFiles,verifyFiles,assertWritable,runPhases,phasePlan,assertPublishedEvidence,releaseTimingReport,readReleaseProgress,recordRollbackReceipt,requireBusinessSimplificationMigration,requireProductCardsMigration,requireModelGalleryMigration,requireProductImageCategoryReuseMigration} from './core.mjs';
 import {reviewContext} from './ui-quality-gate.mjs';
 import {seal as sealUiWorkflow,verify as verifyUiWorkflow} from '../ui-workflow-gate.mjs';
 import {reviewedSourceDiff,syncVerifiedPointer} from './source-automation.mjs';
-import {stageSourceInputs,prepareStages,selectBrowserValidation,candidateChecks,candidateCheckKey,runBrowserWithProgress,PACKAGE_INPUT_SNAPSHOT,packageSourceHash,readPackageEvidence} from './browser-validation.mjs';
+import {stageSourceInputs,prepareStages,resolveRegressionScope,readRegressionScope,discoverRegressionCases,reusableBrowserCases,selectBrowserValidation,candidateChecks,candidateCheckKey,runBrowserWithProgress,PACKAGE_INPUT_SNAPSHOT,packageSourceHash,readPackageEvidence} from './browser-validation.mjs';
 import {verifyPublishedWorkspace} from '../fabric-workspace.mjs';
 import {miniappManualPlan,miniappManualSource,requireMiniappManualReview} from './miniapp-manual-review.mjs';
 
@@ -147,6 +147,16 @@ function selfTestOptions(plan,source,selfTest=false){
    timezone:Intl.DateTimeFormat().resolvedOptions().timeZone,locale:Intl.DateTimeFormat().resolvedOptions().locale});
  }};
 }
+// Planning/discovery is read-only. A broad profile is an inventory candidate, never an executable scope.
+function resolveBrowserPlan(plan,context,{inventory=false}={}){
+ if(!plan)return plan;
+ const resolved=resolveRegressionScope(plan,context,readRegressionScope(root,args.regressionScope));
+ if(resolved.mode==='review'||resolved.mode==='none')return {...resolved,regressionCases:[]};
+ if(resolved.mode==='scoped'&&!resolved.caseFilter)
+  return {...resolved,...(inventory?{candidateCaseInventory:discoverRegressionCases(resolved,{root})}:{})};
+ const listed={...resolved,regressionCases:discoverRegressionCases(resolved,{root})};
+ const reusable=reusableBrowserCases(root,listed);return {...listed,reusableBrowserCases:reusable};
+}
 function prepare(){
  const start=Date.now();
  const sourceGit=verifyPublishedWorkspace(root);
@@ -156,8 +166,9 @@ function prepare(){
  const missingMigrations=candidate?migrationRequirements(candidate.changed,args.migrations,candidate):[];
  if(missingMigrations.length)throw Error(missingMigrations.join(' | '));
  const plannedBrowser=candidate&&!args.reusePrintReview&&!args.reuseGalleryReview&&!args.retryPrepared?
-  (args.manualMiniappUi?miniappManualPlan(candidate):selectBrowserValidation({root,...candidate,...args,packageEvidence:readPackageEvidence({root,baseline,context:candidate})})):null;
- requireBrowserApproval(plannedBrowser,candidate,args);
+  resolveBrowserPlan(args.manualMiniappUi?miniappManualPlan(candidate):selectBrowserValidation({root,...candidate,...args,packageEvidence:readPackageEvidence({root,baseline,context:candidate})}),candidate):null;
+ const regressionApproval=requireBrowserApproval(plannedBrowser,candidate,args);
+ if(regressionApproval)plannedBrowser.regressionApproval=regressionApproval;
  if(plannedBrowser?.mode==='full')plannedBrowser.confirmationKey=args.fullUiConfirmation;
  const id=args.id??new Date().toISOString().replace(/[-:.]/g,'').toLowerCase().replace('z','')+'-'+randomBytes(4).toString('hex');
  const dir=path.join(root,'artifacts/releases',id);if(fs.existsSync(dir))throw Error('Release ID already exists; use status/run/resume');fs.mkdirSync(dir,{recursive:true});
@@ -402,7 +413,7 @@ async function phases(run,last){
  return run;
 }
 async function main(){
- if(args.command==='help'){console.log('npm run release -- self-test | plan [--migrations IDs] [--quick-ui|--full-ui] | test | baseline --evidence <release-result.json> | prepare [--full-ui|--manual-miniapp-ui] [--migrations IDs] [--rehearse] | preflight|rehearse|deploy|verify|rollback|status|report <id> | resume <id> [--offsite-only] | progress [id] | run [id] | prune [--apply]\nprepare builds once; run/deploy publish; rehearse restores in an isolated DB without deploying; progress/verify/status/report never deploy. Browser validation is selected automatically; Use plan --summary for impact review. Full execution requires separate user approval and --full-ui --confirm-full-ui KEY. No full business unit suite is run.');return;}
+ if(args.command==='help'){console.log('npm run release -- self-test | plan [--migrations IDs] [--quick-ui|--full-ui] | test | baseline --evidence <release-result.json> | prepare [--full-ui|--manual-miniapp-ui] [--migrations IDs] [--rehearse] | preflight|rehearse|deploy|verify|rollback|status|report <id> | resume <id> [--offsite-only] | progress [id] | run [id] | prune [--apply]\nprepare builds once; run/deploy publish; rehearse restores in an isolated DB without deploying; progress/verify/status/report never deploy. Browser validation is selected automatically; Use plan --summary to present the exact regression scope and await user confirmation before prepare/run/self-test --confirm-regression KEY. For broad candidate profiles, use plan --summary --regression-inventory then --regression-scope artifacts/release-scope-review/NAME.json to resolve cases. Full execution still requires separate full UI approval and --full-ui --confirm-full-ui KEY. No full business unit suite is run.');return;}
  if(args.command==='progress'){
   const releases=path.join(root,'artifacts/releases');
   const id=args.id??(fs.existsSync(releases)?fs.readdirSync(releases,{withFileTypes:true}).filter(entry=>entry.isDirectory()&&/^\d{8}t\d{9}-[a-f0-9]{8}$/.test(entry.name)).map(entry=>entry.name).sort().findLast(name=>['prepare-progress.json','run.json'].some(file=>fs.existsSync(path.join(releases,name,file)))):undefined);
@@ -421,15 +432,16 @@ async function main(){
     context.current={...context.current,files:[...draft.actual].map(([path,sha256])=>({path,sha256}))};
     context.sourceSha256=null; // A draft plan is never release evidence.
    }
-   const plan=args.reuseGalleryReview?reuseGalleryBrowserReview(context,verifyUiWorkflow({root,active:root,pointer:draft.pointer}),head):
-    args.manualMiniappUi?miniappManualPlan(context):selectBrowserValidation({root,...context,...args,packageEvidence:readPackageEvidence({root,baseline,context})});
-   browserValidation={...plan,sourceReviewPending:draft.changed,missingMigrations:migrationRequirements(plan.changedFiles,args.migrations,context),
-    ...fullUiReview(plan,context,migrationRequirements(plan.changedFiles,args.migrations,context),draft.changed),
+   const plan=resolveBrowserPlan(args.reuseGalleryReview?reuseGalleryBrowserReview(context,verifyUiWorkflow({root,active:root,pointer:draft.pointer}),head):
+    args.manualMiniappUi?miniappManualPlan(context):selectBrowserValidation({root,...context,...args,packageEvidence:readPackageEvidence({root,baseline,context})}),context,{inventory:args.regressionInventory});
+   const missing=migrationRequirements(plan.changedFiles,args.migrations,context);
+   browserValidation={...plan,sourceReviewPending:draft.changed,missingMigrations:missing,
+    ...fullUiReview(plan,context,missing,draft.changed),...regressionReview(plan,context,missing,draft.changed),
     explicitFullUiRequired:!args.fullUi&&plan.mode==='full',restoreRehearsalRequired:args.rehearse||args.migrations.length>0};
    if(args.selfTest){
-    requireBrowserApproval(plan,context,args);
-    const missing=migrationRequirements(plan.changedFiles,[],context);
+    if(draft.changed.length)throw Error('Self-test requires accepted source before confirmation: '+draft.changed.join(', '));
     if(missing.length)throw Error(missing.join(' | '));
+    const approval=requireBrowserApproval(plan,context,args);if(approval)plan.regressionApproval=approval;
     const dir=path.join(root,'artifacts','release-tool-validation','self-'+randomBytes(8).toString('hex'));
     const result=candidateChecks(plan,{root,dir,run:(exe,argv,options)=>{
      fs.mkdirSync(dir,{recursive:true});
@@ -448,7 +460,7 @@ async function main(){
    if(!browserValidation)throw Error('No verified baseline');
    const {mode,reason,automaticReason,baselineReleaseId,candidateManifestSha256,profiles,specs,unitFiles,postBuildScripts,impact=[],
     sourceReviewPending,missingMigrations,missingChecks,unmappedFiles,unmappedMigrations,unscopedChanges,importReview,
-    needsUserConfirmation,confirmationKey,blockers,changedFiles}=browserValidation;
+    needsUserConfirmation,confirmationKey,blockers,changedFiles,caseScopeStatus,caseReviewTemplate,candidateCaseInventory,regressionApprovalRequired,regressionBlockers,regressionScope,regressionConfirmationKey}=browserValidation;
    let uiEvidence='pending-source-review';
    if(!sourceReviewPending.length){
     try{const report=verifyUiWorkflow({root,active:root,pointer:json('docs/project/fabric-v2-active-workspace.json')});
@@ -460,7 +472,9 @@ async function main(){
      impact.filter(i=>i.areas.includes(name)).map(i=>i.file)])),specFiles:mode==='full'?'all':specs.length,units:unitFiles.length,postBuildScripts,
     sourceReviewPending,missingMigrations,missingChecks,unmappedFiles,unmappedMigrations,unscopedChanges,
     importReview:importReview?.map(({indirect,...rest})=>({...rest,indirectCount:indirect.length})),
-    needsUserConfirmation,confirmationKey:blockers.length?undefined:confirmationKey,blockers}));
+    phase:'read-only plan; no regression executed',caseScopeStatus,caseReviewTemplate,candidateCaseInventory,regressionApprovalRequired,regressionBlockers,
+    regressionScope,regressionConfirmationKey:blockers.length||regressionBlockers?.length?undefined:regressionConfirmationKey,
+    needsUserConfirmation:needsUserConfirmation||regressionApprovalRequired,confirmationKey:blockers.length?undefined:confirmationKey,blockers}));
    return;
   }
   console.log(JSON.stringify({profile:profile.name,production:profile.production,process:profile.process,recoveryProcess:profile.recoveryProcess,url:profile.url,baselineInitialized:fs.existsSync(baselinePath),browserValidation,
