@@ -10,7 +10,7 @@ test('backend bulk adapter produces sales content and uses receiver phone instea
     { company_name: '公司', address: '地址', phone: '公司电话', default_terms: '默认', deposit_terms: '定金' },
   );
   assert.equal(model.type, 'sales');
-  assert.equal(model.title, '销售发货码单');
+  assert.equal(model.title, '大货码单');
   assert.equal(model.signature.phone, '');
   assert.deepEqual(model.rows[0].slice(3, 5), ['1.0', '2.0']);
 });

@@ -32,6 +32,11 @@ export const desktopPages=[
 ];
 // Upstream assembly and common style are real consumers, not descendants of a leaf page.
 const pageAssemblySources=new Map([
+ // Company data feeds the document editor and statement. The workbench
+ // carries the same document-type and default-terms labels.
+ ['src/components/CompanyProfileEditor.tsx',['documents']],
+ ['src/components/DocumentEditor.tsx',['documents']],
+ ['src/product-master-v2-workbench/main.tsx',['documents']],
  [pm+'FabricImportV2.tsx',['fabrics']],
  [pm+'V2App.tsx',desktopPages.map(p=>p.id)],
  [pm+'v2Experience.css',desktopPages.map(p=>p.id)],

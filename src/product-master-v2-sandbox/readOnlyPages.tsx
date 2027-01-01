@@ -112,7 +112,7 @@ export function SandboxDocumentsReadOnly({apiFetch,productName=''}:{
  useEffect(()=>()=>controller.dispose(),[controller]);
  return <section aria-label="V2沙箱单据只读查询" className="space-y-3 p-4">
   <h2 className="text-lg font-semibold">三类单据 · 只读查询</h2>
-  <p className="text-xs text-amber-800">仅服务端授权当前账号可读的订单，含样布/定金/销售发货，不提供编辑、删除或导出。</p>
+  <p className="text-xs text-amber-800">仅服务端授权当前账号可读的订单，含样布/定金/大货，不提供编辑、删除或导出。</p>
   <form className="flex flex-wrap gap-2" onSubmit={e=>{e.preventDefault();setOffset(0);setSubmitted(draft);}}>
    <input className={field} aria-label="单据品名筛选" value={draft} maxLength={100}
     onChange={e=>setDraft(e.target.value)} placeholder="按单据历史品名筛选"/>
@@ -126,7 +126,7 @@ export function SandboxDocumentsReadOnly({apiFetch,productName=''}:{
     <th className="p-3">单号</th><th className="p-3">日期</th><th className="p-3">类型</th><th className="p-3">客户</th><th className="p-3">金额</th>
    </tr></thead><tbody>{state.page.items.map(item=><tr key={item.id} className="border-t">
     <td className="p-3">{item.orderNo}</td><td className="p-3">{item.date}</td>
-    <td className="p-3">{({sample:'样布',deposit:'定金',bulk:'发货'} as const)[item.type]}</td>
+    <td className="p-3">{({sample:'样布',deposit:'定金',bulk:'大货'} as const)[item.type]}</td>
     <td className="p-3">{item.receivingUnit}</td><td className="p-3">{money(item.totalAmount)}</td>
    </tr>)}</tbody></table></div>
    {!state.page.items.length&&<p className="p-4 text-sm text-slate-500">无匹配单据</p>}

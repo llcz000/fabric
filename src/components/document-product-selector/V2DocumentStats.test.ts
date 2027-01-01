@@ -15,7 +15,7 @@ const data:DocumentStatsData={
 };
 test('STATS-01 V2 dashboard renders server Top5 and navigable recent orders without deposit amount mixing',()=>{
  const html=renderToStaticMarkup(React.createElement(DocumentStatsResults,{data,onProduct:()=>{},onDocument:()=>{}}));
- for(const fragment of ['样布码单','销售发货码单','定金单','Top 5','棉麻布','XS-001','客户甲','合同额','700.00','350.00'])assert(html.includes(fragment),fragment);
+ for(const fragment of ['样布码单','大货码单','定金单','Top 5','棉麻布','XS-001','客户甲','合同额','700.00','350.00'])assert(html.includes(fragment),fragment);
  assert(html.includes('type="button"'));
  assert(!html.includes('平均单价'));
  assert(!html.includes('>定金金额<'));

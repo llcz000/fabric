@@ -84,7 +84,7 @@ test('P6-4 sales no piece array prints zero, not a fabricated whole-roll; actual
  totalPieces:2,totalAmount:81.25,deductionMeters:0.5,items:[{...base.items[0],
   meters:7,unitPrice:12.5,amount:81.25,pieceMeters:[3.5,3.5],deductionMeters:0.5}]};
  const model=buildV2DocumentPrintModel(sale,now);
- assert.equal(model.title,'销售发货码单');
+ assert.equal(model.title,'大货码单');
  assert.equal(model.rows[0][3],'3.5');
  assert.equal(model.rows[0][4],'3.5');
  assert.equal(model.rows[0][13],'2');

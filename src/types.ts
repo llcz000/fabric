@@ -5,7 +5,7 @@
 
 export enum DocType {
   SAMPLE = 'sample', // 样布码单
-  SALES = 'sales',   // 销售发货码单
+  SALES = 'sales',   // 大货码单
   DEPOSIT = 'deposit', // 定金单
 }
 
@@ -51,6 +51,7 @@ export interface DepositItem {
 export type DocItem = SampleItem | SalesItem | DepositItem;
 
 export interface CompanyProfile {
+  statement?: import('./lib/statement').StatementSettings;
   name: string;         // 公司名称
   logoText: string;     // 公司Logo文本/字标
   logoType: 'text' | 'icon' | 'image';
@@ -58,7 +59,7 @@ export interface CompanyProfile {
   address: string;      // 公司地址
   phone: string;        // 公司电话
   miniappContact?: {contactName:string;mobile:string;wechat:string;introduction?:string};
-  defaultTerms: string; // 默认备注条款/免责声明（样布码单 & 销售发货码单）
+  defaultTerms: string; // 默认备注条款/免责声明（样布码单 & 大货码单）
   depositTerms: string; // 定金单备注条款
   issuerLabel: string;  // 开单人签字栏文案（如：开单人（签字））
   receiverLabel: string; // 收货人签字栏文案（如：收货人（签字））
@@ -106,8 +107,8 @@ export interface DocumentData {
   totalAmount: number;  // 合计总额（元）
   receivableAmount: number; // 应收金额（元）
   deposit?: number;     // 预收订金（元）
-  deductionMeters?: number; // 扣损米数（米），仅销售发货码单使用
-  settled?: boolean;   // 是否结清，样布码单 & 销售发货码单使用
+  deductionMeters?: number; // 扣损米数（米），仅大货码单使用
+  settled?: boolean;   // 是否结清，样布码单 & 大货码单使用
 
   createdAt: string;    // 创建时间戳
   updatedAt: string;    // 修改时间戳

@@ -44,7 +44,7 @@ async function check(expression,label){assert(await js(expression),label);checks
 async function snap(name){const result=await send('Page.captureScreenshot',{format:'png'});await writeFile(path.join(dir,name+'.png'),Buffer.from(result.data,'base64'));}
 
 async function openPreview(type){
-  await click({sample:'样布码单',deposit:'定金单',bulk:'销售发货码单'}[type]);
+  await click({sample:'样布码单',deposit:'定金单',bulk:'大货码单'}[type]);
   await until(()=>js(`Boolean(document.querySelector('button[aria-label="预览 / Excel"]'))`),'matching documents');
   await js(`document.querySelector('button[aria-label="预览 / Excel"]').click()`);
   await until(()=>js(`Boolean(document.querySelector('[data-v2-print-sheet]'))`),'print');

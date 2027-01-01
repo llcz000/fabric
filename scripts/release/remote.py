@@ -26,6 +26,14 @@ def failure_response(error,state=None):
 
 def preserved_columns(before,after,migrations):
     if before==after:return True
+    if 'statement-settings' in migrations:
+        key=['company_config','statement_settings']
+        if not any(line.split('\t')[:2]==key for line in before.splitlines()):
+            new=after.splitlines()
+            added=[line for line in new if line.split('\t')[:2]==key]
+            if len(added)!=1 or added[0].split('\t')[2:]!=['json','YES','NULL','']:return False
+            after='\n'.join(line for line in new if line.split('\t')[:2]!=key)
+            if before==after:return True
     if 'fabric-price' in migrations:
         key=['v2_fabrics','price']
         if not any(line.split('\t')[:2]==key for line in before.splitlines()):

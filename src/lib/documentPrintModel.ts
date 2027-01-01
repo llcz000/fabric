@@ -149,7 +149,7 @@ export function buildDocumentPrintModel(input: DocumentPrintInput): DocumentPrin
 
   return {
     type,
-    title: type === 'deposit' ? '定金单' : type === 'sales' ? '销售发货码单' : '样布码单',
+    title: type === 'deposit' ? '定金单' : type === 'sales' ? '大货码单' : '样布码单',
     companyName: input.companyName,
     brandName: input.brandName ?? '',
     signatureLabels:{issuer:input.issuerLabel?.trim()||'开单人签字',receiver:input.receiverLabel?.trim()||'收货人签字'},

@@ -250,3 +250,45 @@ export async function statsScopedOrders(
   })),
   ...(compareTotals?{compare:compareTotals}:{})};
 }
+
+
+// Use one scoped read for both header and line values. Pagination parameters
+// belong to the browser list only. Do not restrict individual detail rows.
+export async function readStatement(db:Database,actor:AppPrincipal,filters:ScopedOrderFilters):Promise<import('../../src/lib/statement').Statement>{
+ const {from,to,customer,type,settled}=filters;
+ if(!customer?.trim()||!from||!to||from>to||settled!==false||type==='deposit')
+  throw new OrderSearchError('请指定客户、日期范围和未结清状态，仅支持样布和大货码单。');
+ const scope=where(actor,filters,undefined,db.customerProfilesEnabled);
+ const link=db.customerProfilesEnabled?'(SELECT customer_id FROM customer_order_links WHERE order_id=o.id LIMIT 1)':'NULL';
+ const [raw]=await db.query(`SELECT o.id,o.order_no,o.order_date,o.template_type,o.total_amount,o.deposit,
+  ${orderCustomerNameSql(db.customerProfilesEnabled)} AS customer,${link} AS customer_id,
+  i.id AS line_id,i.product_no,i.color_no,i.product_name,i.meters,i.deduction_meters,i.unit_price,i.amount,
+  ${linePieces} AS pieces,c.pattern_image_asset_id AS asset
+  FROM orders o LEFT JOIN order_items i ON i.order_id=o.id
+  LEFT JOIN v2_products p ON p.id=i.v2_product_id LEFT JOIN pattern_colorways c ON c.id=p.pattern_colorway_id
+  ${scope.sql} ORDER BY o.order_date,o.id,i.id`,scope.args);
+ const rows=array(raw);
+ if(!rows.length)throw new OrderSearchError('没有符合条件的未结清单据。',422);
+ const name=String(rows[0].customer??'').trim();
+ if(!name||rows.some(r=>String(r.customer_id??'')!==String(rows[0].customer_id??'')||String(r.customer??'').trim()!==name))
+  throw new OrderSearchError('匹配到多个客户或客户关联不一致，请核对客户全称及档案。',422);
+ const orders:import('../../src/lib/statement').StatementOrder[]=[];
+ let previous='';
+ const num=(v:unknown)=>{
+  if(v==null||!Number.isFinite(Number(v)))throw new OrderSearchError('单据数据不完整，请先核对原单。',422);
+  return Number(v);
+ };
+ for(const r of rows){
+  if(r.line_id==null)throw new OrderSearchError('单据缺少明细，请先核对原单。',422);
+  if(previous!==String(r.id)){
+   previous=String(r.id);
+   orders.push({date:r.order_date instanceof Date?r.order_date.toISOString().slice(0,10):String(r.order_date).slice(0,10),
+    number:String(r.order_no),type:r.template_type==='sample'?'sample':'bulk',amount:num(r.total_amount),
+    deposit:r.template_type==='bulk'?num(r.deposit??0):0,lines:[]});
+  }
+  orders.at(-1)!.lines.push({asset:String(r.asset??''),product:String(r.product_no??''),name:String(r.product_name??''),
+   color:String(r.color_no??''),pieces:num(r.pieces),meters:num(r.meters),loss:r.template_type==='bulk'?num(r.deduction_meters??0):0,
+   price:num(r.unit_price),amount:num(r.amount)});
+ }
+ return {customer:name,from,to,orders};
+}

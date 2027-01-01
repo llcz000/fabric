@@ -1517,3 +1517,17 @@ test('selection action unit companion is registered with the existing shared con
  const plan=selectBrowserValidation(ctx);
  assert.equal(plan.mode,'scoped');assert(plan.profiles.includes('fabric-controls'));assert(plan.unitFiles.includes(testFile));
 });
+
+test('statement settings requires its model, API tests and export UI and rejects unrelated additions',()=>{
+ const paths=["server/order-v2/statement.test.ts","server/product-master/statementSettingsSchema.ts","src/components/document-product-selector/StatementView.tsx","src/components/document-product-selector/statementData.ts","src/components/document-product-selector/statementExcel.ts","src/components/document-product-selector/statementPdf.ts","src/components/document-product-selector/statementStyles.ts","src/lib/statement.ts"];
+ const ctx=context(paths,{migrations:['statement-settings']});
+ ctx.previous.files=ctx.previous.files.filter(f=>!paths.includes(f.path));
+ for(const p of ["server/documentExcel.test.ts","server/documentPrintAdapter.test.ts","server/order-v2/print.test.ts","server/order-v2/orderQueries.test.ts","src/lib/documentPrintModel.test.ts","src/components/product-master-v2/useV2Company.test.ts","src/components/product-master-v2/v2AppModel.test.ts","server/product-master/v2ProductionHttp.test.ts","server/product-master/v2Phase1BusinessAssembly.test.ts","tests/ui/document-product-picker.spec.ts","scripts/document-output-browser-qa.mjs","scripts/query-v2-browser-qa.mjs","tests/ui/document-delete.spec.ts","tests/ui/acceptance-layout.spec.ts"])for(const side of [ctx.current,ctx.previous])if(!side.files.some(f=>f.path===p))side.files.push({path:p,sha256:'old'});
+ const plan=selectBrowserValidation(ctx);
+ assert.equal(plan.mode,'scoped',JSON.stringify(plan.missingChecks));
+ assert(plan.unitFiles.includes('server/order-v2/statement.test.ts'));
+ ctx.current.files.push({path:'server/unrelated.ts',sha256:'new'});
+ assert.equal(selectBrowserValidation(ctx).mode,'review');
+ ctx.current.files=ctx.current.files.filter(f=>!paths.includes(f.path));
+ assert(selectBrowserValidation(ctx).unmappedMigrations?.includes('statement-settings'));
+});

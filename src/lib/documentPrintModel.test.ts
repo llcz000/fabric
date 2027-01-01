@@ -60,7 +60,7 @@ test('builds deposit and sales structures from their real persisted type values'
     ...base, type: 'bulk', deposit: 20, receivableAmount: 160, deductionMeters: 1,
     items: [{ ...base.items[0], rollValues: [1,2,3,4,5,6,7,8,9,10,11], deductionMeters: 1 }],
   });
-  assert.equal(sales.title, '销售发货码单');
+  assert.equal(sales.title, '大货码单');
   assert.equal(sales.columns.length, 18);
   assert.deepEqual(sales.columns.slice(3, 13).map((column) => column.label), ['1','2','3','4','5','6','7','8','9','10']);
   assert.equal(sales.rows.length, 2);

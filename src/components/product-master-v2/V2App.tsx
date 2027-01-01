@@ -87,7 +87,7 @@ export default function V2App(){
    {view==='miniapp-exhibition'&&(miniappEnabled?<MiniappExhibition apiFetch={apiFetch}/>:<p role="status" className="p-4">小程序展厅尚未启用。</p>)}
   {view==='samples'&&<SampleBusinessWorkspaceV2 apiFetch={apiFetch} resolveImages={resolveImages} initialCardToken={scannedCardToken??undefined} sessionId={readV2Route(window.location.hash).params.get('sessionId')??undefined} onSessionRouteChange={sessionId=>navigate('samples',sessionId?{sessionId}:{})} onRegisterLeaveGuard={registerSampleLeaveGuard}/>}
    {view==='customers'&&<CustomerRoute apiFetch={apiFetch} onRegisterLeaveGuard={registerSampleLeaveGuard} onOpenDocument={id=>requestLeave(()=>navigate('preview',{id}))}/>}
-  {view==='settings'&&<CompanyProfileEditor profile={company} onSave={saveCompany} apiFetch={apiFetch}/>}
+  {view==='settings'&&<CompanyProfileEditor manageStatement={actor.role==='admin'} profile={company} onSave={saveCompany} apiFetch={apiFetch}/>}
   {view==='inventory'&&<V2InventoryWorkspace apiFetch={apiFetch}/>}
   {view==='members'&&actor.role==='admin'&&<V2MemberManager apiFetch={apiFetch} onProfileChanged={reloadActor}/>}
   </V2ViewBoundary>

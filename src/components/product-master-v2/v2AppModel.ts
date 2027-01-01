@@ -22,5 +22,6 @@ export function mapV2Company(raw:unknown):CompanyProfile{
  const unavailableImageRoles=Array.isArray(unavailable)?COMPANY_IMAGE_ROLES.filter(role=>unavailable.includes(role)):[];
  const contact=x.miniappContact as Record<string,unknown>|undefined;
  const miniappContact=contact&&typeof contact==='object'?{contactName:String(contact.contactName??''),mobile:String(contact.mobile??''),wechat:String(contact.wechat??''),introduction:String(contact.introduction??'')}:undefined;
- return {name:str('company_name'),logoText:str('brand_name')||str('company_name'),logoType:'text',logoUrl:'',address:str('address'),phone:str('phone'),defaultTerms:str('default_terms'),depositTerms:str('deposit_terms'),issuerLabel:str('issuer_label')||'开单人签字',receiverLabel:str('receiver_label')||'收货人签字',weChatPayUrl:'',aliPayUrl:'',companyImages:{},...(unavailableImageRoles.length?{unavailableImageRoles}:{}),...(miniappContact?{miniappContact}:{})};
+ const statement=x.statement_settings as CompanyProfile['statement'];
+ return {...(statement&&typeof statement==='object'?{statement}:{}),name:str('company_name'),logoText:str('brand_name')||str('company_name'),logoType:'text',logoUrl:'',address:str('address'),phone:str('phone'),defaultTerms:str('default_terms'),depositTerms:str('deposit_terms'),issuerLabel:str('issuer_label')||'开单人签字',receiverLabel:str('receiver_label')||'收货人签字',weChatPayUrl:'',aliPayUrl:'',companyImages:{},...(unavailableImageRoles.length?{unavailableImageRoles}:{}),...(miniappContact?{miniappContact}:{})};
 }

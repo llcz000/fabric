@@ -33,7 +33,7 @@ try{
  await send('Page.navigate',{url:base+'/tools/ui-review/entries/product-master-v2-review.html?view=documents'});
  await until(()=>js(`Boolean(document.querySelector('[aria-label="单据类型"]'))`),'query page');
  for(const type of ['sample','deposit','bulk']){
-  await click({sample:'样布码单',deposit:'定金单',bulk:'销售发货码单'}[type]);
+  await click({sample:'样布码单',deposit:'定金单',bulk:'大货码单'}[type]);
   await until(()=>js(`Boolean(document.querySelector('section[aria-label="V2单据查询工作区"] footer'))`),'query ready');await click('编辑');
   await until(()=>js(`Boolean(document.querySelector('${editor} article'))&&!document.body.textContent.includes('正在读取V2单据')`),'editor ready');
   if(type==='sample'){

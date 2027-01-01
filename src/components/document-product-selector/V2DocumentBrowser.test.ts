@@ -7,7 +7,7 @@ import {documentResourceUrl,type DocumentSearchState} from './documentSearchMode
 import type {CompanyProfile} from '../../types';
 test('query workspace renders distinct labeled filters, server paging and role scope',()=>{
  const html=renderToStaticMarkup(React.createElement(V2DocumentBrowser,{apiFetch:fetch,role:'sales',companyProfile:{} as CompanyProfile}));
- for(const label of ['单据查询','客户','货号','品名','单据类型','日期范围','选择日期范围','结清状态','查询','清除筛选','仅查看本人单据'])assert(html.includes(label),label);
+ for(const label of ['单据查询','生成对账单','客户','货号','品名','单据类型','日期范围','选择日期范围','结清状态','查询','清除筛选','仅查看本人单据'])assert(html.includes(label),label);
  assert(!/更多筛选|搜索色号/.test(html));
  assert(!html.includes('ownerId'));
  assert.equal(html.match(/class="dq-search"/g)?.length,3);
@@ -63,7 +63,7 @@ test('user layout correction keeps date first, splits type, uses named icon acti
 });
 
 test('QUERY-02 order numbers open details without a clipboard action, and each type has a distinct label',()=>{
- for(const [type,label] of [['sample','样布码单'],['bulk','销售发货码单'],['deposit','定金单']] as const){
+ for(const [type,label] of [['sample','样布码单'],['bulk','大货码单'],['deposit','定金单']] as const){
   const state=structuredClone(ready);
   state.page!.items[0].type=type;
   const html=renderToStaticMarkup(React.createElement(DocumentSearchResults,{state,expanded:null,onToggle:noop,onEdit:noop,onPreview:noop}));

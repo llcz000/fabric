@@ -11,6 +11,7 @@ import {useToast} from './ui/Toast';
 import React, { useEffect, useRef, useState } from 'react';
 import { Trash2, Save, RefreshCw, Landmark, Phone, MapPin, Upload, Image as ImageIcon } from 'lucide-react';
 
+import {emptyStatement} from '../lib/statement';
 import type { CompanyImageRole, CompanyProfile } from '../types';
 import {CONTACT_COMPANY_IMAGE_ROLES,PRINT_COMPANY_IMAGE_ROLES} from '../lib/companyImageRoles';
 import { ImageAssetClientError, uploadImageAsset } from '../lib/imageAssets';
@@ -26,7 +27,9 @@ import {
   type CompanyImageState,
 } from '../lib/companyImageState';
 
+
 interface CompanyProfileEditorProps {
+  manageStatement?:boolean;
   profile: CompanyProfile;
   onSave(updatedProfile: CompanyProfile, imageMutations: CompanyImageMutation[]): Promise<void>;
   apiFetch: typeof fetch;
@@ -65,13 +68,15 @@ const IMAGE_FIELD_DETAILS: Record<CompanyImageRole, {
 
 export type { CompanyImageMutation } from '../lib/companyImageState';
 
-export default function CompanyProfileEditor({ profile, onSave, apiFetch }: CompanyProfileEditorProps) {
+export default function CompanyProfileEditor({ profile, onSave, apiFetch,manageStatement }: CompanyProfileEditorProps) {
   const confirm = useConfirm();
   const toast = useToast();
   const [name, setName] = useState(profile.name);
   const [logoText, setLogoText] = useState(profile.logoText);
   const [address, setAddress] = useState(profile.address);
   const [phone, setPhone] = useState(profile.phone);
+  const [statement,setStatement]=useState(profile.statement??emptyStatement);
+  useEffect(()=>setStatement(profile.statement??emptyStatement),[profile.statement]);
   const [miniappContact,setMiniappContact]=useState(profile.miniappContact);
   const [isSaved, setIsSaved] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -148,8 +153,8 @@ export default function CompanyProfileEditor({ profile, onSave, apiFetch }: Comp
     replaceImageState(role, { dirty: hadStoredImage, uploading: false });
   };
 
-  const currentFields=JSON.stringify([name,logoText,address,phone,miniappContact]);
-  const baselineFields=JSON.stringify([profile.name,profile.logoText,profile.address,profile.phone,profile.miniappContact]);
+  const currentFields=JSON.stringify([name,logoText,address,phone,miniappContact,statement]);
+  const baselineFields=JSON.stringify([profile.name,profile.logoText,profile.address,profile.phone,profile.miniappContact,profile.statement??emptyStatement]);
   const [savedFields,setSavedFields]=useState<string|null>(null);
   useEffect(()=>setSavedFields(null),[baselineFields]);
   useV2LeaveProtection(currentFields!==(savedFields??baselineFields)||COMPANY_IMAGE_ROLES.some(role=>imageState[role].dirty),isSaving||COMPANY_IMAGE_ROLES.some(role=>imageState[role].uploading));
@@ -167,6 +172,7 @@ export default function CompanyProfileEditor({ profile, onSave, apiFetch }: Comp
         logoUrl: profile.logoUrl,
         address,
         phone,
+        ...(manageStatement?{statement}:{}),
         miniappContact,
         defaultTerms: profile.defaultTerms,
         depositTerms: profile.depositTerms,
@@ -231,6 +237,13 @@ export default function CompanyProfileEditor({ profile, onSave, apiFetch }: Comp
           <Field label="公司地址" id="company-address-input" value={address} onChange={setAddress} required icon={<MapPin className="w-3.5 h-3.5 text-slate-400" />} />
           <Field label="公司电话" id="company-phone-input" value={phone} onChange={setPhone} required icon={<Phone className="w-3.5 h-3.5 text-slate-400" />} />
         </div>
+        {manageStatement&&<section className="space-y-3 border-t border-slate-100 pt-4">
+          <h4 className="text-sm font-semibold">对账单设置</h4>
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            {([['title','对账单标题',60],['accountName','收款户名',100],['bank','开户银行',100],['account','对公账号',48],['contact','对账联系人',32],['mobile','联系电话',24],['note','对账单备注',120]] as const).map(([key,label,max])=>
+              <Field key={key} id={'statement-'+key} label={label} maxLength={max} value={statement[key]} wide={key==='note'} onChange={v=>setStatement({...statement,[key]:v})}/>)}
+          </div>
+        </section>}
         {miniappContact&&<section className="space-y-3 border-t border-slate-100 pt-4" aria-labelledby="miniapp-contact-settings">
           <h4 id="miniapp-contact-settings" className="text-sm font-semibold text-slate-800">小程序对外联系信息</h4>
           <p className="text-sm text-slate-500">填写后会显示在小程序「联系我们」。未填手机号时沿用公司电话。</p>

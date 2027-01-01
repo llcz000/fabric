@@ -66,7 +66,7 @@ export function useV2Company(apiFetch:typeof fetch,token:string){
  };
  const saveCompany=async(profile:CompanyProfile,mutations:CompanyImageMutation[])=>{
   const issuedFor=token;
-  const response=await apiFetch('/api/company',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company_name:profile.name,brand_name:profile.logoText,address:profile.address,phone:profile.phone,default_terms:profile.defaultTerms,deposit_terms:profile.depositTerms??'',issuer_label:profile.issuerLabel,receiver_label:profile.receiverLabel,miniappContact:profile.miniappContact})});
+  const response=await apiFetch('/api/company',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company_name:profile.name,brand_name:profile.logoText,address:profile.address,phone:profile.phone,default_terms:profile.defaultTerms,deposit_terms:profile.depositTerms??'',issuer_label:profile.issuerLabel,receiver_label:profile.receiverLabel,statement_settings:profile.statement,miniappContact:profile.miniappContact})});
   if(!response.ok)throw Error('公司资料保存失败');
   const reloadIfCurrent=async()=>{if(currentToken.current===issuedFor)reload();};
   await applyCompanyImageMutations(mutations,{apiFetch,reloadCompanyProfile:reloadIfCurrent});

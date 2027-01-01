@@ -44,7 +44,7 @@ function CustomerSummary({value:p,apiFetch}:{value:CustomerProfile;apiFetch:type
 function ActivityBoard({api,customer,onOpenSession,onOpenDocument}:{api:CustomerClient;customer:CustomerDTO;onOpenSession?(id:string):void;onOpenDocument?(id:string):void}){
  const [data,setData]=useState<(Page<CustomerActivity>&{salesAmount:string})|null>(null),[offset,setOffset]=useState(0),[error,setError]=useState(''),[retry,setRetry]=useState(0);
  useEffect(()=>{const c=new AbortController();setData(null);setError('');void api.activity(customer.id,offset,c.signal).then(v=>{if(!c.signal.aborted)setData(v);}).catch(e=>{if(!c.signal.aborted)setError(customerError(e));});return()=>c.abort();},[api,customer.id,offset,retry]);
- const documentLabels={sample:'样布码单',bulk:'销售发货码单',deposit:'定金单'};
+ const documentLabels={sample:'样布码单',bulk:'大货码单',deposit:'定金单'};
  return <section className="customer-activity" aria-label="客户业务时间线">
   {data&&<p className="customer-sales">销售额 <strong>{data.salesAmount}</strong> 元<span>不重复计入定金</span></p>}
   {error&&<div className="customer-error"><p role="alert">{error}</p><button className={button} onClick={()=>setRetry(n=>n+1)}>重试</button></div>}

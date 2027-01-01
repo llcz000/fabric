@@ -368,7 +368,7 @@ export default function DocumentList({
             >
               <option value="all">全部类型</option>
               <option value={DocType.SAMPLE}>样布码单</option>
-              <option value={DocType.SALES}>销售发货码单</option>
+              <option value={DocType.SALES}>大货码单</option>
               <option value={DocType.DEPOSIT}>定金单</option>
             </select>
           </div>
@@ -531,7 +531,7 @@ export default function DocumentList({
                                 ? 'bg-amber-50 text-amber-700 border border-amber-100'
                                 : 'bg-emerald-50 text-emerald-700 border border-emerald-100'
                           }`}>
-                            {isSample ? '样布' : (isDeposit ? '定金' : '发货')}
+                            {isSample ? '样布' : (isDeposit ? '定金' : '大货')}
                           </span>
                         </td>
                         <td className="py-3 px-1 text-center">
@@ -663,7 +663,7 @@ export default function DocumentList({
                             : 'bg-emerald-50 text-emerald-700 border border-emerald-100'
                       }`}>
                         <Tag className="w-3 h-3" />
-                        {isSample ? '样布' : (isDeposit ? '定金' : '发货')}
+                        {isSample ? '样布' : (isDeposit ? '定金' : '大货')}
                       </span>
                     </div>
 

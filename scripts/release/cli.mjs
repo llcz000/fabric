@@ -83,6 +83,8 @@ function migrationRequirements(changed,migrations,context){
   requirements.push('This candidate requires --migrations active-sample-product-reference and isolated restore rehearsal');
  if(changed.some(file=>['server/miniapp/schema.sql','server/miniapp/curationSchema.sql','server/miniapp/schemaMigration.ts'].includes(file))&&!migrations.includes('miniapp-schema'))
   requirements.push('This candidate requires --migrations miniapp-schema and isolated restore rehearsal');
+ if(changed.includes('server/product-master/statementSettingsSchema.ts')&&!migrations.includes('statement-settings'))
+  requirements.push('This candidate requires --migrations statement-settings and isolated restore rehearsal');
  if(changed.includes('server/product-master/fabricPriceSchema.ts')&&!migrations.includes('fabric-price'))
   requirements.push('This candidate requires --migrations fabric-price and isolated restore rehearsal');
  if(changed.includes('server/product-master/colorSwatchSchema.ts')&&!migrations.includes('color-swatch'))

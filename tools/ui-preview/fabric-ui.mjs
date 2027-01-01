@@ -409,7 +409,7 @@ if(mode==='--serve'||checking){
    await rows.getByText('存在引用',{exact:true}).click();
    assert.equal(await row('单据列表').getByRole('button',{name:'单据列表更多操作'}).count(),0);
    await row('单据列表').getByRole('button',{name:'复制为新单'}).click();
-   await rows.getByText('销售单 XS-026 · 复制为新单').waitFor();
+   await rows.getByText('大货码单 XS-026 · 复制为新单').waitFor();
    const locked=row('面料库').getByRole('button',{name:'删除'});
    assert(await locked.isDisabled());
    await locked.hover();

@@ -1,4 +1,6 @@
-import {SearchInput,Select} from '../ui/fabric';
+import StatementView from './StatementView';
+import {loadStatement,type Data} from './statementData';
+import {Button,SearchInput,Select} from '../ui/fabric';
 import {useDesktopControls,DataTable,DetailDrawer,FilterBar} from '../ui/fabric/Workspace';
 import {LibraryPagination} from '../product-master-v2/LibraryPagination';
 import {ActionIcon} from '../product-master-v2/ActionIcon';
@@ -14,7 +16,7 @@ import V2DocumentPrintView from './V2DocumentPrintView';
 import {documentResourceUrl,createDocumentSearchController,emptySearchFilters,loadMatchingItems,DocumentQueryError,
  type DocumentSearchFilters,type DocumentSearchState,type MatchingPage} from './documentSearchModel';
 
-const names={sample:'样布码单',bulk:'销售发货码单',deposit:'定金单'};
+const names={sample:'样布码单',bulk:'大货码单',deposit:'定金单'};
 const decimal=new Intl.NumberFormat('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2});
 const money=(n:number)=>decimal.format(n);
 const hasLines=(f:DocumentSearchFilters)=>!!(f.productNo.trim()||f.productName.trim()||f.colorNo.trim()||f.productId);
@@ -110,7 +112,7 @@ function Stats({state}:{state:DocumentSearchState}){
   <div><span>命中金额
    <button type="button" className="dq-help" aria-label="统计口径" aria-expanded={tips}
     onClick={()=>setTips(v=>!v)} onBlur={()=>setTips(false)} onKeyDown={e=>{if(e.key==='Escape')setTips(false);}}><Info size={16}/></button>
-   {tips&&<span role="tooltip">单据数包含全部符合条件的单据。明细行数、米数、匹数与金额只汇总所有页中同时满足条件的样布和销售明细，不计定金单、定金及预收。整单数值含未命中行。</span>}
+   {tips&&<span role="tooltip">单据数包含全部符合条件的单据。明细行数、米数、匹数与金额只汇总所有页中同时满足条件的样布和大货明细，不计定金单、定金及预收。整单数值含未命中行。</span>}
   </span><strong>{t?'¥ '+money(t.amountTotal):'—'}</strong></div>
  </section>;
 }
@@ -320,11 +322,30 @@ export function V2DocumentBrowser({apiFetch,role,companyProfile,initialFilters,r
   }catch(e){if(!current.signal.aborted)setActionError(e instanceof Error?e.message:'单据快照导出失败');}finally{if(activeAction.current===current)activeAction.current=null;if(!current.signal.aborted)setExporting(false);}
  };
 
+ const [statement,setStatement]=useState<Data|null>(null);
+ const [generating,setGenerating]=useState(false);
+ useEffect(()=>{
+  if(!generating)return;
+  const request=activeAction.current;
+  return ()=>{
+   if(request&&activeAction.current===request){request.abort();activeAction.current=null;setGenerating(false);}
+  };
+ },[filters,generating]);
+ const generate=async()=>{
+  if(activeAction.current)return;
+  const request=new AbortController();activeAction.current=request;
+  setGenerating(true);setActionError('');
+  try{
+   const data=await loadStatement(apiFetch,filters,request.signal);
+   if(!request.signal.aborted)setStatement(data);
+  }catch(e){if(!request.signal.aborted)setActionError(e instanceof Error?e.message:'生成对账单失败');}
+  finally{if(activeAction.current===request){activeAction.current=null;setGenerating(false);}}
+ };
  const controller=useRef<ReturnType<typeof createDocumentSearchController>|null>(null);
  useEffect(()=>{
   const next=createDocumentSearchController(apiFetch,setState);controller.current=next;
   const initial={...emptySearchFilters(),...initialFilters};setFilters(initial);setApplied(initial);setOffset(0);setLimit(20);setExpanded(null);setSelected(null);
-  setAction(null);setActionError('');setActionBusy(false);setExporting(false);activeAction.current?.abort();activeAction.current=null;
+  setGenerating(false);setStatement(null);setAction(null);setActionError('');setActionBusy(false);setExporting(false);activeAction.current?.abort();activeAction.current=null;
   setSaving(null);setSettleError('');void next.search(initial);return ()=>{settlementRequest.current?.abort();settlementRequest.current=null;next.dispose();activeAction.current?.abort();};
  },[apiFetch,role,initialFilters?.customer,initialFilters?.productName,initialFilters?.productNo,initialFilters?.productId,initialFilters?.colorNo,initialFilters?.type,initialFilters?.from,initialFilters?.to,initialFilters?.settled]);
  const search=(next:DocumentSearchFilters,nextOffset=0,nextLimit=limit)=>{
@@ -332,6 +353,7 @@ export function V2DocumentBrowser({apiFetch,role,companyProfile,initialFilters,r
  };
  // Stable callback: detail effects must not restart when unrelated state changes.
  const onDenied=React.useCallback((message:string)=>{controller.current?.revoke(message);setExpanded(null);},[]);
+ if(statement)return <StatementView data={statement} back={()=>setStatement(null)}/>;
  if(selected?.mode==='edit')return <V2DocumentWorkspace apiFetch={apiFetch} role={role} companyProfile={companyProfile} documentId={selected.id}
   onCancel={()=>setSelected(null)} onSaved={()=>{setSelected(null);search(applied,offset);}}/>;
  if(selected?.mode==='preview')return <V2DocumentPrintView apiFetch={apiFetch} documentId={selected.id} onBack={()=>setSelected(null)} backLabel="返回查询"/>;
@@ -355,6 +377,7 @@ export function V2DocumentBrowser({apiFetch,role,companyProfile,initialFilters,r
     <span className="text-xs text-slate-500">{role==='admin'?'查看全公司单据':'仅查看本人单据'}</span></div>
    <div className="flex items-center gap-3">
     <button className="text-xs text-slate-600" disabled={exporting} onClick={()=>void exportDocuments()}><ActionIcon name="download"/>{exporting?'正在导出…':role==='admin'?'导出全公司单据 JSON':'导出全部本人单据 JSON'}</button>
+    <Button variant="secondary" disabled={generating||exporting||!!saving||state.loading} onClick={generate}>{generating?'正在生成…':'生成对账单'}</Button>
     {onCreate&&<button className="dq-primary" onClick={onCreate}><Plus size={16}/>新增单据</button>}
    </div>
   </header>

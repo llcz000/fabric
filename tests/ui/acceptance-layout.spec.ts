@@ -78,7 +78,7 @@ for(const width of [360,1440]){
   await page.evaluate(()=>{(window as any).documentQa.fail=false;});
   await settlement.selectOption('false');
   await expect(settlement).toHaveValue('false');
-  await expect(order.getByText('销售发货码单',{exact:true})).toBeVisible();
+  await expect(order.getByText('大货码单',{exact:true})).toBeVisible();
   await expect(order.getByRole('button',{name:'复制单号'})).toHaveCount(0);
   await expect(item).toHaveCount(1);
   if(width===360){
@@ -92,7 +92,7 @@ for(const width of [360,1440]){
   await page.screenshot({path:evidence+'-documents-'+width+'.png'});
   await item.click();
   const preview=page.getByRole('region',{name:'V2单据打印预览'});
-  const title=preview.getByRole('heading',{name:'单据预览 · 销售发货码单',exact:true});
+  const title=preview.getByRole('heading',{name:'单据预览 · 大货码单',exact:true});
   const sheet=preview.getByRole('region',{name:'单据纸面'});
   await expect(sheet).toBeVisible();
   if(width===360){
@@ -105,7 +105,7 @@ for(const width of [360,1440]){
   await page.screenshot({path:evidence+'-preview-'+width+'.png'});
   await page.emulateMedia({media:'print'});
   await expect(title).toBeHidden();
-  await expect(sheet.locator('[data-v2-print-sheet] h2')).toHaveText('销售发货码单');
+  await expect(sheet.locator('[data-v2-print-sheet] h2')).toHaveText('大货码单');
   await page.emulateMedia({media:'screen'});
   await preview.getByRole('button',{name:'返回查询'}).click();
   await expect(item).toBeVisible();
@@ -290,7 +290,7 @@ test('AC-142 dashboard selection ranking follows filters and recovers independen
 
 test('phone preview exposes the paper type for samples, sales and deposits',async({page})=>{
  await page.setViewportSize({width:360,height:800});
- for(const [type,title] of [['sample','样布码单'],['bulk','销售发货码单'],['deposit','定金单']]){
+ for(const [type,title] of [['sample','样布码单'],['bulk','大货码单'],['deposit','定金单']]){
   await page.goto(entry+'chrome.html?documents&type='+type);
   await page.getByRole('button',{name:'预览 / Excel',exact:true}).click();
   await expect(page.getByRole('heading',{name:'单据预览 · '+title})).toBeInViewport();

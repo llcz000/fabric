@@ -138,7 +138,7 @@ function RowActionsDemo(){
  const [notice,setNotice]=useState('');
  const [limited,setLimited]=useState(false);
  const rows=[
-  ['单据列表','销售单 XS-026',['预览','编辑'],limited?['复制为新单']:['复制为新单','删除']],
+  ['单据列表','大货码单 XS-026',['预览','编辑'],limited?['复制为新单']:['复制为新单','删除']],
   ['客户选样','选样单 SY-026',['导出','删除'],[]],
   ['客户档案','江南服饰',['详情','编辑','删除'],[]],
   ['面料库','F002 · 人丝顺纡绉',['编辑','删除'],[]],

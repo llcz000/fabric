@@ -23,6 +23,14 @@ class ReleaseTests(unittest.TestCase):
         for bad in [after.replace('char(7)','char(8)'),after.replace('YES','NO'),after+'\n'+column,after.replace('varchar(32)','varchar(64)')]:
             self.assertFalse(remote.preserved_columns(before,bad,['color-swatch']))
 
+    def test_statement_settings_allows_only_nullable_json(self):
+        before='company_config\tid\tint\tNO\tNULL\t'
+        after=before+'\ncompany_config\tstatement_settings\tjson\tYES\tNULL\t'
+        self.assertTrue(remote.preserved_columns(before,after,['statement-settings']))
+        self.assertFalse(remote.preserved_columns(before,after,[]))
+        for bad in [after.replace('json','text'),after.replace('YES','NO'),after.replace('int','bigint')]:
+            self.assertFalse(remote.preserved_columns(before,bad,['statement-settings']))
+
     def test_fabric_price_allows_only_exact_nullable_decimal(self):
         before='v2_fabrics\tfabric_name\tvarchar(255)\tNO\tNULL\t'
         new='v2_fabrics\tprice\tdecimal(12,2)\tYES\tNULL\t'

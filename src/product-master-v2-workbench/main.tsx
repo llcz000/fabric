@@ -15,7 +15,7 @@ import type {ImageRole} from '../components/product-master-v2/productEditorModel
 import {approvedV2Pages,type ApprovedV2Page} from './navigation';
 const companyFields=[
  ['company_name','公司名称'],['brand_name','品牌字标'],['address','公司地址'],
- ['phone','电话'],['default_terms','样布/销售默认条款'],['deposit_terms','定金单专用条款'],
+ ['phone','电话'],['default_terms','样布/大货默认条款'],['deposit_terms','定金单专用条款'],
  ['issuer_label','开单人签字栏文案'],['receiver_label','收货人签字栏文案']
 ] as const;
 type CompanyField=(typeof companyFields)[number][0];

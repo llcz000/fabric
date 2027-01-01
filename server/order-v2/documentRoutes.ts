@@ -15,7 +15,7 @@ import {once} from 'node:events';
 import {DocumentCalculationError} from './calculations';
 import {buildV2DocumentPrintModel} from './print';
 import {buildDocumentWorkbookFromModel} from '../documentExcel';
-import {listScopedOrders,listMatchingOrderItems,summarizeMatchingOrderItems,statsScopedOrders,parseScopedOrderFilters,OrderSearchError} from './orderQueries';
+import {readStatement,listScopedOrders,listMatchingOrderItems,summarizeMatchingOrderItems,statsScopedOrders,parseScopedOrderFilters,OrderSearchError} from './orderQueries';
 
 type Database=Pool&AccessDatabase;
 export interface V2DocumentOutputDependencies{
@@ -78,7 +78,13 @@ export function createV2DocumentRouter(db:Database,output:V2DocumentOutputDepend
    res.json(await listScopedOrders(db,res.locals.principal as AppPrincipal,filters));
   }catch(error){sendError(res,error);}
  });
- /** QUERY-03: totals across ONLY matching detail lines; no deposit or prepayment sum. */
+ /** The statement includes every line on each matched unsettled order. */
+ router.get('/documents/statement',requireV2Principal(db),async(req,res)=>{
+  try{
+   const filters=parseScopedOrderFilters(req.query);
+   res.json(await readStatement(db,res.locals.principal as AppPrincipal,filters));
+  }catch(error){sendError(res,error);}
+ });
  router.get('/documents/matching-totals',requireV2Principal(db),async(req,res)=>{
   try{
    const filters=parseScopedOrderFilters(req.query as Record<string,unknown>);

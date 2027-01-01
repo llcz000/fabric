@@ -17,16 +17,18 @@ test('late remote settings images preserve text edits and explicit image removal
  const prior=Object.getOwnPropertyDescriptor(globalThis,'IS_REACT_ACT_ENVIRONMENT');Object.defineProperty(globalThis,'IS_REACT_ACT_ENVIRONMENT',{value:true,configurable:true});let renderer!:ReactTestRenderer;
  let submitted:any,mutations:any;
  const profile={name:'Company',logoText:'Brand',address:'Address',phone:'123',defaultTerms:'',logoType:'image',logoUrl:'blob:old',companyImages:{brand_logo:{role:'brand_logo',source:'asset',assetId:'old',displayUrl:'blob:old'}},unavailableImageRoles:['alipay_qr']} as CompanyProfile;
- const props={profile,apiFetch:fetch,onSave:async(p:CompanyProfile,m:unknown)=>{submitted=p;mutations=m;}};
+ const props={profile,manageStatement:true,apiFetch:fetch,onSave:async(p:CompanyProfile,m:unknown)=>{submitted=p;mutations=m;}};
  try{
   await act(async()=>{renderer=create(React.createElement(CompanyProfileEditor,props));});
   assert(renderer.root.findAllByType('span').some(node=>node.children.includes('图片暂时无法读取，可稍后重试或重新上传。')));
   await act(async()=>renderer.root.findAllByType('input').find(node=>node.props.id==='company-name-input')!.props.onChange({target:{value:'Unsaved name'}}));
+  await act(async()=>renderer.root.findAllByType('input').find(node=>node.props.id==='statement-account')!.props.onChange({target:{value:'001234567890123456789'}}));
   const remove=renderer.root.findAllByType('button').find(b=>b.children.some(c=>c==='删除Logo图片'))!;assert(remove);
   await act(async()=>remove.props.onClick());
   await act(async()=>renderer.update(React.createElement(CompanyProfileEditor,{...props,profile:{...profile,weChatPayUrl:'blob:late',companyImages:{...profile.companyImages,wechat_qr:{role:'wechat_qr',source:'asset',displayUrl:'blob:late'}}}})));
   assert.equal(renderer.root.findAllByType('input').find(node=>node.props.id==='company-name-input')!.props.value,'Unsaved name');
   await act(async()=>renderer.root.findByType('form').props.onSubmit({preventDefault(){}}));
+  assert.equal(submitted.statement.account,'001234567890123456789');
   assert.equal(submitted.name,'Unsaved name');assert.deepEqual(mutations,[{role:'brand_logo',action:'remove'}]);
  }finally{if(renderer)await act(async()=>renderer.unmount());if(prior)Object.defineProperty(globalThis,'IS_REACT_ACT_ENVIRONMENT',prior);else Reflect.deleteProperty(globalThis,'IS_REACT_ACT_ENVIRONMENT');}
 });

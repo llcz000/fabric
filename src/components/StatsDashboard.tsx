@@ -59,7 +59,7 @@ export default function StatsDashboard({ documents, onViewDoc }: StatsDashboardP
             面料业务数字化管理大盘
           </h2>
           <p className="text-sm text-sky-100/80 leading-relaxed font-normal">
-            实时汇总样布打样与销售发货账目指标。支持通过本地数据库，全方位掌握客户流向、畅销品类与财务汇总。
+            实时汇总样布打样与大货账目指标。支持通过本地数据库，全方位掌握客户流向、畅销品类与财务汇总。
           </p>
         </div>
       </div>
@@ -102,9 +102,9 @@ export default function StatsDashboard({ documents, onViewDoc }: StatsDashboardP
           <div className="flex items-start justify-between">
             <div className="space-y-1">
               <span className="text-xs font-semibold text-emerald-500 bg-emerald-50 px-2.5 py-1 rounded-full">
-                营销主权指标 · 发货码单
+                营销主权指标 · 大货码单
               </span>
-              <h3 className="text-lg font-bold text-slate-800 pt-1">发货销售统计</h3>
+              <h3 className="text-lg font-bold text-slate-800 pt-1">大货统计</h3>
             </div>
             <div className="p-3 bg-emerald-50 text-emerald-600 rounded-xl">
               <Receipt className="w-5 h-5" />
@@ -233,7 +233,7 @@ export default function StatsDashboard({ documents, onViewDoc }: StatsDashboardP
                         <span className={`text-[10px] px-1.5 py-0.5 rounded-sm font-semibold ${
                           isSample ? 'bg-indigo-50 text-indigo-700' : isDeposit ? 'bg-amber-50 text-amber-700' : 'bg-emerald-50 text-emerald-700'
                         }`}>
-                          {isSample ? '样布' : (isDeposit ? '定金' : '发货')}
+                          {isSample ? '样布' : (isDeposit ? '定金' : '大货')}
                         </span>
                       </div>
                       <p className="text-xs font-bold text-slate-500 truncate max-w-[150px]">

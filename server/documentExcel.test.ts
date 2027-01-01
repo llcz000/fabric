@@ -91,7 +91,7 @@ test('renders persisted bulk orders with the shared sales structure', async () =
   await reopened.xlsx.load(bytes);
   const sheet = reopened.worksheets[0];
 
-  assert.equal(sheet.getCell('A3').value, '销售发货码单');
+  assert.equal(sheet.getCell('A3').value, '大货码单');
   assert.deepEqual(Array.from({ length: 18 }, (_, index) => sheet.getRow(6).getCell(index + 1).value),
     ['货号', '色号', '品名', '1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '匹数', '米数(米)', '扣损(米)', '单价(元)', '金额(元)']);
   assert.equal(sheet.getCell('D7').value, '1.0');

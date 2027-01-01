@@ -25,7 +25,7 @@ const stats:DocumentStatsData={
  recentOrders:[{id:'47',orderNo:'XS20261029-047',date:'2026-10-29',receivingUnit:'测试客户',type,totalMeters:10,totalAmount:200}],compare:null
 };
 const printModel:DocumentPrintModel={
- type:type==='bulk'?'sales':type,title:{sample:'样布码单',bulk:'销售发货码单',deposit:'定金单'}[type],companyName:'示例面料公司',companyLines:['示例地址','示例电话'],
+ type:type==='bulk'?'sales':type,title:{sample:'样布码单',bulk:'大货码单',deposit:'定金单'}[type],companyName:'示例面料公司',companyLines:['示例地址','示例电话'],
  docNo:'XS20261029-047',dateText:'2026-10-29',customerName:'测试客户',
  columns:[{key:'itemNo',label:'货号',webFraction:1,excelWidth:11}],rows:[['G0001-1-F001']],
  summaries:[{left:'合计：10.00 米'}],terms:'',signature:{issuer:'',receiver:'',phone:'',receiverAddress:''}

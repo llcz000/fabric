@@ -103,7 +103,7 @@ try{
  assert(await page.getByRole('button',{name:'新建客户样稿'}).evaluate(node=>node===document.activeElement),'关闭弹窗焦点应回到客户入口');
  pass('客户弹窗Esc关闭并恢复触发按钮焦点');
  const type=page.getByLabel('单据类型');
- await type.selectOption({label:'销售发货码单'});
+ await type.selectOption({label:'大货码单'});
  assert.equal(await page.getByLabel('定金金额（元）').count(),1);
  await shot('08-sales-document-mobile');
  await type.selectOption({label:'定金单'});

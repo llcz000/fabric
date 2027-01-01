@@ -1,3 +1,4 @@
+import {migrateStatementSettings,STATEMENT_SETTINGS_PLAN_SHA256,verifyStatementSettingsSchema} from '../../server/product-master/statementSettingsSchema';
 import {migrateFabricPrice,FABRIC_PRICE_PLAN_SHA256,verifyFabricPriceSchema} from '../../server/product-master/fabricPriceSchema';
 import {migrateColorSwatch,COLOR_SWATCH_PLAN_SHA256,verifyColorSwatchSchema} from '../../server/product-master/colorSwatchSchema';
 import {migrateSampleContactIdentity,SAMPLE_CONTACT_IDENTITY_PLAN_SHA256,verifySampleContactIdentitySchema} from '../../server/customer-samples/sessionContactIdentitySchema';
@@ -35,6 +36,7 @@ const registry={
  'sample-card-review':{sha256:SAMPLE_CARD_REVIEW_PLAN_SHA256,apply:(p:any,t:any,b:string)=>migrateSampleCardReview(p,t,b)},
  'model-gallery':{sha256:MODEL_GALLERY_PLAN_SHA256,apply:(p:any,t:any,b:string)=>migrateModelGallery(p,t,b)},
  'product-image-category-reuse':{sha256:PRODUCT_IMAGE_CATEGORY_REUSE_PLAN_SHA256,apply:(p:any,t:any,b:string)=>migrateProductImageCategoryReuse(p,t,b)},
+ 'statement-settings':{sha256:STATEMENT_SETTINGS_PLAN_SHA256,apply:(p:any,t:any,b:string)=>migrateStatementSettings(p,t,b)},
  'fabric-price':{sha256:FABRIC_PRICE_PLAN_SHA256,apply:(p:any,t:any,b:string)=>migrateFabricPrice(p,t,b)},
  'color-swatch':{sha256:COLOR_SWATCH_PLAN_SHA256,apply:(p:any,t:any,b:string)=>migrateColorSwatch(p,t,b)},
  'pattern-dimensions':{sha256:PATTERN_DIMENSIONS_PLAN_SHA256,apply:(p:any,t:any,b:string)=>migratePatternDimensions(p,t,b)},
@@ -96,6 +98,7 @@ async function main(){
     }
     await verifyProductImageCategoryReuseSchema(pool);checks.push('product image asset uniqueness is scoped by category; migration idempotent');
    }
+   if(ids.includes('statement-settings')){await verifyStatementSettingsSchema(pool);checks.push('statement settings verified');}
    if(ids.includes('fabric-price')){await verifyFabricPriceSchema(pool);checks.push('nullable admin-only fabric price verified');}
    if(ids.includes('color-swatch')){await verifyColorSwatchSchema(pool);checks.push('nullable tag color verified');}
    if(ids.includes('pattern-dimensions')){

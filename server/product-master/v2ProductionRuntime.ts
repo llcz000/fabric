@@ -121,14 +121,17 @@ export async function startV2ProductionServer(){
    catch{res.status(503).json({error:'Current company settings unavailable'});}
   });
   const companyFields=z.object({company_name:z.string().min(1).max(100),brand_name:z.string().max(50),address:z.string().max(200),phone:z.string().max(20),default_terms:z.string().max(16000),deposit_terms:z.string().max(16000),issuer_label:z.string().min(1).max(100),receiver_label:z.string().min(1).max(100),
+   statement_settings:z.object({title:z.string().trim().max(60),accountName:z.string().trim().max(100),bank:z.string().trim().max(100),account:z.string().trim().max(48),contact:z.string().trim().max(32),mobile:z.string().trim().max(24),note:z.string().trim().max(120)}).strict().optional(),
    miniappContact:z.object({contactName:z.string().trim().max(50),mobile:z.string().trim().regex(/^(?:\+?\d[\d ()-]{5,20}\d)?$/),wechat:z.string().trim().max(80),introduction:z.string().trim().max(600).optional()}).strict().optional()}).strict();
   company.post('/',express.json({limit:'64kb'}),async(req,res)=>{
    const parsed=companyFields.safeParse(omitCompanyLegacyImageValues(req.body,true));
    if(!parsed.success||(!miniapp&&parsed.data.miniappContact)){res.status(400).json({error:'Invalid company configuration'});return;}
    try{
     const v=parsed.data;
-    const update='UPDATE company_config SET company_name=?,brand_name=?,address=?,phone=?,default_terms=?,deposit_terms=?,issuer_label=?,receiver_label=? WHERE id=1';
+    if(v.statement_settings&&res.locals.principal.role!=='admin'){res.status(403).json({error:'Admin required'});return;}
+    const update='UPDATE company_config SET company_name=?,brand_name=?,address=?,phone=?,default_terms=?,deposit_terms=?,issuer_label=?,receiver_label=?'+(v.statement_settings?',statement_settings=?':'')+' WHERE id=1';
     const fields=[v.company_name,v.brand_name,v.address,v.phone,v.default_terms,v.deposit_terms,v.issuer_label,v.receiver_label];
+    if(v.statement_settings)fields.push(JSON.stringify(v.statement_settings));
     if(!v.miniappContact)await db.query(update,fields);
     else{
      const tx=await db.getConnection();

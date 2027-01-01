@@ -201,7 +201,7 @@ export default function V2DocumentWorkspace({apiFetch,role,companyProfile,docume
       if(draft.items.length>0){setError('请先清除当前明细再切换单据类型');return;}
       setError('');setDraft(before=>({...before,type,deposit:0,settled:false,terms:!termsEdited?(type===DocType.DEPOSIT?companyProfile.depositTerms:companyProfile.defaultTerms):before.terms}));setDepositText('');
      }}>
-      <option value={DocType.SAMPLE}>样布码单</option><option value={DocType.SALES}>销售发货码单</option>
+      <option value={DocType.SAMPLE}>样布码单</option><option value={DocType.SALES}>大货码单</option>
       <option value={DocType.DEPOSIT}>定金单</option>
      </select></label>}
     <div className="dw-customer min-w-0">

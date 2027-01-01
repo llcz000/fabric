@@ -1014,6 +1014,52 @@ export function selectBrowserValidation({root,previous,current,baselineReleaseId
    selected.push({id:'workspace-ui-hook',paths:hooks,specs:[],unitFiles:[],postBuildScripts:[]});
   }
  }
+ // The first statement release also renames the bulk label. Bind shared entry
+ // points to reviewed hashes. Future unrelated edits require a new review.
+ const statementAdditions=[
+  "server/order-v2/statement.test.ts",
+  "server/product-master/statementSettingsSchema.ts",
+  "src/components/document-product-selector/StatementView.tsx",
+  "src/components/document-product-selector/statementData.ts",
+  "src/components/document-product-selector/statementExcel.ts",
+  "src/components/document-product-selector/statementPdf.ts",
+  "src/components/document-product-selector/statementStyles.ts",
+  "src/lib/statement.ts"
+];
+ const statementShared={
+  "scripts/document-types-browser-qa.mjs": "b3780a90200790aa7ff0a4810a53e0a28e11b5c63faf8901bcc6c4549fc3286f",
+  "scripts/document-ui-compact-browser-qa.mjs": "6a06dc1a07609dc09a77cf8cdff79cf86ca756d4248eb1fdfb3b08834c18acf7",
+  "scripts/nine-ui-browser-qa.mjs": "ac7d3c80b7a19bbcd65870671a4abc21e26075d8420d4c74f0fd19212a420ab9",
+  "server/order-v2/documentRoutes.ts": "0476471122f28b23fed9576099d77139438929bee48c63caa7bad473a0ea2958",
+  "server/product-master/v2ProductionRuntime.ts": "0e07707d89bd7b36c29f7dc02407f849f245845e4be127aa36354ec6293371a9",
+  "src/components/DocumentEditor.tsx": "21ebf7752b79cd83b258432267ed00515db88391f7d9ecd9680d484f31642330",
+  "src/components/DocumentList.tsx": "9a77d528a5066fd526a90dac10ab16b1e233aec13f6ec9cebc20c86058375a37",
+  "src/components/StatsDashboard.tsx": "a1a1f94adca4b8caa7036bd87476f0987204f55698a83cf01bbbf35bb459bb68",
+  "src/components/product-master-v2/V2App.tsx": "724c5e772ab9dae719a1ebecbc1fb712bdc69566eeca7a4c9957e6195f4914c9",
+  "src/components/product-master-v2/useV2Company.ts": "778ff3fbf07d1e68b0d3a588b705d6ed0cc0f93a173224559438ca1dfe77ac14",
+  "src/components/product-master-v2/v2AppModel.ts": "ebd07f340a67ee67099d77e9e7f11932a4c55738c489217034e0036547246ad5",
+  "src/lib/documentPrintModel.ts": "f8b2b726ecc206ba1f34b7a1d09f536e743a50368650806ad8cd665d927445ae",
+  "src/product-master-v2-sandbox/readOnlyPages.tsx": "253b85e6c8392777b800ed961048afb7ec34727e52fa570f580a671df368e10a",
+  "src/product-master-v2-workbench/main.tsx": "4ffa3a3a45323873f016244a6f648556d706004d3b0910806d56d32291c4b79f",
+  "src/types.ts": "e8b209d082c480261ff825ce5fbd2bca4b42ca67dfb176e1a29602f1d5db7013"
+};
+ const statementUnits=[
+  "server/order-v2/statement.test.ts",
+  "server/documentExcel.test.ts",
+  "server/documentPrintAdapter.test.ts",
+  "server/order-v2/print.test.ts",
+  "server/order-v2/orderQueries.test.ts",
+  "src/lib/documentPrintModel.test.ts",
+  "src/components/product-master-v2/useV2Company.test.ts",
+  "src/components/product-master-v2/v2AppModel.test.ts",
+  "server/product-master/v2ProductionHttp.test.ts",
+  "server/product-master/v2Phase1BusinessAssembly.test.ts"
+];
+ const statementMigration=migrations.includes('statement-settings')&&statementAdditions.every(p=>next.has(p))&&code.includes('server/product-master/statementSettingsSchema.ts');
+ if(statementMigration){
+  const shared=Object.keys(statementShared).filter(p=>baselineReleaseId==='20261231t114102466-7b26e829'&&old.has(p)&&next.get(p)===statementShared[p]);
+  selected.push({id:'statement-settings',paths:[...statementAdditions,...shared,...statementUnits],specs:[dashboardSpec,deleteSpec,'tests/ui/document-product-picker.spec.ts'],unitFiles:statementUnits,postBuildScripts:[queryQa,printQa]});
+ }
  const priceMigration=code.includes(priceSchema)&&next.has(priceSchema)&&next.has(priceTest)&&migrations.includes('fabric-price');
  const sharedPricePaths=Object.keys(reviewedPriceShared).filter(p=>baselineReleaseId==='20261231t062948635-a829a6b0'&&code.includes(p)&&old.has(p)&&next.get(p)===reviewedPriceShared[p]);
  if(priceMigration){selected.push({id:'fabric-price',paths:[...fabricPricePaths,...sharedPricePaths],specs:['tests/ui/internal-fabric-design.spec.ts','tests/ui/internal-fabric-weight-unit.spec.ts'],unitFiles:[priceTest,'server/product-master/fabrics.test.ts','server/product-master/fabricCatalog.test.ts','server/product-master/catalogExport.test.ts','server/product-master/v2CatalogAssembly.test.ts','src/components/product-master-v2/FabricLibraryV2.test.ts','src/components/product-master-v2/FabricImportV2.test.ts','src/components/product-master-v2/uiExperience.test.ts'],postBuildScripts:[]});}
@@ -1025,7 +1071,7 @@ export function selectBrowserValidation({root,previous,current,baselineReleaseId
  const productDeletion=selected.some(profile=>profile.id==='product-deletion');
  const colorMigration=code.includes(swatchSchema)&&next.has(swatchSchema)&&next.has(swatchTest)&&migrations.includes('color-swatch');
  const unmappedMigrations=migrations.filter(id=>
-  !(colorMigration&&id==='color-swatch')&&!(priceMigration&&id==='fabric-price')&&
+  !(statementMigration&&id==='statement-settings')&&!(colorMigration&&id==='color-swatch')&&!(priceMigration&&id==='fabric-price')&&
   !(exhibitionOnly&&themeMigration&&id==='miniapp-schema')&&
   !(imageMigration&&imageScopeMigrations.includes(id))&&!(productDeletion&&id===productDeletionMigration));
  const hasSharedImageSchema=code.some(p=>sharedImageSchema.includes(p));
@@ -1034,7 +1080,7 @@ export function selectBrowserValidation({root,previous,current,baselineReleaseId
  const toolingOnly=tooling.length===runtimeCode.length;
  // Registration may ship together with the next page edit. Keep the CLI's own checks mandatory.
  const queryRegistration=code.includes(queryQa)&&scopeRegistrationTools.every(p=>code.includes(p));
- const useToolChecks=productImages||productDeletion||selected.some(profile=>profile.id==='pattern-library')||imageAssets||toolingOnly;
+ const useToolChecks=statementMigration||productImages||productDeletion||selected.some(profile=>profile.id==='pattern-library')||imageAssets||toolingOnly;
  const releaseChecks=[...(tooling.length?['node']:[]),...(tooling.some(p=>migrationToolPaths.includes(p))?['python']:[]),
   ...selectedGovernance.map(check=>check.id)];
  const base={version:1,rulesVersion:'fabric-browser-scope-v11',baselineReleaseId,candidateManifestSha256:sourceSha256,
@@ -1098,7 +1144,7 @@ export function selectBrowserValidation({root,previous,current,baselineReleaseId
  const unmappedFiles=impact.filter(entry=>!entry.areas.length).map(entry=>entry.file);
  base.impact=impact;
  if(importReview.length)base.importReview=importReview;
- const knownAddition=p=>(priceMigration&&[priceSchema,priceTest].includes(p))||fabricAdditions.has(p)||(p===exhibitionAsset&&exhibitionOnly&&code.includes(exhibitionPages[1]))||helperFiles.has(p)||(p===controlHelper&&code.includes(controlSpec)&&old.has(controlSpec))||
+ const knownAddition=p=>(statementMigration&&statementAdditions.includes(p))||(priceMigration&&[priceSchema,priceTest].includes(p))||fabricAdditions.has(p)||(p===exhibitionAsset&&exhibitionOnly&&code.includes(exhibitionPages[1]))||helperFiles.has(p)||(p===controlHelper&&code.includes(controlSpec)&&old.has(controlSpec))||
   (p===queryStyle&&code.includes(queryView)&&old.has(queryView))||governancePaths.has(p)||dashboardAddition(p)||productImagePaths.includes(p)||registeredPatternAdditions.includes(p)||registeredProductWorkspaceAdditions.includes(p)||p===productGridComponent||p===productGridSpec||[sampleReviewStyles,sampleTile,sampleTileSpec].includes(p);
  const unscopedChanges=code.filter(p=>!next.has(p)||!old.has(p)&&!knownAddition(p)&&p!==productDeletionSchema);
  const stylesheetOnly=runtimeCode.length>0&&runtimeCode.every(p=>/^src\/.*\.(?:css|scss|sass|less)$/i.test(p)&&old.has(p)&&next.has(p));

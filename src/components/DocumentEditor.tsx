@@ -364,7 +364,7 @@ export default function DocumentEditor({
                 : 'text-slate-600 hover:text-slate-900 hover:bg-white/50'
             }`}
           >
-            销售发货码单 (Sales)
+            大货码单
           </button>
           <button
             type="button"

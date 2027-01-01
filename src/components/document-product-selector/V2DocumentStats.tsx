@@ -43,7 +43,7 @@ export function DocumentStatsResults({data,onProduct,onDocument}:{
   {name:'样布码单',count:data.byType.sample.count,meters:data.byType.sample.meters,
    price:unitPrice(data.byType.sample.amount,data.byType.sample.meters),
    note:data.byType.sample.amount,Icon:SwatchBook,kind:'sample' as const},
-  {name:'销售发货码单',count:data.byType.bulk.count,meters:data.byType.bulk.meters,
+  {name:'大货码单',count:data.byType.bulk.count,meters:data.byType.bulk.meters,
    price:unitPrice(data.byType.bulk.amount,data.byType.bulk.meters),
    note:data.byType.bulk.amount,Icon:Truck,kind:'bulk' as const},
   {name:'定金单',count:data.byType.deposit.count,meters:data.byType.deposit.meters,
