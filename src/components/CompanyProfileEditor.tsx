@@ -1,4 +1,5 @@
-import {Button} from './ui/fabric';
+import {ImageUploadField} from './product-master-v2/ImageUploadField';
+import {Button,Input,Textarea,FormField} from './ui/fabric';
 import {EditForm} from './ui/fabric/Workspace';
 /**
  * @license
@@ -9,7 +10,7 @@ import {useV2LeaveProtection} from './product-master-v2/useV2LeaveProtection';
 import {useConfirm} from './ui/ConfirmDialog';
 import {useToast} from './ui/Toast';
 import React, { useEffect, useRef, useState } from 'react';
-import { Trash2, Save, RefreshCw, Landmark, Phone, MapPin, Upload, Image as ImageIcon } from 'lucide-react';
+import { Save, RefreshCw } from 'lucide-react';
 
 import {emptyStatement} from '../lib/statement';
 import type { CompanyImageRole, CompanyProfile } from '../types';
@@ -40,29 +41,27 @@ const IMAGE_FIELD_DETAILS: Record<CompanyImageRole, {
   label: string;
   uploadLabel: string;
   removeLabel: string;
-  hint: string;
-  accent: string;
   alt: string;
 }> = {
   brand_logo: {
-    purpose: 'company_logo', label: '单据右上角Logo图片', uploadLabel: '点击上传公司Logo', removeLabel: '删除Logo图片',
-    hint: '支持 2MB 以内的图片', accent: 'text-sky-600', alt: 'Logo预览',
+    purpose: 'company_logo', label: '公司 Logo', uploadLabel: '点击上传公司Logo', removeLabel: '删除Logo图片',
+    alt: 'Logo预览',
   },
   wechat_qr: {
-    purpose: 'company_qr', label: '微信收款码 (右下角展示)', uploadLabel: '点击上传微信收款码', removeLabel: '删除微信收款码',
-    hint: '展示于单据右下方', accent: 'text-emerald-600', alt: '微信收款码预览',
+    purpose: 'company_qr', label: '微信收款码', uploadLabel: '点击上传微信收款码', removeLabel: '删除微信收款码',
+    alt: '微信收款码预览',
   },
   alipay_qr: {
-    purpose: 'company_qr', label: '支付宝收款码 (右下角展示)', uploadLabel: '点击上传支付宝收款码', removeLabel: '删除支付宝收款码',
-    hint: '展示于单据右下方', accent: 'text-blue-600', alt: '支付宝收款码预览',
+    purpose: 'company_qr', label: '支付宝收款码', uploadLabel: '点击上传支付宝收款码', removeLabel: '删除支付宝收款码',
+    alt: '支付宝收款码预览',
   },
   miniapp_wechat_qr: {
     purpose:'company_qr',label:'微信联系二维码',uploadLabel:'上传微信二维码',removeLabel:'移除微信二维码',
-    hint:'支持 2 MB 以内的图片',accent:'text-emerald-700',alt:'微信联系二维码预览',
+    alt:'微信联系二维码预览',
   },
   miniapp_xiaohongshu_qr: {
     purpose:'company_qr',label:'小红书二维码',uploadLabel:'上传小红书二维码',removeLabel:'移除小红书二维码',
-    hint:'支持 2 MB 以内的图片',accent:'text-rose-700',alt:'小红书二维码预览',
+    alt:'小红书二维码预览',
   },
 };
 
@@ -118,9 +117,7 @@ export default function CompanyProfileEditor({ profile, onSave, apiFetch,manageS
     setImageState((current) => replaceCompanyImagePreview(current, role, next));
   };
 
-  const handleImageUpload = (role: CompanyImageRole, event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    event.target.value = '';
+  const handleImageUpload = (role: CompanyImageRole, file: File) => {
     if (!file || !imageAssetsEnabled) return;
 
     const revision = uploadRevisions.current[role] + 1;
@@ -205,71 +202,69 @@ export default function CompanyProfileEditor({ profile, onSave, apiFetch,manageS
     const detail = IMAGE_FIELD_DETAILS[role];
     const image = imageState[role];
     const unavailable=profile.unavailableImageRoles?.includes(role);
-    return <div className="space-y-1.5" key={role}>
-      <label className="text-xs font-semibold text-slate-600 flex items-center gap-1">{detail.label}</label>
-      <div className="flex flex-col items-center justify-center border border-dashed border-slate-200 hover:border-sky-500 rounded-xl p-4 bg-slate-50/50 transition-colors relative min-h-[140px]">
-        {image.previewUrl ? <div className="flex flex-col items-center gap-2">
-          <img src={image.previewUrl} className="max-h-20 max-w-full object-contain rounded border border-slate-200 p-0.5 bg-white shadow-xs" alt={detail.alt} />
-          {imageAssetsEnabled && <label className="text-xs text-sky-600 hover:text-sky-800 font-semibold cursor-pointer">替换图片<input type="file" accept="image/*" onChange={(event) => handleImageUpload(role, event)} className="hidden" disabled={image.uploading} /></label>}
-          {imageAssetsEnabled && <button type="button" onClick={() => handleImageRemove(role)} className="text-xs text-rose-500 hover:text-rose-700 font-semibold" disabled={image.uploading}><Trash2 aria-hidden="true" className="inline-block mr-1 h-3.5 w-3.5"/>{detail.removeLabel}</button>}
-        </div> : <label className={`cursor-pointer flex flex-col items-center gap-1.5 text-center w-full ${imageAssetsEnabled ? '' : 'cursor-not-allowed opacity-60'}`}>
-          <span className={`p-2 bg-white rounded-full shadow-xs ${detail.accent}`}><Upload className="w-5 h-5" /></span>
-          <span className="text-xs text-slate-500 font-medium">{detail.uploadLabel}</span>
-          <span className="text-[10px] text-slate-400">{unavailable?'图片暂时无法读取，可稍后重试或重新上传。':detail.hint}</span>
-          <input type="file" accept="image/*" onChange={(event) => handleImageUpload(role, event)} className="hidden" disabled={!imageAssetsEnabled || image.uploading} />
-        </label>}
-        {image.uploading && <p className="mt-2 text-xs text-sky-700">图片上传处理中，完成后可保存。</p>}
-        {image.error && <p className="mt-2 text-xs text-rose-600">{image.error}</p>}
-      </div>
+    return <div key={role} className="grid min-w-0 content-start gap-2">
+      <div className="text-[13px] font-medium">{detail.label}</div>
+      <ImageUploadField label={detail.uploadLabel} prompt={detail.uploadLabel} maxMB={2}
+        disabled={!imageAssetsEnabled || image.uploading || isSaving}
+        onSelect={([file])=>handleImageUpload(role,file)}
+        removeLabel={detail.removeLabel}
+        onRemove={imageAssetsEnabled ? ()=>handleImageRemove(role) : undefined}
+        preview={image.previewUrl && <img src={image.previewUrl} alt={detail.alt}
+          className="h-28 w-full rounded-lg border border-[var(--fu-line)] object-contain p-2" />}
+        status={<>
+          {unavailable && !image.previewUrl && <span className="text-xs text-[var(--fu-muted)]">图片暂时无法读取，可稍后重试或重新上传。</span>}
+          {image.uploading && <p role="status">图片上传处理中，完成后可保存。</p>}
+          {image.error && <p role="alert">{image.error}</p>}
+        </>}
+      />
     </div>;
   };
 
   return (
-    <div id="company-profile-editor" className="v2-catalog v2-settings bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
-      <div className="v2-settings-header p-6 border-b border-slate-100 bg-linear-to-r from-sky-50 to-white">
-        <h3 className="text-lg font-semibold text-slate-800 flex items-center gap-2"><Landmark className="w-5 h-5 text-sky-600" />公司及单据排版信息配置</h3>
-        <p className="text-sm text-slate-500 mt-1">设置打印单据顶部及底部的基本展示信息，新建单据时将默认加载此配置。</p>
-        <p className="v2-settings-hint mt-3">公司资料用于三类单据，收款码用于样布码单与定金单。打开预览或重新打印时使用最新设置。</p>
-      </div>
-      <EditForm onSubmit={handleSubmit} className="p-6 space-y-6">
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+    <div id="company-profile-editor" className="bg-white text-[var(--fu-ink)]">
+      <EditForm onSubmit={handleSubmit} className="space-y-5">
+        <section className="space-y-3">
+          <h4 className="text-base font-semibold">公司信息</h4>
+          <p className="text-sm text-[var(--fu-muted)]">三类单据的预览和重打均使用最新公司资料。标 * 的为必填项。</p>
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           <Field label="公司名称" id="company-name-input" value={name} onChange={setName} required wide />
-          <Field label="公司地址" id="company-address-input" value={address} onChange={setAddress} required icon={<MapPin className="w-3.5 h-3.5 text-slate-400" />} />
-          <Field label="公司电话" id="company-phone-input" value={phone} onChange={setPhone} required icon={<Phone className="w-3.5 h-3.5 text-slate-400" />} />
+          <Field label="公司地址" id="company-address-input" value={address} onChange={setAddress} required />
+          <Field label="公司电话" id="company-phone-input" value={phone} onChange={setPhone} required />
         </div>
-        {manageStatement&&<section className="space-y-3 border-t border-slate-100 pt-4">
-          <h4 className="text-sm font-semibold">对账单设置</h4>
+        </section>
+        {manageStatement&&<section className="space-y-3 border-t border-[var(--fu-line)] pt-4">
+          <h4 className="text-base font-semibold">对账单设置</h4>
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             {([['title','对账单标题',60],['accountName','收款户名',100],['bank','开户银行',100],['account','对公账号',48],['contact','对账联系人',32],['mobile','联系电话',24],['note','对账单备注',120]] as const).map(([key,label,max])=>
               <Field key={key} id={'statement-'+key} label={label} maxLength={max} value={statement[key]} wide={key==='note'} onChange={v=>setStatement({...statement,[key]:v})}/>)}
           </div>
         </section>}
-        {miniappContact&&<section className="space-y-3 border-t border-slate-100 pt-4" aria-labelledby="miniapp-contact-settings">
-          <h4 id="miniapp-contact-settings" className="text-sm font-semibold text-slate-800">小程序对外联系信息</h4>
-          <p className="text-sm text-slate-500">填写后会显示在小程序「联系我们」。未填手机号时沿用公司电话。</p>
+        {miniappContact&&<section className="space-y-3 border-t border-[var(--fu-line)] pt-4" aria-labelledby="miniapp-contact-settings">
+          <h4 id="miniapp-contact-settings" className="text-base font-semibold">小程序对外联系信息</h4>
+          <p className="text-sm text-[var(--fu-muted)]">填写后会显示在小程序「联系我们」。未填手机号时沿用公司电话。</p>
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             <Field label="联系人" id="company-miniapp-contact" value={miniappContact.contactName} maxLength={50} onChange={contactName=>setMiniappContact({...miniappContact,contactName})}/>
             <Field label="手机号" id="company-miniapp-mobile" value={miniappContact.mobile} type="tel" maxLength={22} onChange={mobile=>setMiniappContact({...miniappContact,mobile})}/>
           </div>
-          <label className="block space-y-1 text-sm text-slate-700">
-            <span>公司介绍</span>
-            <textarea className="block w-full rounded-lg border border-slate-200 px-3 py-2" rows={4} maxLength={600}
-              value={miniappContact.introduction??''} onChange={event=>setMiniappContact({...miniappContact,introduction:event.target.value})}/>
-          </label>
+          <FormField label="公司介绍">{control=>
+            <Textarea {...control} rows={4} maxLength={600} value={miniappContact.introduction??''}
+              onChange={event=>setMiniappContact({...miniappContact,introduction:event.target.value})}/>
+          }</FormField>
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">{CONTACT_COMPANY_IMAGE_ROLES.map(renderImageField)}</div>
         </section>}
-        <div className="space-y-3 pt-4 border-t border-slate-100">
-          <h4 className="text-xs font-bold text-slate-700 uppercase tracking-wider flex items-center gap-1"><ImageIcon className="w-4 h-4 text-sky-600" />Logo图片与支付收款码</h4>
+        <div className="space-y-3 pt-4 border-t border-[var(--fu-line)]">
+          <h4 className="text-base font-semibold">单据 Logo 与收款码</h4>
+          <p className="text-sm text-[var(--fu-muted)]">Logo 显示在单据右上角，收款码仅显示在样布码单和定金单右下角。每张图片不超过 2 MB。</p>
           {!imageAssetsEnabled && <p className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">图片资产功能未启用；现有历史图片保持不变，启用后可替换或删除。</p>}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             {PRINT_COMPANY_IMAGE_ROLES.map(renderImageField)}
           </div>
         </div>
-        <div className="flex items-center justify-between gap-3 pt-4 border-t border-slate-100 v2-settings-actions">
-          <p className="v2-settings-status" role="status">{isSaved ? '配置已保存' : '修改后需点击右侧按钮才会生效'}</p>
+        <div className="flex items-center justify-between gap-3 pt-4 border-t border-[var(--fu-line)] v2-settings-actions z-10">
+          <p className="text-sm text-[var(--fu-muted)]" role="status">{isSaved ? '配置已保存' : '修改后请保存配置'}</p>
           <div className="flex items-center gap-3">
            <Button variant="secondary" type="button" id="btn-reset-profile" onClick={resetToDefault}><RefreshCw className="w-3.5 h-3.5" />恢复系统预设</Button>
-           <Button type="submit" id="btn-save-profile" disabled={isSaving || hasUnreadyImage}><Save className="w-4 h-4" />{isSaving ? '保存中…' : isSaved ? '已成功保存配置！' : hasUnreadyImage ? '等待图片准备完成' : '保存配置信息'}</Button>
+           <Button type="submit" id="btn-save-profile" loading={isSaving} disabled={hasUnreadyImage}>{!isSaving && <Save className="w-4 h-4" />}{isSaving ? '保存中…' : hasUnreadyImage ? '等待图片准备完成' : '保存配置信息'}</Button>
           </div>
         </div>
       </EditForm>
@@ -277,8 +272,12 @@ export default function CompanyProfileEditor({ profile, onSave, apiFetch,manageS
   );
 }
 
-function Field({ label, id, value, onChange, required, wide, icon, type='text', maxLength }: { label: string; id: string; value: string; onChange(value: string): void; required?: boolean; wide?: boolean; icon?: React.ReactNode;type?:'text'|'tel';maxLength?:number }) {
-  return <div className={`space-y-1 ${wide ? 'md:col-span-2' : ''}`}><label htmlFor={id} className="text-xs font-medium text-slate-600 flex items-center gap-1">{icon}{label}</label><input type={type} id={id} value={value} onChange={(event) => onChange(event.target.value)} required={required} maxLength={maxLength} className="w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-sky-500 text-sm text-slate-600" /></div>;
+function Field({ label, id, value, onChange, required, wide, type='text', maxLength }: { label: string; id: string; value: string; onChange(value: string): void; required?: boolean; wide?: boolean;type?:'text'|'tel';maxLength?:number }) {
+  return <div className={wide ? 'fu-field md:col-span-2' : 'fu-field'}>
+    <label htmlFor={id}>{label}{required && <span aria-hidden> *</span>}</label>
+    <Input type={type} id={id} value={value} onChange={event=>onChange(event.target.value)}
+      required={required} maxLength={maxLength}/>
+  </div>;
 }
 
 

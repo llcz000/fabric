@@ -20,10 +20,12 @@ test('late remote settings images preserve text edits and explicit image removal
  const props={profile,manageStatement:true,apiFetch:fetch,onSave:async(p:CompanyProfile,m:unknown)=>{submitted=p;mutations=m;}};
  try{
   await act(async()=>{renderer=create(React.createElement(CompanyProfileEditor,props));});
+  assert.equal(renderer.root.findAllByType('input').filter(n=>n.props.className?.includes('fu-control')).length,10);
+  assert.equal(renderer.root.findAllByProps({className:'image-upload-field'}).length,3);
   assert(renderer.root.findAllByType('span').some(node=>node.children.includes('图片暂时无法读取，可稍后重试或重新上传。')));
   await act(async()=>renderer.root.findAllByType('input').find(node=>node.props.id==='company-name-input')!.props.onChange({target:{value:'Unsaved name'}}));
   await act(async()=>renderer.root.findAllByType('input').find(node=>node.props.id==='statement-account')!.props.onChange({target:{value:'001234567890123456789'}}));
-  const remove=renderer.root.findAllByType('button').find(b=>b.children.some(c=>c==='删除Logo图片'))!;assert(remove);
+  const remove=renderer.root.findAllByType('button').find(b=>b.props['aria-label']==='删除Logo图片')!;assert(remove);
   await act(async()=>remove.props.onClick());
   await act(async()=>renderer.update(React.createElement(CompanyProfileEditor,{...props,profile:{...profile,weChatPayUrl:'blob:late',companyImages:{...profile.companyImages,wechat_qr:{role:'wechat_qr',source:'asset',displayUrl:'blob:late'}}}})));
   assert.equal(renderer.root.findAllByType('input').find(node=>node.props.id==='company-name-input')!.props.value,'Unsaved name');
