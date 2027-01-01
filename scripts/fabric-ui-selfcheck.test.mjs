@@ -114,3 +114,12 @@ test('application-imported document styles still select their actual page and ro
  assert.deepEqual(plan.affectedPages.map(p=>p.id),['documents']);
  assert(plan.pageCases.some(c=>c.title.includes('actual business row actions')));
 }));
+
+test('company settings selects its own page and cross-page style contracts, not document lists',()=>fixture((root,put)=>{
+ const file='src/components/CompanyProfileEditor.tsx';
+ put('src/components/product-master-v2/ImageUploadField.tsx','export const ImageUploadField=()=>null');
+ put(base,'export const Input=()=>null;export const Textarea=()=>null;export const FormField=()=>null;export const Button=()=>null;');
+ put(file,"import {ImageUploadField} from './product-master-v2/ImageUploadField'; import {Input,Textarea,FormField,Button} from './ui/fabric'; export default ()=> <><ImageUploadField/><Input/><Textarea/><FormField/><Button/></>;");
+ const result=buildUiSelfcheckPlan(root,[file]);assert.deepEqual(result.gaps,[]);assert.deepEqual(result.affectedPages.map(p=>p.id),['settings']);
+ assert(result.pageCases.some(c=>c.title.includes('真实入口')));assert(result.crossCases.some(c=>c.title.includes('实际样式一致')));
+}));

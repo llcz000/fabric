@@ -531,10 +531,12 @@ const fabricProfiles=[
   'src/components/ui/fabric/index.tsx',
   'src/components/CompanyProfileEditor.tsx',
   'src/components/product-master-v2/useV2Company.test.ts',
+  'tests/ui/company-settings.spec.ts',
   'src/components/product-master-v2/V2Shell.tsx',
   'src/components/product-master-v2/V2MemberManager.tsx',
   'src/components/product-master-v2/selectionManagement.test.ts'],
  specs:[
+  'tests/ui/company-settings.spec.ts',
   'tests/ui/workspace-review.spec.ts',
   'tests/ui/internal-table-chrome.spec.ts',
   'tests/ui/acceptance-layout.spec.ts',
@@ -996,6 +998,11 @@ export function selectBrowserValidation({root,previous,current,baselineReleaseId
     old.get(desktopStyle)==='c8be468ac68a3a34011f7d53ac35de0ab54bb75f58fa2f284a1e268fd0bb55db'&&
     next.get(desktopStyle)==='d807c0d1e5f882b362d49face201be46f431804c1482216923b74089963b8d07')
   selected.push({...fabricProfiles[0],id:'fabric-catalog-control-padding',paths:[desktopStyle]});
+ // Reviewed settings focus and narrow-screen action bar: retain every shared-control case, plus the real settings entry.
+ if(baselineReleaseId==='20270101t073604227-63ffd1e0'&&code.includes(desktopStyle)&&
+    old.get(desktopStyle)==='d807c0d1e5f882b362d49face201be46f431804c1482216923b74089963b8d07'&&
+    next.get(desktopStyle)==='175a044eabb85ed3909bc7b4e7be902566bccbf6e444208cafbeca6c8363ee0a')
+  selected.push({...fabricProfiles[0],id:'fabric-settings-focus-and-footer',paths:[desktopStyle]});
  // Inventory manager changed only the desktop ledger filter/refresh presentation.
  const inventory='src/components/InventoryManager.tsx';
  if(baselineReleaseId==='20261230t123426289-9904cb12'&&code.includes(inventory)&&

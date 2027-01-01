@@ -94,13 +94,6 @@ article pre:last-child{border-radius:0 0 13px 13px}
 .media-details dt{color:var(--fu-muted)}
 .media-details .fu-button{margin-top:auto}
 .media-photo{display:block;width:100%;height:310px;object-fit:contain;background:var(--fu-linen);border-radius:8px}
-.media-single .image-upload-field{max-width:350px;text-align:center}
-.media-single .image-upload-empty,.media-single .image-upload-field img{width:100%;height:190px;border:1px dashed var(--fu-border);border-radius:10px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;object-fit:contain;color:var(--fu-primary);background:var(--fu-linen)}
-.media-single .image-upload-empty small{color:var(--fu-muted)}
-.media-single .image-upload-tools,.media-single .image-upload-tools button{display:flex;align-items:center;justify-content:center;gap:8px}
-.media-single .image-upload-tools button{padding:10px;color:var(--fu-primary)}
-.media-single [data-dragging=true],.media-single .image-upload-empty:hover{outline:2px solid var(--fu-primary);border-radius:10px}
-.media-single [role=alert],.media-single .image-upload-tools button:last-child{color:var(--fu-danger)}
 
 @media(max-height:860px){.gallery aside h3{margin:14px 12px 6px}.gallery aside nav button{min-height:38px;margin-bottom:2px}}
 
@@ -187,12 +180,8 @@ article pre:last-child{border-radius:0 0 13px 13px}
 
 .wb-gallery [draggable=true] .wb-row{min-height:28px}
 .wb-gallery .wb-row .fu-tip{margin-left:auto}
-.wb-gallery .fu-icon,.media-single .image-upload-tools button{width:36px;height:36px;min-height:36px;border-radius:8px;color:var(--fu-muted)}
-.wb-gallery .fu-icon:hover,.media-single .image-upload-tools button:last-child:hover{background:#fceeed;color:var(--fu-danger)}
-.media-single .image-upload-tools{margin-top:6px}
-.media-single [data-prd-tip]{position:relative}
-.media-single [data-prd-tip]:hover{background:var(--fu-linen)}
-.media-single [data-prd-tip]:is(:hover,:focus-visible)::after{content:attr(data-prd-tip);position:absolute;bottom:calc(100% + 4px);left:50%;transform:translateX(-50%);padding:5px 9px;background:var(--fu-ink);color:white;font-size:12px;white-space:nowrap;border-radius:6px}
+.wb-gallery .fu-icon{width:36px;height:36px;min-height:36px;border-radius:8px;color:var(--fu-muted)}
+.wb-gallery .fu-icon:hover{background:#fceeed;color:var(--fu-danger)}
 
 .wb-tags form .fu-control{width:230px}
 .wb-tags input[type=color]{width:40px;height:40px;background:white;padding:4px;border:1px solid var(--fu-border);border-radius:8px;cursor:pointer}

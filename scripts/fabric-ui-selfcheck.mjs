@@ -29,12 +29,11 @@ export const desktopPages=[
  page('stats',docs+'V2DocumentStats.tsx'),
  page('samples',pm+'SampleBusinessWorkspaceV2.tsx','选样单上下分页同步、直接跳转、搜索回首页 1440'),
  {id:'members',source:pm+'V2MemberManager.tsx',required:['RowActions'],cases:[rowActionActualCase],cross:rowActionActualCase},
+ {id:'settings',source:'src/components/CompanyProfileEditor.tsx',required:['Input','Textarea','FormField','ImageUploadField','Button'],cases:[{file:'tests/ui/company-settings.spec.ts',title:'开单设置真实入口的标准边框、单图布局与操作'},{file:'tests/ui/company-settings.spec.ts',title:'开单设置必填校验、恢复预设及上传失败可以恢复'}],cross:{file:'tests/ui/company-settings.spec.ts',title:'开单设置和控件库单图及输入框实际样式一致'}},
 ];
 // Upstream assembly and common style are real consumers, not descendants of a leaf page.
 const pageAssemblySources=new Map([
- // Company data feeds the document editor and statement. The workbench
- // carries the same document-type and default-terms labels.
- ['src/components/CompanyProfileEditor.tsx',['documents']],
+ // CompanyProfileEditor is the actual settings page, not a document-list control.
  ['src/components/DocumentEditor.tsx',['documents']],
  ['src/product-master-v2-workbench/main.tsx',['documents']],
  [pm+'FabricImportV2.tsx',['fabrics']],

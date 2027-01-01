@@ -6,7 +6,9 @@
   --fu-row-gap:10px;--fu-dense-gap:3px;--fu-phone-input:16px;--fu-divider:1px solid var(--fu-line);
   --fu-tag-dialog-width:min(544px,94vw);--fu-tag-panel-width:min(460px,90vw);--fu-tag-panel-height:min(460px,65vh);
   --fu-camera-width:35rem;--fu-camera-height:27rem;
-  --fu-caption:13px;--fu-scrim:#34262c66;
+  --fu-caption:13px;--fu-text-small:12px;--fu-scrim:#34262c66;
+  --fu-upload-single-width:350px;--fu-upload-single-height:190px;--fu-upload-single-radius:10px;
+  --fu-upload-single-border:1px dashed var(--fu-border);--fu-upload-compact-action-height:34px;--fu-upload-action-gap:6px;--fu-upload-danger-hover:#fceeed;
   --fu-font:"Microsoft YaHei UI","PingFang SC",system-ui,sans-serif;
 }
 /* Workspace aliases preserve each legacy mobile colour. Desktop values resolve from the palette below. */

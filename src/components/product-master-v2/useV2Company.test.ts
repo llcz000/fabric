@@ -21,7 +21,7 @@ test('late remote settings images preserve text edits and explicit image removal
  try{
   await act(async()=>{renderer=create(React.createElement(CompanyProfileEditor,props));});
   assert.equal(renderer.root.findAllByType('input').filter(n=>n.props.className?.includes('fu-control')).length,10);
-  assert.equal(renderer.root.findAllByProps({className:'image-upload-field'}).length,3);
+  assert.equal(renderer.root.findAllByProps({className:'image-upload-field','data-layout':'single'}).length,3);
   assert(renderer.root.findAllByType('span').some(node=>node.children.includes('图片暂时无法读取，可稍后重试或重新上传。')));
   await act(async()=>renderer.root.findAllByType('input').find(node=>node.props.id==='company-name-input')!.props.onChange({target:{value:'Unsaved name'}}));
   await act(async()=>renderer.root.findAllByType('input').find(node=>node.props.id==='statement-account')!.props.onChange({target:{value:'001234567890123456789'}}));

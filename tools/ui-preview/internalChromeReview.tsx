@@ -5,6 +5,7 @@ import type {EditorImages,ImageRole} from '../../src/components/product-master-v
 import V2MemberManager from '../../src/components/product-master-v2/V2MemberManager';
 import CompanyProfileEditor from '../../src/components/CompanyProfileEditor';
 import type {CompanyProfile} from '../../src/types';
+import {COMPANY_IMAGE_ROLES} from '../../src/lib/companyImageRoles';
 import {ToastProvider} from '../../src/components/ui/Toast';
 import {ConfirmProvider} from '../../src/components/ui/ConfirmDialog';
 import a from './assets/miniapp/fabric-a.webp';
@@ -43,10 +44,10 @@ const mockMembers:typeof fetch=async(input,init)=>{
  return Response.json({members});
 };
 function Settings({mode}:{mode:string}){
- const [profile,set]=useState<CompanyProfile>({name:'示例面料公司',logoText:'Fabric',logoType:'text',phone:'',address:'杭州',defaultTerms:'',depositTerms:'',issuerLabel:'开单人',receiverLabel:'收货人'});
+ const [profile,set]=useState<CompanyProfile>({name:'示例面料公司',logoText:'Fabric',logoType:'text',phone:'',address:'杭州',defaultTerms:'',depositTerms:'',issuerLabel:'开单人',receiverLabel:'收货人',miniappContact:{contactName:'示例联系人',mobile:'13800000000',wechat:'',introduction:'原创印花面料设计与供应。'},companyImages:Object.fromEntries(COMPANY_IMAGE_ROLES.map(role=>[role,{role,source:'asset',assetId:role,displayUrl:a}])) as CompanyProfile['companyImages']});
  return <ToastProvider><ConfirmProvider><main className="p-4">
   {mode==='media'?<div className="prd-form"><Media/></div>:mode==='members'?<V2MemberManager apiFetch={mockMembers}/>:
-   <CompanyProfileEditor profile={profile} onSave={async value=>set(value)} apiFetch={async()=>new Response(null,{status:403})}/>}
+   <CompanyProfileEditor manageStatement profile={profile} onSave={async value=>set(value)} apiFetch={async()=>new Response(null,{status:403})}/>}
  </main></ConfirmProvider></ToastProvider>;
 }
 const mode=['media','members','company'].find(name=>new URLSearchParams(location.search).has(name));

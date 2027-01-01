@@ -155,7 +155,8 @@ export default function CompanyProfileEditor({ profile, onSave, apiFetch,manageS
   const [savedFields,setSavedFields]=useState<string|null>(null);
   useEffect(()=>setSavedFields(null),[baselineFields]);
   useV2LeaveProtection(currentFields!==(savedFields??baselineFields)||COMPANY_IMAGE_ROLES.some(role=>imageState[role].dirty),isSaving||COMPANY_IMAGE_ROLES.some(role=>imageState[role].uploading));
-  const hasUnreadyImage = COMPANY_IMAGE_ROLES.some((role) => imageState[role].uploading || Boolean(imageState[role].error));
+  const hasImageError = COMPANY_IMAGE_ROLES.some((role) => Boolean(imageState[role].error));
+  const hasUnreadyImage = hasImageError || COMPANY_IMAGE_ROLES.some((role) => imageState[role].uploading);
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -204,7 +205,7 @@ export default function CompanyProfileEditor({ profile, onSave, apiFetch,manageS
     const unavailable=profile.unavailableImageRoles?.includes(role);
     return <div key={role} className="grid min-w-0 content-start gap-2">
       <div className="text-[13px] font-medium">{detail.label}</div>
-      <ImageUploadField label={detail.uploadLabel} prompt={detail.uploadLabel} maxMB={2}
+      <ImageUploadField label={detail.uploadLabel} prompt={detail.uploadLabel} maxMB={2} layout="single"
         disabled={!imageAssetsEnabled || image.uploading || isSaving}
         onSelect={([file])=>handleImageUpload(role,file)}
         removeLabel={detail.removeLabel}
@@ -250,13 +251,13 @@ export default function CompanyProfileEditor({ profile, onSave, apiFetch,manageS
             <Textarea {...control} rows={4} maxLength={600} value={miniappContact.introduction??''}
               onChange={event=>setMiniappContact({...miniappContact,introduction:event.target.value})}/>
           }</FormField>
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">{CONTACT_COMPANY_IMAGE_ROLES.map(renderImageField)}</div>
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-[repeat(2,minmax(0,var(--fu-upload-single-width)))]">{CONTACT_COMPANY_IMAGE_ROLES.map(renderImageField)}</div>
         </section>}
         <div className="space-y-3 pt-4 border-t border-[var(--fu-line)]">
           <h4 className="text-base font-semibold">单据 Logo 与收款码</h4>
           <p className="text-sm text-[var(--fu-muted)]">Logo 显示在单据右上角，收款码仅显示在样布码单和定金单右下角。每张图片不超过 2 MB。</p>
           {!imageAssetsEnabled && <p className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">图片资产功能未启用；现有历史图片保持不变，启用后可替换或删除。</p>}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-[repeat(3,minmax(0,var(--fu-upload-single-width)))] gap-4">
             {PRINT_COMPANY_IMAGE_ROLES.map(renderImageField)}
           </div>
         </div>
@@ -264,7 +265,7 @@ export default function CompanyProfileEditor({ profile, onSave, apiFetch,manageS
           <p className="text-sm text-[var(--fu-muted)]" role="status">{isSaved ? '配置已保存' : '修改后请保存配置'}</p>
           <div className="flex items-center gap-3">
            <Button variant="secondary" type="button" id="btn-reset-profile" onClick={resetToDefault}><RefreshCw className="w-3.5 h-3.5" />恢复系统预设</Button>
-           <Button type="submit" id="btn-save-profile" loading={isSaving} disabled={hasUnreadyImage}>{!isSaving && <Save className="w-4 h-4" />}{isSaving ? '保存中…' : hasUnreadyImage ? '等待图片准备完成' : '保存配置信息'}</Button>
+           <Button type="submit" id="btn-save-profile" loading={isSaving} disabled={hasUnreadyImage}>{!isSaving && <Save className="w-4 h-4" />}{isSaving ? '保存中…' : hasImageError ? '请处理图片错误' : hasUnreadyImage ? '等待图片准备完成' : '保存配置信息'}</Button>
           </div>
         </div>
       </EditForm>

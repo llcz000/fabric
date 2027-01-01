@@ -12,7 +12,9 @@
  @media(max-width:639px){.v2-page-actions{width:100%;justify-content:flex-start;gap:6px}.v2-page-actions button{font-size:13px;padding-inline:10px}.v2-fabric label:has(input[aria-label^="搜索"]){flex:1 1 145px;min-width:0}.v2-fabric input[aria-label^="搜索"]{width:100%;min-width:0}}
  .v2-shell{--v2-accent:var(--fu-shell-action);min-height:100vh;background:#f5f7fa;color:var(--fu-shell-ink);font-size:14px;line-height:1.5}
  .v2-shell button,.v2-shell input,.v2-shell select{touch-action:manipulation}
- .v2-shell :focus-visible{outline:2px solid var(--fu-shell-action);outline-offset:3px}
+ /* Desktop shell fallback must not override the focus ring of a standard control. */
+ @media(max-width:1023px){.v2-shell :focus-visible:not(:where(#company-profile-editor .fu-control,#company-profile-editor .fu-button)){outline:2px solid var(--fu-shell-action);outline-offset:3px}}
+ @media(min-width:1024px){.v2-shell :focus-visible:not(:where(.fu-control,.fu-button,.fu-search input,[data-layout=single] .image-upload-empty)){outline:2px solid var(--fu-shell-action);outline-offset:3px}}
  .v2-sidebar{position:fixed;inset:0 auto 0 0;width:216px;z-index:40;background:white;border-right:var(--fu-shell-divider);display:flex;flex-direction:column;overflow-y:auto}
  .v2-brand{display:flex;align-items:center;gap:10px;min-height:76px;padding:20px;font-size:21px;letter-spacing:-.6px}
  .v2-brand-mark{display:grid;place-items:center;width:32px;height:32px;border-radius:9px;background:var(--fu-shell-action);color:white;font-size:20px}
@@ -142,6 +144,15 @@
  .v2-settings-hint{padding:10px 12px;border:1px solid #dbeafe;border-radius:10px;background:#f5f9ff;color:#3b5b8c;font-size:13px;line-height:1.6}
  .v2-settings-status{margin:0;color:#748196;font-size:12px}
  .v2-settings-actions{position:sticky;bottom:0;background:#fff;padding-bottom:12px}
+ /* Keep focused settings controls above the desktop sticky action bar. */
+ @media(min-width:1024px){:root:has(#company-profile-editor){scroll-padding-bottom:calc(var(--fu-height) + var(--fu-space-4)*2 + var(--fu-space-3))}}
+ @media(max-width:1023px){
+  :root:has(#company-profile-editor){scroll-padding-bottom:120px}
+  #company-profile-editor .v2-settings-actions{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--fu-space-2);padding-top:var(--fu-space-2);padding-bottom:max(var(--fu-space-3),env(safe-area-inset-bottom))}
+  #company-profile-editor .v2-settings-actions>p{white-space:normal;overflow-wrap:anywhere;margin:0;font-size:var(--fu-text-small)}
+  #company-profile-editor .v2-settings-actions>div{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:var(--fu-space-2)}
+  #company-profile-editor .v2-settings-actions .fu-button{min-width:0;min-height:var(--fu-touch-height);padding-inline:var(--fu-space-2);font-size:var(--fu-caption);white-space:normal}
+ }
  .v2-settings input[type=text],.v2-settings textarea{min-height:40px}
  .v2-settings textarea{min-height:110px;line-height:1.7}
  @media(max-width:1023px){.v2-sidebar{transform:translateX(-100%);visibility:hidden;max-width:85vw}.v2-sidebar[data-open=true]{transform:none;visibility:visible;z-index:70}.v2-body{margin-left:0}.v2-menu-toggle{display:inline-flex}.v2-brand .v2-menu-toggle{margin-left:auto}.v2-nav-backdrop{position:fixed;inset:0;z-index:60;background:#0f172a66}.v2-topbar{display:flex;padding:0 16px;height:52px}.v2-content{padding:16px}.v2-skip{left:16px}}

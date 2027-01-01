@@ -1345,7 +1345,7 @@ test('phone sampling and shared controls require real browser coverage and keep 
  const style='src/components/ui/fabric/fabric.css',phone='tests/ui/sample-mobile.spec.ts';
  const ctx=context([style,phone,'src/components/product-master-v2/inlineCardCamera.ts']);
  ctx.previous.files=ctx.previous.files.filter(x=>x.path!==style&&x.path!==phone);
- for(const file of ['workspace-review','internal-table-chrome','acceptance-layout','sample-directory','customer-delete-address','pattern-grid','product-image-grid','document-product-picker','miniapp-exhibition','mobile-library-actions','scan-selection','sample-card-review'].map(x=>'tests/ui/'+x+'.spec.ts').concat(['ui/fabric/Workspace','ui/fabric/index','product-master-v2/nineUiGaps','product-master-v2/selectionManagement','product-master-v2/useV2Company'].map(x=>'src/components/'+x+'.test.ts'))){
+ for(const file of ['company-settings','workspace-review','internal-table-chrome','acceptance-layout','sample-directory','customer-delete-address','pattern-grid','product-image-grid','document-product-picker','miniapp-exhibition','mobile-library-actions','scan-selection','sample-card-review'].map(x=>'tests/ui/'+x+'.spec.ts').concat(['ui/fabric/Workspace','ui/fabric/index','product-master-v2/nineUiGaps','product-master-v2/selectionManagement','product-master-v2/useV2Company'].map(x=>'src/components/'+x+'.test.ts'))){
   if(!ctx.current.files.some(x=>x.path===file))for(const m of [ctx.previous,ctx.current])m.files.push({path:file,sha256:'same'});
  }
  const plan=selectBrowserValidation(ctx);
@@ -1542,3 +1542,12 @@ test('company settings and its companion keep controls, unit and registration ch
  assert(plan.unitFiles.includes(testFile));assert(plan.releaseChecks.includes('node'));
  assert.equal(selectBrowserValidation(context([...paths,'src/unreviewed.ts'])).mode,'review');
 });
+
+ test('company settings focused shell style and added actual-entry spec retain all control coverage',()=>{
+ const style='src/components/product-master-v2/v2Experience.css',spec='tests/ui/company-settings.spec.ts',company='src/components/CompanyProfileEditor.tsx',unit='src/components/product-master-v2/useV2Company.test.ts';
+ const paths=[style,spec,company,unit,'scripts/release/browser-validation.mjs','scripts/release/browser-validation.test.mjs'];
+ const ctx=context(paths,{baselineReleaseId:'20270101t073604227-63ffd1e0'});ctx.previous.files=ctx.previous.files.filter(f=>f.path!==spec);ctx.previous.files.find(f=>f.path===style).sha256='d807c0d1e5f882b362d49face201be46f431804c1482216923b74089963b8d07';ctx.current.files.find(f=>f.path===style).sha256='175a044eabb85ed3909bc7b4e7be902566bccbf6e444208cafbeca6c8363ee0a';
+ for(const p of selectBrowserValidation(ctx).missingChecks??[])for(const m of [ctx.previous,ctx.current])if(!m.files.some(f=>f.path===p))m.files.push({path:p,sha256:'unchanged'});
+ const plan=selectBrowserValidation(ctx);assert.equal(plan.mode,'scoped',JSON.stringify(plan));assert(plan.profiles.includes('fabric-settings-focus-and-footer'));assert(plan.specs.includes(spec));assert(plan.specs.includes('tests/ui/mobile-library-actions.spec.ts'));assert(plan.releaseChecks.includes('node'));
+ ctx.current.files.find(f=>f.path===style).sha256='unreviewed';assert.equal(selectBrowserValidation(ctx).mode,'review');
+ });

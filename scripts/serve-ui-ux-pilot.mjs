@@ -7,6 +7,7 @@ import path from 'node:path';
 
 const root=process.cwd();
 const isTest=process.env.FABRIC_UI_UX_MODE==='test';
+const settingsOnly=isTest&&process.env.FABRIC_UI_UX_SETTINGS_ONLY==='1';
 const runId=isTest?process.env.FABRIC_UI_UX_RUN_ID:undefined;
 if(runId&&!/^[a-z0-9][a-z0-9_-]{0,63}$/.test(runId))throw Error('Invalid local browser preview run ID');
 const port=Number(isTest?process.env.FABRIC_UI_UX_PORT??52992:52991);
@@ -18,7 +19,7 @@ await build({plugins:[{name:'local-workspace-images',async generateBundle(){
  this.emitFile({type:'asset',fileName:worker,source:await readFile(path.join(root,worker))});
 }}],configFile:path.join(root,'vite.config.ts'),base:'/',
  build:{outDir:site,emptyOutDir:true,copyPublicDir:false,
- rollupOptions:{input:{samplingPhone:path.join(root,'tools/ui-preview/entries/sampling-phone.html'),workspaces:path.join(root,'tools/ui-preview/entries/workspaces.html'),scanSelection:path.join(root,'tools/ui-preview/entries/ui-ux-scan-selection.html'),dualQr:path.join(root,'tools/ui-preview/entries/ui-ux-dual-qr.html'),internal:path.join(root,'tools/ui-preview/entries/ui-ux-pilot.html'),customer:path.join(root,'tools/ui-preview/entries/ui-ux-share-demo.html'),wechat:path.join(root,'tools/ui-preview/entries/ui-ux-wechat-review.html'),route:path.join(root,'tools/ui-preview/entries/ui-ux-wechat-route.html'),internalChrome:path.join(root,'tools/ui-preview/entries/ui-ux-internal-chrome.html'),internalCards:path.join(root,'tools/ui-preview/entries/ui-ux-internal-cards.html'),internalFabrics:path.join(root,'tools/ui-preview/entries/ui-ux-internal-fabrics.html'),internalPatterns:path.join(root,'tools/ui-preview/entries/ui-ux-internal-patterns.html'),modelGallery:path.join(root,'tools/ui-preview/entries/ui-ux-model-gallery.html')}}}});
+ rollupOptions:{input:settingsOnly?{actualApp:path.join(root,'index.html'),fabricUi:path.join(root,'tools/ui-preview/entries/fabric-ui.html'),internalChrome:path.join(root,'tools/ui-preview/entries/ui-ux-internal-chrome.html')}:{actualApp:path.join(root,'index.html'),fabricUi:path.join(root,'tools/ui-preview/entries/fabric-ui.html'),samplingPhone:path.join(root,'tools/ui-preview/entries/sampling-phone.html'),workspaces:path.join(root,'tools/ui-preview/entries/workspaces.html'),scanSelection:path.join(root,'tools/ui-preview/entries/ui-ux-scan-selection.html'),dualQr:path.join(root,'tools/ui-preview/entries/ui-ux-dual-qr.html'),internal:path.join(root,'tools/ui-preview/entries/ui-ux-pilot.html'),customer:path.join(root,'tools/ui-preview/entries/ui-ux-share-demo.html'),wechat:path.join(root,'tools/ui-preview/entries/ui-ux-wechat-review.html'),route:path.join(root,'tools/ui-preview/entries/ui-ux-wechat-route.html'),internalChrome:path.join(root,'tools/ui-preview/entries/ui-ux-internal-chrome.html'),internalCards:path.join(root,'tools/ui-preview/entries/ui-ux-internal-cards.html'),internalFabrics:path.join(root,'tools/ui-preview/entries/ui-ux-internal-fabrics.html'),internalPatterns:path.join(root,'tools/ui-preview/entries/ui-ux-internal-patterns.html'),modelGallery:path.join(root,'tools/ui-preview/entries/ui-ux-model-gallery.html')}}}});
 const mime={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.svg':'image/svg+xml','.png':'image/png'};
 const server=createServer(async(req,res)=>{
  try {

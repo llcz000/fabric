@@ -31,7 +31,7 @@ export default defineConfig({
  webServer:{
   command:'node scripts/serve-ui-ux-pilot.mjs',
   env:{FABRIC_UI_UX_MODE:'test'},
-  url:origin+'/tools/ui-preview/entries/ui-ux-pilot.html',
+  url:origin+(process.env.FABRIC_UI_UX_SETTINGS_ONLY==='1'?'/index.html':'/tools/ui-preview/entries/ui-ux-pilot.html'),
   reuseExistingServer:false,
   timeout:120_000,
  },
