@@ -59,7 +59,7 @@ test('桌面编辑单据沿用次按钮和产品库分段视图',async({page})=>
  await expect(views.getByText('平铺')).toHaveAttribute('aria-pressed','true');
 });
 
- 
+
 // QUERY-04 / AC-184: click the real query entry, not the standalone statement demo.
 test('生成对账单：缺少筛选时在按钮旁提示，合法未结清筛选进入真实预览',async({page})=>{
  for(const width of [1440,360]){
@@ -81,6 +81,7 @@ test('生成对账单：缺少筛选时在按钮旁提示，合法未结清筛�
   const dialog=page.getByRole('dialog',{name:'对账单预览'});await expect(dialog).toBeVisible();await expect(dialog).toContainText('测试客户');
   await expect(dialog).toContainText('XS20261029-047');await expect(dialog).toContainText('180.00');
   await expect(dialog).toContainText('2026-10-01 至 2026-10-29');
+  await expect(dialog.locator('.st-page header b').filter({hasText:'未结清'})).toHaveCSS('border-top-width','0px');
   for(const name of ['返回列表','导出 Excel','下载 PDF','打印'])await expect(dialog.getByRole('button',{name,exact:true})).toBeInViewport();
   await page.screenshot({path:`artifacts/statement-review/preview-${width}.png`});
   const url=await page.evaluate(()=>decodeURIComponent((window as any).documentQa.statementUrl));

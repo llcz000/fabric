@@ -6,7 +6,7 @@ export const statementStyles=`
 .st-page{box-sizing:border-box;width:297mm;padding:7mm 8mm 4mm;margin:16px auto;background:white;font:13px/1.35 Arial,"Microsoft YaHei",sans-serif;overflow-wrap:anywhere;print-color-adjust:exact;-webkit-print-color-adjust:exact}
 .st-page header{border-top:3px solid var(--fu-border,#cbd8e5);padding:8px 0}
 .st-page header strong{font-size:23px;letter-spacing:2px;max-width:68%}
-.st-page header b{border:1px solid currentColor;padding:4px 10px;font-size:14px}
+.st-page header b{font-size:14px}
 .st-info{margin-bottom:9px}
 .st-info b{max-width:41%;font-size:15px}
 .st-page table{width:100%;table-layout:fixed;border-collapse:collapse;font-size:12px}

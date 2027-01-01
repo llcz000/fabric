@@ -1621,3 +1621,29 @@ test('source-bound developer proof reuses only matching P1 cases; remaining appr
  writeFileSync(path.join(root,'src/settings.ts'),'original');const corrupted=JSON.parse(readFileSync(path.join(root,proof),'utf8'));corrupted.raw+=' ';writeFileSync(path.join(root,proof),JSON.stringify(corrupted));
  assert.throws(()=>packageScope.reusableBrowserCases(root,plan),/Corrupt browser case evidence/);
 });
+
+test('statement-only source projection narrows shared query changes only against hash-verified release bytes',()=>{
+ const root=mkdtempSync(path.join(tmpdir(),'statement-scope-'));
+ const file='server/order-v2/orderQueries.ts',leaf='src/components/document-product-selector/statementStyles.ts',tool='scripts/release/cli.mjs',spec='tests/ui/document-delete.spec.ts';
+ const oldText='export function other(){return 1;}\nexport async function readStatement(){return 1;}\n';
+ const hash=text=>createHash('sha256').update(text).digest('hex');
+ try{
+  mkdirSync(path.dirname(path.join(root,file)),{recursive:true});writeFileSync(path.join(root,file),oldText);
+  execFileSync('git',['init','-q'],{cwd:root});execFileSync('git',['add',file],{cwd:root});execFileSync('git',['-c','user.name=Test','-c','user.email=test@example.invalid','commit','-qm','baseline'],{cwd:root});
+  const baseHead=execFileSync('git',['rev-parse','HEAD'],{cwd:root,encoding:'utf8'}).trim();
+  const withFiles=[file,leaf,tool,spec,'server/order-v2/statement.test.ts','src/components/document-product-selector/V2DocumentBrowser.test.ts',...smoke];
+  const previous={baseHead,files:withFiles.map(path=>({path,sha256:path===file?hash(oldText):'old'}))};
+  const nextText=oldText.replace('readStatement(){return 1','readStatement(){return 2');
+  writeFileSync(path.join(root,file),nextText);
+  const current={files:previous.files.map(f=>({...f,sha256:f.path===file?hash(nextText):[leaf,tool].includes(f.path)?'new':f.sha256}))};
+  const plan=selectBrowserValidation({root,previous,current,baselineReleaseId:'verified',sourceSha256:'candidate'});
+  assert.equal(plan.mode,'scoped');assert.equal(plan.reason,'verified-statement-only-source-impact');assert.equal(plan.requiredCases.length,1);
+  assert.deepEqual(plan.unitFiles,['server/order-v2/statement.test.ts','src/components/document-product-selector/V2DocumentBrowser.test.ts']);
+  assert.deepEqual(plan.releaseChecks,['node']);assert.deepEqual(plan.postBuildScripts,[]);
+  const changed=nextText.replace('other(){return 1','other(){return 2');writeFileSync(path.join(root,file),changed);
+  current.files.find(f=>f.path===file).sha256=hash(changed);
+  const broader=selectBrowserValidation({root,previous,current,baselineReleaseId:'verified',sourceSha256:'candidate'});
+  assert.notEqual(broader.reason,'verified-statement-only-source-impact');
+  assert(broader.impact.find(x=>x.file===file).areas.includes('document-query-api'));
+ }finally{rmSync(root,{recursive:true,force:true});}
+});

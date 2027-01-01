@@ -519,6 +519,69 @@ const queryCases=[
  {file:deleteSpec,title:'failed deletion keeps the document and allows retry without typing its number'},
 ];
 const queryChecks={specs:[dashboardSpec,deleteSpec],unitFiles:queryUnits,postBuildScripts:[queryQa]};
+const statementCase={file:deleteSpec,title:'生成对账单：缺少筛选时在按钮旁提示，合法未结清筛选进入真实预览'};
+const statementLeafPaths=[...['StatementView.tsx','statementData.ts','statementStyles.ts','statementExcel.ts','statementPdf.ts'].map(name=>queryRoot+name),'src/lib/statement.ts','server/order-v2/statement.test.ts'];
+const statementSharedPaths=[queryView,'server/order-v2/orderQueries.ts',dashboardPreview,deleteSpec];
+const statementFlow={id:'statement-flow',paths:statementLeafPaths,specs:[deleteSpec],unitFiles:['server/order-v2/statement.test.ts',queryRoot+'V2DocumentBrowser.test.ts'],postBuildScripts:[]};
+// Verify the released file bytes before considering a narrowly isolated statement change.
+// Any unrecognized difference retains its normal query/dashboard scope.
+function verifiedReleasedText(root,previous,file,hash){
+ if(!root||!hash||!/^[a-f0-9]{40,64}$/.test(previous?.baseHead??''))return null;
+ const r=spawnSync('git',['show',previous.baseHead+':'+file],{cwd:root,maxBuffer:8*1024*1024});
+ if(r.status!==0||!r.stdout)return null;
+ const bytes=r.stdout,lf=bytes.toString('utf8').replace(/\r\n/g,'\n');
+ const current=fs.readFileSync(path.join(root,file),'utf8');
+ const endings=current.match(/\r?\n/g)??[],oldLines=lf.split('\n');
+ const mixed=endings.length===oldLines.length-1?Buffer.from(oldLines.map((line,i)=>line+(endings[i]??'')).join('')):null;
+ for(const candidate of [bytes,Buffer.from(lf),Buffer.from(lf.replace(/\n/g,'\r\n')),mixed].filter(Boolean)){
+  if(createHash('sha256').update(candidate).digest('hex')===hash)return lf;
+ }
+ return null;
+}
+function statementProjection(file,source){
+ if(file==='server/order-v2/orderQueries.ts'){
+  const marker='export async function readStatement(';
+  const start=source.indexOf(marker);if(start<0||source.indexOf(marker,start+1)>=0)return null;
+  const tail=source.slice(start);
+  if(/\n(?:export |function |const |class |interface |type )/.test(tail))return null;
+  return source.slice(0,start);
+ }
+ if(file===queryView){
+  const start=source.indexOf(' const [statement,setStatement]='),end=source.indexOf(' const controller=useRef<ReturnType<typeof createDocumentSearchController>',start);
+  if(start<0||end<0)return null;
+  return (source.slice(0,start)+source.slice(end)).replace(/setStatementError\(''\);/g,'')
+   .replace(/(const update=\(key:keyof DocumentSearchFilters,value:string\)=>)\{(setFilters\(\{\.\.\.filters,\[key\]:value\}\));\};/,'$1$2;')
+   .split('\n').filter(line=>!line.includes('onClick={generate}')&&!line.includes('{statementError&&<p role="alert"')).join('\n');
+ }
+ if(file===dashboardPreview){
+  return source.replace(/,statementRequests:0,statementUrl:'',statementFail:false,statementEmpty:false/,'')
+   .replace(/ if\(url==='\/api\/company'\)return json\(\{company_name:[^\n]+\n/,'')
+   .replace(/ if\(url\.startsWith\('\/api\/v2\/documents\/statement\?'\)\)\{[\s\S]*?\n \}\n/,'');
+ }
+ if(file===deleteSpec){
+  const marker='// QUERY-04 / AC-184: click the real query entry, not the standalone statement demo.';
+  const start=source.indexOf(marker);
+  if(start<0)return source.trimEnd();
+  const tail=source.slice(start);
+  if(!tail.includes(statementCase.title)||!tail.trimEnd().endsWith('});')||tail.split(/\n(?=test\()/).length!==2)return null;
+  return source.slice(0,start).trimEnd();
+ }
+ return null;
+}
+export function statementSharedImpact({root,previous,old,next,code}){
+ const isolated=new Set();
+ for(const file of statementSharedPaths){
+  if(!code.includes(file)||!old.has(file)||!next.has(file))continue;
+  const before=verifiedReleasedText(root,previous,file,old.get(file));if(before===null)continue;
+  let bytes;try{bytes=fs.readFileSync(path.join(root,file));}catch{continue;}
+  if(createHash('sha256').update(bytes).digest('hex')!==next.get(file))continue;
+  const after=bytes.toString('utf8').replace(/\r\n/g,'\n');
+  const a=statementProjection(file,before),b=statementProjection(file,after);
+  if(a!==null&&b!==null&&a===b)isolated.add(file);
+ }
+ return isolated;
+}
+
 const controlHelper='tests/ui/control-baseline.ts';
 const controlSpec='tests/ui/pattern-visual-polish.spec.ts';
 const exhibitionSpec='tests/ui/miniapp-exhibition.spec.ts';
@@ -613,7 +676,7 @@ const fabricProfiles=[
   'src/components/ui/fabric/index.test.ts'],postBuildScripts:[]},
 ];
 const fabricAdditions=new Set(fabricProfiles.flatMap(profile=>profile.paths));
-const profiles=[...fabricProfiles,{
+const profiles=[...fabricProfiles,statementFlow,{
  id:'pattern-control-check',paths:[controlHelper],specs:[controlSpec],unitFiles:[],postBuildScripts:[],
 },{
  id:'exhibition-browser',paths:[exhibitionSpec],specs:[exhibitionSpec],unitFiles:[],postBuildScripts:[],
@@ -911,6 +974,7 @@ export function selectBrowserValidation({root,previous,current,baselineReleaseId
  const changedFiles=sortedUnique([...old.keys(),...next.keys()]).filter(p=>old.get(p)!==next.get(p));
  const specialistChanges=changedFiles.filter(p=>specialistSpecs.includes(p));
  const code=changedFiles.filter(p=>p!=='AGENTS.md'&&!p.startsWith('docs/')&&!specialistSpecs.includes(p));
+ const statementScopedShared=migrations.length?new Set():statementSharedImpact({root,previous,old,next,code});
  const unknown=releasePathHints(code).unregistered;
  const importReview=root?inspectImports(root,old,next,sortedUnique([...unknown,...code.filter(p=>!old.has(p)||!next.has(p))])):[];
  const helpers=importReview.filter(item=>item.testsOnly&&unknown.includes(item.file));
@@ -959,13 +1023,17 @@ export function selectBrowserValidation({root,previous,current,baselineReleaseId
    (Object.hasOwn(exhibitionShared,file)&&next.get(file)===exhibitionShared[file]))&&
   code.includes(exhibitionSpec)&&!specialistChanges.length&&
   (themeMigration||(!migrations.length&&!code.includes('server/miniapp/schemaMigration.ts')));
- const selected=profiles.filter(profile=>code.some(p=>profile.paths.includes(p)&&
+ const selected=profiles.filter(profile=>!(profile.id==='statement-flow'&&migrations.includes('statement-settings'))&&code.some(p=>profile.paths.includes(p)&&!statementScopedShared.has(p)&&
   !(exhibitionOnly&&p==='src/components/product-master-v2/PatternLibraryV2.tsx')&&
   !(profile.id==='dashboard'&&directoryFiles.includes(p)&&!old.has(ranking)&&!next.has(ranking))&&
   !(profile.id==='product-grid'&&!old.has(productGridComponent)&&!next.has(productGridComponent)&&p===productCatalogComponent)&&
   !(businessChange&&browserSpecs.includes(p))&&
   !(profile.id==='pattern-library'&&productImagePaths.includes(p))&&
   !(deletionChange&&profile.id==='fabric-library'&&p==='tools/ui-preview/internalFabricReview.tsx')));
+ if(statementScopedShared.size){
+  const i=selected.findIndex(p=>p.id==='statement-flow');if(i>=0)selected.splice(i,1);
+  selected.push({...statementFlow,paths:[...statementFlow.paths,...statementScopedShared]});
+ }
  // Only this reviewed landing-page change is scoped. Other changes to the shared
  // navigation hook (leave guards, roles or history) still need impact review.
  const navigation='src/components/product-master-v2/useV2Navigation.ts';
@@ -1133,6 +1201,9 @@ export function selectBrowserValidation({root,previous,current,baselineReleaseId
  const queryApi=applied.some(profile=>profile.id==='document-query-api');
  const query=queryApi||applied.some(profile=>profile.id==='document-query');
  const dashboard=queryApi||applied.some(profile=>profile.id==='dashboard');
+ const statementFlowActive=applied.some(profile=>profile.id==='statement-flow');
+ const statementToolPaths=['scripts/release/cli.mjs','scripts/release/core.mjs','scripts/release/release.test.mjs',...scopeRegistrationTools];
+ const statementOnlyImpact=!migrations.length&&statementFlowActive&&applied.every(p=>p.id==='statement-flow')&&runtimeCode.every(file=>statementToolPaths.includes(file)||statementLeafPaths.includes(file)||statementScopedShared.has(file));
  const dashboardAddition=file=>dashboard&&[ranking,dashboardUnits[0]].includes(file);
  const contractArea=file=>selectionContractUnitPaths.has(file)?'sample-selection-contract-unit':'registered-unit';
  const impact=code.map(file=>({file,areas:sortedUnique([
@@ -1147,7 +1218,7 @@ export function selectBrowserValidation({root,previous,current,baselineReleaseId
   ...(businessChange&&browserSpecs.includes(file)?['browser-coverage']:[]),
   ...(sampleUiChange&&file==='tests/ui/acceptance-layout.spec.ts'?['sample-selection-ui']:[]),
   ...(imageAssetPaths.includes(file)?['image-asset-ingestion']:[]),
-  ...(useToolChecks&&tooling.includes(file)?['release-tooling']:[]),
+  ...(useToolChecks&&tooling.includes(file)||statementOnlyImpact&&statementToolPaths.includes(file)&&old.has(file)&&next.has(file)?['release-tooling']:[]),
   ...(queryRegistration&&file==='scripts/release/cli.mjs'?['release-tooling']:[]),
   ...((settingsRegistration||sampleUiChange||dashboard||query||exhibitionOnly)&&scopeRegistrationTools.includes(file)?['release-tooling']:[]),
   ...(imageMigration&&(sharedImageSchema.includes(file)||fabricSchemaUnits.includes(file))?['product-image-schema']:[]),
@@ -1173,8 +1244,8 @@ export function selectBrowserValidation({root,previous,current,baselineReleaseId
  const editedBrowserSpecs=businessChange?[...browserSpecs,
   ...(sampleUiChange&&code.includes('tests/ui/acceptance-layout.spec.ts')?['tests/ui/acceptance-layout.spec.ts']:[])]:[];
  const affectedSpecs=sortedUnique([...helperSpecs,...applied.flatMap(p=>p.specs),...imageNeighbors,...editedBrowserSpecs,
-  ...(code.includes(dashboardPreview)?documentProductPickerWorkspaceSpecs:[])]);
- if(dashboard||query)base.requiredCases=[...(dashboard?dashboardCases:[]),...(query?queryCases:[])];
+  ...(code.includes(dashboardPreview)&&!statementScopedShared.has(dashboardPreview)?documentProductPickerWorkspaceSpecs:[])]);
+ if(dashboard||query||statementFlowActive)base.requiredCases=[...(dashboard?dashboardCases:[]),...(query?queryCases:[]),...(statementFlowActive?[statementCase]:[])];
  const conflicts=affectedSpecs.filter(file=>specialistSpecs.includes(file));
  if(conflicts.length)throw Error('Browser validation: P2-only specialist registered as required P1: '+conflicts.join(', '));
  const specs=applied.length||affectedSpecs.length?sortedUnique([...smoke,...affectedSpecs]):[];
@@ -1196,6 +1267,11 @@ export function selectBrowserValidation({root,previous,current,baselineReleaseId
    ...contractUnitFiles.map(contractArea)]),unitFiles};
  else result={...base,mode:'scoped',reason:'exact-registered-page-scope',profiles:sortedUnique(applied.length?applied.map(p=>p.id):imageAssets?['image-asset-ingestion']:[]),
   specs,unitFiles,postBuildScripts,priorities:priorities(releaseBasics,affectedSpecs)};
+ if(!fullUi&&result.mode==='scoped'&&!migrations.length&&!specialistChanges.length&&statementOnlyImpact){
+  const covered=runtimeCode.filter(file=>statementLeafPaths.includes(file)||statementScopedShared.has(file));
+  result={...result,reason:'verified-statement-only-source-impact',caseFilter:true,caseSources:covered.map(file=>({file,cases:[statementCase]})),originalSpecs:result.specs,
+   requiredCases:[statementCase],specs:sortedUnique([...smoke,deleteSpec]),priorities:priorities(releaseBasics,[deleteSpec])};
+ }
  const components=runtimeCode.filter(file=>!releaseToolPaths.includes(file));
  if(!fullUi&&result.mode==='scoped'&&!migrations.length&&!specialistChanges.length&&components.length&&
     components.every(file=>patternCases.has(file))&&result.profiles.every(name=>name==='pattern-library')){
