@@ -58,7 +58,7 @@ const apiFetch=(async(input,init)=>{
   qa.statementRequests++;qa.statementUrl=url;
   if(qa.statementFail)return json({error:'无法读取对账单，请重试。'},503);
   const q=new URL(url,location.href).searchParams;
-  return json({customer:q.get('customer'),from:q.get('from')??'2026-10-01',to:q.get('to')??'2026-10-29',orders:qa.statementEmpty?[]:[{type:'bulk',date:'2026-10-29',number:'XS20261029-047',amount:200,deposit:20,lines:[{asset:'',name:'轻薄雪纺',color:'1',product:'G001-1-F018',meters:10,pieces:1,loss:0,price:20,amount:200}]}]});
+  return json({customer:q.get('customer'),from:q.get('from')??'2026-10-01',to:q.get('to')??'2026-10-29',orders:qa.statementEmpty?[]:[{type:'sample',date:q.get('from')??'2026-10-01',number:'YB20261001-001',amount:50,deposit:0,lines:[{asset:'',name:'示例面料',color:'1',product:'G002-1-F018',meters:5,pieces:1,loss:0,price:10,amount:50}]},{type:'bulk',date:q.get('to')??'2026-10-29',number:'XS20261029-047',amount:200,deposit:20,lines:[{asset:'',name:'轻薄雪纺',color:'1',product:'G001-1-F018',meters:10,pieces:1,loss:0,price:20,amount:200}]}]});
  }
  if(url.startsWith('/api/v2/documents/stats'))return json(stats);
  if(url.startsWith('/api/v2/customer-samples/selection-ranking')){

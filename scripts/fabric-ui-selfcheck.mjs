@@ -106,6 +106,19 @@ export function analyzeUi(root,entry,cache=new Map()){
 }
 export function buildUiSelfcheckPlan(root,files,{pages=desktopPages}={}){
  const changed=sorted(files),cache=new Map(),componentReasons=new Map(),pageCases=[],crossCases=[],affectedPages=[],gaps=[],covered=new Set();
+ // Statement rendering/output is isolated from the document list. A leaf-only edit
+ // checks the actual preview and its actual standard controls, not unrelated list cases.
+ const statementLeaves=new Set(['StatementView.tsx','statementStyles.ts','statementData.ts','statementExcel.ts','statementPdf.ts'].map(f=>docs+f));
+ const changedSrc=changed.filter(f=>f.startsWith('src/')&&!/\.(test|spec)\.[jt]sx?$/.test(f));
+ if(changedSrc.length&&changedSrc.every(f=>statementLeaves.has(f))&&pages===desktopPages){
+  const entry=docs+'StatementView.tsx',info=analyzeUi(root,entry,cache);
+  const required=['Button','DataTable'],componentIds=sorted([...info.uses,...required]);
+  const check={file:'tests/ui/document-delete.spec.ts',title:'生成对账单：缺少筛选时在按钮旁提示，合法未结清筛选进入真实预览',reason:'真实对账单入口、桌面/360px、打印表格及输出'};
+  for(const id of required)if(!info.uses.has(id))gaps.push('statement 缺少标准 '+id);
+  if(!fs.existsSync(path.join(root,check.file)))gaps.push('用例文件缺失: '+check.file);
+  return {componentIds,componentReasons:Object.fromEntries(componentIds.map(id=>[id,['对账单实际使用: statement']])),affectedPages:[{id:'statement',reason:'对账单专属渲染/输出变化: '+changedSrc.join(', '),components:sorted(info.uses)}],pageCases:[check],crossCases:[],gaps,scope:'desktop-only',fullSuite:false};
+ }
+
  const add=(id,reason)=>{
   if(!componentReasons.has(id))componentReasons.set(id,new Set());
   componentReasons.get(id).add(reason);
@@ -131,7 +144,7 @@ export function buildUiSelfcheckPlan(root,files,{pages=desktopPages}={}){
    if(!info.uses.has(id))gaps.push(contract.id+' 缺少标准 '+id+'，不得因漏接而跳过用例');
   }
   for(const check of contract.cases)pageCases.push({...check,reason:contract.id+' 必备位置及行为或标准筛选入口'});
-  if(contract.id==='documents'&&direct.some(file=>/\/(V2DocumentBrowser|statementData)\./.test(file)))pageCases.push({file:'tests/ui/document-delete.spec.ts',title:'生成对账单：缺少筛选时在按钮旁提示，合法未结清筛选进入真实预览',reason:'单据查询实际生成入口、无日期范围、失败和返回'});
+  if(contract.id==='documents'&&direct.some(file=>/\/(V2DocumentBrowser|StatementView|statementData|statementStyles|statementExcel|statementPdf)\./.test(file)))pageCases.push({file:'tests/ui/document-delete.spec.ts',title:'生成对账单：缺少筛选时在按钮旁提示，合法未结清筛选进入真实预览',reason:'单据查询实际生成入口、无日期范围、失败和返回'});
   if(contract.id==='patterns'&&direct.some(file=>/\/(PatternWorkspaceV2|PatternColorwayEditor|PatternTagControls|TopicTagPicker|ColorFilter|PatternTopicQuickEdit|TopicFilterDropdown|patternWorkspace)\./.test(file))){
    for(const title of ['rendered control baseline across pattern views and dialogs 1440','stable tag popovers, checkmarks, keyboard and pending drafts 1440']){
     pageCases.push({file:'tests/ui/pattern-visual-polish.spec.ts',title,reason:'花型新增、编辑、筛选及快捷修改的桌面控件'});

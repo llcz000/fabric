@@ -125,3 +125,14 @@ test('company settings selects its own page and cross-page style contracts, not 
  const result=buildUiSelfcheckPlan(root,[file]);assert.deepEqual(result.gaps,[]);assert.deepEqual(result.affectedPages.map(p=>p.id),['settings']);
  assert(result.pageCases.some(c=>c.title.includes('真实入口')));assert(result.crossCases.some(c=>c.title.includes('实际样式一致')));
 }));
+
+test('isolated statement layout checks the actual preview without unrelated pagination or row actions',()=>fixture((root,put)=>{
+ const view='src/components/document-product-selector/StatementView.tsx',style='src/components/document-product-selector/statementStyles.ts';
+ put(view,"import {Button} from '../ui/fabric'; import {DataTable} from '../ui/fabric/Workspace'; export const P=()=> <><Button/><DataTable/></>;");
+ put(base,'export const SearchInput=()=>null; export const Button=()=>null;');
+ put(style,'export const statementStyles="";');
+ const plan=buildUiSelfcheckPlan(root,[view,style,'scripts/fabric-ui-selfcheck.mjs','tests/ui/document-delete.spec.ts']);
+ assert.deepEqual(plan.componentIds,['Button','DataTable']);assert.deepEqual(plan.affectedPages.map(p=>p.id),['statement']);
+ assert.equal(plan.pageCases.length,1);assert(plan.pageCases[0].title.startsWith('生成对账单：'));assert.deepEqual(plan.crossCases,[]);assert.deepEqual(plan.gaps,[]);
+ const mixed=buildUiSelfcheckPlan(root,[doc,view,style]);assert(mixed.affectedPages.some(p=>p.id==='documents'));assert(mixed.pageCases.length>1);
+}));

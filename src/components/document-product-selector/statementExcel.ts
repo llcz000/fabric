@@ -28,8 +28,8 @@ export async function workbook(data:Data){
  cell(3,1,'单据信息',true,false,light,3);cell(3,4,'商品明细',true,false,light,n-3);cell(3,n-2,'整单结算（元）',true,false,light,n);
  labels.forEach((v,j)=>cell(4,j+1,v,true,j===n-1,light));
  let r=5;
- s.orders.forEach((o,i)=>{
-  const last=r+o.lines.length-1,bg=i%2?light:'FFFFFFFF';
+ s.orders.forEach(o=>{
+  const last=r+o.lines.length-1,bg='FFFFFFFF';
   for(const [col,value] of [[1,o.date],[2,o.type==='sample'?'样布':'大货'],[3,o.number],[n-2,o.amount],[n-1,o.deposit],[n,due(o)]] as const)
    cell(r,col,value,col===n,col===n,bg,col,last);
   for(const l of o.lines){
@@ -44,12 +44,15 @@ export async function workbook(data:Data){
   }
  });
  const full=(v:string)=>{sheet.getRow(r).height=Math.max(24,Math.ceil(v.length/70)*20);cell(r++,1,v,false,false,'FFFFFFFF',n);};
- full('本期合计 '+s.orders.length+' 单　总匹数 '+t.pieces+' 匹　总米数 '+t.meters.toFixed(2)+' 米　'+(loss?'扣损 '+t.loss.toFixed(2)+' 米　':'')+'结算米数 '+t.net.toFixed(2)+' 米');
+ const quantities=['本期合计 '+s.orders.length+' 单','总匹数 '+t.pieces+' 匹','总米数 '+t.meters.toFixed(2)+' 米',...(loss?['扣损 '+t.loss.toFixed(2)+' 米']:[]),'结算米数 '+t.net.toFixed(2)+' 米'];
+ sheet.getRow(r).height=26;
+ quantities.forEach((v,j)=>cell(r,1+Math.floor(n*j/quantities.length),v,j===0,false,'FFFFFFFF',Math.floor(n*(j+1)/quantities.length)));
+ r++;
  sheet.getRow(r).height=32;
  [t.amount,t.deposit,t.due].forEach((v,j)=>{
   const first=1+Math.floor(n*j/3),last=Math.floor(n*(j+1)/3);
-  cell(r,first,labels[n-3+j],true,j===2,light,last-2);
-  cell(r,last-1,v,true,j===2,light,last);
+  cell(r,first,labels[n-3+j],true,j===2,'FFFFFFFF',last-2);
+  cell(r,last-1,v,true,j===2,'FFFFFFFF',last);
  });
  r++;
  for(const text of [pay.join('　'),contact.join('　'),config.note,company.phone&&'公司电话　'+company.phone,'金额单位：元　 单价单位：元/米'])if(text)full(text);

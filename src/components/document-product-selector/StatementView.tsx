@@ -18,7 +18,7 @@ export function StatementPages({data}:{data:Data}){
    <DataTable><colgroup>{widths.map((w,j)=><col key={j} style={{width:w+'px'}}/>)}</colgroup>
     <thead><tr><th colSpan={3}>单据信息</th><th colSpan={loss?9:8}>商品明细</th><th colSpan={3}>整单结算（元）</th></tr>
      <tr>{labels.map(l=><th key={l}>{l}</th>)}</tr></thead>
-    {page.map(({order:o,index,lines,continued,last})=><tbody key={index} className={index%2?'st-alt':''}>
+    {page.map(({order:o,index,lines,continued,last})=><tbody key={index}>
      {lines.map((l,k)=><tr key={k}>
       {!k&&<><td rowSpan={lines.length}>{s.from.slice(0,4)===s.to.slice(0,4)?o.date.slice(5).replace('-','/'):o.date}</td>
        <td rowSpan={lines.length}>{o.type==='bulk'?'大货':'样布'}</td>
@@ -29,11 +29,17 @@ export function StatementPages({data}:{data:Data}){
        <td colSpan={3} rowSpan={lines.length}>本单续下页</td>)}
      </tr>)}
     </tbody>)}
+    {end&&<tfoot>
+     <tr><td colSpan={labels.length} className="st-summary-cell">
+      <div className="st-qty"><b>本期合计　{s.orders.length} 单</b><span>总匹数　{t.pieces} 匹</span><span>总米数　{number(t.meters)} 米</span>
+       {loss&&<span>扣损　{number(t.loss)} 米</span>}<span>结算米数　{number(t.net)} 米</span></div>
+     </td></tr>
+     <tr><td colSpan={labels.length} className="st-summary-cell">
+      <div className="st-totals">{[t.amount,t.deposit,t.due].map((v,j)=><div key={j}><span>{labels.at(j-3)}</span><b>¥{number(v)}</b></div>)}</div>
+     </td></tr>
+    </tfoot>}
    </DataTable>
    {end&&<>
-    <div className="st-info st-qty"><b>本期合计　{s.orders.length} 单</b><span>总匹数　{t.pieces} 匹</span><span>总米数　{number(t.meters)} 米</span>
-     {loss&&<span>扣损　{number(t.loss)} 米</span>}<span>结算米数　{number(t.net)} 米</span></div>
-    <div className="st-totals">{[t.amount,t.deposit,t.due].map((v,j)=><div key={j}>{labels.at(j-3)}<b>¥{number(v)}</b></div>)}</div>
     <footer><div>{pay.map(x=><div key={x}>{x}</div>)}</div><div>{contact.join('　　')}</div></footer>
     {config.note&&<div>{config.note}</div>}
    </>}

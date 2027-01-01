@@ -91,6 +91,21 @@ test('Excel merges dates and amounts, embeds thumbnails and switches deduction c
   assert((await book.xlsx.writeBuffer()).byteLength>1000);
  }
 });
+test('Excel statement uses white records and continuous bordered quantity and amount rows',async()=>{
+ for(const loss of [0,1]){
+  const data=statementData({...example,orders:[{...order,lines:[{...line,loss}]},{...order,number:'XS02',lines:[line]}]},mapV2Company({company_name:'测试公司'}),new Map());
+  const sheet=(await workbook(data)).worksheets[0],n=loss?15:14;
+  for(const r of [5,6,7,8])for(let c=1;c<=n;c++){
+   const cell=sheet.getCell(r,c),fill=cell.fill;
+   assert.equal(fill.type,'pattern');
+   if(fill.type==='pattern')assert.equal(fill.fgColor?.argb,'FFFFFFFF');
+   assert.equal(cell.border?.top?.style,'thin');
+   assert.equal(cell.border?.bottom?.style,'thin');
+  }
+  assert.match(String(sheet.getCell(7,1).value),/本期合计 2 单/);
+  assert.equal(sheet.getCell(8,n).master.value,360);
+ }
+});
 test('settings migration accepts only the intended nullable column and can be replayed',async()=>{
  let ddl=0;
  const db={async query(sql:string):Promise<[unknown,unknown]>{

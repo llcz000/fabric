@@ -82,6 +82,18 @@ test('生成对账单：缺少筛选时在按钮旁提示，合法未结清筛�
   await expect(dialog).toContainText('XS20261029-047');await expect(dialog).toContainText('180.00');
   await expect(dialog).toContainText('2026-10-01 至 2026-10-29');
   await expect(dialog.locator('.st-page header b').filter({hasText:'未结清'})).toHaveCSS('border-top-width','0px');
+  const table=dialog.locator('.st-page table');
+  await expect(table.locator('tbody')).toHaveCount(2);
+  const first=table.locator('tbody').first().locator('td').first(),second=table.locator('tbody').nth(1).locator('td').first();
+  await expect(first).toHaveCSS('background-color','rgb(255, 255, 255)');await expect(second).toHaveCSS('background-color','rgb(255, 255, 255)');
+  const thin=async(locator:typeof first,side:'Bottom'|'Top'|'Left')=>expect(await locator.evaluate((el,side)=>parseFloat(getComputedStyle(el)['border'+side+'Width' as keyof CSSStyleDeclaration] as string),side)).toBeCloseTo(1,1);
+  await thin(second,'Bottom');await expect(table.locator('tbody').nth(1)).toHaveCSS('border-bottom-width','0px');
+  await expect(table.locator('tfoot tr')).toHaveCount(2);
+  await expect(table.locator('tfoot tr').first()).toContainText('本期合计　2 单');
+  await expect(table.locator('tfoot tr').first().locator('td')).toHaveAttribute('colspan','14');
+  await thin(table.locator('tfoot tr').first().locator('td'),'Top');
+  await expect(table.locator('tfoot tr').last()).toContainText('¥230.00');
+  await thin(table.locator('tfoot .st-qty > span').last(),'Left');
   for(const name of ['返回列表','导出 Excel','下载 PDF','打印'])await expect(dialog.getByRole('button',{name,exact:true})).toBeInViewport();
   await page.screenshot({path:`artifacts/statement-review/preview-${width}.png`});
   const url=await page.evaluate(()=>decodeURIComponent((window as any).documentQa.statementUrl));
